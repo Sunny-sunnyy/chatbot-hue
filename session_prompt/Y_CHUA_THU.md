@@ -1,5 +1,7 @@
 # Ý chưa thử — MỘT danh sách chung, xếp theo thứ tự đáng thử (tạo 16:12 21/11/2026)
 
+*Cập nhật mốc `22:47 28/11/2026`: Từ 27–28/11/2026, sổ tổng hợp gốc mọi phép thử đã chạy (cả phương án GIỮ lẫn phương án BỎ) và các hướng nghiên cứu mới nằm ở `bai_hoc/giao_trinh/PL_C_SO_PHEP_SO.md` cùng `bai_hoc/giao_trinh/PL_J_NHAT_KY_THU_NGHIEM_VA_SO_SANH.md` (đã viết trên nhánh `p24-d-giao-trinh-dot7`, chờ review & `--squash` sáng mai). Xem thêm mục cuối file này.*
+
 Là gì: nơi duy nhất ghi hướng rộng hơn / cơ hội mà một phiên thấy nhưng chưa ai giao — thay cho các dòng rải trong sổ riêng (chín "ý chờ" cũ nằm chết vì không ai giữ).
 Cách dùng: phiên nào cũng NÊU được (dòng cuối báo cáo hoặc một tin cho phiên điều phối); phiên điều phối chép vào đây: ý · ai nêu, ngày · phép đếm / phép thử RẺ NHẤT cho biết ý đúng hay sai · trạng thái. Đếm 0 đồng thì tự làm rồi ghi số vào dòng đó. XÂY chỉ khi phép đếm ra số, máy còn làn đo VÀ phiên điều phối đã đưa việc đó vào sổ việc (`VIEC_DANG_MO.md`). Ý đã thử (kể cả ra âm) thì xoá khỏi đây, kết quả ghi ở báo cáo của việc đó. Phiên điều phối xếp lại thứ tự khi có số mới.
 
@@ -104,3 +106,23 @@ Cách dùng: phiên nào cũng NÊU được (dòng cuối báo cáo hoặc mộ
 | 98 | Ngưỡng điểm tìm trước khi gọi model (học từ một repo đọc đêm 24/11): 0 đồng — lấy điểm đoạn cao nhất trong sổ vết của câu ngoài kho và câu khó, xem có ngưỡng nào tách hai nhóm không; điểm của ta là điểm trộn RRF nên ngưỡng phải tính lại (agent đọc repo, 24/11/2026). Chưa làm vì: chưa có căn cứ là câu từ chối hiện tại hở. |
 | 99 | Lệnh "thêm Bãi biển Thuận An vào chiều ngày 2" trên lịch mặc định trả về lịch cũ không có Thuận An (B gặp một lần khi dò bằng script đêm 24/11/2026; chưa đào — có thể là đường hỏi lại bằng nút mà script không bấm). Chưa làm vì: một lần, chưa tái hiện qua giao diện. |
 | 100 | Tính năng mới viết chữ về nơi tham quan (sổ tay, hồ sơ): mỗi bài chỉ mang MỘT đoạn cảnh báo (đoạn mạnh nhất theo mẫu chữ) — lời dặn an toàn thứ hai của cùng bài có thể không tới (ví dụ Đồi Vọng Cảnh: "không đứng sát mép sườn dốc"); và mẫu chữ nhận cảnh báo còn sót ("tránh leo khi mưa to, dông sét") (phiên đo + B, 24/11/2026). Chưa làm vì: thêm đoạn thứ hai đổi bằng chứng của 16 điểm khác, chưa có lượt thật kiểm. |
+
+---
+
+## Đồng bộ mốc `22:47 28/11/2026` (Đợt 1 → Đợt 7 trên `gpt-6-luna`)
+
+Từ 27–28/11/2026, sổ gốc ghi trọn mọi phép thử (cả giữ lẫn bỏ) nằm ở `bai_hoc/giao_trinh/PL_C_SO_PHEP_SO.md` và phụ lục tổng hợp cuối `bai_hoc/giao_trinh/PL_J_NHAT_KY_THU_NGHIEM_VA_SO_SANH.md` (đã viết xong trên nhánh `origin/p24-d-giao-trinh-dot7`, chờ review chéo sáng mai).
+
+- **Đã thử rồi BỎ trong các đợt 27–28/11 (không mở lại nếu không có bằng chứng mới):**
+  - `siet_tro_chuyen` (Đợt 1: `+8,5%` chi phí prompt, bên tắt đã `0/6` lọt).
+  - `cong_cong_cu: luon` (Đợt 2: đội `+44,50%` USD; thay bằng `cong_cong_cu: linh_hoat`).
+  - `confidence_gate` & `doi_chieu_mau` Nhận ảnh (Đợt 3A & 6.1: giảm FP nhưng làm rơi ảnh đúng top-1 `49/55 → 32/55` / `45/55` và chậm gấp đôi).
+  - `kiem_du_bang_chung` (Đợt 4A: `+0/18`, `+10,7%` USD, làm 1 ca bỏ sót `khoang_cach`).
+  - `dense_only` tìm kho (Đợt 6: `90,45%` < RRF `92,04%`).
+  - `tinh_ve_va_gio_tham_quan` (Đợt 6.3a: `tim_kho` đã `14/14`, `F1 = 0,500`, `+7,8%` USD).
+  - `H2.1c` (`reasoning_effort: high` cho chat RAG trên `hard_dev=57`: hoà `46/54` vs `46/53`, `+46,5%` USD).
+  - `H2.2b` (`medium` cho Sửa lịch mức 1: hoà `20/20`, chậm hơn `p95 5,13s` vs `2,38s` của `low`).
+  - `Slide AI medium` (`p50=28,9s`) & `H2.3a` rút lời dặn xuống `214` token (`< 1.024` token làm mất sạch cache `0` token).
+  - `A1` Tesseract che chữ & `detail="high"` Bước 1 Nhận ảnh (`bay_02` vẫn `1/3` dù che hết 17 khung chữ ⇒ lỗi do che khuất vật lý).
+  - Đính công cụ `MCP` ngoài cho trợ lý `hue_rag` (nghiên cứu `NGHIEN_CUU_MCP_CHO_TRO_LY_2026.md`: lệch luật kho đóng 269 bài, rủi ro Docker/env/tool poisoning).
+- **Hướng còn mở để Hiếu duyệt ở Đợt 8 (`data/nghien_cuu_2026-11-28/NGHIEN_CUU_DOT8_PROMPT_VISION_2026.md`, `~1,17–1,51 USD`):** xử lý lỗi `OOS case 160` + 4 bộ lời dặn còn lại (`LICH_V2`, `SO_TAY`, `HO_SO`, `TU_WEB_LUAT`), đối chiếu ảnh `v2` (`detail="high"` + `muc_che_khuat` cứu `bay_02`), cứu câu nhiều bước `case 87`, bảng chấm Fact Coverage + chạy 41 câu khó.
