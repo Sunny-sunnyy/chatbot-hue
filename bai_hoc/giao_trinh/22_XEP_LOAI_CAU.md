@@ -1,6 +1,6 @@
 # Bài 22 — Xếp loại câu trước khi tìm: bốn tuyến
 
-*Cập nhật 20:46, ngày 23/11/2026 · số kho / số tính năng / mức test theo hệ thống lúc code đứng yên tối 23/11 (57 tính năng mở, 6 tắt, kho 269 bài) · bản 15:44: theo lượt trình duyệt chiều 23/11: chữ người dùng thấy ở lượt từ chối có mục web (bảng "Nếu… thì sao", quyết định khẩn cấp) · cơ chế, lời dặn đọc từ chương trình · lần sửa trước: Nguồn.*
+*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống **Đợt 8** (`a766a188`, **`75` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bật `dinh_tuyen_gpt6: true` dùng `ROUTER_INSTRUCTIONS_GPT6` đưa `bo_e` tỉnh khác từ **`4/10 → 0/10`** và giữ ngoài phạm vi **`12/12`** · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** harness: chương trình đi trước và đi sau model; model chỉ quyết có xin công cụ không và viết gì.
 **Bài này thêm:** việc đầu tiên của mọi lượt hỏi, trước cả lần tìm đầu. Không phải câu nào cũng cần tìm trong kho. Một lần gọi model rất ngắn xếp câu vào một trong bốn tuyến, và mỗi tuyến được xử lý khác nhau.
@@ -201,6 +201,7 @@ Lời dặn của bộ xếp loại, một câu nguyên văn cho mỗi phần (b
 | 4 | Tắt phần suy luận của model ở bước xếp loại, cho nhanh | mức mặc định | nhanh hơn 0,2 tới 0,35 giây; nhưng 2 câu an toàn bị xếp "ngoài phạm vi" | bỏ |
 | 5 | Luật từ khoá cho câu khẩn cấp | chỉ model xếp loại | 14 trên 14 câu đã thấy; 0 trên 8 câu chưa thấy; chặn nhầm 2 trên 8 | bỏ |
 | 6 | Đoạn dặn riêng cho Claude về địa bàn Huế | lời dặn chung | câu về nơi ở rìa Huế bị xếp nhầm: trước đó 2 trên 56 lượt ở mức suy luận cao (mức đang chạy), 4 trên 56 ở mức vừa (gpt-6-luna: 0 trên 56). Sau khi thêm, bộ câu của phiên đo ở mức cao: 5 lên 6 trên 6 câu về nơi ở rìa Huế; số lượt bị từ chối nhầm vì xếp loại từ 2 xuống 0. Câu về nơi ở tỉnh khác vẫn bị từ chối 8 trên 8 lượt | **giữ** (chỉ đường Claude) |
+| 7 | Bật bộ lời dặn định tuyến chuẩn `GPT-6` (`ROUTER_INSTRUCTIONS_GPT6`, `dinh_tuyen_gpt6: true`, Đợt 8, 29/11) | lời dặn định tuyến cũ | trên `gpt-6-luna`: nhóm `bo_e` tỉnh khác giảm lỗi **`4/10 → 0/10`**, giữ sạch **`12/12`** ngoài phạm vi, và tăng bám nguồn trên tập phát triển (`89,6% → 91,3%`) | **giữ và bật** |
 
 **Đọc bảng này thế nào.**
 - Dòng 1 cho biết bước này xếp đúng tới đâu. Lúc mới có, nó làm mỗi câu chậm thêm khoảng 1,5 giây; dòng 3 là cách gỡ phần chậm đó.
@@ -245,8 +246,8 @@ Một dòng nữa của bảng "Nếu… thì sao": tin cuối chỉ có nghĩa 
 <details>
 <summary>Nguồn (để giữ bài đúng — anh không cần đọc)</summary>
 
-- Bốn tuyến, lời dặn nguyên văn, câu cố định của tuyến ngoài phạm vi, lời dặn của tuyến trò chuyện: `backend/llm/full_corpus_prompt.py` (`ROUTER_INSTRUCTIONS`, `OUT_OF_SCOPE_ANSWER`, `CHAT_INSTRUCTIONS`, `ROUTER_HISTORY_NOTE`, `SONNET_DINH_TUYEN`) [code, chép 22/11/2026].
-- Lỗi hoặc quá hạn thì coi là "về Huế"; tuyến khẩn cấp đi đường "về Huế": `backend/llm/assistant.py`, hàm `_pick_route` [code]. Hạn 10 giây, `router`, `song_song_tra_loi`: `backend/config/settings.yaml`.
+- Bốn tuyến, lời dặn nguyên văn, câu cố định của tuyến ngoài phạm vi, lời dặn của tuyến trò chuyện: `backend/llm/full_corpus_prompt.py` (`ROUTER_INSTRUCTIONS`, `ROUTER_INSTRUCTIONS_GPT6`, `OUT_OF_SCOPE_ANSWER`, `CHAT_INSTRUCTIONS`, `ROUTER_HISTORY_NOTE`, `SONNET_DINH_TUYEN`) [code, đối chiếu Đợt 8 `a766a188`].
+- Lỗi hoặc quá hạn thì coi là "về Huế"; tuyến khẩn cấp đi đường "về Huế": `backend/llm/assistant.py`, hàm `_pick_route` [code]. Hạn 10 giây, `router`, `song_song_tra_loi`, `dinh_tuyen_gpt6`: `backend/config/settings.yaml`.
 - Chạy song song, bỏ phần chạy trước, phần chạy trước không tra web: `assistant.py` (`answer_turn_stream_parallel`) và `bai_hoc/12_VI_SAO_CAN_TRO_LY.md` mục "Đỡ chờ: chạy song song" [code + chép].
 - Ví dụ chính (0,74 giây; 1.595 / 17 token; 0,00336 và 0,01442 USD; 3,69 giây): `data/hoc_cung_D/vi_du_di_suot_vet.json`. Lượt "áo dài" 2,3 giây: `vi_du_tim_them_vet.json`.
 - Bảng "Đã so" dòng 1–5 và các số ở "Chi tiết để tra": `bai_hoc/19_BANG_TONG_CAC_LAN_SO_SANH.md` hàng số 13, 14, 27, 28, 29, 32; `bai_hoc/12_VI_SAO_CAN_TRO_LY.md` [đã chạy, gpt-6-luna].
@@ -267,5 +268,6 @@ Một dòng nữa của bảng "Nếu… thì sao": tin cuối chỉ có nghĩa 
 
 - Đợt 15:44 23/11/2026 (giờ `date`): bảng "Nếu… thì sao" dòng "câu ngoài phạm vi lọt vào đường về Huế" và "Cái giá" của quyết định tuyến khẩn cấp — bản trước ghi "câu từ chối của kho, có thể kèm mục Từ web…" / "câu từ chối kèm mục Từ web"; `data/playwright_mcp/luot_2311_chieu_main/NHAT_KY.md` hàng B1–B3 [riêng tư; đã mở trọn; người chạy: agent con của phiên điều phối, máy chủ tạm 8017, 15:10–15:24 23/11; chưa có người thứ hai kiểm]; câu dẫn sang web thay câu từ chối khi và chỉ khi mục web có nội dung (kết cục `co_muc`, tức mục web đã qua kiểm): `frontend/src/moDauWeb.js` (`CAU_TU_CHOI`, `CAU_DAN_WEB`, `moDauWeb`), `frontend/src/chat.jsx` dòng 403; mục web lỗi / rỗng / không tin cậy / câu cố định thì giữ câu từ chối gốc; đường khẩn cấp đổi về tuyến "về Huế" nên cũng qua cổng web: `backend/llm/assistant.py` dòng 1745–1746, `web_gate_open`, `cong_web` [code, đọc 15:35 23/11]. Các câu "người dùng chỉ thấy câu cố định" về 2 trên 44 câu (12/11) giữ nguyên: chép từ lượt đo ngày đó, trước khi có câu dẫn (17/11). Dòng Cập nhật trước: "Cập nhật 14:17, ngày 23/11/2026 · khớp hệ thống 13:41 23/11 (50 tính năng mở, 5 tắt, kho 267 bài): câu tỉnh khác có chữ "Huế" thường đi đường "về Huế" (bài 16) · 17:11 22/11: mức suy luận tách theo model · cơ chế, lời dặn đọc từ chương trình đang chạy; số của các phép so lấy từ các báo cáo đo từ 02/11 tới 21/11, ghi rõ model ở từng dòng; người viết không chạy lại phép đo nào."
 - Quét số cũ 20:46 23/11/2026: chỉ dòng Cập nhật ("khớp hệ thống 15:29 23/11 (50 tính năng mở, 7 tắt, kho 267 bài)" ⇒ 57 mở, 6 tắt, kho 269); thân bài không có số kho hay số tính năng. Lệnh: `corpus.file_count` / `corpus.chunk_count` của `data/full_corpus_builds/hue_full_corpus_7a2_e5_small_384.json` (269 / 9533) và đếm dòng `: true` / `: false` dưới `assistant:` của `backend/config/settings.yaml` (57 / 6), chạy 20:40 23/11/2026 trên cây chính `03229b64` [đã chạy].
+- **Đợt 8 (29/11/2026):** đồng bộ **`75` mở / `9` tắt**, kho 269 bài / **9.540 đoạn** (`a766a188`); bật `dinh_tuyen_gpt6: true` chọn `ROUTER_INSTRUCTIONS_GPT6` trong `backend/llm/full_corpus_prompt.py` & `generator_openai_full_corpus.py`, giảm lỗi `bo_e` tỉnh khác từ `4/10 → 0/10` (`OOS 12/12`, `dev` bám nguồn `89,6% → 91,3%`, `$0,170255`; `0 USD` giáo trình) theo `data/thu_dot8_2026-11-29/KET_QUA_MUI8_1A.md`.
 
 </details>

@@ -1,6 +1,6 @@
 # Bài 25 — Khi kho không có: tra web một lần, để riêng mục "chưa kiểm"
 
-*Cập nhật 16:11, ngày 22/11/2026 · phân xử chỗ lệch giữa các bài · trước đó: sửa theo một lượt đối chiếu độc lập · cơ chế đọc từ chương trình và cấu hình trưa 22/11; ví dụ là một lượt hỏi thật ngày 20/11 (gpt-6-luna); số đo chép từ báo cáo 05/11 – 21/11, ghi rõ model ở từng con số; người viết không chạy lại phép đo nào và không gọi dịch vụ tìm web.*
+*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống **Đợt 8** (`a766a188`, **`75` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bật `noi_dung_dai_gpt6: true` (`Mũi 8.2`): dùng lời dặn chuẩn `GPT-6` `TU_WEB_LUAT_GPT6` và khuôn cấu trúc `WebSectionOutput(answer, suc_khoe)` ở mức suy luận `low` (`hue_web_gpt6_v1`), chặn **`0/15`** ca lọt chữ `SUC_KHOE` trong nội dung trả lời và giảm **`-8,2%`** chi phí API · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** kho không đủ bằng chứng thì trợ lý trả đúng một câu từ chối cố định (bài 16); tin nối tiếp được hiểu nhờ lịch sử (bài 23).
 **Bài này thêm:** sau câu từ chối, hệ thống tra web một lần và viết mục riêng "Từ web (chưa kiểm)": khi nào được tra, câu nào ra ngoài, chương trình kiểm gì, dịch vụ hỏng thì người dùng thấy gì, và cái giá riêng tư.
@@ -174,10 +174,10 @@ Câu từ chối của kho, rồi khối "Từ web (chưa kiểm)" với dòng "
 | Cắt tiêu đề / đoạn trích | 200 / 400 ký tự | — | chưa so |
 | Câu nối tiếp (`web_cau_noi_tiep`) | bật 15/11; không áp cho tin nhiều ý | dòng 4 | dòng 4 |
 | Chỉ tra khi cả câu bị từ chối (`web_chi_khi_tu_choi`) | bật 21/11 | bài 23 | bài 23 |
-| Lần gọi model viết mục web | lời dặn riêng; hạn 45 giây riêng (không chung đồng hồ với các vòng của trợ lý); mức suy luận mặc định của đường đang chạy (Claude: cao) | — | mức thấp: dòng 5 |
+| Lần gọi model viết mục web | lời dặn riêng (`TU_WEB_LUAT_GPT6` từ Đợt 8 `noi_dung_dai_gpt6: true`); hạn 45 giây riêng (không chung đồng hồ với các vòng của trợ lý); từ Đợt 8 dùng mức suy luận `low`, khuôn đầu ra `WebSectionOutput(answer, suc_khoe)` và khoá bộ nhớ đệm `hue_web_gpt6_v1` | — | mức thấp cũ: dòng 5; bản `GPT-6` Đợt 8: dòng 9 |
 | So số tiền | theo giá trị | dòng 6 | so nguyên chuỗi: bỏ |
 
-**Lời dặn viết mục web**, mỗi phần một câu nguyên văn:
+**Lời dặn viết mục web**, mỗi phần một câu nguyên văn (`TU_WEB_LUAT`; từ Đợt 8 khi `noi_dung_dai_gpt6: true`, `TU_WEB_LUAT_GPT6` dùng kèm khuôn `WebSectionOutput(answer, suc_khoe)` trả dấu hiệu sức khoẻ ở trường riêng thay vì nối chữ `SUC_KHOE` vào thân câu trả lời):
 
 | Phần | Câu nguyên văn |
 |---|---|
@@ -203,6 +203,7 @@ Câu từ chối của kho, rồi khối "Từ web (chưa kiểm)" với dòng "
 | 6 | so số tiền theo giá trị thay vì nguyên chuỗi | 76 mục web đã lưu; 0 USD; 14/11 | mục được hiện 43 ⇒ 51; số bịa 220.000 vẫn bị chặn 4 / 4 | **giữ** |
 | 7 | lời dặn "gọn" cho mục web | 28 đầu vào đã lưu; gpt-6-luna; 16/11 | kể lể 25 / 28 ⇒ 0 / 15 mục có viết; nhưng người đọc độc lập thấy 2 lỗi rõ + 4 ca ranh giới (bản dài: 1 nhẹ + 1) | bỏ (chủ dự án chọn bản dài) |
 | 8 | tin nhiều ý được một phần thì không tra web | 11 tin; Claude Sonnet 5.5; 21/11 | đi tra 11 / 11 ⇒ 0 / 11; nhanh hơn 5,8 giây ở câu đứng giữa | **giữ** |
+| 9 | lời dặn chuẩn `GPT-6` (`TU_WEB_LUAT_GPT6`) + khuôn `WebSectionOutput(answer, suc_khoe)` ở mức `low` (`noi_dung_dai_gpt6: true`) | Đợt 8 (`Mũi 8.2`, `15` câu `tw_01..tw_15`), `gpt-6-luna`, 29/11 | **`0/15`** ca lọt chữ `SUC_KHOE` (`4/4` y tế đặt `suc_khoe: true`); giảm **`-8,2%`** chi phí API (`$0,001652 → $0,001517`; cả cụm 4 nhánh dài giảm `-16,6%` USD, còn tỷ lệ bộ nhớ đệm `0,0% → 47,2%` là riêng của nhánh `so_tay`) | **giữ và bật** |
 
 **Đọc bảng thế nào.** Dòng 3 là bài học "đo trên đường người dùng thật": đo riêng một bước bỏ qua cổng web và luật kiểm phía sau, nên thấy lợi mà người dùng không nhận được. Qua máy chủ, chỉ khoảng 30 trên 42 câu mở cổng, và đoạn trích dài hơn của Exa làm model viết nhiều số hơn, bị luật kiểm bỏ nhiều hơn (13 lượt "không tin cậy" so với 10). Dòng 1 và 7 cùng một hướng: luật an toàn đặt ở chương trình, và giữ bản lời dặn ít nói chắc sai hơn dù dài hơn.
 
@@ -247,17 +248,18 @@ Câu từ chối của kho, rồi khối "Từ web (chưa kiểm)" với dòng "
 - Cổng: `backend/llm/assistant.py` `web_gate_open` (đủ điều kiện, `web_chi_khi_tu_choi`), `_web_stream`, `_luot_stream` (phần chạy trước không tra web), `_sua_song_song` (`tim_web_cho`) [code, đọc 22/11].
 - Câu gửi đi: `backend/llm/tra_web.py` `cau_tim_web`, `MAX_QUERY_CHARS`, `_EMAIL`, `_PHONE`; `assistant.py` `cau_cho_web` [code].
 - Serper: `tra_web.py` `tim_web` (`gl`, `hl`, `num`, thiếu khoá không mở kết nối, lỗi / rỗng), `doc_ket_qua`, `_link_sach`, `ngay_dang`, `SERPER_USD_PER_CALL`; hạn 5 giây: `settings.yaml` `tra_web_timeout_seconds`; khoá đọc mỗi lần tra: `backend/api/app.py` `_tim_web_server` [code].
-- Model viết mục web: `assistant.py` `cong_web`; `tra_web.py` `dau_vao_model`; `generator_openai_full_corpus.py` `generate_web_section` (một lần gọi, không lịch sử); lời dặn `full_corpus_prompt.py` `TU_WEB_LUAT` (chép nguyên văn 22/11) [code].
+- Model viết mục web: `assistant.py` `cong_web`; `tra_web.py` `dau_vao_model`; `generator_openai_full_corpus.py` `generate_web_section`, `WebSectionOutput` (một lần gọi, không lịch sử); lời dặn `full_corpus_prompt.py` `TU_WEB_LUAT`, `TU_WEB_LUAT_GPT6` [code, đối chiếu Đợt 8 `a766a188`].
 - Kiểm và dòng cố định: `tra_web.py` `kiem_muc_web`, `_URL`, `LUU_TRU_TU`, `_THIEN_TAI`, `_THOI_GIAN_THUC`, `WEB_LOI_TEXT`, `WEB_RONG_TEXT`, `WEB_KHONG_TIN_CAY_TEXT`, `CHUA_XAC_MINH_TEXT`, `THIEN_TAI_TEXT`, `SUC_KHOE_TEXT`, `tach_suc_khoe`, `gia_tri_tien`, `_GIO`; hai link chính thức: `assistant.py` `NGUON_CHINH_THUC` [code].
 - Giao diện: `frontend/src/chat.jsx` (`STATUS_TEXT.tra_web`, `WebSection`, `WEB_LINK`, `REFUSAL_TIPS`), `frontend/src/moDauWeb.js` (`CAU_DAN_WEB`), `frontend/src/markdown.js` `renderWebHtml`; dữ liệu gửi giao diện: `backend/api/routes/chat.py` `_web_payload` [code]. Chữ web không vào lịch sử: chú thích `stored_answer` (`backend/api/conversations.py`).
 - Lý do trong kế hoạch ("kho luôn thắng", không lộ lịch sử, lỗi hạ tầng ≠ rỗng, chữ web không lái được công cụ / lượt sau, "không nói giá phòng" do code): `docs/superpowers/plans/2026-11-05-phase-9-b6-plan.md` D1–D8 [kế hoạch]. Sàn closed-world của câu từ chối: `guides/RUNBOOK_BAN_GIAO.md` 10.1 [chép].
 - Dòng 1 (2 câu khẳng định, 0 / 7, 7 / 7, 13 giây, 0,0018 USD), dòng 3 (Exa, 73 lượt log, 147 ký tự, 32 %), dòng 4 (8 / 8 …), sửa giờ, sửa "₫", 7 / 26 và 3 / 40, 3 / 9 câu sức khoẻ, mục web gọn: `bai_hoc/15_TRA_WEB_VA_HOI_BANG_ANH.md` (nguồn gốc ghi ở mục Nguồn của bài đó) [đã chạy, gpt-6-luna; chép]. Dòng 2, 3, 5, 6: `bai_hoc/19_BANG_TONG_CAC_LAN_SO_SANH.md` dòng 30, 36, 38, 39 [chép]. Dòng 8 và 1 / 66: `bai_hoc/VIEC_MOI_XONG.md` mục 29 [đã chạy 21/11, Claude].
-- 2 / 44 câu ngoài phạm vi bị gửi đi (12/11): `bai_hoc/16_KE_DO_AN_VA_CHO_CON_YEU.md` mục "Ba chỗ phạm" (nguồn gốc `report_agent/2026-11-08_phase_9_ban_13/b7_implementation.md` §4.1) [đã chạy; chép]. Chủ dự án chấp nhận gửi câu ra dịch vụ tìm web khi duyệt thiết kế Phase 9: `bai_hoc/15_…` đoạn "Đường ra mới" [chép]; xét lại 22/11 khi mở nhớ câu trả lời: dòng `web_cau_noi_tiep` của `settings.yaml`; "xét lại cờ trước bản công khai": runbook 10.1.
+- 2 / 44 câu ngoài phạm vi bị gửi đi (12/11): `bai_hoc/16_KE_DO_AN_VA_CHO_CON_YEU.md` mục "Ba chỗ phạm" (nguồn gốc `report_agent/2026-11-08_phase_9_ban_13/b7_implementation.md` §4.1) [đã chạy; chép]. Chủ dự án chấp nhận gửi câu ra dịch vụ tìm web khi duyệt thiết kế Phase 9: `bai_hoc/15_…` đoạn "Đường ra mới" [chép]; xét lại 22/11 khi mở nhớ câu trả lời: dòng `web_cau_noi_tiep` của `settings.yaml`; "xét lại công tắc trước bản công khai": runbook 10.1.
 - Serper hết lượt trưa 21/11: `guides/RUNBOOK_BAN_GIAO.md` 10.1, đoạn giới hạn của model Claude [chép; người viết dòng đó ghi chưa tự chạy].
 - Một phần ba = 19 % bỏ cả mục + 18 % "chưa xác minh" trên 73 lượt log 05–12/11; 15 giây cả câu có web, 4 / 5 kết quả không ngày: `bai_hoc/15_…` "Khi nào hỏng", "Chuyện thật thứ hai", runbook 10.1 [chép].
 - Mục web tới một lần vì phải kiểm cuối: `assistant.py` `_web_stream` (chú thích); bão ở mục web theo lưới, soát khác hãng 18/11: `cong_web` (chú thích); giao diện kiểm gốc link: `chat.jsx` `WEB_LINK`; 45 giây riêng: `generator_openai_full_corpus.py` `_execute_agent` ⇒ `_run(…, self.timeout)`; mức cao trên Bedrock: `settings.yaml` `reasoning_default` [code]. 1 / 66 là trên ba lượt mốc của cả hai model: `report_agent/2026-11-21/b_web_chi_khi_tu_choi.md` [chép].
 - Bài đã qua một lượt đối chiếu độc lập với chương trình và số đo ngày 22/11 (32 dòng: 4 lệch, đã sửa; vết của ví dụ người kiểm không mở): `data/hoc_cung_D/kiem/bai_23_26.md` [riêng tư].
 
 - "Không gọi lại" của tìm web là quyết định đã ghi: `docs/superpowers/plans/2026-11-05-phase-9-b6-plan.md` hàng D3 ("timeout 5 s; không thử lại"; cột lý do chỉ nói lỗi hạ tầng khác kết quả rỗng) và `2026-11-15-toc-do-web-som-gop-tim-plan.md` dòng 32 ("một lần gọi / lượt không thử lại"); `backend/llm/tra_web.py` dòng 6, 148 [code; phân xử 22/11].
+- **Đợt 8 (29/11/2026):** đồng bộ **`75` mở / `9` tắt**, kho 269 bài / **9.540 đoạn** (`a766a188`); `noi_dung_dai_gpt6: true` (`Mũi 8.2`) bổ sung `TU_WEB_LUAT_GPT6` (`backend/llm/full_corpus_prompt.py`) và `WebSectionOutput(answer: str, suc_khoe: bool)` (`generator_openai_full_corpus.py`, `reasoning=low`, `prompt_cache_key="hue_web_gpt6_v1"`), giúp `0/15` ca lọt chữ `SUC_KHOE` ra thân bài và giảm `-8,2%` chi phí (`0 USD` giáo trình) theo `data/thu_dot8_2026-11-29/KET_QUA_MUI8_2.md`.
 
 </details>

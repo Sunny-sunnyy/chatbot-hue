@@ -1,10 +1,10 @@
 # Phụ lục E — Thuật ngữ Việt – Anh
 
-*Cập nhật 22:32, ngày 28/11/2026 · khớp hệ thống Đợt 7 (**`72` tính năng mở, `9` tắt**, bật thêm `kiem_trich_dan_cau: true`, giữ `anh.che_do_tu_choi: mac_dinh` theo `A0` và dựng sẵn `doi_chieu_canh_tranh`, nâng `slide_designer_cfg` sang `low` & `30s`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · đồng bộ mốc tính năng 72/9 và Đợt 7 (giữ `240` dòng dữ liệu thực tế ở bảng mục 1; các đợt trước 24–25/11: thêm "mã lượt", "bản ghi của lượt", "bản tóm tắt lượt", "tính giải thích được", "chèn trước", "sổ tay", "dàn ý", "ô thiếu", "hồ sơ theo chủ đề", "tập bài", "dàn ý của hồ sơ", "bộ nhớ hồ sơ"; chi tiết trong Nguồn).*
+*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống Đợt 8 (`a766a188`; **`75` tính năng mở, `9` tắt**, bật thêm `dinh_tuyen_gpt6`, `tro_ly_cau_noi_gpt6`, `noi_dung_dai_gpt6`, giữ `ho_so_muc_reasoning: low` và `anh.che_do_tu_choi: mac_dinh` `A0`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · đồng bộ mốc tính năng `75/9` và bổ sung `3` thuật ngữ Đợt 8 (`bộ nhãn đủ ý`, `cầu nối thực thể`, `chống suy vượt` — tổng `243` dòng dữ liệu thực tế ở bảng mục 1; chi tiết trong Nguồn).*
 
 **Cách dùng trang này.** Mỗi dòng là một từ lấy từ bảng "Từ dùng trong bài" của bài 1–44, xếp theo thứ tự chữ cái tiếng Việt. Cột "Nghĩa" chép câu giải nghĩa của bài gốc; khi hai bài giảng cùng một từ với hai câu khác nhau, câu chính lấy từ một bài và phần ngoặc ghi điều bài kia nói thêm. Cột cuối ghi bài giảng từ đó lần đầu, trong ngoặc là các bài giảng lại. Từ có dấu "—" ở cột tên gốc là tên do giáo trình đặt, không có tên tiếng Anh quen dùng. Cuối trang là bảng tra ngược, từ tên tiếng Anh ra tên trong giáo trình.
 
-Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của các bài (20 từ được giảng ở hai bài; dòng "kho code, lưu" của bài 39 ghi thành "kho code"; "lần lưu code" đã có từ bài 37; dòng "điểm" của bài 12 ghi thành "điểm (trong Qdrant)"), cộng 1 từ bài 26 đã bỏ khỏi bảng của mình nhưng giữ ở đây làm lịch sử ("tên phải xác nhận"), cộng 5 từ bài gốc giảng ngoài bảng "Từ dùng trong bài" ("đoàn nhẹ", "luật ranh", bài 31, thân bài; "chuỗi sửa lịch", bài 31, "Chi tiết để tra" từ 24/11; công tắc "hết vòng", bài 21; "chấm chặt", bài 26, bảng "Đã so" dòng 11). Đếm 00:27 25/11 (23:15 24/11: 237; 09:46 24/11: 234; 01:49 24/11: 229; tối 23/11: 223).
+Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của các bài, cộng 1 từ lịch sử bài 26, cộng 5 từ thân bài gốc; tương ứng `240` dòng dữ liệu thực tế sau đồng bộ Đợt 6) và bổ sung **3 thuật ngữ Đợt 8** (`243` dòng dữ liệu thực tế ở bảng Việt → Anh dưới đây). Đếm 14:36 29/11/2026 (trước đó: 240 lúc Đợt 6–7; 237 lúc 23:15 24/11; 234 lúc 09:46 24/11; 229 lúc 01:49 24/11; 223 tối 23/11).
 
 ## Bảng thuật ngữ (Việt → Anh)
 
@@ -30,6 +30,7 @@ Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của c
 | bộ câu hỏi mẫu | golden set, evaluation set | tập câu hỏi kèm đáp án đúng viết sẵn, dùng để chấm hệ thống | 17 |
 | bộ chạy test | pytest | chương trình chạy mọi ca trong các file test và báo bao nhiêu ca đạt, bao nhiêu hỏng | 38 |
 | bộ dò mù | blind probe set | bộ câu thử cho một tính năng, do một phiên khác người làm soạn theo lời tả, chưa đọc chương trình | 32 |
+| bộ nhãn đủ ý | required facts | danh sách các ý chính bắt buộc phải nêu để câu hỏi kho được coi là trả lời đủ ý (gắn nhãn 158 câu từ Đợt 8) | 19 |
 | bộ nhớ câu trả lời | answer cache | chỗ máy chủ giữ câu trả lời đã viết để trả lại cho người sau hỏi đúng câu đó | 34 |
 | bộ nhớ của máy chủ | RAM, in-memory | chỗ máy chủ giữ dữ liệu trong lúc đang chạy; tắt hay khởi động lại máy chủ là mất. Khác với đĩa, nơi dữ liệu còn nguyên sau khi tắt máy | 6 |
 | bộ nhớ hồ sơ | in-memory cache | chỗ máy chủ giữ hồ sơ đã dựng theo chủ đề; khác bộ nhớ câu trả lời (bài 34) | 44 |
@@ -42,12 +43,14 @@ Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của c
 | câu tệ đi | regression | câu mà bản mới trả lời kém hơn bản đang chạy | 14 (cũng ở 20) |
 | câu tìm gộp | — | câu tìm model viết nhắc hai nơi hoặc hai ý cùng lúc ("giá vé Đại Nội và Lăng Tự Đức") | 23 |
 | câu từ chối cố định | fixed refusal, fallback answer | một câu duy nhất, đúng từng chữ, dùng mỗi khi không đủ bằng chứng | 16 |
+| cầu nối thực thể | entity bridging | hướng dẫn trợ lý gọi `tim_kho` tiếp theo đúng tên gọi khác hoặc sự kiện trung gian vừa đọc được trong bằng chứng để trả lời câu nhiều bước | 21 |
 | chặng sang khu | non-adjacent leg | quãng đi giữa hai điểm liền nhau ở hai khu (bài 28 gọi là cụm) không kề nhau; phút lấy từ bảng khoảng cách (bài 24) | 31 |
 | chấm chặt | — | cách chấm của phép đếm ảnh bài 26: ảnh lạ (nơi ngoài danh sách) ra tên nào cũng tính là sai (giảng ở bảng "Đã so" dòng 11; nếu chấp nhận một ảnh cầu Phú Xuân được trả lời là Kinh thành thì số ảnh sai nơi 14 thành 13) | 26 |
 | chấm mù | blind evaluation, blind grading | người chấm không biết câu trả lời (hay bản ghi) đến từ bản nào, hệ thống nào | 19 (cũng ở 32) |
 | chèn trước | insert before | đặt điểm mới vào trước một điểm đang có của buổi; điểm đó lùi giờ | 31 |
 | chỉ mục | index | toàn bộ dạng đã xử lý của kho để tìm: collection, file thống kê từ khoá, bản ghi chỉ mục (bài 2 gọn hơn: dạng đã xử lý sẵn của kho để tìm nhanh) | 2 (cũng ở 12) |
 | chính sách chặn tải | Content-Security-Policy | dòng máy chủ gửi kèm trang, bảo trình duyệt chỉ được tải chương trình, kiểu chữ, ảnh từ những nơi được liệt kê | 35 |
+| chống suy vượt | closed-world anti-inference | luật cấm tự suy ngược hoặc nâng mức khẳng định ngoài bằng chứng (như biến *"khuyến khích"* thành *"không bắt buộc"*) | 15 |
 | chờ tới chữ đầu | time to first text | từ lúc bấm gửi tới lúc chữ đầu tiên của câu trả lời hiện ra | 34 |
 | chủ đề | domain | nhóm lớn của bài: món ăn, di tích, lễ hội, nghệ thuật biểu diễn, du lịch | 9 |
 | chuỗi hội thoại | multi-turn chain | một kịch bản nhiều tin liền nhau, mỗi tin có nhãn điều đúng phải xảy ra | 32 |
@@ -289,6 +292,7 @@ Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của c
 | citation check, citation integrity | kiểm số nguồn |
 | clarify with buttons | hỏi lại bằng nút |
 | closed-world, grounded answering | trả lời trong phạm vi kho |
+| closed-world anti-inference | chống suy vượt |
 | cluster | cụm |
 | code-written note | ghi chú do chương trình |
 | collection | collection |
@@ -316,6 +320,7 @@ Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của c
 | embedding, dense vector | vector |
 | empty session mark | buổi để trống |
 | endpoint, route | đường gọi |
+| entity bridging | cầu nối thực thể |
 | environment variable | thiết lập lúc chạy |
 | EXIF | thông tin kèm ảnh |
 | explainability | tính giải thích được |
@@ -413,6 +418,7 @@ Có 241 từ: 235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của c
 | recall | tỉ lệ tìm thấy |
 | Reciprocal Rank Fusion | RRF |
 | reference answer | đáp án mẫu |
+| required facts | bộ nhãn đủ ý |
 | regression | câu tệ đi |
 | repository | kho code |
 | request (hai loại: GET lấy về, POST gửi lên) | yêu cầu |
@@ -491,4 +497,5 @@ Gom từ mục "Từ dùng trong bài" của các bài 1–40 trong cùng thư m
 - **Đợt 4A (27/11/2026):** đồng bộ dòng Cập nhật về mốc `68` mở / `8` tắt và cập nhật số `9.540` đoạn cho mục `đoạn` theo `session_prompt/HIEN_TRANG.md` (giữ `241` từ bảng tra).
 - **Đợt 6 (28/11/2026):** đồng bộ dòng Cập nhật về mốc **71 mở / 9 tắt** (`76f65ff3`) và đồng bộ số đếm về `240` dòng dữ liệu thực tế ở bảng mục 1 (khớp `00_GIAO_TRINH.md`).
 - **Đợt 7 (28/11/2026):** đồng bộ dòng Cập nhật về mốc **72 mở / 9 tắt** (`1e79ea0a` Nhịp 1 + `314d3533` Nhịp 2), giữ `240` dòng dữ liệu thực tế ở bảng mục 1.
+- **Đợt 8 (29/11/2026):** đồng bộ dòng Cập nhật về mốc **75 mở / 9 tắt** (`a766a188`) và bổ sung `3` thuật ngữ Đợt 8 (`bộ nhãn đủ ý` / `required facts`, `cầu nối thực thể` / `entity bridging`, `chống suy vượt` / `closed-world anti-inference` — tổng `243` dòng dữ liệu thực tế ở bảng mục 1).
 </details>
