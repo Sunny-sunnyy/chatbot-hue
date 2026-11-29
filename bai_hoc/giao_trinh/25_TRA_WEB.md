@@ -1,9 +1,9 @@
-# Bài 25 — Khi kho không có: tra web một lần, để riêng mục "chưa kiểm"
+# Bài 25 — Khi kho không có: tra web một lần, để riêng mục "Tham khảo thêm từ web"
 
-*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống **Đợt 8** (`a766a188`, **`75` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bật `noi_dung_dai_gpt6: true` (`Mũi 8.2`): dùng lời dặn chuẩn `GPT-6` `TU_WEB_LUAT_GPT6` và khuôn cấu trúc `WebSectionOutput(answer, suc_khoe)` ở mức suy luận `low` (`hue_web_gpt6_v1`), chặn **`0/15`** ca lọt chữ `SUC_KHOE` trong nội dung trả lời và giảm **`-8,2%`** chi phí API · các mốc trước: Nguồn.*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bổ sung nâng cấp **Đợt 9 (Nhịp 1)**: bỏ hẳn chữ `"chưa kiểm"` khỏi giao diện sang **"Tham khảo thêm từ web"** (máy chủ giữ câu từ chối cố định, giao diện ẩn câu từ chối lặp phía trên để hiện thẳng khung web kèm link nguồn công khai), siết `kiem_muc_web` đối chiếu số & tiền chặt theo **từng nguồn `[w n]` được trích trong từng đoạn văn** (không cho gộp chéo nguồn toàn sổ web), lọc ký tự Unicode tàng hình & bọc đoạn trích trong `<doan_trich_web>` có khử thẻ giả, và chặn URL nội bộ dạng IPv4-mapped (`::ffff:`), CGNAT (`100.64.0.0/10`), AWS IPv6 IMDS (`fd00:ec2::254`) (`17` ca phòng vệ `0 USD` + `3` cặp kiểm thật `$0,000635`) · các mốc trước (`noi_dung_dai_gpt6` `WebSectionOutput`): Nguồn.*
 
 **Bài trước đã biết:** kho không đủ bằng chứng thì trợ lý trả đúng một câu từ chối cố định (bài 16); tin nối tiếp được hiểu nhờ lịch sử (bài 23).
-**Bài này thêm:** sau câu từ chối, hệ thống tra web một lần và viết mục riêng "Từ web (chưa kiểm)": khi nào được tra, câu nào ra ngoài, chương trình kiểm gì, dịch vụ hỏng thì người dùng thấy gì, và cái giá riêng tư.
+**Bài này thêm:** sau câu từ chối, hệ thống tra web một lần và viết mục riêng **"Tham khảo thêm từ web"**: khi nào được tra, câu nào ra ngoài, chương trình kiểm gì, dịch vụ hỏng thì người dùng thấy gì, và cái giá riêng tư.
 
 ## Ý chính
 
@@ -20,7 +20,7 @@
 | dịch vụ tìm web | **web search API** (ở đây: **Serper**) | dịch vụ nhận một câu tìm và trả về các kết quả tìm Google: tiêu đề, một đoạn trích ngắn, đường link |
 | đoạn trích | **snippet** | vài câu ngắn dịch vụ tìm web cắt từ trang kết quả; model chỉ đọc đoạn này, không đọc cả trang |
 | sổ nguồn web | — | danh sách tối đa 5 kết quả chương trình giữ, đánh mã w1…w5; link nằm trong sổ, model chỉ thấy mã |
-| mục web | — | khối "Từ web (chưa kiểm)" dưới câu từ chối của kho |
+| mục web | — | khối **"Tham khảo thêm từ web"** dưới câu từ chối của kho (giao diện ẩn câu từ chối lặp khi mục web có nội dung) |
 
 ## Ví dụ "kho không có": một lượt đi qua cổng web
 
@@ -61,17 +61,17 @@ Một luật duy nhất, dùng chung cho cả kiểu hiện chữ dần lẫn ki
 
 | Luật | Hỏng thì |
 |---|---|
-| mã [w n] có trong sổ, mỗi đoạn văn có mã; không link, tên miền do model tự viết; số tiền có trong đoạn trích (so theo giá trị); câu hỏi chỗ ở thì không số tiền nào; mọi con số khác (giờ, số nhà) có trong tiêu đề hoặc đoạn trích, trừ năm người dùng gõ trong câu hỏi | bỏ mục, hiện "Mình chưa tra được thông tin đáng tin trên web." |
+| mã [w n] có trong sổ, mỗi đoạn văn có mã; không link, tên miền do model tự viết; số tiền và con số khác (giờ, số nhà…) phải khớp **đúng các nguồn `[w n]` được trích trong chính đoạn văn đó** (Đợt 9 bỏ so chéo sang nguồn của đoạn khác), trừ năm người dùng gõ; câu hỏi chỗ ở thì không số tiền nào; link web kiểm sạch URL công khai, chặn IPv4-mapped/CGNAT/IMDSv6 và ký tự điều khiển | bỏ mục, hiện "Mình chưa tra được thông tin đáng tin trên web." |
 | câu hỏi "ngay lúc này" (hôm nay, tối nay, tuần này, cúp điện…) không được có chữ số hay thứ trong tuần | hiện "Thông tin này thay đổi theo thời gian nên mình chưa xác minh được trên web — bạn xem nguồn chính thức trong danh sách bên dưới." kèm link |
-| câu hỏi về sức khoẻ, thuốc: model gắn một chữ dấu ở dòng cuối | chương trình bỏ dấu, nối "Thông tin sức khoẻ, thuốc men trên web chỉ để tham khảo — bạn nên hỏi dược sĩ hoặc bác sĩ trước khi dùng." |
+| câu hỏi về sức khoẻ, thuốc: `WebSectionOutput.suc_khoe == true` (trước Đợt 8 là chữ dấu ở dòng cuối) | chương trình nối "Thông tin sức khoẻ, thuốc men trên web chỉ để tham khảo — bạn nên hỏi dược sĩ hoặc bác sĩ trước khi dùng." |
 
-**Giao diện.** Trong lúc tra, dòng trạng thái là "Kho chưa có — đang tra web…". Mục web tới một lần, sau khi đã kiểm. Câu từ chối của kho vẫn được máy chủ giữ nguyên; khi mục web có nội dung, giao diện thay câu mở đầu đó bằng "Tư liệu của mình chưa có thông tin này — dưới đây là thông tin từ web (chưa kiểm).". Dưới là khối "Từ web (chưa kiểm)" và danh sách nguồn: tiêu đề (kèm ngày đăng nếu có), tên miền, link do máy chủ dựng từ sổ. Mã [w n] không hiện ra chữ. Chữ của mục web không vào lịch sử của lượt sau.
+**Giao diện.** Trong lúc tra, dòng trạng thái là `"Tư liệu chưa có — đang tra web…"`. Mục web tới một lần, sau khi đã kiểm (trước khi đưa vào model, đoạn trích đã được dọn ký tự Unicode tàng hình, khử thẻ đóng giả và bọc trong `<doan_trich_web id="w...">`). Câu từ chối của kho vẫn được máy chủ giữ nguyên; khi mục web có nội dung, giao diện ẩn câu từ chối lặp phía trên để hiện thẳng khối **"Tham khảo thêm từ web"** cùng danh sách nguồn công khai (tiêu đề kèm ngày đăng nếu có, tên miền, link do máy chủ dựng từ sổ). Mã [w n] không hiện ra chữ. Chữ của mục web không vào lịch sử của lượt sau.
 
 ## Quyết định và lý do
 
-### 1. Vì sao chỉ tra web khi cả câu bị kho từ chối, và để riêng mục "chưa kiểm"?
+### 1. Vì sao chỉ tra web khi cả câu bị kho từ chối, và để riêng mục "Tham khảo thêm từ web"?
 
-- **Đã chọn:** kho trả lời được thì không tra; mục web nằm dưới câu từ chối, trong khối riêng có nhãn "chưa kiểm".
+- **Đã chọn:** kho trả lời được thì không tra; mục web nằm tách riêng trong khối **"Tham khảo thêm từ web"** kèm các link nguồn công khai để người dùng tự kiểm chứng (từ Đợt 9 bỏ hẳn chữ `"chưa kiểm"` khỏi giao diện).
 - **Vì sao:** kế hoạch ghi "kho luôn thắng". Câu từ chối chuẩn còn là thứ bộ chấm dựa vào để giữ sàn "0 câu ngoài kho bị trả lời"; mục web tách riêng nên sàn đó vẫn đo được.
 - **Cách khác:** để trợ lý tự quyết khi nào tra web: đã đo, câu hỏi kèm có phần web 4 trên 10, bằng mốc (cần 6), và 26 trên 29 lần model đòi tra web rơi đúng vào lượt kho đã từ chối; bỏ. Tra web cho ý thiếu của tin nhiều ý: đếm 21/11 trên ba lượt đo mốc, mục web đáp đúng điều thiếu 1 trên 66 dòng mẫu; bỏ.
 - **Cái giá:** câu được trả lời một phần thì phần thiếu không có thông tin web; người dùng phải hỏi riêng.
@@ -113,9 +113,9 @@ Một luật duy nhất, dùng chung cho cả kiểu hiện chữ dần lẫn ki
 
 ## Nếu… thì sao
 
-Tình huống kể trọn: trưa 21/11 Serper hết lượt dùng. Lượt kho từ chối vẫn có câu từ chối; cổng mở, Serper trả lỗi, không có lần gọi model viết mục web. Người dùng thấy khối "Từ web (chưa kiểm)" chỉ có "Mình chưa tra được web lúc này." kèm gợi ý cách hỏi lại. Có lượt dùng trở lại thì mục web có lại.
+Tình huống kể trọn: trưa 21/11 Serper hết lượt dùng. Lượt kho từ chối vẫn có câu từ chối; cổng mở, Serper trả lỗi, không có lần gọi model viết mục web. Người dùng thấy khối mục web (từ Đợt 9 tên **"Tham khảo thêm từ web"**) chỉ có "Mình chưa tra được web lúc này." kèm gợi ý cách hỏi lại. Có lượt dùng trở lại thì mục web có lại.
 
-| Nếu | Người dùng thấy gì trong khối "Từ web (chưa kiểm)" | Ai làm gì |
+| Nếu | Người dùng thấy gì trong khối **"Tham khảo thêm từ web"** | Ai làm gì |
 |---|---|---|
 | Serper lỗi, chậm quá 5 giây, hết hạn mức, hoặc thiếu khoá (khi thiếu khoá thì không mở kết nối) | "Mình chưa tra được web lúc này." | thiếu khoá / hết lượt: người vận hành |
 | Serper không có kết quả nào | "Mình chưa tìm thấy thông tin phù hợp trên web." | — |
@@ -150,7 +150,7 @@ Câu tìm kho cuối cùng model viết, có tên chùa; vẫn bị bỏ số đ
 <details>
 <summary>3. Serper sập thì người dùng thấy gì?</summary>
 
-Câu từ chối của kho, rồi khối "Từ web (chưa kiểm)" với dòng "Mình chưa tra được web lúc này.", kèm gợi ý cách hỏi.
+Câu từ chối của kho, rồi khối **"Tham khảo thêm từ web"** với dòng "Mình chưa tra được web lúc này.", kèm gợi ý cách hỏi.
 
 </details>
 
@@ -261,5 +261,6 @@ Câu từ chối của kho, rồi khối "Từ web (chưa kiểm)" với dòng "
 
 - "Không gọi lại" của tìm web là quyết định đã ghi: `docs/superpowers/plans/2026-11-05-phase-9-b6-plan.md` hàng D3 ("timeout 5 s; không thử lại"; cột lý do chỉ nói lỗi hạ tầng khác kết quả rỗng) và `2026-11-15-toc-do-web-som-gop-tim-plan.md` dòng 32 ("một lần gọi / lượt không thử lại"); `backend/llm/tra_web.py` dòng 6, 148 [code; phân xử 22/11].
 - **Đợt 8 (29/11/2026):** đồng bộ **`75` mở / `9` tắt**, kho 269 bài / **9.540 đoạn** (`a766a188`); `noi_dung_dai_gpt6: true` (`Mũi 8.2`) bổ sung `TU_WEB_LUAT_GPT6` (`backend/llm/full_corpus_prompt.py`) và `WebSectionOutput(answer: str, suc_khoe: bool)` (`generator_openai_full_corpus.py`, `reasoning=low`, `prompt_cache_key="hue_web_gpt6_v1"`), giúp `0/15` ca lọt chữ `SUC_KHOE` ra thân bài và giảm `-8,2%` chi phí (`0 USD` giáo trình) theo `data/thu_dot8_2026-11-29/KET_QUA_MUI8_2.md`.
+- **Đợt 9 (29/11/2026):** đồng bộ **`76` mở / `9` tắt** (`e192cb78`); đổi nhãn giao diện `frontend/src/chat.jsx` & `GioiThieu.jsx` sang **"Tham khảo thêm từ web"** (`STATUS_TEXT.tra_web`: `"Tư liệu chưa có — đang tra web…"`), bổ sung `_loc_chu_khong_tin_cay` (dọn `_INVISIBLE_UNICODE`, khử thẻ đóng giả, bọc `<doan_trich_web>`), siết `kiem_muc_web` đối chiếu số & tiền theo đúng các `[w n]` được trích trong **từng đoạn văn**, và siết `_link_sach` + `_la_ip_noi_bo` (chặn IPv4-mapped `::ffff:`, CGNAT `100.64.0.0/10`, AWS IPv6 IMDS `fd00:ec2::254`, ký tự điều khiển) theo `backend/llm/tra_web.py`, `backend/tests/test_dot9_bao_mat_harness.py` (`17` ca `0 USD`) & `data/dot9_chuan_bi_2026-11-29/KIEM_DINH_NHIP1.md` (`3` cặp kiểm thật `$0,000635`).
 
 </details>

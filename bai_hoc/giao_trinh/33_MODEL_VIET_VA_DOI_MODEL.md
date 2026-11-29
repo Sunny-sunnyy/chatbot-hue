@@ -160,7 +160,7 @@ Một lượt đo bù tối 23/11, mỗi ô một lượt: 41 câu khó đạt 3
 | trả lời | viết câu trả lời có số nguồn từ 10 đoạn | 15 |
 | trợ lý có công cụ | như trên, được xin tìm thêm và gọi công cụ | 21, 24 |
 | trò chuyện | đáp câu chào, câu cảm ơn | 22 |
-| mục web | viết mục "Từ web (chưa kiểm)" | 25 |
+| mục web | viết mục **"Tham khảo thêm từ web"** | 25 |
 | lượt biểu mẫu lập lịch (kiểu cũ) | viết phần chữ của lượt lập lịch từ biểu mẫu, theo luật lịch trong lời dặn | 27 |
 | câu cho thẻ lịch | một hai câu mô tả từng điểm | 29 |
 | hiểu lệnh sửa lịch | đổi câu người dùng gõ thành một hành động có tên | 31 |

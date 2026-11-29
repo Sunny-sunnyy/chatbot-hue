@@ -1,6 +1,6 @@
 # Bài 6 — Kiến trúc: các khối, vì sao đặt như vậy, và khi một khối hỏng thì sao
 
-*Cập nhật 22:23, ngày 28/11/2026 · khớp hệ thống Đợt 7 (**`72` tính năng mở, `9` tắt** — 1 mở ở phần ảnh + `71` mở / `9` tắt ở khối trợ lý, bật kiểm trích dẫn cấp câu `kiem_trich_dan_cau`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; máy dự án chạy `gpt-6-luna`) · bổ sung lớp kiểm & tối đa một lượt viết lại cấp câu (`kiem_trich_dan_cau`), tách riêng bộ đệm tải PowerPoint nhanh vs bản AI (và không lưu bản chạy code dự phòng vào đệm AI), nâng bộ thiết kế Slide AI sang mức suy luận thấp (`timeout 30s`) kèm sửa lỗi giữ tiền tố tĩnh, nâng mặc định nhận ảnh `A0` (và cài sẵn chế độ đối chiếu cạnh tranh chưa bật mặc định) · các mốc trước: Nguồn.*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt** — 1 mở ở phần ảnh + `75` mở / `9` tắt ở khối trợ lý, bật thêm `lap_lich_tu_do`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; máy dự án chạy `gpt-6-luna`) · cập nhật nhãn **"Tham khảo thêm từ web"** (bỏ `"chưa kiểm"` khỏi giao diện), mã phiên bản lịch `lich_rev` (`409 lich_da_cu`), và lệnh kiểm nhanh trước demo `python -m ops.preflight` cho 6 nhóm dịch vụ · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** người dùng thấy sáu trang; ở khung Trợ lý họ gõ câu hỏi và nhận câu trả lời có nguồn.
 **Bài này thêm:** phía sau màn hình có những khối nào, một câu hỏi đi qua chúng theo thứ tự nào, **vì sao** các khối được đặt như vậy, và **một khối hỏng thì sao**. Bài mở bằng vài khái niệm về trang web và máy chủ, giảng từ đầu.
@@ -61,7 +61,7 @@ flowchart LR
 
 Một model nữa không có trong hình vì nó nằm ngay trong máy chủ: model embedding nhỏ (multilingual-e5-small), dùng để đổi câu hỏi thành vector (bài 10). Nó chạy trên máy của dự án, không gọi ra ngoài.
 
-Máy chủ chỉ gửi ra ngoài bốn thứ: lời gọi model viết, ảnh của chức năng hỏi bằng ảnh, yêu cầu dự báo thời tiết (không kèm chữ nào của người dùng), và câu tra web (chỉ khi kho đã từ chối cả câu hỏi). Việc tìm trong kho chạy trọn trên máy của dự án. Bảng từng thứ gửi những gì nằm ở nửa để tra.
+Máy chủ chỉ gửi ra ngoài bốn thứ: lời gọi model viết (gồm cả bước nhận diện / trích tham số lập lịch tự do), ảnh của chức năng hỏi bằng ảnh, yêu cầu dự báo thời tiết (không kèm chữ nào của người dùng), và câu tra web (chỉ khi kho đã từ chối cả câu hỏi). Việc tìm trong kho chạy trọn trên máy của dự án. Bảng từng thứ gửi những gì nằm ở nửa để tra.
 
 ## Một câu hỏi đi qua sáu bước
 
@@ -218,7 +218,7 @@ Tắt giữa chừng: câu hỏi nào cũng lỗi cho tới khi Qdrant chạy l�
 | lời gọi model viết | hãng cung cấp model | lời dặn; câu hỏi; các câu hỏi trước của cuộc trò chuyện và câu trả lời liền trước; các đoạn của kho được chọn; kết quả của công cụ |
 | ảnh hỏi bằng ảnh | hãng cung cấp model | tấm ảnh người dùng gửi, đã thu nhỏ |
 | yêu cầu dự báo thời tiết | dịch vụ thời tiết | toạ độ cố định của trung tâm Huế, xin dự báo 7 ngày; không có chữ nào của người dùng |
-| câu tra web | dịch vụ tìm web | câu hỏi của người dùng ở lượt đó, đã bỏ số điện thoại và email, cắt ngắn, thêm chữ "Huế"; ở câu hỏi nối tiếp thì là câu tìm do model viết. Chỉ gửi khi kho đã từ chối cả câu hỏi |
+| câu tra web | dịch vụ tìm web | câu hỏi của người dùng ở lượt đó, đã bỏ số điện thoại và email, cắt ngắn, thêm chữ "Huế"; ở câu hỏi nối tiếp thì là câu tìm do model viết. Chỉ gửi khi kho đã từ chối cả câu hỏi (câu nhiều ý đã trả lời được một phần thì không mở web) |
 
 Việc tìm trong kho (đổi câu hỏi thành vector, hỏi Qdrant, chấm từ khoá) chạy trọn trên máy của dự án. Ngoài bốn thứ trên, trình duyệt của người dùng tự tải các ô nền của bản đồ từ một máy chủ bản đồ công cộng; việc này không đi qua máy chủ của dự án. Bài 37 nói kỹ phần an toàn và dữ liệu người dùng.
 
@@ -269,7 +269,7 @@ Dòng nào có chữ **(đã thử)** là đã được thử thật trưa 22/11
 | Nếu | Hệ thống làm gì | Người dùng thấy gì | Muốn hết lỗi thì ai làm gì |
 |---|---|---|---|
 | dịch vụ thời tiết lỗi, hoặc chậm quá 3 giây | công cụ thời tiết trả về "lỗi"; không đưa ra con số nào | câu trả lời nói rõ không lấy được dự báo (bài 24); ở Trang chủ, dòng thời tiết ẩn đi | không ai; dịch vụ chạy lại thì có lại |
-| dịch vụ tìm web lỗi, chậm quá 5 giây, hết hạn mức, hoặc thiếu khoá | mục web không có nội dung tìm được | câu từ chối của kho; mục "Từ web (chưa kiểm)" chỉ có dòng "Mình chưa tra được web lúc này."; kèm gợi ý cách hỏi | không ai; thiếu khoá / hết lượt thì người vận hành xử. Hết lượt đã xảy ra thật trưa 21/11 (bài 25); chưa ai cố ý làm hỏng để thử |
+| dịch vụ tìm web lỗi, chậm quá 5 giây, hết hạn mức, hoặc thiếu khoá | mục web không có nội dung tìm được | câu từ chối của kho; mục **"Tham khảo thêm từ web"** chỉ có dòng "Mình chưa tra được web lúc này."; kèm gợi ý cách hỏi | không ai; thiếu khoá / hết lượt thì người vận hành xử (trước khi demo có thể chạy `python -m ops.preflight` để phát hiện sớm 6 nhóm dịch vụ ngoài, bài 36). Hết lượt đã xảy ra thật trưa 21/11 (bài 25) |
 | bước xếp loại câu lỗi, hoặc chậm quá 10 giây | coi câu là "về Huế", đi tiếp (bài 22) | câu trả lời như bình thường | không ai |
 | hỏi bằng ảnh mà model lỗi, hết lượt (`429`) hoặc quá 20 giây | phân biệt rõ mã hết lượt (`429`) với lỗi nhận ảnh thông thường; lỗi khác coi như chưa nhận ra | hết lượt hiện thông báo giới hạn tần suất; lỗi nhận ảnh hiện *"Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé."* | hết lượt thì chờ ít phút hoặc nhập tên; lỗi ảnh thì gõ tên nơi/món |
 

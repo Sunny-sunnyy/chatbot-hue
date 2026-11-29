@@ -1,6 +1,6 @@
 # Bài 23 — Tìm thêm, nhớ câu hỏi trước, và câu hỏi nhiều ý
 
-*Cập nhật 15:05, ngày 29/11/2026 · khớp hệ thống **Đợt 8** (`a766a188`, **`75` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bật `dinh_tuyen_gpt6: true` (`so_y_gpt6` thêm đuôi hỏi `_CUOI_HOI_GPT6` + nhận nhiều đoạn `?` và `LUAT_THIEU_DU_KIEN_CU_THE_NHIEU_Y`) và `tro_ly_cau_noi_gpt6: true` (`ASSISTANT_TOOL_NOTE_GPT6` giúp `case 87` tự gọi `3` lượt `tim_kho` nối Festival Huế năm `2000` → `8–19/4/2000`, đưa `test=56` về **`0/50`** từ chối nhầm và **`85,4%`** bám nguồn) · các mốc trước: Nguồn.*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · đồng bộ nhãn **"Tham khảo thêm từ web"** (khi không vế nào kho có), khẳng định quy tắc **câu nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần**, và ghi nhận đo 0 đồng Đợt 9 Nhịp 2c `I2` (`0/1.077` ghép `lam_thay + nhieu_y` ⇒ bỏ; bài 16) · các mốc trước (Đợt 8 `dinh_tuyen_gpt6`, `tro_ly_cau_noi_gpt6`): Nguồn.*
 
 **Bài trước đã biết:** harness (bài 21): model được tự tìm kho thêm tối đa 3 lần (trước 14:47 ngày 22/11: 2); bước xếp loại câu (bài 22) chọn tuyến cho từng tin.
 **Bài này thêm:** hai loại tin mà tìm một lần bằng chính tin đó là không đủ: tin nối tiếp ("còn chỗ đó thì sao?") và tin hỏi nhiều điều một lúc. Hệ thống nhớ gì, ai dùng phần nhớ đó, và tin nhiều ý được xử lý ra sao.
@@ -99,7 +99,7 @@ Bước 4 có vì một phép đếm tối 21/11 (Claude Sonnet 5.5): 86 % lư�
 - **Đã chọn:** chỉ tin từ hai vế mới nhận lời dặn theo ý; câu toàn dòng ý thiếu bị đổi về câu từ chối chuẩn.
 - **Vì sao:** vòng đầu 14/11 đổi lời dặn cho mọi tin (gpt-6-luna): tin nhiều ý được trả lời 10 trên 10, nhưng 3 trên 18 câu ngoài kho của bộ câu mẫu bị trả lời. Vòng hai để chương trình quyết: vẫn 10 trên 10, bộ kín 0 trên 10. Chủ dự án chọn bật.
 - **Cách khác:** lời dặn theo ý cho mọi tin: đã đo, bỏ. Để model tự nói tin có mấy ý: chưa thử.
-- **Cái giá:** tin hai ý mà một vế không có từ hỏi riêng ("… bao xa, rồi ghé chợ nữa") bị đếm là một vế, có lần bị từ chối cả câu.
+- **Cái giá:** tin hai ý mà một vế không có từ hỏi riêng ("… bao xa, rồi ghé chợ nữa") bị đếm là một vế; nếu vế có trong kho trả lời được thì câu vẫn đi theo trả lời từ kho (chỉ phần kho không có mới bị bỏ sót hoặc từ chối khi cả hai vế đều không có).
 
 ### 4. Vì sao bỏ vế cụt và tách câu tìm gộp, thay vì chỉ cho model tìm thêm?
 
@@ -119,7 +119,7 @@ Tình huống kể trọn: hỏi về một ngôi chùa, 40 phút sau gõ *"ch�
 | lượt mang câu trả lời cũ bị rút, lần chạy lại cũng bị rút | "Câu trả lời không đáp ứng yêu cầu trích dẫn." và nút "Thử lại" | người dùng bấm "Thử lại" hoặc hỏi lại bằng tên nơi |
 | tin dài nhiều ý, model đã tự tìm ít nhất một lần (thường là đã hết lượt) mà chữ nộp không có số nguồn | thẻ chờ đứng lâu hơn, rồi câu viết lại từ các đoạn đã gom (bài 21); cả lượt tới 25–37 giây | có từ 14:47 22/11; mới đo trên một tin; ca viết lại chưa nhìn trên trình duyệt ("Chi tiết để tra") |
 | tin nhiều ý nhắc một nơi mà bài riêng không ghi giờ, vé (Đàn Xã Tắc) | không có thẻ; trợ lý nói kho chưa có giờ, vé của nơi đó | đúng ý; đo 22/11: 0 trên 12 lượt bịa giờ hay vé |
-| tin nhiều ý mà không vế nào kho có | khung riêng "Từ web (chưa kiểm)" (từ 25/11 ẩn bong bóng dẫn lặp phía trên); mục web không có gì thì câu từ chối chuẩn (bài 25) | đã có |
+| tin nhiều ý mà không vế nào kho có | khung riêng **"Tham khảo thêm từ web"** (từ 25/11 ẩn bong bóng dẫn lặp phía trên); mục web không có gì thì câu từ chối chuẩn (bài 25). Nếu đã trả lời được một phần từ kho thì **không mở web** | đã có |
 
 ## Dễ nhầm
 
