@@ -1,13 +1,11 @@
-# Bàn giao hiện tại — hue_rag (`20:41 29/11/2026`, Kết phiên sạch sau vá 6.2 Sol, Spec Deploy `01 → 05` & Vòng tự cải tiến)
+# Bàn giao hiện tại — hue_rag (`21:43 29/11/2026`, Đã gộp trọn bộ `deploy/` `01 → 05` lên `main @ 85866b19` & Xong đề bài 6.2 Sol)
 
 ## Phiên sau đọc trước
-- **Đã đóng gọn toàn bộ công việc ngày `29/11` trên `main` (`e192cb78` → `73a69e14` → `9ac6302d` → `3187c173`):**
-  - **Code (`73a69e14`):** trọn Đợt 9 (`lap_lich_tu_do: true`, 2 gia cố từ `hermes-agent`, bỏ `Alias` & `I1/I2`) + vá đủ **P0** (`LapLichTuDoCard` bấm chip chuyển `san_sang` không ghi đè lịch đang mở), **5 P1** (`ops.preflight` `"anh"` & profile `aws`, chặn khẩn cấp/đặt phòng trước `lap_lich_tu_do`, `lay_lock(cid)` + `lay_lich_va_rev` + `commit_truoc_done` + `POST /api/lich/pptx`, `PerLoopSemaphore(2)` cho ảnh/`.pptx`, `kiem_muc_web` khoảng tiền & `"miễn phí"`), **2 P2** (`_TAO_LICH_MOI`, `SoTay 409`). Trực tiếp trên `main`: `260 passed`, `ops.preflight` `7/7 OK`, Playwright `:8019` `5/5` (`KIEM_DINH_HAU_62SOL.md`).
-  - **Giáo trình (`9ac6302d`):** đồng bộ đủ Đợt 9 + §5 soát 6.2 Sol (`0` từ `"cờ"`).
-  - **Spec Deploy mới (`3187c173`):** `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` (`$100` AWS mới của Hiếu tới `12/01/2027`, EC2 `t3a` 24/7 + ECR + SSM Parameter Store + S3 + CloudWatch + 5 khối `01 → 05` + so sánh S3 Vectors; giữ ẩn ghi nguồn OSM theo xác nhận `20:19 29/11`).
-  - **Vòng tự cải tiến tối `29/11`:** `0` luật chữ mới; đã gọt `data/bo_nho_agent/MEMORY.md` (`23.760 B → 11.576 B`, dời nhật ký `25–29/11` sang `claude_memory/lich_su_memory_25_29_11_2026.md`) và ghi 3 bẫy mới vào `SO_CAI_TIEN_CACH_LAM.md`.
-- **Lộ trình 4 bước cho phiên mới khi Hiếu quay lại:**
-  1. Nhận kết quả Hiếu tự test toàn bộ bản local (`scripts/bat_he_thong.sh`) & vá gọn lần cuối (nếu có).
-  2. Chạy `1` lượt cuối trên bộ câu kín (`*sealed*`) sẵn có + viết đề bài gửi **GPT 6.2 Sol** sinh bộ câu kín mù mới (do Hiếu hoặc 1 phiên độc lập duyệt, chấm đúng `1` lần).
-  3. Chốt chi tiết & dựng trọn bộ code Terraform + Docker + Guide `deploy/` mới `01 → 05` theo spec (`terraform validate`, đóng gói Docker local sẵn sàng cho Hiếu chạy lên AWS).
-  4. Dọn `10` nhánh `p26-*` + `stash@{0}` (khi Hiếu duyệt) & cập nhật giáo trình cuối.
+- **Đã hoàn tất & `--squash` lên `main @ 85866b19` hai mũi chuẩn bị trong lúc Hiếu chưa rảnh test local (`0 USD OpenAI, 0 USD AWS`):**
+  - **Bộ `deploy/` AWS chuẩn hoá `01 → 05` (`85866b19`):** dựng trọn cấu trúc mới (`deploy/README.md`, `00_KIEN_TRUC_VA_CHON_CONG_NGHE.md` gồm nghiên cứu/so sánh DevOps/MLOps/LLMOps/AIOps mốc `11/2026`, `01_nen_tang_va_bi_mat` IAM+Budgets+SNS+S3+ECR+2 guide, `02_dong_goi_va_day_len` Docker/ECR/Caddy HTTP/3 `zstd` giữ SSE + `day_ecr.sh` + `keo_bi_mat_ssm.sh` + guide 2, `03_mang_va_may_chu` VPC/EC2/IMDSv2/sysctl/CW Agent + 2 guide, `04_giam_sat_va_quan_sat` Log Group `/hue-rag/prod/application` + SSM CW Agent + 6 Metric Filters `HueRag/LLMOps` + 5 Alarms + Dashboard `hue-rag-overview` + 5 query Logs Insights + guide 5, `05_van_hanh_va_pha_sach` 2 guide + `kiem_tra_sach_tai_nguyen.sh`), gỡ sạch `deploy/{docker,guides,terraform}` cũ, cập nhật tương thích `backend/ops/preflight.py` + `test_dot9_preflight.py`. Kiểm chứng thật: `terraform fmt -check`, `terraform init -backend=false && terraform validate` (`01`/`03`/`04`), `bash -n`, `json.tool`, `test_dot9_preflight.py` (`6 passed`), `ops.preflight --profile build-host` (`local_assets: OK`), `dung_ngu_canh.py --chi-kiem` (`thiếu 0`), review độc lập `READY (0/0/0)` (`report_agent/2026-11-29/v_review_deploy_01_05_va_bo_kin.md`).
+  - **Đề bài GPT 6.2 Sol & 2 script `0 USD` (ngoài git):** `gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md` (yêu cầu tạo Bộ A chạy kiểm ngay + Bộ B niêm phong chấm bản đóng băng cuối) + `data/bo_kin_moi_2026-11-29/tools/{kiem_tra_schema_bo_de.py, chay_bo_de.py}` đã kiểm giả lập `/tmp` (`READY 0/0/0`).
+- **Mốc trước đó trong ngày (`29/11`):** Đợt 9 + vá hậu 6.2 Sol (`73a69e14`), giáo trình đồng bộ (`9ac6302d`, `0` từ `"cờ"`), spec `01 → 05` (`3187c173`), gọt `MEMORY.md` (`11.576 B`).
+- **Bước kế tiếp:**
+  1. Nhận kết quả Bộ A/B từ GPT 6.2 Sol → `kiem_tra_schema_bo_de.py` → chạy Bộ A vá lỗi ẩn (nếu có), giữ kín Bộ B.
+  2. Hiếu test local (`scripts/bat_he_thong.sh`) → vá gọn lần cuối → chấm Bộ B niêm phong đúng `1` lần.
+  3. Bật Docker Desktop để thử đóng gói local (`dung_anh.sh` + `thu_o_may.sh`), rồi Hiếu triển khai AWS `01 → 05` theo guide; dọn nhánh cũ & cập nhật giáo trình cuối.

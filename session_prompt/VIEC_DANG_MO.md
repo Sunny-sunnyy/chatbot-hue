@@ -1,26 +1,23 @@
-# Việc đang mở (sổ việc — cập nhật `20:41 29/11/2026`: ĐÃ KẾT PHIÊN 29/11 SAU VÁ 6.2 SOL (`73a69e14`) + GIÁO TRÌNH (`9ac6302d`) + SPEC DEPLOY `01 → 05` (`3187c173`) · SẴN LỘ TRÌNH PHIÊN MỚI)
+# Việc đang mở (sổ việc — cập nhật `21:43 29/11/2026`: ĐÃ GỘP `deploy/` `01 → 05` (`85866b19`) + XONG ĐỀ BÀI GPT 6.2 SOL TẠO BỘ TEST BÍ MẬT A/B · CHỜ KẾT QUẢ 6.2 SOL & TEST LOCAL)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Đợt 9 + Vá hậu GPT 6.2 Sol — ĐÃ HOÀN TẤT & `--squash` VÀO `main`
+## A. Đợt Deploy AWS `01 → 05` & Bộ test bí mật — ĐÃ XONG PHẦN CHUẨN BỊ LOCAL (`main @ 85866b19`)
 
-- **Code trên `main @ 73a69e14` (gồm Đợt 9 `e192cb78` + vá 6.2 Sol `73a69e14`):** vá trọn P0 (`LapLichTuDoCard` bấm chip chuyển `san_sang` không ghi đè lịch đang mở), 5 P1 (`ops.preflight` khoá `"anh"` + profile `aws`, chặn khẩn cấp `_KHAN_CAP_TU_DO` & đặt phòng ghép `_LAM_THAY_GHEP`, `lay_lock(cid)` + `lay_lich_va_rev` nguyên tử + `commit_truoc_done` + `POST /api/lich/pptx`, `PerLoopSemaphore(2)` cho ảnh/`.pptx`, `tra_web.kiem_muc_web` khoảng tiền & `"miễn phí"`), và 2 P2 (`_TAO_LICH_MOI`, `SoTay 409`). Kiểm trực tiếp: `260 passed` (`8` tệp), `ops.preflight --strict-demo` `7/7 OK`, Playwright E2E `:8019` `5/5` (`KIEM_DINH_HAU_62SOL.md`).
-- **Giáo trình trên `main @ 9ac6302d`:** cập nhật 37 tệp Đợt 9 (`151494a3`) + đồng bộ 6 tệp theo §5 của 6.2 Sol (`9ac6302d`), `0` từ `"cờ"`.
-- **Spec Deploy mới (`3187c173`):** `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` (`EC2 t3a` 24/7 + `ECR` + `SSM Parameter Store` + `S3` + `CloudWatch` + `5` khối `01 → 05`, ngân sách `$100` tới `12/01/2027`, giữ ẩn ghi nguồn OSM).
+- **Deploy AWS `01 → 05` trên `main @ 85866b19`:** đã dựng trọn bộ cấu trúc mới (`deploy/README.md`, `00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`, `01_nen_tang_va_bi_mat` IAM+Terraform, `02_dong_goi_va_day_len` Docker/ECR/Caddy HTTP/3 `zstd` + giữ SSE, `03_mang_va_may_chu` VPC/EC2/SSM/user_data, `04_giam_sat_va_quan_sat` CloudWatch Agent/6 Metric Filters `HueRag/LLMOps`/5 Alarms/Dashboard `hue-rag-overview`, `05_van_hanh_va_pha_sach` 2 guide + `kiem_tra_sach_tai_nguyen.sh`, gỡ sạch `deploy/{docker,guides,terraform}` cũ, cập nhật tương thích `ops/preflight.py`). Kiểm chứng thật (`0 USD`): `terraform fmt -check`, `terraform init -backend=false && terraform validate` (`01`/`03`/`04`), `bash -n`, `json.tool`, `test_dot9_preflight.py` (`6 passed`), `dung_ngu_canh.py --chi-kiem` (`thiếu 0`), review độc lập tại `report_agent/2026-11-29/v_review_deploy_01_05_va_bo_kin.md` (`READY 0/0/0`).
+- **Đề bài & Công cụ bộ test bí mật (ngoài git):** `gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md` + `data/bo_kin_moi_2026-11-29/tools/{kiem_tra_schema_bo_de.py, chay_bo_de.py}` đã qua kiểm độc lập (`0` từ `"cờ"`, `0` lộ nội dung câu ra stdout/stderr).
 
-### A.2. Lộ trình 4 bước cho PHIÊN MỚI (mở sau khi Hiếu tự test local)
-1. **Bước 1 — Tiếp nhận phản hồi Hiếu test local & vá lần cuối (nếu có):** Hiếu chạy `/home/minhhieu/hue_rag/scripts/bat_he_thong.sh` để test toàn bộ tính năng, nhóm vá gọn điểm cuối (nếu phát sinh) rồi khoá mã nguồn local.
-2. **Bước 2 — Cổng câu kín (`*sealed*`) + Đề bài 6.2 Sol tạo bộ câu kín mù mới:**
-   - Chạy `1` lượt cuối trên bộ câu kín sẵn có của dự án.
-   - Đồng thời viết đề bài đầy đủ ngữ cảnh gửi **GPT 6.2 Sol** sinh vài bộ câu kín mới → **CHÍNH HIẾU hoặc 1 phiên chấm độc lập tách hẳn phiên viết code** rà soát/chỉnh hợp lệ rồi chạy chấm đúng `1` lần sau đóng băng (giữ nguyên tính "chưa từng nhìn đề").
-3. **Bước 3 — Chốt chi tiết & Dựng trọn bộ `deploy/` mới `01 → 05`:** duyệt triển khai `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md`, viết đủ Terraform + Docker + Guide 6 mục từng bước dễ theo (`01`→`05`, kèm script phá ngược sạch), chạy kiểm `terraform fmt`/`validate` & đóng gói Docker thử trên máy local trước khi Hiếu chạy lên tài khoản AWS `$100`.
-4. **Bước 4 — Dọn nhánh & Cập nhật giáo trình cuối:** xoá `10` nhánh `p26-*` + `stash@{0}` khi Hiếu duyệt, đồng bộ nốt kết quả câu kín & `deploy/` vào `bai_hoc/giao_trinh/`.
+### A.2. Việc kế tiếp đang chờ
+1. **Chạy kiểm & chấm Bộ A từ GPT 6.2 Sol:** ngay khi Hiếu gửi kết quả GPT 6.2 Sol về `data/bo_kin_moi_2026-11-29/`, kiểm schema bằng `kiem_tra_schema_bo_de.py` (`0 USD`), báo ước phí `--dry-run`, chấm Bộ A và vá ngay lỗi ẩn nếu phát sinh (giữ nguyên Bộ B `sealed/bo_b_final_sealed.jsonl` chưa mở).
+2. **Hiếu tự test local & Chấm Bộ B niêm phong:** Hiếu chạy `/home/minhhieu/hue_rag/scripts/bat_he_thong.sh` khi rảnh → vá gọn nếu có → chạy đúng `1` lần Bộ B niêm phong trên bản đóng băng cuối.
+3. **Thử đóng gói Docker local & Chạy triển khai AWS:** khi bật Docker Desktop, chạy `dung_anh.sh` + `thu_o_may.sh` ở local, rồi Hiếu thực thi tuần tự Guide `0 → 7` lên tài khoản AWS `$100`.
+4. **Dọn nhánh & Cập nhật giáo trình cuối:** đồng bộ phần `deploy/` `01 → 05` & kết quả bộ câu kín vào `bai_hoc/giao_trinh/`, xoá nhánh cũ khi Hiếu duyệt.
 
 ### A.3. Hàng đợi các session
-- **A (điều phối), B, C, D, E:** **kết phiên sạch `20:41 29/11`** — sẵn sàng bàn giao trọn bối cảnh sang phiên mới.
+- **A (điều phối), `sol-brief`, `deploy-infra`, `deploy-docs`, `verifier`, `monitor`:** đã xong việc, đang ở trạng thái `waiting` trên `/swarm` sẵn sàng nhận tiếp kết quả GPT 6.2 Sol hoặc phản hồi test của Hiếu.
 
-### A.4. Nhánh Git đang giữ
-- **10 nhánh Đợt 9 trên `origin` đã `--squash` vào `main` (chờ Hiếu duyệt xoá ở phiên mới, cùng local `p26-dot9-fix62` và `stash@{0}`):** `p26-b-dot9-backend`, `p26-b-dot9-nhip2`, `p26-b-dot9-fix62`, `p26-c-dot9-frontend`, `p26-c-dot9-nhip2`, `p26-c-dot9-fix62`, `p26-d-giao-trinh-dot9`, `p26-d-giao-trinh-fix62`, `p26-dot9-full`, `p26-dot9-nhip1`.
+### A.4. Nhánh Git đang giữ (chờ Hiếu duyệt xoá)
+- **Nhánh Đợt 9 + Đợt `deploy/` đã `--squash` vào `main`:** `p26-b-dot9-backend`, `p26-b-dot9-nhip2`, `p26-b-dot9-fix62`, `p26-c-dot9-frontend`, `p26-c-dot9-nhip2`, `p26-c-dot9-fix62`, `p26-d-giao-trinh-dot9`, `p26-d-giao-trinh-fix62`, `p26-dot9-full`, `p26-dot9-nhip1`, `p26-dot9-fix62` (local), `p27-deploy-infra` (local), `p27-deploy-docs` (local), `stash@{0}`, cùng 5 worktree/nhánh `swarm-*` (`7d433421...` và `67e5ac21...`).
 - **9 nhánh hồ sơ / bản thử còn giữ đối chiếu:** `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.
 
 ## B. Chỉ số nền & Trần OpenAI của nhóm

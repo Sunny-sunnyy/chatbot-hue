@@ -1,6 +1,6 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `20:41 29/11/2026` (giờ `date`) — **ĐÃ VÁ XONG P0/P1/P2 HẬU 6.2 SOL (`73a69e14` code, `260 passed`, Playwright `5/5`) · ĐỒNG BỘ GIÁO TRÌNH (`9ac6302d`, `0` từ `"cờ"`) · LẬP SPEC DEPLOY AWS `01 → 05` (`3187c173`, `$100` tới `12/01/2027`) · ĐÃ CHẠY VÒNG TỰ CẢI TIẾN & GỌT `MEMORY.md` (`11.576 B`) SẴN SÀNG MỞ PHIÊN MỚI.**
+Cập nhật: `21:43 29/11/2026` (giờ `date`) — **ĐÃ GỘP TRỌN BỘ DEPLOY AWS `01 → 05` LÊN `main` (`85866b19`: ECR Private + SSM Parameter Store + CloudWatch Agent/LLMOps/Dashboard + Caddy HTTP/3 `zstd` + 8 guide khuôn 6 mục) & ĐÃ SOẠN ĐỀ BÀI GPT 6.2 SOL TẠO BỘ TEST BÍ MẬT A/B + 2 SCRIPT `0 USD` (`gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md`).** Sẵn sàng nhận Bộ A/B từ GPT 6.2 Sol và kết quả test local của Hiếu.
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 28/11: `git show 646d247:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho BẤT KỲ coding agent nào vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Thứ tự mở phiên: `session_prompt/START_SESSION.md`; mục lục bộ nhớ riêng tư nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở, ai làm, bước kế, quyết định đang chờ: CHỈ ở `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và file cấu hình thắng trang này — thấy lệch thì báo để sửa trang.
@@ -39,18 +39,18 @@ Từ dùng: **phiên điều phối (A)** = nói chuyện User & giao việc; **
 | 1–7 | Phase 9–12, Đợt 1–7 (Harness, Đợt 5A, Đợt 6, Đợt 7) | **ĐÃ XONG & `--squash` VÀO `main`** (`bffc76e0`); 5B OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | 6c | **Đợt 8 (Mũi 8.0–8.4: `case 160`, cầu nối `case 87`, nội dung dài, 41 câu khó)** | **ĐÃ XONG & `--squash` VÀO `main` (`a766a188` code + `c82f5b1c` giáo trình, `75 MỞ / 9 TẮT`, `$1,456176`)** |
 | 7 | **Đợt 9 + Vá hậu GPT 6.2 Sol (`e192cb78` → `73a69e14`)** | **ĐÃ XONG & GỘP `main`** (`29/11`): trọn Nhịp 1 + Nhịp 2b (`lap_lich_tu_do`) + `hermes-agent` (`0 USD`), qua soát **6.2 Sol** (`GO sau vá P0`) và đã vá đủ P0 (`LapLichTuDoCard` chip → `san_sang` rồi mới `"Xếp lịch"`) + 5 P1 (`preflight` `"anh"`/`aws`, rào khẩn cấp/đặt phòng, `lay_lock`/`commit_truoc_done`/`lay_lich_va_rev`, `PerLoopSemaphore(2)` ảnh/`.pptx`, khoảng tiền/`"miễn phí"` web) + 2 P2 (`260 passed`, Playwright `5/5`). |
-| 8 | Deploy AWS (EC2 24/7 `01 → 05`, điểm cộng) | **Đã có tài khoản AWS `$100` credit**; đã viết spec `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` chờ Hiếu duyệt xây + test xong bản local (cộng lựa chọn chạy bộ câu kín cuối nếu Hiếu muốn) |
+| 8 | Deploy AWS (EC2 24/7 `01 → 05`, điểm cộng) | **ĐÃ DỰNG & GỘP `main @ 85866b19`** (`deploy/README.md`, `00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`, `01` IAM/Terraform, `02` Docker/ECR/Caddy HTTP/3 `zstd`, `03` EC2/VPC/SSM, `04` CloudWatch Agent/Metric Filters/Alarms/Dashboard, `05` vận hành & phá sạch; `terraform validate` cả 3 tầng đạt, `test_dot9_preflight` `6 passed`; **chưa tạo tài nguyên AWS & chưa chạy `docker build` vì Docker Desktop đang tắt**) |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | **`main @ 9ac6302d`** (`43` bài + `10` phụ lục; `PL_A 209 · PL_B 156 · PL_C 296 · PL_E 246/222 · PL_F 226 · PL_G 368 · PL_H 224 · PL_I 231+8 · PL_J 51`; `0` từ `"cờ"`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`; toàn bộ `1/2/7`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
 
 ## 3. Đang chờ User & ranh giới
 
-- **Lộ trình phiên mới chờ Hiếu chốt & triển khai (mỗi lần MỘT câu có ô tick):**
-  1. Hiếu tự test toàn bộ bản local (`/home/minhhieu/hue_rag/scripts/bat_he_thong.sh`) → báo nhóm vá lần cuối (nếu có).
-  2. Chốt chạy `1` lượt cuối trên bộ câu kín (`*sealed*`) và gửi đề bài cho **GPT 6.2 Sol** sinh vài bộ câu kín mù mới (Hiếu / phiên độc lập duyệt chỉnh rồi chấm đúng `1` lần).
-  3. Chốt chi tiết & dựng trọn bộ `deploy/` mới `01 → 05` theo `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` + chạy kiểm đóng gói Docker/Terraform ở máy local (chưa chạy lên AWS khi Hiếu chưa thực thi theo guide).
-  4. Duyệt xoá `10` nhánh `p26-*` Đợt 9 + `stash@{0}` & cập nhật giáo trình cuối.
+- **Đang chờ Hiếu lúc này (mỗi lần MỘT câu có ô tick hoặc Hiếu gửi kết quả trực tiếp):**
+  1. **Nhận kết quả từ GPT 6.2 Sol** cho đề bài `/home/minhhieu/hue_rag/gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md` → chạy `kiem_tra_schema_bo_de.py` (`0 USD`), chạy Bộ A để bắt/vá lỗi ẩn ngay, giữ Bộ B niêm phong cho bản đóng băng cuối.
+  2. Khi Hiếu rảnh, tự test bản local (`scripts/bat_he_thong.sh`) → báo nhóm vá lần cuối (nếu có) → chốt chạy Bộ B niêm phong đúng `1` lần trên bản đóng băng.
+  3. Khi bắt đầu dựng AWS (`$100` tín dụng): bật Docker Desktop để dựng & thử ảnh tại máy (`02`), rồi chạy tuần tự `01 → 05` theo guide (và cập nhật nốt `deploy/` + kết quả bộ kín vào `bai_hoc/giao_trinh/`).
+  4. Duyệt xoá các nhánh cũ đã `--squash` (`p26-*`, `p27-*`, 5 worktree `swarm-*` cũ, `stash@{0}`).
 - **Gác tới khi User TỰ mở lại (không nhắc):** tín dụng AWS, ngày 5/12, quyền stream Bedrock, **tiền Bedrock**, buổi tự test, **bảo vệ đồ án / trình bày**, Codex thay Claude, giọng nói, 11 quán thiếu giờ / quán ngoài kho, ngắt dòng PPTX, dòng "có thể đã thay đổi". **ĐÃ ĐÓNG HẲN:** thuê GPU fine-tune ảnh (`27/11`), Đợt 5B Google OAuth (`28/11`), Google Cloud Vision (`28/11`), **MCP Server ngoài** (`29/11`).
 - **Chưa hỏi, không tự mở:** giá phòng cụ thể · bổ sung kho loại khác (SĐT…) · vị trí người dùng.
 
