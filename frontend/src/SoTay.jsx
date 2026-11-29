@@ -320,7 +320,7 @@ export function SoTay({ soTay }) {
               ? <><p><b>Bạn cần một lịch để tạo sổ tay.</b> Sổ tay viết từ lịch đang có trong cuộc trò chuyện; lịch chỉ được giữ một lúc và mất khi trang được mở lại.</p>
                   <a className="nut nut-chinh" href="#/len-ke-hoach">Tạo lịch mới</a></>
               : loi.ma === "lich_da_cu"
-              ? <p><b>Lịch này đã cũ.</b> {loi.cau || "Bạn vừa tạo hoặc sửa lịch mới. Hãy mở sổ tay từ lịch đang hiện ở cuối."}</p>
+              ? <p><b>Lịch này đã cũ.</b> Bạn vừa tạo hoặc sửa lịch mới. Hãy mở sổ tay từ lịch đang hiện ở cuối.</p>
               : <p><b>Sổ tay chưa viết xong.</b> {loi.cau || "Kết nối bị gián đoạn hoặc hệ thống đang bận."} {ds.length > 0 ? "Các mục đã viết vẫn ở bên dưới." : ""} Bấm “Dựng lại” để thử lần nữa.</p>}
           </div>
         </div>
