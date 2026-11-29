@@ -12,6 +12,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from api.concurrency import PerLoopSemaphore
 from core import so_vet
 from core.schema import GenerationError
 from llm.generator_openai_full_corpus import CallLog
@@ -21,7 +22,7 @@ logger = logging.getLogger("chat")
 router = APIRouter()
 
 KIEU_ANH = {"image/jpeg", "image/png", "image/webp"}
-_SEM_ANH = asyncio.Semaphore(2)
+_SEM_ANH = PerLoopSemaphore(2)
 _ANH_SEM_TIMEOUT_S = 5.0
 # Một dòng `anh_metrics` mỗi yêu cầu: chỉ số đếm / mã / thời gian / tiền — KHÔNG ảnh, tên file, id / tên ứng viên, header (Q-g).
 ANH_FIELDS = ("outcome", "status_code", "bytes_vao", "w", "h", "n_ung_vien", "n_llm_calls", "input_tokens", "cached_tokens",
@@ -93,8 +94,9 @@ async def ung_vien(request: Request):
         metrics["outcome"] = "generator_unavailable"
         return _tra(metrics, 503, {"code": "generator_unavailable"})
 
+    sem_anh = _SEM_ANH.get()
     try:
-        await asyncio.wait_for(_SEM_ANH.acquire(), timeout=_ANH_SEM_TIMEOUT_S)
+        await asyncio.wait_for(sem_anh.acquire(), timeout=_ANH_SEM_TIMEOUT_S)
     except asyncio.TimeoutError:
         metrics["outcome"] = "qua_tai"
         return _tra(metrics, 503, {"code": "service_busy"})
@@ -107,7 +109,7 @@ async def ung_vien(request: Request):
         metrics["outcome"] = f"tu_choi_{exc.code}"
         return _tra(metrics, exc.status, {"code": exc.code})
     finally:
-        _SEM_ANH.release()
+        sem_anh.release()
     metrics["ms_xu_ly"] = round((time.perf_counter() - t0) * 1000, 1)
 
     call_log = CallLog()

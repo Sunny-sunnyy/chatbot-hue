@@ -11,6 +11,7 @@ import re
 import secrets
 import threading
 import time
+import weakref
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable
@@ -125,7 +126,7 @@ class ConversationStore:
         self.chi_dap_lien_truoc = chi_dap_lien_truoc
         self._clock = clock
         self._items: OrderedDict[str, Conversation] = OrderedDict()
-        self._locks: dict[str, tuple[int, asyncio.Lock]] = {}
+        self._locks: dict[str, weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]] = {}
         self._state_lock = threading.Lock()
 
     def _drop_expired(self) -> None:
@@ -136,20 +137,20 @@ class ConversationStore:
                 self._locks.pop(cid, None)
 
     def lay_lock(self, conversation_id: str | None) -> asyncio.Lock:
-        """Khóa tuần tự theo cuộc (dùng cho lượt tạo/sửa lịch cùng `conversation_id`)."""
+        """Khóa tuần tự theo cuộc và theo event loop hiện hành (tránh lỗi lock gắn loop cũ)."""
         if not conversation_id:
             return asyncio.Lock()
         try:
-            loop_id = id(asyncio.get_running_loop())
+            loop = asyncio.get_running_loop()
         except RuntimeError:
-            loop_id = 0
+            return asyncio.Lock()
         with self._state_lock:
-            entry = self._locks.get(conversation_id)
-            if entry is None or entry[0] != loop_id:
+            by_loop = self._locks.setdefault(conversation_id, weakref.WeakKeyDictionary())
+            lock = by_loop.get(loop)
+            if lock is None:
                 lock = asyncio.Lock()
-                self._locks[conversation_id] = (loop_id, lock)
-                return lock
-            return entry[1]
+                by_loop[loop] = lock
+            return lock
 
     def ensure(self, conversation_id: str | None) -> str:
         """Mã cuộc dùng cho lượt này: mã còn hạn ⇒ giữ; không có / hết hạn / lạ ⇒ cuộc mới (mã mới)."""

@@ -14,6 +14,7 @@ import httpx
 from PIL import Image
 import pytest
 
+from api.concurrency import PerLoopSemaphore
 from api.conversations import ConversationStore
 from api.routes import anh as r_anh
 from api.routes import chat as r_chat
@@ -218,7 +219,7 @@ def test_anh_semaphore_bounds_concurrency_and_times_out_503(monkeypatch):
 
     monkeypatch.setattr(r_anh, "chuan_bi_anh", _slow_prep)
     monkeypatch.setattr(r_anh, "doan_ten", _fake_doan_ten)
-    monkeypatch.setattr(r_anh, "_SEM_ANH", asyncio.Semaphore(1))
+    monkeypatch.setattr(r_anh, "_SEM_ANH", PerLoopSemaphore(1))
     monkeypatch.setattr(r_anh, "_ANH_SEM_TIMEOUT_S", 0.05)
 
     jpeg = _sample_jpeg_bytes()
@@ -267,7 +268,7 @@ def test_pptx_offloads_to_thread_under_semaphore(monkeypatch):
         return b"PK-FAKE-PPTX"
 
     monkeypatch.setattr(r_xuat, "dung_pptx", _fake_dung_pptx)
-    monkeypatch.setattr(r_xuat, "_SEM_PPTX", asyncio.Semaphore(1))
+    monkeypatch.setattr(r_xuat, "_SEM_PPTX", PerLoopSemaphore(1))
 
     async def _go():
         transport = httpx.ASGITransport(app=app)
@@ -280,3 +281,96 @@ def test_pptx_offloads_to_thread_under_semaphore(monkeypatch):
     r1, r2 = asyncio.run(_go())
     assert r1.status_code == 200 and r2.status_code == 200
     assert all(tid != main_tid for tid in seen_tids) and max_in_flight == 1
+
+
+def test_real_semaphores_and_conv_lock_survive_contention_across_two_asyncio_runs(monkeypatch):
+    """Kiểm định không monkeypatch đè `_SEM_ANH` / `_SEM_PPTX`: 2 lần `asyncio.run(...)` liên tiếp có contention thật (3 coroutine) không văng lỗi loop."""
+    assert isinstance(r_anh._SEM_ANH, PerLoopSemaphore)
+    assert isinstance(r_xuat._SEM_PPTX, PerLoopSemaphore)
+
+    app_anh = FastAPI()
+    app_anh.include_router(r_anh.router)
+    app_anh.state.generator = SimpleNamespace()
+    app_anh.state.anh = {"max_bytes": 5_000_000, "max_pixels": 4_000_000, "canh_dai": 1024, "timeout": 5.0, "agent": object(), "danh_sach": []}
+
+    anh_in_flight = 0
+    anh_max = 0
+    anh_lock = threading.Lock()
+
+    def _prep(data, **kw):
+        nonlocal anh_in_flight, anh_max
+        with anh_lock:
+            anh_in_flight += 1
+            anh_max = max(anh_max, anh_in_flight)
+        time.sleep(0.05)
+        with anh_lock:
+            anh_in_flight -= 1
+        return data, 64, 64
+
+    async def _doan_ten(*a, **kw):
+        return ["dai_noi"], {"n_llm_calls": 1, "input_tokens": 10, "cached_tokens": 0, "output_tokens": 5, "reasoning_tokens": 0, "usd": 0.0}
+
+    monkeypatch.setattr(r_anh, "chuan_bi_anh", _prep)
+    monkeypatch.setattr(r_anh, "doan_ten", _doan_ten)
+
+    jpeg = _sample_jpeg_bytes()
+    headers = {"content-type": "image/jpeg", "origin": "http://testserver", "sec-fetch-site": "same-origin"}
+
+    async def _run_anh_batch():
+        transport = httpx.ASGITransport(app=app_anh)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            return await asyncio.gather(*(client.post("/api/anh/ung_vien", content=jpeg, headers=headers) for _ in range(3)))
+
+    res_anh_1 = asyncio.run(_run_anh_batch())
+    res_anh_2 = asyncio.run(_run_anh_batch())
+    assert [r.status_code for r in res_anh_1] == [200, 200, 200]
+    assert [r.status_code for r in res_anh_2] == [200, 200, 200]
+    assert 1 <= anh_max <= r_anh._SEM_ANH.limit
+
+    app_pptx = FastAPI()
+    app_pptx.include_router(xuat_router)
+    app_pptx.state.assistant_flags = FLAGS
+    store = ConversationStore(len)
+    app_pptx.state.conversations = store
+    cid = store.ensure(None)
+    _, luu_a = _lich(ngay=dt.date(2026, 12, 10))
+    rev = store.luu_lich(cid, copy.deepcopy(luu_a))
+
+    pptx_in_flight = 0
+    pptx_max = 0
+    pptx_lock = threading.Lock()
+
+    def _pptx_slow(trang, thu_muc):
+        nonlocal pptx_in_flight, pptx_max
+        with pptx_lock:
+            pptx_in_flight += 1
+            pptx_max = max(pptx_max, pptx_in_flight)
+        time.sleep(0.05)
+        with pptx_lock:
+            pptx_in_flight -= 1
+        return b"PK-FAKE-PPTX"
+
+    monkeypatch.setattr(r_xuat, "dung_pptx", _pptx_slow)
+
+    async def _run_pptx_batch():
+        transport = httpx.ASGITransport(app=app_pptx)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={r_chat.CONVERSATION_COOKIE: cid}) as client:
+            return await asyncio.gather(*(client.get(f"/api/lich/pptx?rev={rev}") for _ in range(3)))
+
+    res_pptx_1 = asyncio.run(_run_pptx_batch())
+    res_pptx_2 = asyncio.run(_run_pptx_batch())
+    assert [r.status_code for r in res_pptx_1] == [200, 200, 200]
+    assert [r.status_code for r in res_pptx_2] == [200, 200, 200]
+    assert 1 <= pptx_max <= r_xuat._SEM_PPTX.limit
+
+    # Contention trên cùng `cid` với ConversationStore.lay_lock qua 2 lần asyncio.run liên tiếp
+    async def _contend_conv():
+        async def _step(i: int):
+            async with store.lay_lock(cid):
+                await asyncio.sleep(0.01)
+                return i
+
+        return await asyncio.gather(_step(1), _step(2), _step(3))
+
+    assert asyncio.run(_contend_conv()) == [1, 2, 3]
+    assert asyncio.run(_contend_conv()) == [1, 2, 3]

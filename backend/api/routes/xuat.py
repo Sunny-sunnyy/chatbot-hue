@@ -13,6 +13,7 @@ from fastapi.responses import Response
 
 logger = logging.getLogger("slide_designer")
 
+from api.concurrency import PerLoopSemaphore
 from api.hanh_trinh_chuan import chuan_hoa_lich
 from api.lich_ics import ThieuNgayDiError, dung_ics
 from api.lich_pptx import dung_pptx, dung_pptx_v2, trang_lich
@@ -30,12 +31,12 @@ KIEU_ICS = "text/calendar; charset=utf-8"
 CAU_HET_HAN = "Chưa có lịch để tải hoặc lịch đã hết hạn — bấm Lên kế hoạch để tạo lại rồi tải."
 CAU_THIEU_NGAY_DI = "Lịch chưa có ngày đi — hãy chọn ngày đi ở biểu mẫu hoặc nhắn ngày khởi hành để tải file .ics."
 CAU_LICH_DA_CU = "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
-_SEM_PPTX = asyncio.Semaphore(2)
+_SEM_PPTX = PerLoopSemaphore(2)
 
 
 async def _chay_pptx(fn, *args) -> bytes:
     """Chạy dựng file `.pptx` trong thread và giới hạn số việc đồng thời để giữ RAM/CPU."""
-    async with _SEM_PPTX:
+    async with _SEM_PPTX.get():
         return await asyncio.to_thread(fn, *args)
 
 
