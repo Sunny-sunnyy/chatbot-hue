@@ -1,6 +1,6 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `15:23 29/11/2026` (giờ `date`) — **ĐÃ HOÀN TẤT & `--squash` TRỌN ĐỢT 8 (`a766a188` code + `c82f5b1c` giáo trình, `75 MỞ / 9 TẮT`, `$1,456176` hợp lệ OpenAI) · ĐÃ GỘP GIÁO TRÌNH ĐỢT 7 (`bffc76e0`) · ĐÃ CHẠY VÒNG TỰ CẢI TIẾN & SẴN SÀNG KẾT PHIÊN MỞ ĐỢT 9.**
+Cập nhật: `18:16 29/11/2026` (giờ `date`) — **ĐÃ HOÀN TẤT & `--squash` TRỌN ĐỢT 9 (`e192cb78` code + `151494a3` giáo trình, `76 MỞ / 9 TẮT`, `$0,003899` ghi sổ script + Playwright live) · ĐÃ NGHIÊN CỨU `NousResearch/hermes-agent` (`0 USD`, 2 lớp chặn đã vào code) · SẴN SÀNG GỬI `DE_BAI_6_2_SOL_SAU_DOT9.md` CHO GPT 6.2 SOL TRƯỚC ĐÓNG BĂNG DEPLOY AWS.**
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 28/11: `git show 646d247:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho BẤT KỲ coding agent nào vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Thứ tự mở phiên: `session_prompt/START_SESSION.md`; mục lục bộ nhớ riêng tư nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở, ai làm, bước kế, quyết định đang chờ: CHỈ ở `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và file cấu hình thắng trang này — thấy lệch thì báo để sửa trang.
@@ -9,13 +9,13 @@ Từ dùng: **phiên điều phối (A)** = nói chuyện User & giao việc; **
 
 ## 1. Hệ thống đang chạy
 
-- **Là gì:** trợ lý hỏi đáp + lập lịch + xuất tài liệu du lịch – văn hoá Huế (đồ án tốt nghiệp của Hiếu), trả lời CHỈ từ kho có nguồn; kho không có thì từ chối, rồi tra web một lần ở mục riêng *(nhãn UI hiện tại còn chữ `"chưa kiểm"`, đã chốt sửa ở Đợt 9)*. Web: FastAPI (`backend/`) + React dựng sẵn (`frontend/dist`). Chạy local; **chưa deploy**.
+- **Là gì:** trợ lý hỏi đáp + lập lịch (biểu mẫu & câu tự do nối `CanonicalItinerary`) + xuất tài liệu du lịch – văn hoá Huế (đồ án tốt nghiệp của Hiếu), trả lời CHỈ từ kho có nguồn; kho không có thì từ chối, rồi tra web một lần ở mục **"Tham khảo thêm từ web"** (đã bỏ chữ `"chưa kiểm"` khỏi giao diện ở Đợt 9). Web: FastAPI (`backend/`) + React dựng sẵn (`frontend/dist`). Chạy local; **chưa deploy**.
 - **Kho & chỉ mục:** **269 bài ⇒ 9.540 đoạn** (`hue_full_corpus_7a2_e5_small_384.json`), Qdrant `hue_full_corpus_7a2_e5_small_384` (cổng **6335**). Công cụ sửa kho: `ops.de_xuat_sua_kho` → `ops.duyet_sua_kho` → `ingestion.cap_nhat_rieng`.
 - **Tìm:** vector `e5-small` + BM25 trộn RRF, **10 đoạn** vào ngữ cảnh (+2 đoạn/vế tin nhiều ý; model tìm thêm ≤ 3 lần, 5 vòng công cụ, `MAX_VONG_CONG_CU_TOI_DA = 6`), không rerank.
-- **Model viết & tiền (`gpt-6-luna` trên OpenAI):** `full_corpus_generation.provider: openai` trong `settings.yaml`. Bật bằng `scripts/bat_he_thong.sh` (nạp `.env`). Chữ chạy dần, thử lại 1 lần nếu 5xx trước sự kiện stream đầu, `giu_chu_toi_kiem` không chạy ở đường OpenAI. Chi phí OpenAI test nhóm lũy kế tới `29/11`: **~$4,28 USD** (`~2,82` tới Đợt 7 + **`$1,456176`** Đợt 8 hợp lệ từ log, hoặc `~$4,31 USD` nếu cộng `~$0,036` lỗi harness `8.2/8.3` ban đầu).
-- **Tính năng (`backend/config/settings.yaml`): 75 MỞ / 9 TẮT** + `cong_cong_cu: linh_hoat` + `ho_so_muc_reasoning: low` + `anh.che_do_tu_choi: mac_dinh` (`A0`, có sẵn dự phòng `doi_chieu_canh_tranh` `v1`) + `slide_designer_cfg` (`use_llm: true`, `low`/`30s` local; `dong_goi.sh` ép `use_llm: false`). Chi tiết: `guides/RUNBOOK_BAN_GIAO.md` §10.
+- **Model viết & tiền (`gpt-6-luna` trên OpenAI):** `full_corpus_generation.provider: openai` trong `settings.yaml`. Bật bằng `scripts/bat_he_thong.sh` (nạp `.env`). Chữ chạy dần, thử lại 1 lần nếu 5xx trước sự kiện stream đầu, `giu_chu_toi_kiem` không chạy ở đường OpenAI. Chi phí OpenAI test nhóm lũy kế tới `29/11`: **~$4,29 USD** (`~4,28` tới Đợt 8 + **`$0,003899`** Đợt 9 ghi sổ ở `KIEM_DINH_NHIP1.md` & `KIEM_DINH_NHIP2B.md` kèm lượt Playwright live).
+- **Tính năng (`backend/config/settings.yaml`): 76 MỞ / 9 TẮT** (`75` công tắc `assistant:` + `anh.bat: true`, cộng `cong_cong_cu: linh_hoat` + `ho_so_muc_reasoning: low` + `anh.che_do_tu_choi: mac_dinh` `A0` + `slide_designer_cfg` `use_llm: true`/`low`/`30s` local, `dong_goi.sh` ép `use_llm: false`; tăng `+1` so với Đợt 8 do mở `lap_lich_tu_do: true`). Chi tiết: `guides/RUNBOOK_BAN_GIAO.md` §10.
   - **ĐANG TẮT (9):** `lich_trinh` · `today_line` · `so_vet` (`HUE_SO_VET=true`) · `vong_cuoi_chi_viet` · `khoang_cach_trang_thai` · `bo_toi_de_trong` · `siet_tro_chuyen` · `kiem_du_bang_chung` · `tinh_ve_tham_quan`.
-  - **Nhánh giữ (+ 7 nhánh Đợt 6–8 chờ Hiếu duyệt xoá):** 9 nhánh `p9-*`/`thu-*` + 7 nhánh đã `--squash` trong `VIEC_DANG_MO.md` mục `A.4`.
+  - **Nhánh giữ:** các nhánh `p26-*` Đợt 9 vừa `--squash` vào `main` + 9 nhánh `p9-*`/`thu-*` + `stash@{0}` xem ở `VIEC_DANG_MO.md` mục `A.4` (7 nhánh Đợt 6–8 cũ đã xoá sạch cả local lẫn `origin`).
 - **Các mốc chính đã vào `main`:**
   - **29/11 Đợt 8 (`a766a188` code + `c82f5b1c` giáo trình 31 file, `$1,456176` hợp lệ OpenAI / `~$1,492` gồm vá harness):**
     - `8.0` (`$0,069989`): khoá `required_facts_158`, `calib_8 = 8/8`, A/A `dev=120`: `fact_cov ±3,70 pp`, `±4 PASS` (`h21b`: `0,8511`, `92/120`, `OOS 11/12` lọt `case 160`).
@@ -38,18 +38,18 @@ Từ dùng: **phiên điều phối (A)** = nói chuyện User & giao việc; **
 |---|---|---|
 | 1–7 | Phase 9–12, Đợt 1–7 (Harness, Đợt 5A, Đợt 6, Đợt 7) | **ĐÃ XONG & `--squash` VÀO `main`** (`bffc76e0`); 5B OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | 6c | **Đợt 8 (Mũi 8.0–8.4: `case 160`, cầu nối `case 87`, nội dung dài, 41 câu khó)** | **ĐÃ XONG & `--squash` VÀO `main` (`a766a188` code + `c82f5b1c` giáo trình, `75 MỞ / 9 TẮT`, `$1,456176`)** |
-| 7 | **Đợt 9 (chặng cuối local trước deploy AWS — chờ mở phiên mới)** | Chốt khung với Hiếu `29/11`: nhãn web thân thiện (bỏ `"chưa kiểm"`), Alias tìm kiếm (`0đ`), lập lịch câu tự do nối `CanonicalItinerary`, chống tiêm lệnh gián tiếp + test bẫy, `Pre-flight Check` 6 dịch vụ ngoài, đề bài Playwright UX cho GPT 6.2 Sol |
-| 8 | Deploy AWS (EC2 đơn + OpenAI, điểm cộng; ~`1–2 tuần` theo ước cho Hiếu) | CHƯA deploy AWS; chỉ làm sau khi xong Đợt 9 |
-| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | **`main @ c82f5b1c`** (`43` bài + `10` phụ lục; `A 205 · B 154 · C 292 · E 243 · F 222 · G 365 · H 221 · I 229 · J 42`; `0` từ `"cờ"`) |
+| 7 | **Đợt 9 — Vá P0/P1, Bảo mật, UX & Lập lịch tự do (`e192cb78`)** | **ĐÃ XONG & GỘP `main`** (`29/11`): Nhịp 1 (`lich_rev` 409/UI lịch cũ, `kiem_muc_web`, bỏ `"chưa kiểm"` → `"Tham khảo thêm từ web"`, 4 lỗi state UI, `17+3` test bẫy, `ops.preflight`) + Nhịp 2b (`lap_lich_tu_do` → `CanonicalItinerary`, 16/16 live) + 2 lớp gia cố từ `hermes-agent` (`0 USD`). **BỎ** Alias (`1/158`, p95 `+92,8%`) & Nhịp 2c `I1/I2` (`0` lỗi thực tế). Đợi **6.2 Sol** kiểm cuối ở `DE_BAI_6_2_SOL_SAU_DOT9.md`. |
+| 8 | Deploy AWS (EC2 đơn + OpenAI, điểm cộng) | CHƯA deploy AWS; chỉ làm sau cổng 6.2 Sol & chạy bộ câu kín cuối (nếu Hiếu chọn chạy) |
+| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | **`main @ 151494a3`** (`43` bài + `10` phụ lục; `PL_A 209 · PL_B 156 · PL_C 296 · PL_E 246/222 · PL_F 226 · PL_G 368 · PL_H 224 · PL_I 230+8 · PL_J 50`; `0` từ `"cờ"`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`; toàn bộ `1/2/7`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
 
 ## 3. Đang chờ User & ranh giới
 
-- **Đang chờ khi mở phiên mới (mỗi lần MỘT câu có ô tick):**
-  1. Chọn giữ ảnh mặc định `A0` (`50/55`, `7/18` FP, `p50=2,17s`) hay bật chế độ đối chiếu cạnh tranh `v1` đã cài sẵn (`50/55`, `3/18` FP, `p50=3,33s`).
-  2. Duyệt xoá 7 nhánh Đợt 6–8 đã `--squash` vào `main`.
-  3. Xác nhận mở **Đợt 9** & quyết định có giao đề bài Playwright E2E UX chi tiết/chuyên sâu cho **GPT 6.2 Sol** trước/trong Đợt 9.
+- **Đang chờ Hiếu quyết định sau Đợt 9 (mỗi lần MỘT câu có ô tick):**
+  1. Gửi `gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_SAU_DOT9.md` cho **GPT 6.2 Sol** và mang kết quả về (`KET_QUA_6_2_SOL_SAU_DOT9.md`).
+  2. Duyệt dọn: xoá các nhánh `p26-*` Đợt 9 đã `--squash` vào `main` và `stash@{0}` (nháp cũ `70d88b31`, đã kiểm tra không có thay đổi chưa lưu).
+  3. Chốt bước sang **Đóng băng / Deploy AWS** (hoặc xử lý P0 nếu 6.2 Sol phát hiện thêm + quyết định chạy 1 lượt bộ câu kín cuối hay deploy thẳng).
 - **Gác tới khi User TỰ mở lại (không nhắc):** tín dụng AWS, ngày 5/12, quyền stream Bedrock, **tiền Bedrock**, buổi tự test, **bảo vệ đồ án / trình bày**, Codex thay Claude, giọng nói, 11 quán thiếu giờ / quán ngoài kho, ngắt dòng PPTX, dòng "có thể đã thay đổi". **ĐÃ ĐÓNG HẲN:** thuê GPU fine-tune ảnh (`27/11`), Đợt 5B Google OAuth (`28/11`), Google Cloud Vision (`28/11`), **MCP Server ngoài** (`29/11`).
 - **Chưa hỏi, không tự mở:** giá phòng cụ thể · bổ sung kho loại khác (SĐT…) · vị trí người dùng.
 
@@ -67,8 +67,8 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 - **Kho, Ảnh & Sản phẩm/Giao diện:**
   - **Kho:** giá tương đối; chỉ sửa chỗ tự mâu thuẫn/thiếu khi có nguồn đáng tin + ngày ở "Nguồn dữ liệu" + phiên khác đọc diff + `cap_nhat_rieng` + báo bảng; giữ bài Chợ Đông Ba; bài MỚI chờ Hiếu đọc nháp trước.
   - **Ảnh (`14–28/11`):** **KHÔNG bao giờ in chữ ghi công / tác giả / giấy phép ảnh** ở bất cứ đâu người dùng thấy, kể cả `.pptx`; Hỏi bằng ảnh 55 tên 1 lần bấm (`6ab1380f`); ảnh *Lễ Kỳ yên* dùng tạm `k1fycqz6.jpg`.
-  - **Hỏi đáp & Hiển thị:** chỉ trả lời từ kho (ngoài kho từ chối cố định; "kho có một phần thì từ chối cả câu"; ô hỏi đáp không hỏi lại; không viết lại câu hỏi trước tìm; chỉ tiếng Việt có dấu); **KHÔNG `[n]` chen trong chữ**; căn đều `>= 641 px`; Giới thiệu PA1 (`bad77d14`, 0 `vi_sao`); Hồ sơ chủ đề **chọn từ danh sách**; **không nói giá phòng ở gợi ý chỗ ở**, khối Nơi ở chỉ hiện khi chọn hạng chỗ ở, nút in chỉ ở Lên kế hoạch; **KHÔNG lưu/mở lại lịch qua reload**; Sửa lịch mức 1 nút + bỏ luôn để trống + tên ngắn mọi điểm + tối bỏ Chợ Đông Ba + hoàn tác 1 bước.
-  - **CHỦ DỰ ÁN XÁC NHẬN ĐỢT 8–9 (`28–29/11/2026`):** Hiếu **chỉ đọc `bai_hoc/giao_trinh/`**, mọi thử nghiệm giữ/bỏ và nghiên cứu phải cập nhật cuối giáo trình (`0` từ `"cờ"`). Đóng hẳn MCP ngoài (`10:36 29/11`). Chốt khung **Đợt 9** cuối local trước deploy: bỏ hẳn `"chưa kiểm"` khỏi giao diện → dùng **"Tham khảo thêm từ web"** (giữ đường dẫn web, không thêm câu chú thích nguồn ngoài), lập lịch câu tự do nối `CanonicalItinerary`, bảng `Alias` cho tìm kiếm, gia cố chống tiêm lệnh gián tiếp + test bẫy, `Pre-flight Check` 6 dịch vụ ngoài; **khi tạo đề bài cho GPT 6.2 Sol (`gửi chatgpt/`) phải viết chi tiết, rõ ràng, đầy đủ, yêu cầu phân tích/đánh giá chuyên sâu toàn bộ** (kèm mục *"Đã biết — đừng báo lại"* & *"Nên đọc"*).
+  - **Hỏi đáp & Hiển thị:** chỉ trả lời từ kho (ngoài kho từ chối cố định; câu nhiều ý trả phần kho có và nói rõ phần kho thiếu, không mở web khi đã trả được một phần; ô hỏi đáp không hỏi lại; không viết lại câu hỏi trước tìm; chỉ tiếng Việt có dấu); **KHÔNG `[n]` chen trong chữ**; căn đều `>= 641 px`; Giới thiệu PA1 (`bad77d14`, 0 `vi_sao`); Hồ sơ chủ đề **chọn từ danh sách**; **không nói giá phòng ở gợi ý chỗ ở**, khối Nơi ở chỉ hiện khi chọn hạng chỗ ở, nút in chỉ ở Lên kế hoạch; **KHÔNG lưu/mở lại lịch qua reload**; Sửa lịch mức 1 nút + bỏ luôn để trống + tên ngắn mọi điểm + tối bỏ Chợ Đông Ba + hoàn tác 1 bước.
+  - **CHỦ DỰ ÁN XÁC NHẬN ĐỢT 8–9 (`28–29/11/2026`):** Hiếu **chỉ đọc `bai_hoc/giao_trinh/`**, mọi thử nghiệm giữ/bỏ và nghiên cứu phải cập nhật cuối giáo trình (`0` từ `"cờ"`). Đóng hẳn MCP ngoài (`10:36 29/11`). Chốt khung **Đợt 9** cuối local trước deploy: giữ ảnh mặc định `A0` (`mac_dinh`), hoàn tất đủ 2 nhịp có cổng kiểm (`16:07–16:08 29/11`), nghiên cứu `NousResearch/hermes-agent` làm phần cuối local (`16:58–17:02 29/11`), bỏ hẳn `"chưa kiểm"` khỏi giao diện → dùng **"Tham khảo thêm từ web"** (giữ đường dẫn web, không thêm câu chú thích nguồn ngoài), lập lịch câu tự do nối `CanonicalItinerary`, gia cố chống tiêm lệnh gián tiếp + test bẫy, `Pre-flight Check` 6 dịch vụ ngoài; **khi tạo đề bài cho GPT 6.2 Sol (`gửi chatgpt/`) phải viết chi tiết, rõ ràng, đầy đủ, yêu cầu phân tích/đánh giá chuyên sâu toàn bộ** (kèm mục *"Đã biết — đừng báo lại"* & *"Nên đọc"*).
 - **Nhóm, Giáo trình & Công cụ:**
   - **Nền tảng:** `agy` CLI + `/swarm`, bộ nhớ `data/bo_nho_agent/` (ngoài git), Playwright MCP (`8011–8099`), **KHÔNG tạo `.agents/hooks.json`**, **KHÔNG ghi `/mnt/c`**, không gọi nhị phân `agy`.
   - **Đưa đường dẫn cho Hiếu:** luôn in đường dẫn tuyệt đối Linux **text thuần** `/home/minhhieu/hue_rag/...` — **KHÔNG** `[...](file://...)`, **KHÔNG** backtick.

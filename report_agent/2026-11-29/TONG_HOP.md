@@ -46,3 +46,22 @@
 - `b_dot8_final.md` & `e_review_dot8_final.md` — Bản cuối Đợt 8 code + đóng `[M1]/[M2]` + kiểm `2,498` ca Qdrant (`ready 0/0/0`).
 - `e_review_giao_trinh_dot8.md` — Review chéo 3 vòng giáo trình Đợt 8 (`ready 0/0/0`, `0` từ `"cờ"`).
 - `TONG_HOP.md` — Báo cáo tổng hợp ngày 29/11/2026 này.
+
+---
+
+## 5. Tổng kết Đợt 9 (Vá P0/P1, Bảo mật, UX, `lap_lich_tu_do` & `hermes-agent` — `18:16 29/11/2026`)
+
+- **Xác minh đầu vào & dọn 7 nhánh cũ:** đã tiếp nhận `KET_QUA_6_2_SOL_SAU_DOT8.md`, đối chiếu trên code thật, xoá 7 nhánh Đợt 6–8 đã gộp (local & `origin`), giữ `main` + `9` nhánh hồ sơ; Qdrant `9.540` điểm & `17 passed` sạch trước–sau dọn nhánh (`data/dot9_chuan_bi_2026-11-29/CHUAN_BI_0D_VA_RA_SOAT_DON_DEP.md`).
+- **Cổng `0 USD` (`eval`) — BỎ đúng hai phần không đạt:**
+  - `Mảnh 2a (Alias)`: chỉ cứu `1/158` (`case 120` < ngưỡng `>= 3`), `two_branch` tăng `p95 +92,76%` (`37,01 → 71,34 ms`) ⇒ **BỎ** (`DEM_ALIAS_0D.md`).
+  - `Nhịp 2c (I1/I2)`: `0/86` lỗi giá/giờ ở `short_verdict` và `0/1.077` `lam_thay + nhieu_y` ⇒ **BỎ** (`DEM_NHIP2BC_0D.md`).
+- **Nghiên cứu `NousResearch/hermes-agent` (`hermes`, `0 USD`):** phân tích đọc-chỉ (`HERMES_AGENT_PHAN_TICH.md`), rút ra 2 lớp chặn nhẹ đưa vào code Đợt 9 (`dau_vao_model` chuẩn hoá delimiter + ký tự ẩn/bidi/TAG `U+E0000–U+E007F`; `_link_sach` chặn `::ffff:`, CGNAT `100.64.0.0/10`, AWS IMDSv6 `fd00:ec2::254`) và 4 bài học thiết kế đưa vào giáo trình.
+- **Code Đợt 9 (`main @ e192cb78`, `54` file):**
+  - **Nhịp 1:** `lich_rev` chống xuất/Sổ tay lệch lịch cũ (`409 lich_da_cu`) + UI lịch cũ chỉ đọc; `kiem_muc_web` kiểm số tiền/con số theo từng `[w n]` mỗi đoạn + chặn URL IP nội bộ; bỏ `"chưa kiểm"` khỏi giao diện → **"Tham khảo thêm từ web"**; vá thông báo `409` & 4 lỗi state UI; `17` test bẫy unit (`test_dot9_bao_mat_harness.py`) + `3/3` cặp live `#18–#20` (`$0,000635`); CLI `ops.preflight` (`7/7 OK`).
+  - **Nhịp 2b (`lap_lich_tu_do: true`):** `llm/lap_lich_tu_do.py` + `LapLichTuDoCard` nối `CanonicalItinerary` — `47 passed` (`0 USD`), `25/25` bẫy/ca âm, hash `5d98febf3b4cb472` khớp 100%, `16/16` live `gpt-6-luna` (`0/6` kích nhầm, `0` commit chưa xác nhận, `p50=1.409ms / p95=1.856ms`, `$0,003264`), Playwright `1536×695` & `390×844` đạt.
+  - **Quét `57` file `load_settings`/`create_app` trên Qdrant `:6335` (`0 USD`):** `1.464 passed` (`test_dot6_local.py` đã vá `8 passed`, `test_ho_so_chu_de.py` chạy riêng `13 passed`).
+- **Giáo trình Đợt 9 (`main @ 151494a3`, `38` file):** cập nhật 37 file `bai_hoc/giao_trinh/` (`0` từ `"cờ"`), đóng `2 major + 2 minor` sau review `verifier`.
+- **Báo cáo Đợt 9 cùng ngày:**
+  - `b_dot9_nhip1.md`, `b_dot9_nhip2.md` — Backend Nhịp 1 & Nhịp 2b + `hermes` + sửa `test_dot6_local.py`.
+  - `c_dot9_nhip1.md`, `c_dot9_nhip2.md` — Frontend Nhịp 1 & Nhịp 2b (`LapLichTuDoCard`, UI fixes).
+  - `v_review_dot9_backend.md`, `v_review_dot9_frontend.md`, `v_review_dot9_backend_nhip2.md`, `v_review_dot9_frontend_nhip2.md`, `v_review_dot9_final.md`, `v_review_dot9_docs.md` — toàn bộ lượt review độc lập đạt READY.
