@@ -21,14 +21,28 @@ const KHONG_CO_CHU_DE = "khong_co_chu_de";
 
 // Trạng thái sống ở App: danh sách chủ đề tải MỘT lần; hồ sơ đang đọc giữ qua các lần đổi trang (bấm lại cùng chủ đề đang có thì không dựng lại).
 export function useHoSo() {
-  const [ds, setDs] = useState(null);       // null = chưa tải · [] = tải lỗi / rỗng
+  const [ds, setDs] = useState(null);       // null = chưa tải · [] = rỗng
+  const [dsLoi, setDsLoi] = useState(false);
+  const [dsDangTai, setDsDangTai] = useState(false);
   const [st, setSt] = useState(BAN_DAU);
-  const huy = useRef(null), daTai = useRef(false);
-  const taiDs = useCallback(() => {
-    if (daTai.current) return;
-    daTai.current = true;
-    fetch("/api/ho_so/chu_de").then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then(d => setDs(Array.isArray(d.chu_de) ? d.chu_de : [])).catch(() => setDs([]));
+  const huy = useRef(null), trangThaiRef = useRef("chua");
+  const taiDs = useCallback((ep = false) => {
+    if (trangThaiRef.current === "dang") return;
+    if (!ep && trangThaiRef.current === "xong") return;
+    trangThaiRef.current = "dang";
+    setDsDangTai(true);
+    setDsLoi(false);
+    fetch("/api/ho_so/chu_de")
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then(d => {
+        trangThaiRef.current = "xong";
+        setDs(Array.isArray(d.chu_de) ? d.chu_de : []);
+      })
+      .catch(() => {
+        trangThaiRef.current = "loi";
+        setDsLoi(true);
+      })
+      .finally(() => setDsDangTai(false));
   }, []);
   const tao = useCallback(async ma => {
     huy.current?.abort();
@@ -61,7 +75,7 @@ export function useHoSo() {
       if (e.name !== "AbortError") loi("mang", null);
     }
   }, []);
-  return { ds, taiDs, ...st, tao };
+  return { ds, dsLoi, dsDangTai, taiDs, ...st, tao };
 }
 
 const hrefChuDe = ma => `#/kham-pha/chu-de/${encodeURIComponent(ma)}`;
@@ -98,9 +112,9 @@ function OChuDe({ c }) {
   );
 }
 
-// Dải ở đầu trang Khám phá: vài chủ đề + lối sang lưới đủ. Chưa tải xong / không có chủ đề ⇒ không vẽ gì (trang Khám phá như cũ).
+// Dải ở đầu trang Khám phá: vài chủ đề + lối sang lưới đủ. Chưa tải xong / không có chủ đề ⇒ không vẽ gì; lỗi ⇒ cho bấm tải lại.
 export function DaiChuDe({ hoSo, tieuDe = "Đọc theo chủ đề" }) {
-  useEffect(() => { hoSo.taiDs(); }, [hoSo]);
+  useEffect(() => { hoSo.taiDs(); }, [hoSo.taiDs]);
   const ds = hoSo.ds || [];
   // rải qua các nhóm: lấy chủ đề đầu tiên của mỗi lĩnh vực trước, đủ bốn thẻ
   const chon = useMemo(() => {
@@ -108,6 +122,19 @@ export function DaiChuDe({ hoSo, tieuDe = "Đọc theo chủ đề" }) {
     for (const c of ds) if (!thay.has(lvChuDe(c)) && anhChuDe(c, 1).length) { thay.add(lvChuDe(c)); dau.push(c); }
     return [...dau, ...ds.filter(c => !dau.includes(c))].slice(0, 4);
   }, [ds]);
+  if (hoSo.dsLoi && !chon.length) {
+    return (
+      <section className="hs-dai" aria-labelledby="hs-dai-h">
+        <div className="hs-dai-dau">
+          <h2 id="hs-dai-h" className="hs-dai-h">{tieuDe}</h2>
+          <p className="hs-dai-p">Chưa tải được danh sách chủ đề.</p>
+          <button type="button" className="nut nut-phu nhan-nut mt-2" disabled={hoSo.dsDangTai} onClick={() => hoSo.taiDs(true)}>
+            {hoSo.dsDangTai ? "Đang tải…" : "Tải lại danh sách"}
+          </button>
+        </div>
+      </section>
+    );
+  }
   if (!chon.length) return null;
   return (
     <section className="hs-dai" aria-labelledby="hs-dai-h">
@@ -123,7 +150,7 @@ export function DaiChuDe({ hoSo, tieuDe = "Đọc theo chủ đề" }) {
 
 // Trang lưới `#/kham-pha/chu-de`
 export function LuoiChuDe({ hoSo }) {
-  useEffect(() => { hoSo.taiDs(); }, [hoSo]);
+  useEffect(() => { hoSo.taiDs(); }, [hoSo.taiDs]);
   const ds = hoSo.ds;
   return (
     <>
@@ -137,12 +164,21 @@ export function LuoiChuDe({ hoSo }) {
         </div>
       </section>
       <div className="khung hs-than">
-        <div className="hs-luoi" aria-busy={ds === null}>
-          {ds === null
+        <div className="hs-luoi" aria-busy={hoSo.dsDangTai || (ds === null && !hoSo.dsLoi)}>
+          {hoSo.dsLoi && !ds?.length ? null
+            : ds === null
             ? Array.from({ length: 8 }, (_, i) => <div key={i} className="hs-the hs-the-cho" aria-hidden="true" />)
             : ds.map((c, i) => <TheChuDe key={c.ma} c={c} n={i % 4} />)}
         </div>
-        {ds && ds.length === 0 && <p className="kp2-rong" role="status">Chưa tải được danh sách chủ đề — thử tải lại trang.</p>}
+        {hoSo.dsLoi && !ds?.length && (
+          <div className="kp2-rong" role="alert">
+            <p>Chưa tải được danh sách chủ đề.</p>
+            <button type="button" className="nut nut-phu nhan-nut mt-3" disabled={hoSo.dsDangTai} onClick={() => hoSo.taiDs(true)}>
+              {hoSo.dsDangTai ? "Đang tải…" : "Tải lại danh sách"}
+            </button>
+          </div>
+        )}
+        {!hoSo.dsLoi && ds && ds.length === 0 && <p className="kp2-rong" role="status">Hiện chưa có chủ đề nào.</p>}
         <p className="ds-ghi">Danh sách chủ đề và các bài của mỗi chủ đề do chương trình chọn từ kho; trợ lý chỉ gom và viết lại từ các bài đó.</p>
       </div>
     </>

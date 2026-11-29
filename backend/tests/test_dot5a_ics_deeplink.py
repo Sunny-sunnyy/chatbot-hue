@@ -197,7 +197,8 @@ def test_ics_v2_rfc5545_single_time_all_day_lodging_and_safety():
     ci, co = events[3], events[4]
     assert ci["DTSTART;TZID=Asia/Ho_Chi_Minh"] == "20261210T140000" and ci["DTEND;TZID=Asia/Ho_Chi_Minh"] == "20261210T150000"
     assert co["DTSTART;TZID=Asia/Ho_Chi_Minh"] == "20261211T110000" and co["DTEND;TZID=Asia/Ho_Chi_Minh"] == "20261211T120000"
-    assert "chưa kiểm giá\\, phòng trống" in ci["DESCRIPTION"] and "chưa kiểm giá\\, phòng trống" in co["DESCRIPTION"]
+    assert "Hãy xác nhận giờ\\, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng." in ci["DESCRIPTION"]
+    assert "Hãy xác nhận giờ\\, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng." in co["DESCRIPTION"]
     assert ci["DESCRIPTION"].startswith(thoat_ics(tt.CAU_BAO_LU))
 
     # 6. Mục buổi tối 1 mốc giờ mặc định 60 phút
@@ -254,7 +255,7 @@ def test_ics_route_respects_flag_and_blocks_missing_date():
     r_ok = client.get("/api/lich/ics", cookies={"conversation_id": cid})
     assert r_ok.status_code == 200 and r_ok.headers["content-type"].startswith("text/calendar")
     events = _validate_rfc5545(r_ok.text)
-    assert any("Nhận phòng gợi ý" in e["SUMMARY"] for e in events)
+    assert any("Gợi ý giờ nhận phòng" in e["SUMMARY"] for e in events)
 
 
 def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():

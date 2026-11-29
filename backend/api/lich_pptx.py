@@ -233,7 +233,7 @@ def dung_pptx(trang: list[dict], thu_muc_anh: Path) -> bytes:
 # Đợt 5 — Phần A: `.pptx` v2 (3 bảng màu · 9 layout · `pptx_fit` 3 tầng · center-crop Pillow · 0 chữ ghi công ảnh)
 # =====================================================================================================================================
 
-DISCLAIMER_O_DAU = "Gợi ý theo vị trí và hạng — chưa kiểm giá, phòng trống."
+DISCLAIMER_O_DAU = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
 _MUC_TOI_DA_V2 = 6  # ngày > 6 điểm tự tách thành Phần 1 / Phần 2 để không bóp khung chữ
 
 
@@ -317,7 +317,9 @@ def _slides_chung(canonical: dict, theme_id: str, slides: list[dict], ngay_tao: 
             idxs = list(range(min(3, len(co_so_goc))))
         co_so_chon = [co_so_goc[i] for i in idxs]
         disclaimer = o_dau.get("nhan") or DISCLAIMER_O_DAU
-        if "chưa kiểm giá, phòng trống" not in disclaimer:
+        if "chưa kiểm" in disclaimer.lower():
+            disclaimer = DISCLAIMER_O_DAU
+        elif DISCLAIMER_O_DAU not in disclaimer:
             disclaimer = f"{disclaimer} — {DISCLAIMER_O_DAU}"
         slides.append({
             "kieu": "o_dau",

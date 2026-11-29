@@ -44,7 +44,7 @@ export function GioiThieu({ tinhNang, daCo, muc }) {
     ...(tinhNang?.lich_trinh_bieu_mau ? [[IC.lich, "Lên kế hoạch", "Chọn số ngày, người đi cùng, sở thích; trợ lý xếp lịch theo buổi từ các điểm có trong kho."
       // .ics nằm trong lịch bản 2 (`LichV2.jsx`) ⇒ chỉ hứa khi server bật lịch bản 2
       + (tinhNang?.len_ke_hoach_v2 ? " Đã chọn ngày đi thì tải lịch về lịch điện thoại (.ics)." : "")]] : []),
-    ...(tinhNang?.tra_web ? [[IC.web, "Tra thêm trên web", "Khi kho không có, trợ lý tra web một lần và để riêng phần đó dưới nhãn “Từ web (chưa kiểm)”."]] : []),
+    ...(tinhNang?.tra_web ? [[IC.web, "Tham khảo thêm từ web", "Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tra web và đưa đường dẫn để bạn đọc thêm."]] : []),
     ...(tinhNang?.thoi_tiet ? [[IC.troi, "Thời tiết Huế", "Thời tiết hôm nay ở trang chủ; hỏi trợ lý “mai trời thế nào” để có dự báo tới 7 ngày, kèm nguồn."]] : []),
     ...(anh ? [[IC.anh, "Hỏi bằng ảnh", "Gửi ảnh kèm câu hỏi; trợ lý đoán nơi hoặc món trong ảnh (có thể sai) rồi trả lời ngay từ kho; đoán chưa đúng thì bấm “Hỏi lại với” tên khác dưới câu trả lời, hoặc tự gõ tên."]] : []),
     ...(tinhNang?.so_tay ? [[IC.soTay, "Sổ tay cho chuyến đi", "Tổng hợp lịch trình bạn đã lập thành cuốn sổ tay gọn gàng: điểm nên xem, giờ mở cửa, giá vé và lưu ý cần nhớ, in hoặc lưu PDF được."]] : []),

@@ -49,7 +49,7 @@ CO_SUA_LICH_TAT = {"sua_lich_v2": False, "sua_lich_chua_ho_tro": False, "sua_lic
                    "sua_lich_them_day": False, "sua_lich_them_khu": False, "sua_lich_them_han_che": False, "sua_lich_hoi_truoc": False,
                    "sua_lich_hoan_tac": False, "xuat_nang_cao": False, "slide_designer": False,
                    "goi_y_mua_nang": False, "so_sanh_diem_den": False,
-                   "tinh_ve_tham_quan": False, "goi_y_luu_tru": False}
+                   "tinh_ve_tham_quan": False, "goi_y_luu_tru": False, "lap_lich_tu_do": False}
 BANG = nap_bang_lich(SETTINGS)
 ON = AssistantFlags(tim_them=True, lich_trinh=True, bang_lich=BANG)
 OFF = AssistantFlags(tim_them=True)

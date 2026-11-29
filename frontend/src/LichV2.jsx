@@ -158,15 +158,15 @@ let HOAN_TAC = null;
 export function batHoanTac(goi) { HOAN_TAC = typeof goi === "function" ? goi : null; }
 const HOAN_TAC_HOP_LE = h => h && typeof h.nhan === "string" && h.nhan.length > 0 && h.nhan.length <= 60 && typeof h.ma === "string" && /^[0-9a-f]{6,32}$/.test(h.ma);
 function NutHoanTac({ hoanTac }) {
-  const [tt, setTt] = useState({ dang: false, loi: "" });
+  const [tt, setTt] = useState({ dang: false, loi: "", hetHieuLuc: false });
   async function bam() {
-    setTt({ dang: true, loi: "" });
+    setTt({ dang: true, loi: "", hetHieuLuc: false });
     const kq = await HOAN_TAC(hoanTac.ma);
-    if (!kq.ok) setTt({ dang: false, loi: kq.cau || "Chưa hoàn tác được." });
+    if (!kq.ok) setTt({ dang: false, loi: kq.cau || "Chưa hoàn tác được.", hetHieuLuc: !!kq.hetHieuLuc });
   }
   return (
     <p className="lkh-hoan-tac">
-      <button type="button" className="chip chip-sm" disabled={tt.dang || !!tt.loi} onClick={bam}>{tt.dang ? "Đang hoàn tác…" : hoanTac.nhan}</button>
+      <button type="button" className="chip chip-sm" disabled={tt.dang || tt.hetHieuLuc} onClick={bam}>{tt.dang ? "Đang hoàn tác…" : hoanTac.nhan}</button>
       {tt.loi && <span role="status">{tt.loi}</span>}
     </p>
   );
@@ -194,7 +194,7 @@ function ThayDoi({ thayDoi, onAsk, onMo = null, hoanTac = null }) {
 
 // `gon` (khung trợ lý nổi): lượt sửa bằng lời chỉ hiện khối thay đổi + nút mở cả lịch — khung nổi hẹp, vẽ lại cả lịch mỗi lượt đẩy khối
 // "Đã đổi" xuống dưới mép (tự thử 16/11); trang Lên kế hoạch đã có cột lịch theo bản sửa.
-export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null }) {
+export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true }) {
   const [moRong, setMoRong] = useState(false);
   const lich = turn.lichV2;
   if (gon && !moRong && Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0) {
@@ -267,8 +267,17 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
       {xong && (
         <div className="lich">
           <LuuLich getText={() => vanBanLich(turn, boMaTrichDan(turn.text || ""), [])} />
-          <NutIcs lich={lich} cau={cau} anToan={turn.noticeAnToan} turnKey={turn.key} />
-          {XUAT_LICH && turn.key !== "mau" && <XuatLich />}
+          {laLichHienHanh ? (
+            <>
+              <NutIcs lich={lich} cau={cau} anToan={turn.noticeAnToan} turnKey={turn.key} />
+              {XUAT_LICH && turn.key !== "mau" && <XuatLich lichRev={lich.lich_rev} />}
+            </>
+          ) : (
+            <>
+              {XUAT_LICH && turn.key !== "mau" && <NutInLich />}
+              <p className="text-sm text-muted lkh-lich-cu">Lịch cũ — xem lịch đang dùng ở cuối</p>
+            </>
+          )}
           {onEditPlan && <button type="button" className="retry" onClick={() => onEditPlan(null, turn.truong)}>Sửa — điền lại biểu mẫu</button>}
         </div>
       )}
@@ -276,7 +285,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
   );
 }
 
-// Gợi ý nơi ở (B, cờ `luu_tru_lich`): khối do CODE chọn (khu cả chuyến, ≤ 5 cơ sở, lý do, nhãn "chưa kiểm giá"). Link tìm phòng kiểm theo
+// Gợi ý nơi ở (B, cờ `luu_tru_lich`): khối do CODE chọn (khu cả chuyến, ≤ 5 cơ sở, lý do, nhãn xác nhận trên trang đặt phòng). Link tìm phòng kiểm theo
 // allowlist 3 sàn OTA qua `linkPhongHopLe(url)` (kiểm cả phía trình duyệt ở LichV2, ChoO, chat), mở tab mới khi bấm; không giá, không "còn phòng".
 export const LINK_TIM_PHONG = "https://www.booking.com/searchresults.html?ss=";
 export const LINK_TIM_PHONG_HOSTS = new Set(["www.booking.com", "www.agoda.com", "www.traveloka.com"]);
@@ -315,7 +324,7 @@ export function HoiPhongNut({ mau }) {
 // Ảnh cơ sở lưu trú (14/11): chỉ file tự host dưới /anh/khach_san/ (server kiểm lúc khởi động; ảnh "không chắc" không có trong bảng); 0 chữ ghi công.
 const ANH_KS = "/anh/khach_san/";
 const anhKsHopLe = a => typeof a === "string" && a.startsWith(ANH_KS) && a.endsWith(".jpg") && !a.includes("..");
-// Quán ăn gợi ý (cờ `quan_lich`, code chọn ≤ 2 quán cùng cụm ≤ 2 km): quán kho ⇒ "Đọc bài"; nguồn mở ⇒ nhãn "chưa kiểm" + link bản đồ.
+// Quán ăn gợi ý (cờ `quan_lich`, code chọn ≤ 2 quán cùng cụm ≤ 2 km): quán kho ⇒ "Đọc bài"; nguồn mở ⇒ nhãn nguồn mở + link bản đồ.
 // Link chỉ nhận đúng gốc bản đồ của lịch (như link điểm); không giờ / giá / điện thoại.
 // Ảnh nhỏ cạnh tên quán (C 14/11 tối): quán kho ⇒ ảnh Khám phá của bài (`anhBai.js`, bỏ ảnh `kc`); quán ngoài kho ⇒ ảnh tự host `anh/quan/<mã>` do server gửi
 // (chỉ nhận đúng mẫu tên đó). Không ảnh ⇒ không vẽ gì; không ghi công (User 14/11).
@@ -351,6 +360,8 @@ function AnUong({ an }) {
 function NoiO({ o }) {
   const ds = (o.co_so || []).filter(c => c.ten);
   if (!ds.length) return null;
+  const nhanO = o.nhan || "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng.";
+  const nhacO = /trang đặt phòng/i.test(nhanO) ? nhanO : `${nhanO} Xem giá và phòng còn trống trên trang đặt phòng.`;
   return (
     <section className="lkh-o" aria-label="Nơi ở gợi ý">
       <p className="lkh-o-h">Nơi ở gợi ý: khu {o.ten_khu}</p>
@@ -374,7 +385,7 @@ function NoiO({ o }) {
           </span>
         </li>
       ))}</ul>
-      <p className="lkh-o-nhan">{o.nhan} Nguồn: {o.nguon}.</p>
+      <p className="lkh-o-nhan">{nhacO} Nguồn: {o.nguon}.</p>
       {typeof o.khu === "string" && /^[a-z_]+$/.test(o.khu) && <p className="lkh-o-them"><a href={`#/cho-o/${o.khu}`}>Xem thêm chỗ ở khu này</a></p>}
     </section>
   );
@@ -384,16 +395,22 @@ function NoiO({ o }) {
 // Lịch không có ngày đi ⇒ không đoán ngày: thay nút bằng dòng nhắc.
 function NutIcs({ lich, cau, anToan, turnKey = null }) {
   const [bao, setBao] = useState("");
+  const [dang, setDang] = useState(false);
   const coNgay = lich.ngay.every(ng => ng.ngay_thang);
   if (!coNgay) return <p className="lkh-ics-nhac">Chọn ngày đi ở biểu mẫu để thêm lịch vào lịch điện thoại.</p>;
   async function taiIcs() {
+    if (dang) return;
     if (XUAT_NANG_CAO && turnKey !== "mau") {
+      setDang(true);
       setBao("Đang tạo file .ics…");
       try {
-        const r = await fetch("/api/lich/ics", { credentials: "same-origin" });
+        const icsUrl = lich?.lich_rev ? `/api/lich/ics?rev=${encodeURIComponent(lich.lich_rev)}` : "/api/lich/ics";
+        const r = await fetch(icsUrl, { credentials: "same-origin" });
         if (!r.ok) {
           const loi = await r.json().catch(() => null);
-          setBao(loi?.error?.message || "Chưa tạo được tệp .ics.");
+          setBao(loi?.error?.message || (r.status === 409
+            ? "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
+            : "Chưa tạo được tệp .ics."));
           return;
         }
         const url = URL.createObjectURL(await r.blob());
@@ -402,10 +419,12 @@ function NutIcs({ lich, cau, anToan, turnKey = null }) {
         a.download = "lich-trinh-hue.ics";
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setBao("Đã tạo file .ics v2 (giờ Việt Nam).");
+        setBao("Mở tệp vừa tải để thêm vào ứng dụng lịch.");
         return;
       } catch {
-        // rơi về bản dựng tại trình duyệt nếu mạng lỗi
+        // rơi về bản dựng tại trình duyệt nếu mạng lỗi (KHÔNG rơi khi server trả lỗi HTTP như 409)
+      } finally {
+        setDang(false);
       }
     }
     const sach = Object.fromEntries(Object.entries(cau || {}).map(([k, v]) => [k, boMaTrichDan(v)]));
@@ -417,11 +436,11 @@ function NutIcs({ lich, cau, anToan, turnKey = null }) {
     a.download = "lich-trinh-hue.ics";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setBao(`Đã tạo ${kq.soSuKien} sự kiện${kq.soBo ? ` (${kq.soBo} điểm không có giờ cụ thể nên không thêm)` : ""}.`);
+    setBao("Mở tệp vừa tải để thêm vào ứng dụng lịch.");
   }
   return (
     <span className="lkh-ics">
-      <button type="button" className="retry" onClick={taiIcs}>Thêm vào lịch (.ics)</button>
+      <button type="button" className="retry" disabled={dang} onClick={taiIcs}>Tải tệp lịch</button>
       <span className="text-sm text-muted" role="status">{bao}</span>
     </span>
   );
@@ -448,68 +467,90 @@ const THEME_OPTIONS = [
   ["co_do_hien_dai", "Cố đô hiện đại"],
 ];
 
-function XuatLich() {
+function inTheLich(nutEl) {
+  const the = nutEl?.closest(".lich-v2");
+  if (!the) return;
+  the.classList.add("lkh-dang-in");
+  document.documentElement.classList.add("in-lich");
+  const xong = () => { the.classList.remove("lkh-dang-in"); document.documentElement.classList.remove("in-lich"); window.removeEventListener("afterprint", xong); };
+  window.addEventListener("afterprint", xong);
+  // ảnh `loading="lazy"` dưới màn hình đầu chưa tải ⇒ bản in thiếu ảnh: tải hết ảnh của thẻ rồi mới mở khung in (chờ tối đa 4 giây)
+  const anh = [...the.querySelectorAll("img")];
+  anh.forEach(i => { i.loading = "eager"; });
+  const cho = Promise.all(anh.map(i => (i.complete ? Promise.resolve() : i.decode().catch(() => {}))));
+  Promise.race([cho, new Promise(r => setTimeout(r, 4000))]).then(() => window.print());
+}
+
+function NutInLich() {
+  const ref = useRef(null);
+  return <button ref={ref} type="button" className="retry lkh-nut-in" onClick={() => inTheLich(ref.current)}>In / Lưu PDF</button>;
+}
+
+function XuatLich({ lichRev = null }) {
   const [bao, setBao] = useState("");
+  const [dang, setDang] = useState(null);  // null | "fast" | "ai"
   const [themeId, setThemeId] = useState("di_san_tram");
   const ref = useRef(null);
-  function inLich() {
-    const the = ref.current?.closest(".lich-v2");
-    if (!the) return;
-    the.classList.add("lkh-dang-in");
-    document.documentElement.classList.add("in-lich");
-    const xong = () => { the.classList.remove("lkh-dang-in"); document.documentElement.classList.remove("in-lich"); window.removeEventListener("afterprint", xong); };
-    window.addEventListener("afterprint", xong);
-    // ảnh `loading="lazy"` dưới màn hình đầu chưa tải ⇒ bản in thiếu ảnh: tải hết ảnh của thẻ rồi mới mở khung in (chờ tối đa 4 giây)
-    const anh = [...the.querySelectorAll("img")];
-    anh.forEach(i => { i.loading = "eager"; });
-    const cho = Promise.all(anh.map(i => (i.complete ? Promise.resolve() : i.decode().catch(() => {}))));
-    Promise.race([cho, new Promise(r => setTimeout(r, 4000))]).then(() => window.print());
-  }
   async function taiPptx(useAi = false) {
+    if (dang) return;
+    setDang(useAi ? "ai" : "fast");
     setBao(useAi ? "Đang thiết kế slide AI…" : "Đang tạo file…");
     try {
-      const getUrl = SLIDE_DESIGNER ? `/api/lich/pptx?theme=${encodeURIComponent(themeId)}` : "/api/lich/pptx";
+      const params = new URLSearchParams();
+      if (SLIDE_DESIGNER) params.set("theme", themeId);
+      if (lichRev) params.set("rev", lichRev);
+      const qs = params.toString();
+      const getUrl = qs ? `/api/lich/pptx?${qs}` : "/api/lich/pptx";
       const r = useAi
         ? await fetch("/api/lich/pptx", {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ theme_id: themeId }),
+            body: JSON.stringify({ theme_id: themeId, ...(lichRev ? { rev: lichRev } : {}) }),
           })
         : await fetch(getUrl, { credentials: "same-origin" });
       if (!r.ok) {
         const loi = await r.json().catch(() => null);
-        setBao(loi?.error?.message || "Chưa tải được file — thử lại sau.");
+        setBao(loi?.error?.message || (r.status === 409
+          ? "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
+          : "Chưa tải được file — thử lại sau."));
         return;
       }
+      const slideSource = r.headers.get("X-Slide-Source");
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement("a");
       a.href = url;
       a.download = "lich-trinh-hue.pptx";
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setBao("Đã tải lich-trinh-hue.pptx (lịch mới nhất của cuộc trò chuyện).");
+      if (useAi && slideSource === "code") {
+        setBao("Đã tải lich-trinh-hue.pptx (bản theo mẫu — thiết kế AI tạm chưa tạo được).");
+      } else {
+        setBao("Đã tải lich-trinh-hue.pptx.");
+      }
     } catch {
       setBao("Chưa tải được file — kiểm tra mạng rồi thử lại.");
+    } finally {
+      setDang(null);
     }
   }
   return (
     <span className="lkh-xuat" ref={ref}>
-      <button type="button" className="retry lkh-nut-in" onClick={inLich}>In / Lưu PDF</button>
+      <button type="button" className="retry lkh-nut-in" onClick={() => inTheLich(ref.current)}>In / Lưu PDF</button>
       {SLIDE_DESIGNER && (
-        <select className="lkh-theme-chon" aria-label="Phong cách slide" value={themeId} onChange={e => setThemeId(e.target.value)}>
+        <select className="lkh-theme-chon" aria-label="Phong cách slide" value={themeId} disabled={!!dang} onChange={e => setThemeId(e.target.value)}>
           {THEME_OPTIONS.map(([id, ten]) => <option key={id} value={id}>{ten}</option>)}
         </select>
       )}
       {SLIDE_DESIGNER_AI ? (
         <>
-          <button type="button" className="retry" onClick={() => taiPptx(false)}>Tải PowerPoint nhanh</button>
-          <button type="button" className="retry" onClick={() => taiPptx(true)}>Tải PowerPoint AI (~15–20s)</button>
+          <button type="button" className="retry" disabled={!!dang} onClick={() => taiPptx(false)}>Tải PowerPoint nhanh</button>
+          <button type="button" className="retry" disabled={!!dang} onClick={() => taiPptx(true)}>Tải PowerPoint AI (~15–20s)</button>
         </>
       ) : (
-        <button type="button" className="retry" onClick={() => taiPptx(false)}>Tải PowerPoint</button>
+        <button type="button" className="retry" disabled={!!dang} onClick={() => taiPptx(false)}>Tải PowerPoint</button>
       )}
-      {MO_SO_TAY && <button type="button" className="retry lkh-nut-so-tay" onClick={MO_SO_TAY}>Sổ tay cho chuyến đi</button>}
+      {MO_SO_TAY && <button type="button" className="retry lkh-nut-so-tay" disabled={!!dang} onClick={() => MO_SO_TAY(lichRev)}>Sổ tay cho chuyến đi</button>}
       <span className="text-sm text-muted" role="status">{bao}</span>
     </span>
   );

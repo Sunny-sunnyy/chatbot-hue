@@ -69,7 +69,7 @@ export const WEB_SANITIZE_OPTIONS = {
   ALLOWED_ATTR: SANITIZE_OPTIONS.ALLOWED_ATTR.filter(attr => attr !== "href"),
 };
 
-// B6 D6 + cổng D1: mục "Từ web (chưa kiểm)" — chữ đã qua kiểm cuối của server; mã [w n] bỏ khỏi chữ (nguồn web liệt kê ngay dưới).
+// B6 D6 + cổng D1: mục "Tham khảo thêm từ web" — chữ đã qua kiểm cuối của server; mã [w n] bỏ khỏi chữ (nguồn web liệt kê ngay dưới).
 export function renderWebHtml(raw) {
   const text = raw.replace(WEB_CITATION_SHOWN, "").replace(WEB_CITATION_TAIL, "");
   return DOMPurify.sanitize(marked.parse(text), WEB_SANITIZE_OPTIONS);

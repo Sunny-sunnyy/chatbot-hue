@@ -21,14 +21,17 @@ const BAN_DAU = { pha: "chua", danY: null, muc: {}, xong: null, loi: null };
 export function useSoTay() {
   const [st, setSt] = useState(BAN_DAU);
   const huy = useRef(null);
-  const tao = useCallback(async () => {
+  const tao = useCallback(async (rev = null) => {
     huy.current?.abort();
     const dk = new AbortController();
     huy.current = dk;
     setSt({ ...BAN_DAU, pha: "dang" });
     const loi = (ma, cau) => setSt(s => ({ ...s, pha: "loi", loi: { ma, cau } }));
     try {
-      const r = await fetch("/api/so_tay", { method: "POST", credentials: "same-origin", signal: dk.signal });
+      const url = typeof rev === "string" && rev
+        ? `/api/so_tay?rev=${encodeURIComponent(rev)}`
+        : "/api/so_tay";
+      const r = await fetch(url, { method: "POST", credentials: "same-origin", signal: dk.signal });
       if (!r.ok) {
         const than = await r.json().catch(() => null);
         return loi(than?.error?.code || String(r.status), than?.error?.message || null);
@@ -302,8 +305,10 @@ export function SoTay({ soTay }) {
           )}
           <div className="st-nut">
             {pha === "xong" && <button type="button" className="nut st-nut-sang" onClick={inSoTay}>In / Lưu PDF</button>}
-            <a className="nut st-nut-vien" href="#/len-ke-hoach">Về lịch</a>
-            {(pha === "xong" || pha === "loi") && loi?.ma !== KHONG_CO_LICH && <button type="button" className="nut st-nut-vien" onClick={tao}>Dựng lại</button>}
+            {!(pha === "loi" && loi?.ma === KHONG_CO_LICH) && <a className="nut st-nut-vien" href="#/len-ke-hoach">Về lịch</a>}
+            {(pha === "xong" || pha === "loi") && loi?.ma !== KHONG_CO_LICH && loi?.ma !== "lich_da_cu" && (
+              <button type="button" className="nut st-nut-vien" onClick={() => tao()}>Dựng lại</button>
+            )}
           </div>
         </div>
       </header>
@@ -312,8 +317,10 @@ export function SoTay({ soTay }) {
         <div className="khung">
           <div className="st-bao" role="alert">
             {loi.ma === KHONG_CO_LICH
-              ? <><p><b>Lịch của bạn không còn được giữ.</b> Sổ tay viết từ lịch đang có trong cuộc trò chuyện; lịch chỉ được giữ một lúc và mất khi trang được mở lại.</p>
-                  <a className="nut nut-chinh" href="#/len-ke-hoach">Xếp lại lịch</a></>
+              ? <><p><b>Bạn cần một lịch để tạo sổ tay.</b> Sổ tay viết từ lịch đang có trong cuộc trò chuyện; lịch chỉ được giữ một lúc và mất khi trang được mở lại.</p>
+                  <a className="nut nut-chinh" href="#/len-ke-hoach">Tạo lịch mới</a></>
+              : loi.ma === "lich_da_cu"
+              ? <p><b>Lịch này đã cũ.</b> {loi.cau || "Bạn vừa tạo hoặc sửa lịch mới. Hãy mở sổ tay từ lịch đang hiện ở cuối."}</p>
               : <p><b>Sổ tay chưa viết xong.</b> {loi.cau || "Kết nối bị gián đoạn hoặc hệ thống đang bận."} {ds.length > 0 ? "Các mục đã viết vẫn ở bên dưới." : ""} Bấm “Dựng lại” để thử lần nữa.</p>}
           </div>
         </div>

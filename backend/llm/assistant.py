@@ -53,6 +53,18 @@ from llm import the_noi as thn
 from llm import tinh_ve as tv
 from llm.danh_sach import CAU_DANH_SACH, hoi_ve_mot_noi, xin_danh_sach
 from llm.len_lich import CAU_DAN_TRANG, nho_len_lich
+from llm.lap_lich_tu_do import (
+    _CUOI_HOI,
+    _LIEN_TU,
+    _VE_HOI,
+    _la_ve_hoi,
+    chuan_hoa_nhap,
+    co_the_lap_lich,
+    doc_so_ngay_tiep,
+    gan_so_ngay_nhap,
+    so_y,
+    so_y_gpt6,
+)
 from llm.luu_y_nguon import dong_tam_ngung, nhan_nguon
 from llm.do_so import do_ngay_di
 from llm.hoi_lai import TRUONG_THEO_LOAI, the_hoi_lai
@@ -354,6 +366,8 @@ class AssistantFlags:
     tro_ly_cau_noi_gpt6: bool = False
     noi_dung_dai_gpt6: bool = False
     ho_so_muc_reasoning: str = "low"
+    # Đợt 9 Nhịp 2b (mặc định TẮT tới khi vượt cổng đo): lập lịch từ câu gõ tự do trong chat nối `CanonicalItinerary` qua thẻ nháp SSE `lap_lich_nhap`
+    lap_lich_tu_do: bool = False
 
     def __post_init__(self) -> None:
         if self.tinh_ve_tham_quan and not self.tim_them:
@@ -411,6 +425,8 @@ class AssistantFlags:
             raise ValueError("assistant.len_ke_hoach_v2 needs assistant.lich_trinh_bieu_mau: true and the v2 table (assistant.lich_trinh_bang_v2)")
         if self.sua_lich_v2 and not self.len_ke_hoach_v2:
             raise ValueError("assistant.sua_lich_v2 needs assistant.len_ke_hoach_v2: true")
+        if self.lap_lich_tu_do and not self.len_ke_hoach_v2:
+            raise ValueError("assistant.lap_lich_tu_do needs assistant.len_ke_hoach_v2: true")
         if self.sua_lich_chua_ho_tro and not self.sua_lich_v2:
             raise ValueError("assistant.sua_lich_chua_ho_tro needs assistant.sua_lich_v2: true")
         if self.sua_lich_doi_cho_code and not self.sua_lich_chua_ho_tro:
@@ -589,7 +605,10 @@ class AnswerTrace:
     # Sửa lịch bản 2: `lich_luu` = lịch đã lưu của cuộc (route nạp khi cờ bật); `sua_chon` = {cu, moi} khi người dùng bấm nút thẻ chọn;
     # `sua` = kết quả áp của lượt (số đếm cho log — không chữ)
     lich_luu: dict | None = None
+    rev_lich_cu: str | None = None
     sua_chon: dict | None = None
+    nhap_lap_lich_truoc: dict | None = None  # Đợt 9 Nhịp 2b: nháp `thieu_ngay` từ lượt liền trước (route đọc-là-xoá từ kho cuộc)
+    lap_lich_nhap: dict | None = None  # Đợt 9 Nhịp 2b: tải sự kiện SSE `lap_lich_nhap` trả về giao diện xác nhận (chưa lưu lịch)
     # cờ `sua_lich_them_khong_the`: câu code đã gợi ý ở lượt ngay trước (route nạp) · câu code gợi ý ở lượt này (route nhớ cho đúng một lượt kế)
     goi_y_sua: tuple = ()
     goi_y_moi: tuple = ()
@@ -1795,7 +1814,7 @@ def _chan_doan_viet_lai(citation_error: CitationIntegrityError | None, n_nguon: 
     if msg == "lodging availability without source":
         return (
             "Lưu ý sửa lỗi (bản nháp trước trượt kiểm tình trạng phòng): không khẳng định tình trạng còn/hết phòng, "
-            "chỉ nêu gợi ý vị trí và nhãn chưa kiểm giá, phòng trống."
+            "chỉ nêu gợi ý theo vị trí và hạng sao, đồng thời mời người dùng xem giá và phòng còn trống trên trang đặt phòng."
         )
     if msg == "lodging price without source":
         return (
@@ -2633,35 +2652,7 @@ def _con_la_y_thieu(giu: str) -> bool:
 # 21/11/2026 (phiên đo đếm, 0 đồng): "bao xa" chưa được coi là từ hỏi ⇒ câu "A đến B bao xa, vào đó có mất vé không" đếm MỘT ý ⇒ không dùng lời dặn theo ý
 # ⇒ cả hai model từ chối cả câu. Thêm "bao xa", "thì sao" và "ai" CHỈ trong cụm hỏi hẹp ("thờ ai", "do ai", "là ai", "của ai"). KHÔNG nhận "ai" / "sao" trần,
 # kể cả ở cuối vế: review cùng ngày đặt 12 câu một ý sau khi đọc khuôn ⇒ 7 câu bị đếm nhầm ("khách sạn 4 sao, …", "nhà không có ai, …").
-_VE_HOI = re.compile(r"(?<!\w)(bao nhiêu|gì|nào|đâu|mấy|bao lâu|bao xa|bao giờ|khi nào|tại sao|vì sao|thế nào|ra sao|thì sao|(?:là|do|thờ|của) ai)(?!\w)", re.IGNORECASE)
-_CUOI_HOI = re.compile(r"(?<!\w)(không|chưa|nhỉ|vậy|hả)\s*$", re.IGNORECASE)
-_LIEN_TU = re.compile(r"\s+(?:và|còn|với)\s+", re.IGNORECASE)
-
-
-def _la_ve_hoi(v: str) -> bool:
-    return bool(_VE_HOI.search(v) or _CUOI_HOI.search(v))
-
-
-def so_y(cau: str) -> int:
-    """Vòng 2 (b): số vế hỏi của câu người dùng — tách theo , ; ? rồi theo "và / còn / với"; một vế là ý hỏi khi có từ hỏi hoặc kết thúc bằng
-    tiểu từ hỏi. Tách theo liên từ (14/11 chiều: câu "… mấy giờ và gần đó có … nào không?" đếm 1 ⇒ bị từ chối cả câu) chỉ thêm vế khi chính
-    phần đó có từ hỏi ⇒ "bún bò và bánh khoái giá bao nhiêu" vẫn là 1. Đếm thiếu ⇒ về luật cũ (an toàn)."""
-    return sum(_la_ve_hoi(p) for v in re.split(r"[,;?]", cau) if v.strip() for p in _LIEN_TU.split(v))
-
-
-_CUOI_HOI_GPT6 = re.compile(r"(?<!\w)(không|ko|k|hok|chưa|nhỉ|vậy|hả)\s*$", re.IGNORECASE)
-
-
-def so_y_gpt6(cau: str) -> int:
-    """Đợt 8 (`dinh_tuyen_gpt6`): nhận thêm tiểu từ hỏi gõ tắt (`ko`/`k`/`hok`) và >= 2 câu kết thúc bằng `?`
-    (giữ nguyên `so_y` khi cờ tắt)."""
-    c = sum(
-        bool(_VE_HOI.search(p) or _CUOI_HOI_GPT6.search(p))
-        for v in re.split(r"[,;?]", cau) if v.strip()
-        for p in _LIEN_TU.split(v)
-    )
-    q_parts = [p.strip() for p in cau.split("?")[:-1] if p.strip()]
-    return max(c, len(q_parts)) if len(q_parts) >= 2 else c
+# `_VE_HOI`, `_CUOI_HOI`, `_LIEN_TU`, `_la_ve_hoi`, `so_y`, `so_y_gpt6` được nhập từ `llm.lap_lich_tu_do` ở đầu file (dùng chung không lặp logic).
 
 
 SO_DOAN_MOI_VE = 2  # cờ `tim_theo_ve`: số đoạn đầu lấy từ lần tìm riêng của mỗi vế hỏi (đếm 0 đồng 21/11: 2, 3, 4 đoạn mỗi vế cho cùng kết quả)
@@ -2792,12 +2783,69 @@ async def _web_stream(query: str, generator, trace: AnswerTrace, flags: Assistan
         await cong_web(query, generator, trace, tim_web, flags)
 
 
+def _co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """Cổng 0 USD trước khi trích tham số lập lịch tự do (Đợt 9 Nhịp 2b — cờ `lap_lich_tu_do`)."""
+    if not flags.lap_lich_tu_do or trace.bieu_mau or trace.truong is not None or trace.sua_chon is not None:
+        return False
+    if _luot_bao_lu(query, trace.history):
+        return False
+    if flags.noi_that_lam_thay and nho_lam_thay(query) is not None:
+        return False
+    if trace.nhap_lap_lich_truoc is not None and doc_so_ngay_tiep(query) is not None:
+        return True
+    return co_the_lap_lich(query, co_lich_cu=trace.lich_luu is not None)
+
+
+async def _thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """Thử nhánh lập lịch tự do (0 USD ghép ngày tiếp hoặc 1 lần gọi Structured Output). Trả True khi đã đặt `trace.lap_lich_nhap`."""
+    if not _co_the_thu_lap_lich(query, trace, flags):
+        return False
+    co_lich_cu = trace.lich_luu is not None
+    so_ngay_tiep = doc_so_ngay_tiep(query) if trace.nhap_lap_lich_truoc is not None else None
+    if so_ngay_tiep is not None:
+        payload = gan_so_ngay_nhap(
+            trace.nhap_lap_lich_truoc,
+            so_ngay_tiep,
+            so_thich_hien=flags.so_thich_hien,
+            co_lich_cu=co_lich_cu,
+            rev_lich_cu=trace.rev_lich_cu,
+        )
+        if payload is not None:
+            trace.lap_lich_nhap = payload
+            _set_fixed(trace, "", "lap_lich_nhap")
+            return True
+    if generator is None:
+        return False
+    started = time.perf_counter()
+    call_log = CallLog()
+    try:
+        out = await generator.trich_lap_lich_tu_do(query, today=today_line(), call_log=call_log)
+    except (GenerationError, TimeoutError):
+        out = None
+    finally:
+        trace.routing_ms = elapsed_ms(started)
+        record_llm_calls(trace, call_log.calls, "lap_lich_tu_do")
+    payload = chuan_hoa_nhap(
+        out,
+        so_thich_hien=flags.so_thich_hien,
+        co_lich_cu=co_lich_cu,
+        rev_lich_cu=trace.rev_lich_cu,
+    )
+    if payload is None:
+        return False
+    trace.lap_lich_nhap = payload
+    _set_fixed(trace, "", "lap_lich_nhap")
+    return True
+
+
 async def answer_turn(query: str, retrieval_service, context_builder, generator, trace: AnswerTrace, flags: AssistantFlags,
                       recorder=None, tim_web=None) -> None:
     """Một lượt không stream (`POST /api/chat`, `answer_case`): luật khẩn cấp ⇒ định tuyến ⇒ trả lời theo tuyến ⇒ cổng web (B6; `tim_web` do route
     truyền, None ⇒ không tra). Lỗi như `answer_query`. Lượt biểu mẫu (D3) ⇒ `answer_bieu_mau` (không định tuyến, không web)."""
     if trace.bieu_mau:
         await answer_bieu_mau(query, retrieval_service, context_builder, generator, trace, flags)
+        return
+    if await _thu_lap_lich_tu_do(query, generator, trace, flags):
         return
     await _pick_route(query, generator, trace, flags)
     if trace.fixed_outcome is not None:
@@ -3063,7 +3111,7 @@ def _chu_giu_lai(trace: AnswerTrace, giu: str, da_noi_dau: bool) -> str:
 
 _SPEC_END = object()  # dấu hết hàng đợi của phần chạy trước (#6)
 # Trường của trace do route đặt **trước** khi gọi lõi (chat.py `_start_conversation`, `_model_query`) — phần chạy trước phải nhận đủ (B161 M-1)
-ROUTE_INPUTS = ("history", "truong", "search_query", "bao_lu_lan_dau")
+ROUTE_INPUTS = ("history", "truong", "search_query", "bao_lu_lan_dau", "nhap_lap_lich_truoc", "rev_lich_cu")
 
 
 TEN_CHAY_LAI = "chay_lai_khong_dap"  # tên mục `trace.tools` của lượt đã chạy lại (sổ số đo: chỉ tên + đầu lời lỗi của lần đầu do code đặt, không chữ)
@@ -3125,6 +3173,11 @@ async def _luot_stream(query: str, retrieval_service, context_builder, generator
     đầu vào hai lần gọi model không phụ thuộc tuyến). Sự kiện của (ii) giữ trong hàng đợi tới khi có tuyến:
     `tro_ly_hue` ⇒ xả hàng đợi, gộp trace phụ vào trace chính (D1); tuyến khác ⇒ huỷ (ii), bỏ trace phụ, đi đường của tuyến đó (D2, D3).
     B6: (ii) **không** tra web (chưa biết tuyến — câu trò chuyện không được ra Serper); cổng web chạy trên trace chính **sau khi gộp**."""
+    if _co_the_thu_lap_lich(query, trace, flags):
+        if not (trace.nhap_lap_lich_truoc is not None and doc_so_ngay_tiep(query) is not None) and generator is not None:
+            yield "status", {"stage": "routing"}
+        if await _thu_lap_lich_tu_do(query, generator, trace, flags):
+            return
     if flags.sua_lich_v2 and trace.lich_luu is not None and not trace.bieu_mau and generator is not None:
         async for event in _sua_song_song(query, retrieval_service, context_builder, generator, trace, flags, recorder, tim_web):
             yield event
