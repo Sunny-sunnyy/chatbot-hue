@@ -317,7 +317,9 @@ def _slides_chung(canonical: dict, theme_id: str, slides: list[dict], ngay_tao: 
             idxs = list(range(min(3, len(co_so_goc))))
         co_so_chon = [co_so_goc[i] for i in idxs]
         disclaimer = o_dau.get("nhan") or DISCLAIMER_O_DAU
-        if "giá và phòng còn trống" not in disclaimer:
+        if "chưa kiểm" in disclaimer.lower():
+            disclaimer = DISCLAIMER_O_DAU
+        elif DISCLAIMER_O_DAU not in disclaimer:
             disclaimer = f"{disclaimer} — {DISCLAIMER_O_DAU}"
         slides.append({
             "kieu": "o_dau",

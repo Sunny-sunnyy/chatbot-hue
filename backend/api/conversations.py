@@ -5,6 +5,7 @@ không gửi lại "trợ lý đã nói…" (chỗ cài lệnh, spec §3). Hết
 ≤ 1.500 token lịch sử (bỏ lượt cũ nhất trước, không tóm tắt). Không ghi đĩa, không log chữ / mã cuộc. Khởi động lại server ⇒ mất hết.
 Không khoá: hai yêu cầu cùng cuộc chạy song song thì lượt xong sau ghi sau (một người dùng — spec §7).
 """
+import copy
 import re
 import secrets
 import time
@@ -101,6 +102,7 @@ class Conversation:
     goi_y_sua: tuple = ()  # cờ `sua_lich_them_khong_the`: câu sửa lịch code vừa gợi ý ("thay Y bằng X") — sống đúng MỘT lượt, không chữ người dùng / model
     slide_cache: dict[tuple[str, str], dict] = field(default_factory=dict)  # Đợt 5A: cache (itinerary_hash, theme_id) -> SlideDesignResult deck
     lich_rev: str | None = None  # Đợt 9 P0: mã phiên bản lịch hiện hành của cuộc, đổi sau mỗi lần lưu / sửa / hoàn tác
+    nhap_lap_lich: dict | None = None  # Đợt 9 Nhịp 2b (`lap_lich_tu_do`): nháp thiếu `so_ngay` sống đúng 1 lượt kế
 
 
 def dau_lich(luu: dict) -> str:
@@ -214,6 +216,19 @@ class ConversationStore:
         if conversation is not None:
             conversation.goi_y_sua = tuple(goi_y)
 
+    def lay_nhap_lap_lich(self, conversation_id: str | None) -> dict | None:
+        """Nháp lập lịch tự do ở lượt liền trước (thiếu `so_ngay`) — ĐỌC LÀ XOÁ: chỉ sống đúng một lượt kế."""
+        conversation = self._items.get(conversation_id)
+        if conversation is None or conversation.expires_at <= self._clock():
+            return None
+        nhap, conversation.nhap_lap_lich = conversation.nhap_lap_lich, None
+        return nhap
+
+    def luu_nhap_lap_lich(self, conversation_id: str | None, nhap: dict | None) -> None:
+        conversation = self._items.get(conversation_id)
+        if conversation is not None and conversation.expires_at > self._clock():
+            conversation.nhap_lap_lich = copy.deepcopy(nhap) if isinstance(nhap, dict) else None
+
     def luu_lich(self, conversation_id: str | None, lich: dict, truoc: dict | None = None, dong: tuple = ()) -> str | None:
         """Ghi lịch mới nhất của cuộc (thay lịch cũ); cuộc hết hạn ⇒ không ghi. Cùng hạn với lịch sử (30 phút từ lượt cuối).
         `truoc` (công tắc `sua_lich_hoan_tac`, chỉ lượt SỬA đổi được lịch đưa): bản lưu ngay trước lượt này + `dong` = các dòng \"đã làm\" của lượt ⇒ giữ
@@ -230,6 +245,7 @@ class ConversationStore:
             rev = secrets.token_hex(6)
         conversation.lich = lich
         conversation.lich_rev = rev
+        conversation.nhap_lap_lich = None
         conversation.slide_cache.clear()
         return rev
 
@@ -246,6 +262,7 @@ class ConversationStore:
             lich = {**lich, "an_toan": hien_tai["an_toan"]}
         conversation.lich, conversation.lich_truoc, conversation.sua_truoc, conversation.goi_y_sua = lich, None, (), ()  # gợi ý của lượt sửa đó hết nghĩa
         conversation.lich_rev = secrets.token_hex(6)
+        conversation.nhap_lap_lich = None
         conversation.slide_cache.clear()
         return lich, dong
 
