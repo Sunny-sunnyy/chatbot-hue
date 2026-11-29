@@ -701,3 +701,26 @@ def test_model_chosen_storm_turn_gets_the_fixed_sentence_not_model_text():
     asyncio.run(cong_web(cau, gen, trace, serper()))
     assert calls == [] and (trace.web["outcome"], trace.web["text"]) == ("thien_tai", tw.THIEN_TAI_TEXT)
     assert [s["id"] for s in trace.web["nguon"]][:2] == ["nchmf", "lu_quet"]
+
+
+def test_p1_5_money_range_and_unnegated_mien_phi():
+    assert tw._so_tien_chuan("Vé khoảng 100–200 nghìn") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw._so_tien_chuan("Vé 100-200k") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw._so_tien_chuan("Vé 100.000–200.000đ") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw._chuoi_so("Vé 100–200 nghìn đồng") == set()
+    assert tw._chuoi_so("Vé 100.000–200.000đ") == set()
+    assert tw._chuoi_so("Mở cửa 7:00-17:00 hằng ngày") == {"7", "17"}
+
+    so_co_gia = [{"id": 1, "title": "Đại Nội Huế", "link": "https://a.vn", "snippet": "Giá vé người lớn 200.000đ."}]
+    assert tw.kiem_muc_web("Giá vé từ 100–200k (thực tế 200.000đ) [w1].", so_co_gia, luu_tru=False) == ["tien_ngoai_trich"]
+    so_khoang = [{"id": 1, "title": "Dịch vụ A", "link": "https://a.vn", "snippet": "Giá khoảng 100.000–200.000đ."}]
+    assert tw.kiem_muc_web("Mức giá từ 100–200 nghìn [w1].", so_khoang, luu_tru=False) == []
+
+    # Miễn phí bịa khi nguồn có giá > 0 và không có dấu miễn phí
+    assert tw.kiem_muc_web("Vé vào cửa miễn phí [w1].", so_co_gia, luu_tru=False) == ["mien_phi_ngoai_trich"]
+    # Phủ định 'không miễn phí' không bị gắn cờ giả
+    assert tw.kiem_muc_web("Vé vào cửa không miễn phí, giá 200.000đ [w1].", so_co_gia, luu_tru=False) == []
+    # Nguồn thật sự ghi miễn phí / free / 0đ => cho qua
+    for marker in ("Miễn phí cho trẻ em, người lớn 200.000đ.", "Entry free on holidays, normal 200.000đ.", "Ngày lễ 0đ, ngày thường 200.000đ."):
+        so_ok = [{"id": 1, "title": "Đại Nội", "link": "https://a.vn", "snippet": marker}]
+        assert tw.kiem_muc_web("Ngày lễ vào cửa miễn phí [w1].", so_ok, luu_tru=False) == []

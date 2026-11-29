@@ -3,6 +3,7 @@
 Server KHÔNG nhận dữ liệu lịch nào từ trình duyệt: lịch lấy từ trạng thái server đã lưu cho cuộc trò chuyện (`store.lay_lich(cookie)`),
 dựng lại bằng đúng các hàm của lượt trả lời (`dung_lich`, `gan_o_an`). Lịch hết hạn (30 phút) / cuộc chưa có lịch ⇒ 404 có lời, không dựng file rỗng.
 """
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -29,16 +30,43 @@ KIEU_ICS = "text/calendar; charset=utf-8"
 CAU_HET_HAN = "Chưa có lịch để tải hoặc lịch đã hết hạn — bấm Lên kế hoạch để tạo lại rồi tải."
 CAU_THIEU_NGAY_DI = "Lịch chưa có ngày đi — hãy chọn ngày đi ở biểu mẫu hoặc nhắn ngày khởi hành để tải file .ics."
 CAU_LICH_DA_CU = "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
+_SEM_PPTX = asyncio.Semaphore(2)
 
 
-def kiem_tra_rev(store, cid: str | None, rev: str | None):
+async def _chay_pptx(fn, *args) -> bytes:
+    """Chạy dựng file `.pptx` trong thread và giới hạn số việc đồng thời để giữ RAM/CPU."""
+    async with _SEM_PPTX:
+        return await asyncio.to_thread(fn, *args)
+
+
+def kiem_tra_rev(store, cid: str | None, rev: str | None, *, hien_hanh: str | None = None):
     """Nếu caller gửi `rev` mà khác `lich_rev` hiện hành trong kho ⇒ trả 409 `lich_da_cu`; không gửi `rev` ⇒ tương thích ngược."""
-    if rev is None or store is None or not hasattr(store, "lay_lich_rev"):
+    if rev is None:
         return None
-    hien_hanh = store.lay_lich_rev(cid)
+    if hien_hanh is None:
+        if store is None or not hasattr(store, "lay_lich_rev"):
+            return None
+        hien_hanh = store.lay_lich_rev(cid)
     if hien_hanh is not None and rev != hien_hanh:
         return error_response(409, "lich_da_cu", CAU_LICH_DA_CU)
     return None
+
+
+def _lay_lich_va_kiem_rev(store, cid: str | None, rev: str | None):
+    """Đọc `(luu, lich_rev)` cùng một thời điểm khoá trạng thái rồi kiểm tra `rev` nếu caller có truyền."""
+    if store is None:
+        return None, error_response(404, "khong_co_lich", CAU_HET_HAN)
+    if hasattr(store, "lay_lich_va_rev"):
+        luu, hien_hanh = store.lay_lich_va_rev(cid)
+    else:
+        luu = store.lay_lich(cid)
+        hien_hanh = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
+    if luu is None:
+        return None, error_response(404, "khong_co_lich", CAU_HET_HAN)
+    loi_rev = kiem_tra_rev(store, cid, rev, hien_hanh=hien_hanh)
+    if loi_rev is not None:
+        return None, loi_rev
+    return luu, None
 
 
 def lich_tu_luu(luu: dict, flags) -> tuple[dict, dict]:
@@ -111,8 +139,9 @@ async def _tao_pptx_v2(request: Request, luu: dict, flags, *, theme_id: str | No
     ngay_tao = f"{hom_nay.day}/{hom_nay.month}/{hom_nay.year}"
     deck = _gan_ngay_tao(deck, ngay_tao)
     layouts_hdr = ",".join(dict.fromkeys(s.get("layout_id", "") for s in (deck or {}).get("slides", []) if s.get("layout_id")))
+    pptx_bytes = await _chay_pptx(dung_pptx_v2, deck, THU_MUC_ANH)
     return Response(
-        dung_pptx_v2(deck, THU_MUC_ANH),
+        pptx_bytes,
         media_type=KIEU_PPTX,
         headers={
             "Content-Disposition": 'attachment; filename="lich-trinh-hue.pptx"',
@@ -131,10 +160,7 @@ async def tai_pptx(request: Request, theme: str | None = Query(default=None, max
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
     cid = request.cookies.get(CONVERSATION_COOKIE)
-    luu = store.lay_lich(cid) if store is not None else None
-    if luu is None:
-        return error_response(404, "khong_co_lich", CAU_HET_HAN)
-    loi_rev = kiem_tra_rev(store, cid, rev)
+    luu, loi_rev = _lay_lich_va_kiem_rev(store, cid, rev)
     if loi_rev is not None:
         return loi_rev
     if getattr(flags, "slide_designer", False):
@@ -142,7 +168,8 @@ async def tai_pptx(request: Request, theme: str | None = Query(default=None, max
     lich, cau = lich_tu_luu(luu, flags)
     hom_nay = tt.hom_nay_vn()
     trang = trang_lich(lich, cau, ngay_tao=f"{hom_nay.day}/{hom_nay.month}/{hom_nay.year}", an_toan=luu.get("an_toan"))
-    return Response(dung_pptx(trang, THU_MUC_ANH), media_type=KIEU_PPTX,
+    pptx_bytes = await _chay_pptx(dung_pptx, trang, THU_MUC_ANH)
+    return Response(pptx_bytes, media_type=KIEU_PPTX,
                     headers={"Content-Disposition": 'attachment; filename="lich-trinh-hue.pptx"', "Cache-Control": "no-store", "X-Slide-Source": "code"})
 
 
@@ -154,11 +181,6 @@ async def tai_pptx_thong_minh(request: Request, rev: str | None = Query(default=
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     if not bool((getattr(flags, "slide_designer_cfg", None) or {}).get("use_llm", False)):
         return error_response(409, "slide_ai_disabled", "Chế độ thiết kế slide AI hiện đang tắt — hãy dùng Tải PowerPoint nhanh.")
-    store = getattr(state, "conversations", None)
-    cid = request.cookies.get(CONVERSATION_COOKIE)
-    luu = store.lay_lich(cid) if store is not None else None
-    if luu is None:
-        return error_response(404, "khong_co_lich", CAU_HET_HAN)
     theme_id = None
     body_rev = None
     try:
@@ -170,7 +192,9 @@ async def tai_pptx_thong_minh(request: Request, rev: str | None = Query(default=
                 body_rev = str(body["rev"])
     except Exception:
         theme_id = None
-    loi_rev = kiem_tra_rev(store, cid, body_rev if body_rev is not None else rev)
+    store = getattr(state, "conversations", None)
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    luu, loi_rev = _lay_lich_va_kiem_rev(store, cid, body_rev if body_rev is not None else rev)
     if loi_rev is not None:
         return loi_rev
     return await _tao_pptx_v2(request, luu, flags, theme_id=theme_id)
@@ -184,10 +208,7 @@ def tai_ics(request: Request, rev: str | None = Query(default=None, max_length=6
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
     cid = request.cookies.get(CONVERSATION_COOKIE)
-    luu = store.lay_lich(cid) if store is not None else None
-    if luu is None:
-        return error_response(404, "khong_co_lich", CAU_HET_HAN)
-    loi_rev = kiem_tra_rev(store, cid, rev)
+    luu, loi_rev = _lay_lich_va_kiem_rev(store, cid, rev)
     if loi_rev is not None:
         return loi_rev
     if not luu.get("ngay_di"):

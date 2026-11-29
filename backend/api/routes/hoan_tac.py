@@ -31,14 +31,22 @@ def hoan_tac(body: HoanTac, request: Request):
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
     cid = request.cookies.get(CONVERSATION_COOKIE)
-    ra = store.hoan_tac(cid, body.ma) if store is not None else None
-    if ra is None:
+    if store is None:
         return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
-    luu, dong = ra
+    if hasattr(store, "hoan_tac_voi_rev"):
+        ra = store.hoan_tac_voi_rev(cid, body.ma)
+        if ra is None:
+            return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
+        luu, dong, rev = ra
+    else:
+        ra_cu = store.hoan_tac(cid, body.ma)
+        if ra_cu is None:
+            return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
+        luu, dong = ra_cu
+        rev = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
     cau = CAU_DA_HOAN_TAC.format(dong=" ".join(dong))
     store.append(cid, CAU_HOI, "", f"{GHI_CHU_SUA_DAU}{cau}]")
     lich, cau_muc = lich_tu_luu(luu, flags)
-    rev = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
     if rev:
         lich["lich_rev"] = rev
     # `lich`: đối tượng lịch như thẻ của một lượt lịch (không `thay_doi`, không `hoan_tac`, số nguồn của mục là null, không dòng dự báo); `cau_muc`: câu tả theo mã mục

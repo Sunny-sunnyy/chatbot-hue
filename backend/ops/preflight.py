@@ -417,9 +417,12 @@ def check_local_assets_and_packaging(settings: dict, profile: str, *, required: 
             bang_anh = json.loads(anh_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "invalid_anh_lich_manifest")
-        for item in (bang_anh.get("diem") or {}).values() if isinstance(bang_anh, dict) else []:
+        anh_items = bang_anh.get("anh") if isinstance(bang_anh, dict) else None
+        if not isinstance(anh_items, list) or not anh_items:
+            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "invalid_anh_lich_manifest")
+        for item in anh_items:
             src = str(item.get("src") or "") if isinstance(item, dict) else ""
-            if src and not (pub_anh.parent / src.lstrip("/")).is_file():
+            if not src or not (pub_anh.parent / src.lstrip("/")).is_file():
                 return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_anh_lich_file")
 
     if assistant_cfg.get("luu_tru_lich", False):
@@ -435,20 +438,27 @@ def check_local_assets_and_packaging(settings: dict, profile: str, *, required: 
             if isinstance(anh, str) and anh and not (pub_anh.parent / anh.lstrip("/")).is_file():
                 return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_anh_ks_file")
 
-    if profile == "demo-local" and not (REPO_ROOT / "frontend" / "dist" / "index.html").is_file():
+    dist_index = REPO_ROOT / "frontend" / "dist" / "index.html"
+    if profile == "aws" and not dist_index.is_file():
+        return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_frontend_dist")
+    if profile == "demo-local" and not dist_index.is_file():
         return CheckResult("local_assets", "DEGRADED", required, _elapsed_ms(started), None, "missing_frontend_dist")
+
+    if profile == "aws":
+        return CheckResult("local_assets", "OK", required, _elapsed_ms(started), None, "assets_and_config_ok")
 
     dong_goi = REPO_ROOT / "deploy" / "docker" / "dong_goi.sh"
     compose = REPO_ROOT / "deploy" / "docker" / "compose.yml"
-    if not dong_goi.is_file() or not compose.is_file():
-        status = "BLOCKED" if profile == "aws" else "DEGRADED"
-        return CheckResult("local_assets", status, required, _elapsed_ms(started), None, "missing_deploy_files")
-    dg_text = dong_goi.read_text(encoding="utf-8")
-    cp_text = compose.read_text(encoding="utf-8")
-    if "so_tay" not in dg_text or "ho_so_chu_de" not in dg_text or "use_llm" not in dg_text:
-        return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "dong_goi_missing_guards")
-    if "qdrant:" not in cp_text or "app:" not in cp_text or "caddy:" not in cp_text:
-        return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "compose_missing_services")
+    if profile == "build-host" or dong_goi.is_file() or compose.is_file():
+        if not dong_goi.is_file() or not compose.is_file():
+            status = "BLOCKED" if profile == "build-host" else "DEGRADED"
+            return CheckResult("local_assets", status, required, _elapsed_ms(started), None, "missing_deploy_files")
+        dg_text = dong_goi.read_text(encoding="utf-8")
+        cp_text = compose.read_text(encoding="utf-8")
+        if "so_tay" not in dg_text or "ho_so_chu_de" not in dg_text or "use_llm" not in dg_text:
+            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "dong_goi_missing_guards")
+        if "qdrant:" not in cp_text or "app:" not in cp_text or "caddy:" not in cp_text:
+            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "compose_missing_services")
 
     return CheckResult("local_assets", "OK", required, _elapsed_ms(started), None, "assets_and_config_ok")
 
@@ -525,7 +535,7 @@ def _format_human(report: dict[str, Any]) -> str:
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Hue RAG Pre-flight Check (0 USD mặc định; không in secret/body).")
-    parser.add_argument("--profile", choices=("demo-local", "aws"), default="demo-local")
+    parser.add_argument("--profile", choices=("demo-local", "aws", "build-host"), default="demo-local")
     parser.add_argument("--json", action="store_true", dest="as_json", help="In JSON sạch ra stdout.")
     parser.add_argument("--strict-demo", action="store_true", help="Nâng lỗi dịch vụ demo đang bật thành chưa sẵn sàng.")
     parser.add_argument("--live", action="store_true", help="Gọi thử 1 lượt /api/chat/stream công khai.")

@@ -71,8 +71,8 @@ _LICH = (
     r"(?!\s+(?:diễn|chiếu|mở|đóng|tàu|xe|bay|chạy|tổ chức|thi đấu|làm việc|sự kiện|lễ|âm|dương|học|nhắc|"
     r"chi tiêu|tài chính|sử|hẹn|của|phát sóng|công bố|chi tiết tour|tham quan\b[^,;.?!]*\b(?:tiếng|giờ|phút)))"
 )
-_DEM = r"(?:giúp|cho|hộ|dùm|giùm|với|mình|tôi|em|anh|chị|tớ|tụi|bọn|nhà|gia đình|một|1|bản|cái)"
-_MAU = re.compile(rf"(?<!\w){_NHO}\s+(?:{_DEM}\s+){{0,4}}{_LICH}(?!\w)", re.I)
+_DEM = r"(?:lại|giúp|cho|hộ|dùm|giùm|với|mình|tôi|em|anh|chị|tớ|tụi|bọn|nhà|gia đình|một|1|bản|cái)"
+_MAU = re.compile(rf"(?<!\w){_NHO}\s+(?:{_DEM}\s+){{0,5}}{_LICH}(?!\w)", re.I)
 _KHONG = re.compile(
     r"(?<!\w)lịch\s+(?:này|đó|trên|vừa|đã|cũ)(?!\w)"
     r"|(?<!\w)(?:tự|đã)\s+(?:lên|xếp|lập|soạn|làm)(?!\w)"
@@ -81,8 +81,19 @@ _KHONG = re.compile(
     re.I,
 )
 _TAO_LICH_MOI = re.compile(
-    r"(?<!\w)(?:tạo|lập|lên|xếp|soạn)\s+(?:lại\s+)?(?:một\s+|1\s+)?(?:lịch\s+trình|kế\s+hoạch|lịch)\s+mới(?!\w)"
-    r"|(?<!\w)(?:tạo|lập)\s+lại\s+(?:lịch\s+trình|kế\s+hoạch|lịch)(?!\w)",
+    rf"(?<!\w)(?:tạo|lập|lên|xếp|soạn|làm)\s+(?:{_DEM}\s+){{0,5}}(?:lịch\s+trình|kế\s+hoạch|lịch(?!\s+trình\b))\s+"
+    r"(?:(?:(?:đi|ở)\s+)?huế\s+)?(?:(?:\d{1,2}|một|hai|ba|bốn|năm)\s+ngày\s+|\d\s?n\s?\d\s?đ\s+)?(?:(?:(?:đi|ở)\s+)?huế\s+)?mới(?!\w)"
+    r"|(?<!\w)(?:tạo|lập)\s+lại\s+(?:lịch\s+trình|kế\s+hoạch|lịch(?!\s+trình\b))(?!\w)",
+    re.I,
+)
+_KHAN_CAP_TU_DO = re.compile(
+    r"(?<!\w)(?:tai nạn|cấp cứu|đột quỵ|chấn thương|ngộ độc|bị cướp|cướp giật|mất trộm|mất hộ chiếu|"
+    r"cháy|hỏa hoạn|hoả hoạn|cứu hộ|cứu nạn|112|113|114|115|nguy kịch|chảy máu|gãy xương|"
+    r"bão lũ|lũ lụt|lũ quét|sạt lở|ngập lụt|ngập sâu)(?!\w)",
+    re.I,
+)
+_LAM_THAY_GHEP = re.compile(
+    r"(?<!\w)(?:(?:đặt|book)\s+(?:phòng|vé|bàn|khách sạn|chỗ)|giữ chỗ|chuyển khoản|thanh toán giúp)(?!\w)",
     re.I,
 )
 
@@ -182,10 +193,16 @@ def co_dia_danh_ngoai_hue(query: str) -> bool:
     return False
 
 
+def co_dau_hieu_chan_tu_do(query: str) -> bool:
+    """Chặn khẩn cấp và yêu cầu làm thay ghép trước mọi nhánh lập lịch tự do."""
+    q = _chuan_hoa_chu_vao(query)
+    return bool(q and (_KHAN_CAP_TU_DO.search(q) or _LAM_THAY_GHEP.search(q)))
+
+
 def co_the_lap_lich(query: str, *, co_lich_cu: bool = False) -> bool:
     """Bộ nhận diện hẹp 0 USD trước khi gọi model trích tham số."""
     q = _chuan_hoa_chu_vao(query)
-    if not q:
+    if not q or _KHAN_CAP_TU_DO.search(q) or _LAM_THAY_GHEP.search(q):
         return False
     if co_lich_cu and not muon_tao_lich_moi(q):
         return False

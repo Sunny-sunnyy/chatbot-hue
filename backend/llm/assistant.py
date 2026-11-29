@@ -59,6 +59,7 @@ from llm.lap_lich_tu_do import (
     _VE_HOI,
     _la_ve_hoi,
     chuan_hoa_nhap,
+    co_dau_hieu_chan_tu_do,
     co_the_lap_lich,
     doc_so_ngay_tiep,
     gan_so_ngay_nhap,
@@ -2787,7 +2788,7 @@ def _co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) 
     """Cổng 0 USD trước khi trích tham số lập lịch tự do (Đợt 9 Nhịp 2b — cờ `lap_lich_tu_do`)."""
     if not flags.lap_lich_tu_do or trace.bieu_mau or trace.truong is not None or trace.sua_chon is not None:
         return False
-    if _luot_bao_lu(query, trace.history):
+    if _luot_bao_lu(query, trace.history) or co_dau_hieu_chan_tu_do(query):
         return False
     if flags.noi_that_lam_thay and nho_lam_thay(query) is not None:
         return False

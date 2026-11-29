@@ -200,10 +200,16 @@ async def so_tay(request: Request, rev: str | None = Query(default=None, max_len
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
     cid = request.cookies.get(CONVERSATION_COOKIE)
-    luu = store.lay_lich(cid) if store is not None else None
+    if store is None:
+        luu, rev_hien_tai = None, None
+    elif hasattr(store, "lay_lich_va_rev"):
+        luu, rev_hien_tai = store.lay_lich_va_rev(cid)
+    else:
+        luu = store.lay_lich(cid)
+        rev_hien_tai = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
     if luu is None:
         return error_response(409, "khong_co_lich", CAU_KHONG_CO_LICH)
-    loi_rev = kiem_tra_rev(store, cid, rev)
+    loi_rev = kiem_tra_rev(store, cid, rev, hien_hanh=rev_hien_tai)
     if loi_rev is not None:
         return loi_rev
     chua_san = _retrieval_not_ready(state, None)

@@ -103,7 +103,7 @@ def test_preflight_all_ok_returns_exit_0_and_no_secret_leak():
     env = {"OPENAI_API_KEY": "dummy-openai-token-12345", "SERPER_API_KEY": "dummy-serper-token-67890"}
     report = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             strict_demo=True,
             settings=settings,
             env=env,
@@ -130,7 +130,7 @@ def test_preflight_qdrant_count_mismatch_blocks_with_exit_1():
     env = {"OPENAI_API_KEY": "sk-test", "SERPER_API_KEY": "serper-test"}
     report = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             settings=settings,
             env=env,
             transport=_mock_transport(qdrant_count=9539),
@@ -148,7 +148,7 @@ def test_preflight_serper_skipped_when_disabled_and_strict_demo_upgrades_degrade
 
     non_strict = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             strict_demo=False,
             settings=settings,
             env=env,
@@ -162,7 +162,7 @@ def test_preflight_serper_skipped_when_disabled_and_strict_demo_upgrades_degrade
 
     strict = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             strict_demo=True,
             settings=settings,
             env=env,
@@ -178,7 +178,7 @@ def test_preflight_openai_404_vs_429_quota_and_cli_exit_2(capsys):
 
     r_404 = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             strict_demo=False,
             settings=settings,
             env=env,
@@ -191,7 +191,7 @@ def test_preflight_openai_404_vs_429_quota_and_cli_exit_2(capsys):
 
     r_quota = asyncio.run(
         pf.run_preflight(
-            profile="aws",
+            profile="build-host",
             settings=settings,
             env=env,
             transport=_mock_transport(openai_status=429, openai_body={"error": {"code": "insufficient_quota"}}),
@@ -203,3 +203,65 @@ def test_preflight_openai_404_vs_429_quota_and_cli_exit_2(capsys):
 
     # CLI lỗi tham số trả exit 2
     assert pf.main(["--profile", "unknown-profile"]) == 2
+
+
+def _seed_local_repo(root, *, with_dist: bool = True, with_deploy: bool = True, manifest: dict | None = None, with_img: bool = True):
+    (root / "backend" / "config").mkdir(parents=True, exist_ok=True)
+    (root / "backend" / "config" / "settings.yaml").write_text("assistant: {}\n", encoding="utf-8")
+    pub_anh = root / "frontend" / "public" / "anh" / "lich"
+    pub_anh.mkdir(parents=True, exist_ok=True)
+    data = {"anh": [{"id_diem": "d1", "src": "/anh/lich/a.jpg"}]} if manifest is None else manifest
+    (pub_anh / "bang_anh.json").write_text(json.dumps(data), encoding="utf-8")
+    if with_img:
+        (pub_anh / "a.jpg").write_bytes(b"fake-jpg")
+    if with_dist:
+        (root / "frontend" / "dist").mkdir(parents=True, exist_ok=True)
+        (root / "frontend" / "dist" / "index.html").write_text("<html></html>", encoding="utf-8")
+    if with_deploy:
+        (root / "deploy" / "docker").mkdir(parents=True, exist_ok=True)
+        (root / "deploy" / "docker" / "dong_goi.sh").write_text("#!/bin/sh\n# so_tay ho_so_chu_de use_llm\n", encoding="utf-8")
+        (root / "deploy" / "docker" / "compose.yml").write_text("services:\n  qdrant: {}\n  app: {}\n  caddy: {}\n", encoding="utf-8")
+
+
+def test_preflight_p1_profiles_and_anh_manifest(tmp_path, monkeypatch):
+    settings = copy.deepcopy(load_settings(validate_private_paths=False))
+    settings["assistant"]["anh_lich"] = True
+    settings["assistant"]["luu_tru_lich"] = False
+    settings["assistant"]["lich_trinh_bang_anh"] = "../frontend/public/anh/lich/bang_anh.json"
+
+    def _check(root, profile: str):
+        monkeypatch.setattr(pf, "REPO_ROOT", root)
+        monkeypatch.setattr(pf, "BACKEND_DIR", root / "backend")
+        return pf.check_local_assets_and_packaging(settings, profile)
+
+    # aws trong ảnh Docker: bắt buộc frontend/dist/index.html, không bắt buộc deploy/compose
+    aws_ok = tmp_path / "aws_ok"
+    _seed_local_repo(aws_ok, with_dist=True, with_deploy=False)
+    r_aws_ok = _check(aws_ok, "aws")
+    assert r_aws_ok.status == "OK" and r_aws_ok.code == "assets_and_config_ok"
+
+    aws_no_dist = tmp_path / "aws_no_dist"
+    _seed_local_repo(aws_no_dist, with_dist=False, with_deploy=True)
+    r_no_dist = _check(aws_no_dist, "aws")
+    assert r_no_dist.status == "BLOCKED" and r_no_dist.code == "missing_frontend_dist"
+
+    # demo-local thiếu dist chỉ DEGRADED
+    r_demo = _check(aws_no_dist, "demo-local")
+    assert r_demo.status == "DEGRADED" and r_demo.code == "missing_frontend_dist"
+
+    # build-host không cần dist nhưng bắt buộc deploy/docker/dong_goi.sh + compose.yml
+    r_bh_ok = _check(aws_no_dist, "build-host")
+    assert r_bh_ok.status == "OK"
+    r_bh_miss = _check(aws_ok, "build-host")
+    assert r_bh_miss.status == "BLOCKED" and r_bh_miss.code == "missing_deploy_files"
+
+    # sai khoá manifest (`diem` thay vì `anh`) hoặc thiếu file ảnh => BLOCKED
+    bad_key = tmp_path / "bad_key"
+    _seed_local_repo(bad_key, with_dist=True, with_deploy=False, manifest={"diem": [{"id_diem": "d1", "src": "/anh/lich/a.jpg"}]})
+    r_bad_key = _check(bad_key, "aws")
+    assert r_bad_key.status == "BLOCKED" and r_bad_key.code == "invalid_anh_lich_manifest"
+
+    miss_img = tmp_path / "miss_img"
+    _seed_local_repo(miss_img, with_dist=True, with_deploy=False, with_img=False)
+    r_miss_img = _check(miss_img, "aws")
+    assert r_miss_img.status == "BLOCKED" and r_miss_img.code == "missing_anh_lich_file"
