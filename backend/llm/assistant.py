@@ -348,6 +348,12 @@ class AssistantFlags:
     # Đợt 6 (28/11/2026, mặc định tắt): công cụ `tinh_ve_va_gio_tham_quan` & `goi_y_luu_tru`.
     tinh_ve_tham_quan: bool = False
     goi_y_luu_tru: bool = False
+    # Đợt 8 (29/11/2026, mặc định tắt trong code; bật 3 cờ thắng ở `settings.yaml`): 8.1a (`dinh_tuyen_gpt6`), 8.1b (`tro_ly_cau_noi_gpt6`),
+    # 8.2 (`noi_dung_dai_gpt6`, `ho_so_muc_reasoning`).
+    dinh_tuyen_gpt6: bool = False
+    tro_ly_cau_noi_gpt6: bool = False
+    noi_dung_dai_gpt6: bool = False
+    ho_so_muc_reasoning: str = "low"
 
     def __post_init__(self) -> None:
         if self.tinh_ve_tham_quan and not self.tim_them:
@@ -449,6 +455,8 @@ class AssistantFlags:
             raise ValueError(f"cong_cong_cu must be 'tu_khoa', 'luon' or 'linh_hoat', got {self.cong_cong_cu!r}")
         if not set(self.len_ke_hoach_o_hien) <= set(O_BIEU_MAU_V2):
             raise ValueError(f"assistant.len_ke_hoach_o_hien must be a subset of {O_BIEU_MAU_V2}")
+        if self.ho_so_muc_reasoning not in ("low", "medium"):
+            raise ValueError(f"assistant.ho_so_muc_reasoning must be 'low' or 'medium', got {self.ho_so_muc_reasoning!r}")
 
     @classmethod
     def from_settings(cls, settings: dict) -> "AssistantFlags":
@@ -472,6 +480,7 @@ class AssistantFlags:
         # công tắc `sua_lich_them_khu` (bản thử): phút đi giữa hai khu không kề cho bộ sửa lịch; tắt ⇒ None ⇒ dấu `khu_them` không có tác dụng
         lt2.dat_phut_khu(lt2.bu_phut_khu(bang_v2, kc.bang_phut(bang_kc)) if values["sua_lich_them_khu"] and bang_kc is not None and bang_v2 is not None else None)
         return cls(**values, lan_tim_dau=str(config.get("lan_tim_dau", "v0")), cong_cong_cu=str(cong.get("cong_cong_cu", "tu_khoa")), so_lan_tim_kho=int(config.get("so_lan_tim_kho", MODEL_SEARCH_LIMIT)),
+                   ho_so_muc_reasoning=str(config.get("ho_so_muc_reasoning", "low")),
                    bang_lich=bang, toa_do_lich=toa_do,
                    du_bao=tt.lay_du_bao if values["thoi_tiet"] else None,
                    khoang_cach_bang=bang_kc,
@@ -511,7 +520,7 @@ def nap_bang_lich(settings: dict) -> "lt.Bang":
 
 
 BOOL_FIELDS = tuple(name for name in AssistantFlags.__dataclass_fields__
-                    if name not in ("lan_tim_dau", "cong_cong_cu", "so_lan_tim_kho", "bang_lich", "toa_do_lich", "du_bao", "len_ke_hoach_o_hien", "bang_lich_v2",
+                    if name not in ("lan_tim_dau", "cong_cong_cu", "so_lan_tim_kho", "ho_so_muc_reasoning", "bang_lich", "toa_do_lich", "du_bao", "len_ke_hoach_o_hien", "bang_lich_v2",
                                      "len_ke_hoach_so_thich_an", "anh_lich_bang", "luu_tru_bang", "quan_bang", "quan_toa_do",
                                      "khoang_cach_bang", "su_kien_bang", "muc_luc", "the_noi_bang", "slide_designer_cfg"))
 
@@ -788,8 +797,6 @@ def tool_for_turn(query: str, retrieval_service, context_builder, trace: AnswerT
     tim_kho.__doc__ = f"{TIM_KHO_MO_TA}\n\nArgs:\n    cau_tim: câu tìm đứng một mình cho phần thông tin còn thiếu.\n"
     return tim_kho
 
-    return tim_kho
-
 
 def _the_noi_kwargs(trace: AnswerTrace, flags: "AssistantFlags", query: str) -> dict:
     """Tham số thêm cho `tool_for_turn` — chỉ truyền khi công tắc `the_noi` mở (tắt ⇒ gọi y như trước; test thay `tool_for_turn` không cần tham số mới)."""
@@ -822,7 +829,8 @@ def _assistant_instructions(generator, trace: AnswerTrace, nhieu_y: bool = False
     B5: công cụ `lich_trinh` không đổi lời dặn (D7). Không lịch sử ⇒ đọc thẳng thuộc tính (generator thay thế trong test không cần hàm).
     Cờ `cau_nhieu_y` (việc agent (3) 14/11): lời dặn theo ý của đúng bản agent sẽ gửi."""
     if nhieu_y:
-        loi_dan = (generator.assistant_history_agent_nhieu_y if trace.history else generator.assistant_agent_nhieu_y).instructions
+        ag = generator.assistant_history_agent_nhieu_y if trace.history else generator.assistant_agent_nhieu_y
+        loi_dan = ag.instructions if getattr(ag, "instructions", None) is not None else generator.assistant_instructions_for(trace.history, nhieu_y=True)
     else:
         loi_dan = generator.assistant_instructions_for(trace.history) if trace.history else generator.assistant_instructions
     return them_kiem_du_bang_chung(loi_dan) if kiem_du_bang_chung else loi_dan
@@ -1777,11 +1785,28 @@ def _chan_doan_viet_lai(citation_error: CitationIntegrityError | None, n_nguon: 
     """Actionable Feedback 1 dòng khi bản nháp trước trượt kiểm citation (Đợt 4A, cờ `toi_uu_dot2_va_viet_lai`)."""
     if citation_error is None:
         return None
-    if str(citation_error).startswith(_LOI_KHONG_MA_NGUON):
+    msg = str(citation_error)
+    if msg.startswith(_LOI_KHONG_MA_NGUON):
         return (
             f"Lưu ý sửa lỗi (bản nháp trước trượt kiểm: chưa gắn mã nguồn [n]): mọi nhận định lấy từ Bằng chứng trên "
             f"PHẢI gắn đúng mã [1]..[{n_nguon}] ngay sau câu; nếu Bằng chứng không đủ thì trả đúng câu không đủ thông tin "
             "(không viết thêm câu giải thích không nguồn)."
+        )
+    if msg == "lodging availability without source":
+        return (
+            "Lưu ý sửa lỗi (bản nháp trước trượt kiểm tình trạng phòng): không khẳng định tình trạng còn/hết phòng, "
+            "chỉ nêu gợi ý vị trí và nhãn chưa kiểm giá, phòng trống."
+        )
+    if msg == "lodging price without source":
+        return (
+            "Lưu ý sửa lỗi (bản nháp trước trượt kiểm giá phòng): không nêu mức giá phòng không có trong Bằng chứng."
+        )
+    if msg == "Fallback answer must not contain citations":
+        return (
+            "Lưu ý sửa lỗi (bản nháp trước trộn lẫn câu từ chối khuôn với phần đã có mã nguồn [n]): "
+            "NẾU đã có thông tin trả lời được từ Bằng chứng thì BỎ HẲN câu 'Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả lời câu hỏi này.', "
+            "chỉ giữ phần đã có kèm [n] và dùng 'Tư liệu chưa có thông tin về: ...' (hoặc nói thẳng năng lực trợ lý) cho ý thiếu; "
+            "NGƯỢC LẠI nếu không ý nào trả lời được thì chỉ xuất duy nhất câu từ chối khuôn, không kèm bất kỳ chữ hay [n] nào khác."
         )
     return (
         f"Lưu ý sửa lỗi (bản nháp trước trượt kiểm: {citation_error}): chỉ dùng mã [1]..[{n_nguon}] có trong Bằng chứng trên; "
@@ -1812,18 +1837,36 @@ async def _goi_viet_lai(query: str, generator, trace: AnswerTrace, flags: Assist
     _finish_generated(trace, flags, query)
 
 
+_LOI_KHONG_VIET_LAI = (
+    "itinerary check failed",
+    "weather numbers without source",
+    "distance numbers without source",
+)
+
+
+def _du_dieu_kien_viet_lai_loi_kiem(trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    if not (flags.het_luot_viet_lai and trace.citation_error is not None
+            and trace.fixed_outcome is None and trace.lich is None):
+        return False
+    msg = str(trace.citation_error)
+    if not flags.dinh_tuyen_gpt6:
+        return msg.startswith(_LOI_KHONG_MA_NGUON) and trace.model_searches >= 1
+    if not trace.so_nguon or not any(p.strip() for p in trace.context_parts):
+        return False
+    if trace.model_searches == 0 and trace.goi_y_luu_tru is None and bool(trace.history):
+        return False
+    return not msg.startswith(_LOI_KHONG_VIET_LAI)
+
+
 async def _viet_lai_het_luot(query: str, generator, trace: AnswerTrace, flags: AssistantFlags, today: str | None, call_log: "CallLog | None") -> bool:
-    """Công tắc `het_luot_viet_lai`, gọi ngay sau `_finish_generated` của lượt có công cụ. Chỉ khi: lỗi kiểm là "không có mã nguồn nào" VÀ model đã tự
-    tìm kho ÍT NHẤT MỘT lần VÀ lượt không phải câu cố định / lượt có lịch. (Bản đầu đòi "đã dùng HẾT lượt tìm"; lượt thật 22/11 với trần 3 lần: model
-    tìm 2 lần rồi tự dừng, viết hai dòng "chưa có" kèm một đoạn giải thích không nguồn ⇒ lọt lưới ⇒ màn hình lỗi. Lượt model KHÔNG tìm lần nào — kiểu
-    chép lại câu trả lời nhớ — vẫn không thuộc lưới này: đã có bản chạy lại của `answer_turn_stream_parallel`.) Viết MỘT lần bằng đường không công cụ (`generate_answer`) trên mọi khối Bằng chứng
-    lượt đã gom (`trace.context_parts` — số nguồn giữ nguyên), kiểm lại như thường; vẫn không có mã ⇒ câu từ chối cố định. Trả True khi đã viết lại
-    (đường stream phải thay chữ đã hiện). `call_log` None ⇒ tự ghi tiền của lần gọi thêm (đường không stream đã ghi sổ trước đó)."""
-    if not (flags.het_luot_viet_lai and trace.citation_error is not None and str(trace.citation_error).startswith(_LOI_KHONG_MA_NGUON)
-            and trace.model_searches >= 1 and trace.fixed_outcome is None and trace.lich is None):
+    """Công tắc `het_luot_viet_lai`, gọi ngay sau `_finish_generated` của lượt có công cụ. Khi `dinh_tuyen_gpt6=False`: chỉ khi lỗi là "không có
+    mã nguồn nào" VÀ model đã tìm kho >= 1 lần. Khi `dinh_tuyen_gpt6=True`: mở rộng tối đa 1 lần cho lỗi citation/lưu trú hợp lệ (gồm lượt gọi
+    `goi_y_luu_tru`) khi đã có nguồn trong `trace.so_nguon` / `trace.context_parts`; nếu lần viết lại vẫn còn lỗi ngoài `_LOI_KHONG_MA_NGUON` thì
+    giữ nguyên `trace.citation_error`."""
+    if not _du_dieu_kien_viet_lai_loi_kiem(trace, flags):
         return False
     started = time.perf_counter()
-    chan_doan = _chan_doan_viet_lai(trace.citation_error, len(trace.so_nguon)) if flags.toi_uu_dot2_va_viet_lai else None
+    chan_doan = _chan_doan_viet_lai(trace.citation_error, len(trace.so_nguon)) if (flags.toi_uu_dot2_va_viet_lai or flags.dinh_tuyen_gpt6) else None
     await _goi_viet_lai(query, generator, trace, flags, today, call_log, **({"chan_doan": chan_doan} if chan_doan else {}))
     con_loi = trace.citation_error is not None and str(trace.citation_error).startswith(_LOI_KHONG_MA_NGUON)
     if con_loi:  # lần viết lại cũng không trích nguồn nào ⇒ không có gì đứng được ⇒ câu từ chối cố định (khối dự báo / câu 112 vẫn do `_thoi_tiet_cuoi` nối)
@@ -2021,7 +2064,7 @@ async def _before_model(query: str, retrieval_service, context_builder, generato
                         flags: AssistantFlags) -> str | None:
     """Phần trước lần gọi model của tuyến `tro_ly_hue`. Trả tin nhắn user cho trợ lý có công cụ (None = đường sinh một lần như B1).
     V2: không tìm trước (chỉ cần generator). Còn lại: `prepare_answer` (có thể đặt câu từ chối khi ngữ cảnh rỗng ⇒ `fixed_outcome`)."""
-    trace.nhieu_y = flags.cau_nhieu_y and so_y(query) >= 2
+    trace.nhieu_y = flags.cau_nhieu_y and (so_y_gpt6(query) if flags.dinh_tuyen_gpt6 else so_y(query)) >= 2
     trace.lam_thay = nho_lam_thay(query) if flags.noi_that_lam_thay else None
     trace.xin_danh_sach = query if flags.danh_sach_noi_that and xin_danh_sach(query) else None
     trace.nho_len_lich = flags.len_lich_dan_trang and flags.lich_trinh_bieu_mau and nho_len_lich(query)
@@ -2059,16 +2102,30 @@ async def _before_model(query: str, retrieval_service, context_builder, generato
     return build_assistant_input(query, context, today)
 
 
+def _lam_thay_hop_le(trace: AnswerTrace) -> bool:
+    """Lượt nhờ làm thay hợp lệ để thay bằng `CAU_LAM_THAY`: chưa dính lịch, dự báo hay lưới bão/lũ."""
+    ctx = trace.thoi_tiet_ctx or {}
+    return not (
+        trace.lam_thay is None or trace.lich is not None or trace.thoi_tiet is not None
+        or ctx.get("bao_lu") or ctx.get("bao_lu_cau") or ctx.get("luoi_cuoi")
+    )
+
+
+def _dat_ket_thuc_lam_thay(trace: AnswerTrace) -> None:
+    """Đặt kết thúc cố định `lam_thay` và xoá lỗi trích dẫn / thẻ lưu trú kèm theo (nếu có)."""
+    _set_fixed(trace, CAU_LAM_THAY[trace.lam_thay], "lam_thay")
+    trace.citation_error = None
+    trace.goi_y_luu_tru = None
+    trace.tools.append({"name": "lam_thay", "ms": 0.0, "loai": trace.lam_thay})  # log: mã loại, không chữ
+
+
 def _noi_that_lam_thay(trace: AnswerTrace, text: str) -> bool:
     """Cờ `noi_that_lam_thay`: câu người dùng là câu nhờ làm thay (`trace.lam_thay`, đặt ở `_before_model` khi cờ bật) VÀ câu trả lời đúng bằng câu
     từ chối khuôn ⇒ câu nói thật của loại đó, kết thúc cố định `lam_thay` (không kiểm citation; `web_gate_open` đóng vì không phải kết thúc thường).
     Câu trả lời khác câu khuôn ⇒ không đụng. Lượt có lịch / có dự báo / khớp lưới bão – lũ ⇒ không thay: các lớp code nối ở đó giữ nguyên."""
-    ctx = trace.thoi_tiet_ctx or {}
-    if (trace.lam_thay is None or (text or "").strip() != INSUFFICIENT_ANSWER or trace.lich is not None or trace.thoi_tiet is not None
-            or ctx.get("bao_lu") or ctx.get("bao_lu_cau") or ctx.get("luoi_cuoi")):  # `luoi_cuoi`: cả "dông" — như lưới cuối và nơi thay thứ nhất
+    if not _lam_thay_hop_le(trace) or (text or "").strip() != INSUFFICIENT_ANSWER:  # `luoi_cuoi`: cả "dông" — như lưới cuối và nơi thay thứ nhất
         return False
-    _set_fixed(trace, CAU_LAM_THAY[trace.lam_thay], "lam_thay")
-    trace.tools.append({"name": "lam_thay", "ms": 0.0, "loai": trace.lam_thay})  # log: mã loại, không chữ
+    _dat_ket_thuc_lam_thay(trace)
     return True
 
 
@@ -2286,6 +2343,9 @@ def _finish_generated(trace: AnswerTrace, flags: AssistantFlags | None = None, q
         trace.vet["p1_xoa_luu_tru"] = True
     kiem_so_sau_khi_viet(trace, text, flags, query)
     _kiem_tra_luu_tru(trace, text)
+    if trace.citation_error is not None and _lam_thay_hop_le(trace):  # nhờ làm thay nhưng model viết chữ lỗi trích dẫn/lưu trú ⇒ cứu về câu nói thật giới hạn
+        _dat_ket_thuc_lam_thay(trace)
+        return
     if flags is not None and flags.thoi_tiet:
         _thoi_tiet_cuoi(trace)
 
@@ -2398,7 +2458,7 @@ def _lich_extra(query, retrieval_service, context_builder, trace, today, instruc
     if flags.tinh_ve_tham_quan:
         tv_kw = {**lap_kw, **({"toi_uu": True} if flags.toi_uu_dot2_va_viet_lai else {})}
         extra["tinh_ve_fn"] = tinh_ve_for_turn(trace, flags.bang_lich_v2, flags.the_noi_bang, bai_theo_rel, **tv_kw)
-    if flags.goi_y_luu_tru and flags.luu_tru_bang is not None and not _la_luot_nguy_hiem_bao_lu(query, trace):
+    if flags.goi_y_luu_tru and flags.luu_tru_bang is not None and not _la_luot_nguy_hiem_bao_lu(query, trace) and not (trace.lam_thay is not None and not trace.nhieu_y):
         lt_kw = {**lap_kw, **({"toi_uu": True} if flags.toi_uu_dot2_va_viet_lai else {})}
         extra["goi_y_luu_tru_fn"] = goi_y_luu_tru_for_turn(trace, flags.luu_tru_bang, flags.bang_lich_v2, query=query, **lt_kw)
     if flags.het_luot_bo_cong_cu:  # hết lượt tìm thật ⇒ generator ẩn `tim_kho` ở lượt gọi model kế tiếp (cờ tắt ⇒ không truyền, gọi y như trước)
@@ -2589,6 +2649,21 @@ def so_y(cau: str) -> int:
     return sum(_la_ve_hoi(p) for v in re.split(r"[,;?]", cau) if v.strip() for p in _LIEN_TU.split(v))
 
 
+_CUOI_HOI_GPT6 = re.compile(r"(?<!\w)(không|ko|k|hok|chưa|nhỉ|vậy|hả)\s*$", re.IGNORECASE)
+
+
+def so_y_gpt6(cau: str) -> int:
+    """Đợt 8 (`dinh_tuyen_gpt6`): nhận thêm tiểu từ hỏi gõ tắt (`ko`/`k`/`hok`) và >= 2 câu kết thúc bằng `?`
+    (giữ nguyên `so_y` khi cờ tắt)."""
+    c = sum(
+        bool(_VE_HOI.search(p) or _CUOI_HOI_GPT6.search(p))
+        for v in re.split(r"[,;?]", cau) if v.strip()
+        for p in _LIEN_TU.split(v)
+    )
+    q_parts = [p.strip() for p in cau.split("?")[:-1] if p.strip()]
+    return max(c, len(q_parts)) if len(q_parts) >= 2 else c
+
+
 SO_DOAN_MOI_VE = 2  # cờ `tim_theo_ve`: số đoạn đầu lấy từ lần tìm riêng của mỗi vế hỏi (đếm 0 đồng 21/11: 2, 3, 4 đoạn mỗi vế cho cùng kết quả)
 TRAN_SO_VE_TIM = 6  # nhiều nhất bấy nhiêu lần tìm thêm một lượt (65 tin nhiều ý của ba lượt mốc: nhiều nhất 6 vế) ⇒ thêm nhiều nhất 12 đoạn
 # Từ hỏi cho riêng việc TÌM — rộng hơn `_VE_HOI` có chủ ý: nhận cả kiểu gõ tắt ("ko", "bn", "j", "đc ko") và từ hỏi trần ("sao", "ai").
@@ -2691,7 +2766,10 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
     finally:
         record_llm_calls(trace, call_log.calls, "tra_web")
     trace.vet["web"]["chu_model"] = generated.text  # cả khi rào chặn (mục bị thay câu cố định) — để biết model đã viết gì
-    text, suc_khoe = tw.tach_suc_khoe(generated.text)  # bỏ dấu sức khoẻ TRƯỚC mọi kiểm; câu cố định nối ở cuối, sau mọi nhánh
+    if getattr(generator, "noi_dung_dai_gpt6", False):
+        text, suc_khoe = generated.text, bool(getattr(generated, "suc_khoe", False))
+    else:
+        text, suc_khoe = tw.tach_suc_khoe(generated.text)  # bỏ dấu sức khoẻ TRƯỚC mọi kiểm; câu cố định nối ở cuối, sau mọi nhánh
     loi = tw.kiem_muc_web(text, kq.so_web, tw.la_cau_luu_tru(xet), tw.la_cau_thoi_gian_thuc(xet), cau_hoi=query)
     web["kiem"] = loi
     if loi == ["so_thoi_gian_thuc"]:  # vòng chỉnh 1: câu thời gian thực có số / ngày giờ ⇒ câu cố định "chưa xác minh" + link nguồn
@@ -2936,8 +3014,8 @@ async def answer_turn_stream(query: str, retrieval_service, context_builder, gen
             if trace.fixed_outcome is not None:  # chạm `max_turns`: không có chữ model nào ⇒ câu từ chối thành một `delta` (B2 D5)
                 # soát khác hãng 22/11 (Neon #1, Carbon 4.2.3): bản viết lại là câu từ chối khuôn ở câu nhờ làm thay ⇒ `_finish_generated` trong lưới viết
                 # lại đã đổi thành câu nói thật (kết thúc cố định `lam_thay`) và nhánh trên VỪA phát nó ⇒ không phát lần hai
-                if trace.answer and not da_phat_viet_lai:  # lượt hỏi lại: không chữ ⇒ route gửi `clarify`
-                    yield "delta", trace.answer
+                if trace.answer and not da_phat_viet_lai:  # lượt hỏi lại: không chữ ⇒ route gửi `clarify`; đã lỡ phát nháp trước khi cứu `lam_thay` ⇒ `thay_chu`
+                    yield "thay_chu" if (cho_kiem is None and giu_chu is False) else "delta", trace.answer
                 return
             if (cho_kiem or (cho_kiem is not None and (trace.vet.get("p1_xoa_luu_tru") or trace.vet.get("cit_cau_viet_lai")))) and trace.citation_error is None:  # chữ đã gom qua phép kiểm ⇒ phát bằng đúng đường của một mảnh chữ; bị rút ⇒ không phát
                 # soát khác hãng 22/11 (A1): phép kiểm số đã gỡ câu có số lạ ⇒ phát chữ ĐÃ gỡ (chữ model của `trace.answer`), không phát chữ gốc đã gom

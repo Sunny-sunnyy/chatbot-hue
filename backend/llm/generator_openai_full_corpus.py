@@ -33,13 +33,19 @@ from llm.full_corpus_prompt import (
     ANSWER_SYSTEM_INSTRUCTIONS,
     ANSWER_SYSTEM_INSTRUCTIONS_NHIEU_Y,
     ASSISTANT_TOOL_NOTE,
+    ASSISTANT_TOOL_NOTE_GPT6,
     LICH_TRINH_MO_TA,
     LIET_KE_MO_TA,
     HO_SO_DAN_Y_LOI_DAN,
+    HO_SO_DAN_Y_LOI_DAN_GPT6,
     HO_SO_MUC_LOI_DAN,
+    HO_SO_MUC_LOI_DAN_GPT6,
     NGAY_LICH_MO_TA,
+    NOI_KHAC_GPT6,
     SO_TAY_DI_LAI_LOI_DAN,
+    SO_TAY_DI_LAI_LOI_DAN_GPT6,
     SO_TAY_DIEM_LOI_DAN,
+    SO_TAY_DIEM_LOI_DAN_GPT6,
     THOI_TIET_MO_TA,
     TOOL_VONG_CUOI_TEXT,
     CHAT_INSTRUCTIONS,
@@ -47,6 +53,7 @@ from llm.full_corpus_prompt import (
     INSUFFICIENT_ANSWER,
     LICH_TRINH_LUAT,
     LICH_V2_LOI_DAN,
+    LICH_V2_LOI_DAN_GPT6,
     LICH_V2_LOI_DAN_SONNET,
     SONNET_DINH_TUYEN,
     SONNET_GIU_DUNG_VAT,
@@ -54,6 +61,7 @@ from llm.full_corpus_prompt import (
     SONNET_SUA_LICH,
     SONNET_SUA_LICH_KHONG_RO,
     ROUTER_INSTRUCTIONS,
+    ROUTER_INSTRUCTIONS_GPT6,
     ROUTER_SIET_TRO_CHUYEN,
     ROUTER_SEARCH_V1,
     ROUTER_SEARCH_V3,
@@ -67,6 +75,9 @@ from llm.full_corpus_prompt import (
     ASSISTANT_HISTORY_NOTE,
     KIEM_DU_BANG_CHUNG_NOTE,
     TU_WEB_LUAT,
+    TU_WEB_LUAT_GPT6,
+    _LUAT_TU_CHOI,
+    answer_instructions_dot8,
     build_answer_input,
     nhac_vong_con_lai,
     them_kiem_du_bang_chung,
@@ -80,6 +91,13 @@ BIEU_MAU_REASONING = "low"
 class AnswerOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     answer: str
+
+
+class WebSectionOutput(BaseModel):
+    """Đợt 8 Mũi 8.2: thay magic token `SUC_KHOE` bằng boolean có cấu trúc."""
+    model_config = ConfigDict(extra="forbid")
+    answer: str
+    suc_khoe: bool
 
 
 class CauMuc(BaseModel):
@@ -245,6 +263,8 @@ class GeneratedText:
     bao_vong_cuoi: bool = False
     # B5 D15 (đường B4 D8): công cụ `lich_trinh` thiếu số ngày ⇒ lượt dừng, giá trị công cụ trả (dữ liệu thẻ hỏi lại), không có chữ trả lời
     clarify: dict | None = None
+    # Đợt 8 Mũi 8.2 (`WebSectionOutput`): cờ sức khoẻ có cấu trúc từ `web_agent`
+    suc_khoe: bool = False
 
 
 def input_cache_tokens(usage: Any) -> tuple[int | None, int | None]:
@@ -256,6 +276,30 @@ def input_cache_tokens(usage: Any) -> tuple[int | None, int | None]:
     return getattr(details, "cached_tokens", None), getattr(details, "cache_write_tokens", None)
 
 
+def _validate_structured_model(
+    final_output: Any, expected_type: type[BaseModel]
+) -> BaseModel:
+    if isinstance(final_output, expected_type):
+        return final_output
+    if isinstance(final_output, dict):
+        try:
+            return expected_type.model_validate(final_output)
+        except Exception as exc:
+            raise GenerationError(
+                "Invalid structured output dictionary from OpenAI agent"
+            ) from exc
+    if isinstance(final_output, str):
+        try:
+            return expected_type.model_validate_json(final_output)
+        except Exception as exc:
+            raise GenerationError(
+                "Invalid structured output JSON string from OpenAI agent"
+            ) from exc
+    raise GenerationError(
+        "Invalid or missing structured final_output from OpenAI agent"
+    )
+
+
 def parse_structured_output(
     final_output: Any, expected_type: type[BaseModel]
 ) -> str:
@@ -263,29 +307,8 @@ def parse_structured_output(
 
     Fails closed on missing fields, extra fields, invalid JSON, or non-conforming types.
     """
-    if isinstance(final_output, expected_type):
-        val = getattr(final_output, "answer", None)
-    elif isinstance(final_output, dict):
-        try:
-            parsed = expected_type.model_validate(final_output)
-            val = getattr(parsed, "answer", None)
-        except Exception as exc:
-            raise GenerationError(
-                "Invalid structured output dictionary from OpenAI agent"
-            ) from exc
-    elif isinstance(final_output, str):
-        try:
-            parsed = expected_type.model_validate_json(final_output)
-            val = getattr(parsed, "answer", None)
-        except Exception as exc:
-            raise GenerationError(
-                "Invalid structured output JSON string from OpenAI agent"
-            ) from exc
-    else:
-        raise GenerationError(
-            "Invalid or missing structured final_output from OpenAI agent"
-        )
-
+    parsed = _validate_structured_model(final_output, expected_type)
+    val = getattr(parsed, "answer", None)
     if not val or not str(val).strip():
         raise GenerationError("OpenAI generation returned empty structured content")
 
@@ -373,6 +396,10 @@ class OpenAIFullCorpusGenerator:
         noi_khac: bool = False,
         siet_tro_chuyen: bool = False,
         kiem_du_bang_chung: bool = False,
+        dinh_tuyen_gpt6: bool = False,
+        tro_ly_cau_noi_gpt6: bool = False,
+        noi_dung_dai_gpt6: bool = False,
+        ho_so_muc_reasoning: str = BIEU_MAU_REASONING,
     ) -> None:
         # answer_instructions / reasoning_effort: chỉ để harness Phase 8.1 thử prompt và mức suy luận;
         # mặc định giữ đúng hành vi runtime (prompt hiện hành, không gửi reasoning; None hoặc "" = không gửi).
@@ -380,6 +407,8 @@ class OpenAIFullCorpusGenerator:
         # đúng đường OpenAI như trước. `model` vẫn là tên ghi log / dấu phiên bản cache.
         # `sua_lich_reasoning`: mức suy luận của RIÊNG hai agent hiểu ý sửa lịch. Mặc định = mức nhóm lịch như trước (đường OpenAI không đổi);
         # đường Bedrock truyền `bedrock.reasoning_sua_lich` (đo 21/11/2026, 9 lệnh × 3 lượt: lệnh khó đúng 5 / 6 ở high, 2 / 6 ở low, 0 / 6 ở medium).
+        if ho_so_muc_reasoning not in ("low", "medium"):
+            raise ValueError(f"ho_so_muc_reasoning must be 'low' or 'medium', got {ho_so_muc_reasoning!r}")
         self.client = client
         self.model = model
         self.provider = "openai" if bedrock_model is None else bedrock_model.provider
@@ -393,23 +422,41 @@ class OpenAIFullCorpusGenerator:
         self.max_turns = max_turns
         self.sua_lich_timeout = router_timeout if sua_lich_timeout is None else sua_lich_timeout
         self.kiem_du_bang_chung = kiem_du_bang_chung
+        self.dinh_tuyen_gpt6 = dinh_tuyen_gpt6
+        self.tro_ly_cau_noi_gpt6 = tro_ly_cau_noi_gpt6
+        self.noi_dung_dai_gpt6 = noi_dung_dai_gpt6
+        self.ho_so_muc_reasoning = ho_so_muc_reasoning
 
         # Đoạn dặn chỉ dành cho Sonnet (`full_corpus_prompt.SONNET_*`, 21/11/2026): NỐI vào cuối lời dặn khi đang chạy lớp dịch Bedrock; đường
         # OpenAI ⇒ trả nguyên chuỗi (lời dặn gửi luna giống byte như trước).
         def kem(loi_dan: str, ghi_chu: str) -> str:
             return f"{loi_dan}\n\n{ghi_chu}" if bedrock_model is not None else loi_dan
 
+        noi_khac_text = NOI_KHAC_GPT6 if dinh_tuyen_gpt6 else SONNET_NOI_KHAC
+        tool_note = ASSISTANT_TOOL_NOTE_GPT6 if tro_ly_cau_noi_gpt6 else ASSISTANT_TOOL_NOTE
+
         # Công tắc `assistant.noi_khac_tu_choi` (23/11/2026): đoạn dặn `SONNET_NOI_KHAC` nối ngay sau lời dặn TRẢ LỜI — agent trả lời không công cụ,
         # trợ lý có công cụ (kể cả bản lịch sử) và bản nhiều ý. Lượt biểu mẫu / viết lịch không nhận (không phải hỏi đáp). Tắt ⇒ `tra_loi` chính là
         # `answer_instructions`, mọi chuỗi gửi model giống byte như trước. Khác các đoạn `SONNET_*` còn lại, đoạn này gắn cho CẢ HAI đường model
         # (tối 23/11/2026): lượt đo bù thấy đường OpenAI — model của bản deploy — trả lời câu về tỉnh khác bằng kho 6 / 20 lần khi chưa có nó.
         def them_noi_khac(loi_dan: str) -> str:
-            return f"{loi_dan}\n\n{SONNET_NOI_KHAC}" if noi_khac else loi_dan
+            return f"{loi_dan}\n\n{noi_khac_text}" if noi_khac else loi_dan
 
         def them_kdbc(loi_dan: str) -> str:
             return them_kiem_du_bang_chung(loi_dan) if kiem_du_bang_chung else loi_dan
 
-        tra_loi = them_kdbc(them_noi_khac(answer_instructions))
+        def _build_tra_loi(base_instr: str, *, nhieu_y: bool = False) -> str:
+            if not (dinh_tuyen_gpt6 or tro_ly_cau_noi_gpt6 or nhieu_y):
+                return them_kdbc(them_noi_khac(base_instr))
+            core = answer_instructions_dot8(
+                base_instr,
+                dinh_tuyen_gpt6=dinh_tuyen_gpt6,
+                tro_ly_cau_noi_gpt6=tro_ly_cau_noi_gpt6,
+                nhieu_y=nhieu_y,
+            )
+            return them_kdbc(them_noi_khac(core))
+
+        tra_loi = _build_tra_loi(answer_instructions, nhieu_y=False)
 
         # Create one shared OpenAIResponsesModel with gpt-6-luna alias
         # đường OpenAI: lớp mỏng ghi loại lỗi + mã HTTP và gọi lại MỘT lần khi 5xx / lỗi kết nối (`openai_goi_lai.py`); chuỗi gửi đi không đổi
@@ -432,7 +479,8 @@ class OpenAIFullCorpusGenerator:
             output_type=AnswerOutput,
         )
         # Phase 9 B1: định tuyến (D3) — không công cụ, không stream, không lịch sử; trò chuyện (D4) — không ngữ cảnh kho, đầu ra {answer}.
-        router_base = f"{ROUTER_INSTRUCTIONS}\n\n{ROUTER_SIET_TRO_CHUYEN}" if siet_tro_chuyen else ROUTER_INSTRUCTIONS
+        router_core = ROUTER_INSTRUCTIONS_GPT6 if dinh_tuyen_gpt6 else ROUTER_INSTRUCTIONS
+        router_base = f"{router_core}\n\n{ROUTER_SIET_TRO_CHUYEN}" if siet_tro_chuyen else router_core
         router_instructions = kem(router_base, SONNET_DINH_TUYEN)  # đường OpenAI: đúng `ROUTER_INSTRUCTIONS` khi tắt cờ
         self.router_agent = Agent(
             name="hue_router",
@@ -456,7 +504,7 @@ class OpenAIFullCorpusGenerator:
         }
         # B2 D5: trợ lý có công cụ — lời dặn trả lời + đoạn công cụ, cùng model setting, một công cụ mỗi lượt gọi.
         # Công cụ gắn mỗi lượt (`_assistant_for`): lõi đưa hàm của lượt đó (giữ trace / sổ nguồn riêng).
-        self.assistant_instructions = f"{tra_loi}\n\n{ASSISTANT_TOOL_NOTE}"
+        self.assistant_instructions = f"{tra_loi}\n\n{tool_note}"
         self.assistant_agent = self.answer_agent.clone(
             name="hue_assistant",
             instructions=self.assistant_instructions,
@@ -467,33 +515,65 @@ class OpenAIFullCorpusGenerator:
         self.assistant_history_instructions = f"{self.assistant_instructions}\n\n{ASSISTANT_HISTORY_NOTE}"
         self.assistant_history_agent = self.assistant_agent.clone(instructions=self.assistant_history_instructions)
         # Việc agent (3) 14/11 (cờ `cau_nhieu_y`): cùng hai bản trợ lý, chỉ thay đoạn luật từ chối của lời dặn trả lời bằng luật theo ý.
-        # Chỉ dựng khi lời dặn là bản runtime (harness 8.1 truyền lời dặn khác ⇒ không có biến thể này). Cờ tắt ⇒ không dùng tới.
-        if answer_instructions == ANSWER_SYSTEM_INSTRUCTIONS:
-            ny = f"{them_kdbc(them_noi_khac(ANSWER_SYSTEM_INSTRUCTIONS_NHIEU_Y))}\n\n{ASSISTANT_TOOL_NOTE}"
+        # Chỉ dựng khi lời dặn gốc giữ khung `_LUAT_TU_CHOI` (không bị gãy khi bật `dinh_tuyen_gpt6` / `tro_ly_cau_noi_gpt6`).
+        if answer_instructions == ANSWER_SYSTEM_INSTRUCTIONS or _LUAT_TU_CHOI in answer_instructions:
+            ny = f"{_build_tra_loi(answer_instructions, nhieu_y=True)}\n\n{tool_note}"
+            self.assistant_instructions_nhieu_y = ny
+            self.assistant_history_instructions_nhieu_y = f"{ny}\n\n{ASSISTANT_HISTORY_NOTE}"
             self.assistant_agent_nhieu_y = self.assistant_agent.clone(instructions=ny)
-            self.assistant_history_agent_nhieu_y = self.assistant_agent.clone(instructions=f"{ny}\n\n{ASSISTANT_HISTORY_NOTE}")
+            self.assistant_history_agent_nhieu_y = self.assistant_agent.clone(instructions=self.assistant_history_instructions_nhieu_y)
         # Cổng đợt 1 D3 (V5 — X1c): lượt biểu mẫu = agent trả lời + luật viết lịch trong lời dặn hệ thống + mức suy luận "low". Chỉ lượt biểu
         # mẫu dùng; mọi lượt khác gọi `answer_agent` như cũ (Q1). Luật vẫn nằm cả trong khung ngữ cảnh — giữ đúng cấu hình C đã đo.
+        bm_base = f"{answer_instructions}\n\n{LICH_TRINH_LUAT}"
+        bm_instr = f"{bm_base}\n\n{SONNET_GIU_DUNG_VAT}" if (bedrock_model is not None or noi_dung_dai_gpt6) else bm_base
+        bm_settings = dataclasses.replace(
+            self.answer_agent.model_settings,
+            reasoning=Reasoning(effort=BIEU_MAU_REASONING),
+            **({"extra_args": {"prompt_cache_key": "hue_bieu_mau_gpt6_v1"}} if noi_dung_dai_gpt6 else {}),
+        )
         self.bieu_mau_agent = self.answer_agent.clone(
-            instructions=kem(f"{answer_instructions}\n\n{LICH_TRINH_LUAT}", SONNET_GIU_DUNG_VAT),
-            model_settings=dataclasses.replace(self.answer_agent.model_settings, reasoning=Reasoning(effort=BIEU_MAU_REASONING)),
+            instructions=bm_instr,
+            model_settings=bm_settings,
         )
         # "Lên kế hoạch" bản 2 (c): vai riêng viết câu cho từng mục của khung — không công cụ, không lịch sử, suy luận như lượt biểu mẫu
+        lich_v2_instr = (
+            LICH_V2_LOI_DAN_SONNET
+            if bedrock_model is not None
+            else (LICH_V2_LOI_DAN_GPT6 if noi_dung_dai_gpt6 else LICH_V2_LOI_DAN)
+        )
         self.lich_v2_agent = Agent(
             name="hue_lich_v2",
-            instructions=LICH_V2_LOI_DAN if bedrock_model is None else LICH_V2_LOI_DAN_SONNET,  # bản Sonnet: một đến hai câu + giữ đúng vật
+            instructions=lich_v2_instr,  # bản Sonnet: một đến hai câu + giữ đúng vật
             model=self.responses_model,
-            model_settings=ModelSettings(include_usage=True, store=False,
-                                         reasoning=Reasoning(effort=BIEU_MAU_REASONING)),
+            model_settings=ModelSettings(
+                include_usage=True,
+                store=False,
+                reasoning=Reasoning(effort=BIEU_MAU_REASONING),
+                **({"extra_args": {"prompt_cache_key": "hue_lich_v2_gpt6_v1"}} if noi_dung_dai_gpt6 else {}),
+            ),
             output_type=CauLichOutput,
         )
         # Công tắc `so_tay` (bản thử): mỗi mục của sổ tay một lời gọi riêng, đầu ra có khuôn; không công cụ, không lịch sử, suy luận như lượt biểu mẫu
+        so_tay_prompts = (
+            ("diem", SO_TAY_DIEM_LOI_DAN_GPT6 if noi_dung_dai_gpt6 else SO_TAY_DIEM_LOI_DAN),
+            ("di_lai", SO_TAY_DI_LAI_LOI_DAN_GPT6 if noi_dung_dai_gpt6 else SO_TAY_DI_LAI_LOI_DAN),
+            ("ho_so_dan_y", HO_SO_DAN_Y_LOI_DAN_GPT6 if noi_dung_dai_gpt6 else HO_SO_DAN_Y_LOI_DAN),
+            ("ho_so_muc", HO_SO_MUC_LOI_DAN_GPT6 if noi_dung_dai_gpt6 else HO_SO_MUC_LOI_DAN),
+        )
         self.so_tay_agents = {
-            loai: Agent(name=f"hue_so_tay_{loai}", instructions=loi_dan, model=self.responses_model,
-                        model_settings=ModelSettings(include_usage=True, store=False, reasoning=Reasoning(effort=BIEU_MAU_REASONING)),
-                        output_type=SO_TAY_OUTPUTS[loai])
-            for loai, loi_dan in (("diem", SO_TAY_DIEM_LOI_DAN), ("di_lai", SO_TAY_DI_LAI_LOI_DAN),
-                                  ("ho_so_dan_y", HO_SO_DAN_Y_LOI_DAN), ("ho_so_muc", HO_SO_MUC_LOI_DAN))  # hai vai sau: công tắc `ho_so_chu_de`
+            loai: Agent(
+                name=f"hue_so_tay_{loai}",
+                instructions=loi_dan,
+                model=self.responses_model,
+                model_settings=ModelSettings(
+                    include_usage=True,
+                    store=False,
+                    reasoning=Reasoning(effort=ho_so_muc_reasoning if (noi_dung_dai_gpt6 and loai == "ho_so_muc") else BIEU_MAU_REASONING),
+                    **({"extra_args": {"prompt_cache_key": f"hue_{loai}_gpt6_v1"}} if noi_dung_dai_gpt6 else {}),
+                ),
+                output_type=SO_TAY_OUTPUTS[loai],
+            )
+            for loai, loi_dan in so_tay_prompts  # hai vai sau: công tắc `ho_so_chu_de`
         }
         # Sửa lịch bản 2: lần gọi riêng chỉ hiểu ý ⇒ hành động có tên (code áp); không công cụ, không lịch sử, suy luận thấp
         self.sua_lich_agent = Agent(
@@ -533,10 +613,19 @@ class OpenAIFullCorpusGenerator:
         # B6 D4: lần gọi riêng viết mục "Từ web" — không công cụ, không lịch sử, không kho; đầu ra {answer} như trả lời kho.
         self.web_agent = Agent(
             name="hue_web_section",
-            instructions=TU_WEB_LUAT,
+            instructions=TU_WEB_LUAT_GPT6 if noi_dung_dai_gpt6 else TU_WEB_LUAT,
             model=self.responses_model,
-            model_settings=ModelSettings(include_usage=True, store=False),
-            output_type=AnswerOutput,
+            model_settings=(
+                ModelSettings(
+                    include_usage=True,
+                    store=False,
+                    reasoning=Reasoning(effort="low"),
+                    extra_args={"prompt_cache_key": "hue_web_gpt6_v1"},
+                )
+                if noi_dung_dai_gpt6
+                else ModelSettings(include_usage=True, store=False)
+            ),
+            output_type=WebSectionOutput if noi_dung_dai_gpt6 else AnswerOutput,
         )
 
     @classmethod
@@ -550,6 +639,13 @@ class OpenAIFullCorpusGenerator:
         """Instantiate generator from settings and process environment fail-closed."""
         config = settings.get("full_corpus_generation", {})
         timeout = config.get("timeout_seconds", 45)
+        assistant_cfg = settings.get("assistant") or {}
+        dot8_kwargs = {
+            "dinh_tuyen_gpt6": bool(assistant_cfg.get("dinh_tuyen_gpt6", False)),
+            "tro_ly_cau_noi_gpt6": bool(assistant_cfg.get("tro_ly_cau_noi_gpt6", False)),
+            "noi_dung_dai_gpt6": bool(assistant_cfg.get("noi_dung_dai_gpt6", False)),
+            "ho_so_muc_reasoning": str(assistant_cfg.get("ho_so_muc_reasoning", BIEU_MAU_REASONING)),
+        }
         if config.get("provider") == "bedrock":
             # Khối `bedrock` của settings.yaml: mã model, vùng, `max_tokens` (trường bắt buộc — để mức tối đa), mức suy luận mặc định, tên biến môi
             # trường trỏ tới file khoá tạm. Đọc từ dict truyền vào ⇒ bộ đo dựng nhiều generator khác cấu hình trong một tiến trình.
@@ -564,15 +660,16 @@ class OpenAIFullCorpusGenerator:
                 timeout=timeout,
                 answer_instructions=answer_instructions,
                 reasoning_effort=reasoning_effort,
-                router_timeout=settings.get("assistant", {}).get("router_timeout_seconds", 10),
-                max_turns=settings.get("assistant", {}).get("so_vong_cong_cu", ASSISTANT_MAX_TURNS),
+                router_timeout=assistant_cfg.get("router_timeout_seconds", 10),
+                max_turns=assistant_cfg.get("so_vong_cong_cu", ASSISTANT_MAX_TURNS),
                 sua_lich_timeout=bedrock["sua_lich_timeout_seconds"],
                 bedrock_model=BedrockClaudeModel(model=bedrock["model"], region=bedrock["region"], creds_file=creds_file, timeout=timeout,
                                                  max_tokens=bedrock["max_tokens"], reasoning_default=bedrock["reasoning_default"]),
                 sua_lich_reasoning=bedrock["reasoning_sua_lich"],
-                noi_khac=bool(settings.get("assistant", {}).get("noi_khac_tu_choi", False)),
-                siet_tro_chuyen=bool(settings.get("assistant", {}).get("siet_tro_chuyen", False)),
-                kiem_du_bang_chung=bool(settings.get("assistant", {}).get("kiem_du_bang_chung", False)),
+                noi_khac=bool(assistant_cfg.get("noi_khac_tu_choi", False)),
+                siet_tro_chuyen=bool(assistant_cfg.get("siet_tro_chuyen", False)),
+                kiem_du_bang_chung=bool(assistant_cfg.get("kiem_du_bang_chung", False)),
+                **dot8_kwargs,
             )
         api_key_env = config.get("api_key_env", "OPENAI_API_KEY")
         api_key = os.getenv(api_key_env, "").strip()
@@ -592,11 +689,12 @@ class OpenAIFullCorpusGenerator:
             timeout=timeout,
             answer_instructions=answer_instructions,
             reasoning_effort=reasoning_effort,
-            router_timeout=settings.get("assistant", {}).get("router_timeout_seconds", 10),
-            max_turns=settings.get("assistant", {}).get("so_vong_cong_cu", ASSISTANT_MAX_TURNS),
-            noi_khac=bool(settings.get("assistant", {}).get("noi_khac_tu_choi", False)),
-            siet_tro_chuyen=bool(settings.get("assistant", {}).get("siet_tro_chuyen", False)),
-            kiem_du_bang_chung=bool(settings.get("assistant", {}).get("kiem_du_bang_chung", False)),
+            router_timeout=assistant_cfg.get("router_timeout_seconds", 10),
+            max_turns=assistant_cfg.get("so_vong_cong_cu", ASSISTANT_MAX_TURNS),
+            noi_khac=bool(assistant_cfg.get("noi_khac_tu_choi", False)),
+            siet_tro_chuyen=bool(assistant_cfg.get("siet_tro_chuyen", False)),
+            kiem_du_bang_chung=bool(assistant_cfg.get("kiem_du_bang_chung", False)),
+            **dot8_kwargs,
         )
 
     async def _run(self, agent: Agent, user_prompt: "str | list[dict]", call_log: "CallLog", timeout: float, *, max_turns: int = 1,
@@ -625,9 +723,11 @@ class OpenAIFullCorpusGenerator:
         except Exception as exc:
             raise GenerationError("OpenAI generation encountered unexpected failure") from exc
 
-    def assistant_instructions_for(self, history) -> str:
+    def assistant_instructions_for(self, history, *, nhieu_y: bool = False) -> str:
         """Lời dặn trợ lý thật sự gửi đi ở lượt này — bộ dựng ngữ cảnh đếm ngân sách bằng chính chuỗi này (B3 D5). B5: công cụ `lich_trinh`
         **không** thêm lời dặn (plan B5 bản 7 D7)."""
+        if nhieu_y and hasattr(self, "assistant_instructions_nhieu_y"):
+            return self.assistant_history_instructions_nhieu_y if history else self.assistant_instructions_nhieu_y
         return self.assistant_history_instructions if history else self.assistant_instructions
 
     async def viet_so_tay(self, loai: str, prompt: str, call_log: "CallLog") -> dict:
@@ -732,9 +832,10 @@ class OpenAIFullCorpusGenerator:
             base = self.assistant_history_agent_nhieu_y if history else self.assistant_agent_nhieu_y
         else:
             base = self.assistant_history_agent if history else self.assistant_agent
+        static_instr = self.assistant_instructions_for(history, nhieu_y=nhieu_y)
         kdbc = kiem_du_bang_chung or self.kiem_du_bang_chung
-        if kdbc and KIEM_DU_BANG_CHUNG_NOTE not in base.instructions:
-            extra["instructions"] = them_kiem_du_bang_chung(base.instructions)
+        if kdbc and KIEM_DU_BANG_CHUNG_NOTE not in static_instr:
+            extra["instructions"] = them_kiem_du_bang_chung(static_instr)
         if lich_trinh_fn is not None:  # B5 D1: công cụ thứ hai; mô tả ngắn, không đổi lời dặn (D7); dừng lượt chỉ khi code trả thẻ hỏi lại (D15)
             tools.append(function_tool(bao(lich_trinh_fn), name_override="lich_trinh", description_override=LICH_TRINH_MO_TA, failure_error_function=None, **mo()))
             extra = {**extra, "tool_use_behavior": _dung_khi_hoi_lai}
@@ -796,17 +897,20 @@ class OpenAIFullCorpusGenerator:
                                        **({"description_override": lt_mo_ta} if lt_mo_ta else {}),
                                        failure_error_function=None, **mo()))
         if linh_hoat:
+            ver = "lh_v1"
             cache_key = {
-                (False, False): "hue_assistant_lh_v1",
-                (False, True): "hue_assistant_hist_lh_v1",
-                (True, False): "hue_assistant_ny_lh_v1",
-                (True, True): "hue_assistant_hist_ny_lh_v1",
+                (False, False): f"hue_assistant_{ver}",
+                (False, True): f"hue_assistant_hist_{ver}",
+                (True, False): f"hue_assistant_ny_{ver}",
+                (True, True): f"hue_assistant_hist_ny_{ver}",
             }[(bool(nhieu_y), bool(history))]
             suffix = (
                 ("_kdbc" if kdbc else "")
                 + ("_d2" if toi_uu_dot2_va_viet_lai else "")
                 + ("_tv" if tinh_ve_fn is not None else "")
                 + ("_lt" if goi_y_luu_tru_fn is not None else "")
+                + ("_81a" if self.dinh_tuyen_gpt6 else "")
+                + ("_81b" if self.tro_ly_cau_noi_gpt6 else "")
             )
             extra["model_settings"] = dataclasses.replace(
                 base.model_settings,
@@ -911,7 +1015,16 @@ class OpenAIFullCorpusGenerator:
 
     async def generate_web_section(self, user_prompt: str, call_log: "CallLog | None" = None) -> GeneratedText:
         """B6 D4: mục "Từ web" từ câu hỏi + đoạn trích (`tra_web.dau_vao_model`). Một lần gọi, không lịch sử; lỗi ⇒ `GenerationError`."""
-        return await self._execute_agent(self.web_agent, user_prompt, AnswerOutput, call_log)
+        if not self.noi_dung_dai_gpt6:
+            return await self._execute_agent(self.web_agent, user_prompt, AnswerOutput, call_log)
+        started = time.monotonic()
+        call_log = call_log if call_log is not None else CallLog()
+        result = await self._run(self.web_agent, user_prompt, call_log, self.timeout)
+        parsed = _validate_structured_model(getattr(result, "final_output", None), WebSectionOutput)
+        text = (parsed.answer or "").strip()
+        if not text:
+            raise GenerationError("OpenAI generation returned empty structured content")
+        return dataclasses.replace(self._generated_text(result, text, started, call_log), suc_khoe=bool(parsed.suc_khoe))
 
     def start_chat_stream(self, query: str, history=()) -> tuple[RunResultStreaming, "CallLog"]:
         return self._start_stream(self.chat_agent, with_history(query.strip(), history))
@@ -986,8 +1099,12 @@ class OpenAIFullCorpusGenerator:
         """`bieu_mau`: lượt biểu mẫu (cổng D3) ⇒ `bieu_mau_agent`; mặc định = `answer_agent` như cũ."""
         if not query or not query.strip():
             raise ValueError("Query must not be empty or blank")
-        return await self._execute_agent(self._answer_agent_for(bieu_mau, kiem_du_bang_chung), with_history(build_answer_input(query, context, today), history), AnswerOutput,
-                                         call_log)
+        return await self._execute_agent(
+            self._answer_agent_for(bieu_mau, kiem_du_bang_chung),
+            with_history(build_answer_input(query, context, today), history),
+            AnswerOutput,
+            call_log,
+        )
 
     def _start_stream(self, agent: Agent, user_prompt: "str | list[dict]") -> tuple[RunResultStreaming, "CallLog"]:
         call_log = CallLog()
@@ -1001,8 +1118,7 @@ class OpenAIFullCorpusGenerator:
         `CallLog` của lượt trả kèm: nơi gọi đọc `calls` cả khi lượt bị ngắt / lỗi (chỉ có mục của lần gọi đã xong)."""
         if not query or not query.strip():
             raise ValueError("Query must not be empty or blank")
-        return self._start_stream(self._answer_agent_for(bieu_mau, kiem_du_bang_chung),
-                                  with_history(build_answer_input(query, context, today), history))
+        return self._start_stream(self._answer_agent_for(bieu_mau, kiem_du_bang_chung), with_history(build_answer_input(query, context, today), history))
 
     def finish_answer_stream(self, result: RunResultStreaming, call_log: CallLog, started: float, state: dict | None = None) -> GeneratedText:
         """Sau khi `stream_events()` đã đọc hết: chữ cuối kiểm chặt như `generate_answer` (`parse_structured_output`) + usage.

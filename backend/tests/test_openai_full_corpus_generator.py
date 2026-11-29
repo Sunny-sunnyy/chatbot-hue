@@ -60,7 +60,7 @@ def test_answer_call_sends_exactly_the_messages_counted_for_context(monkeypatch)
     settings = openai_settings()
     # Đoạn dặn "câu về tỉnh khác" (từ tối 23/11/2026 gắn cả đường OpenAI) nối SAU lời dặn trả lời; phép đếm của đường viết không công cụ vẫn đếm
     # lời dặn gốc (như đường Bedrock từ trưa 23/11 — con số ước, không phải trần) ⇒ ca này so chuỗi gốc với công tắc tắt.
-    settings["assistant"]["noi_khac_tu_choi"] = False
+    settings["assistant"].update(noi_khac_tu_choi=False, dinh_tuyen_gpt6=False, tro_ly_cau_noi_gpt6=False, noi_dung_dai_gpt6=False)
     generator = OpenAIFullCorpusGenerator.from_environment(settings)
     sent = {}
 

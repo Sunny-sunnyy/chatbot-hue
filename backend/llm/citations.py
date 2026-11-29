@@ -163,6 +163,10 @@ def _is_non_factual_meta(sent: str) -> bool:
         "nếu bạn muốn", "bạn có thể hỏi thêm", "bạn muốn biết thêm",
         "tư liệu chưa có", "hiện tư liệu chưa", "nguồn tư liệu chưa",
         "trong tư liệu hiện có không nêu",
+        "mình không thể đặt", "mình không đặt", "mình chưa đặt",
+        "mình không thể gọi", "mình không gọi", "mình chưa gọi",
+        "mình không làm thay", "tôi không thể đặt", "tôi không thể gọi",
+        "trợ lý không thể",
     )
     return any(lower.startswith(p) for p in meta_prefixes) and not re.search(r"\d", s)
 

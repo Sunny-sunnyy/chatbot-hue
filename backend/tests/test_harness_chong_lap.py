@@ -297,7 +297,7 @@ def test_siet_tro_chuyen_wires_prompts_only_when_enabled(monkeypatch):
 
     s_off = copy.deepcopy(base)
     s_off["full_corpus_generation"]["provider"] = "openai"
-    s_off["assistant"]["siet_tro_chuyen"] = False
+    s_off["assistant"].update(siet_tro_chuyen=False, dinh_tuyen_gpt6=False, tro_ly_cau_noi_gpt6=False, noi_dung_dai_gpt6=False)
     gen_off = OpenAIFullCorpusGenerator.from_environment(s_off)
 
     assert gen_off.router_agent.instructions == ROUTER_INSTRUCTIONS

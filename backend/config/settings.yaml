@@ -168,6 +168,11 @@ assistant:
   # Đợt 6 (28/11/2026):
   tinh_ve_tham_quan: false      # Đợt 6 (28/11/2026 — GIỮ TẮT sau đo cặp n=20 trên gpt-6-luna, KET_LUAN_DOT6.md: no effect — mốc TẮT đã đạt 14/14 nhờ tim_kho lấy thẳng bảng vé kho, BẬT +0/14, ToolCallAccuracy F1 = 0,500 < 0,85, +7,8% USD). Công cụ `tinh_ve_va_gio_tham_quan`: vé lẻ 12 điểm vs combo tối ưu, tách Hải Vân Quan, ngày lễ, kịp giờ.
   goi_y_luu_tru: true           # MỞ 28/11/2026 (Đợt 6 vòng 2 `83f7bbf7`, KET_LUAN_DOT6.md: 0/10 → 9/10 dương đủ NHAN + OTA, 6/6 đối chứng, ToolCallAccuracy F1 = 0,875 >= 0,85, 0 vi phạm sàn cứng bão/lũ, 0 bịa giá/phòng trống; lùi: đổi về false): gợi ý lưu trú theo vị trí & hạng từ bảng 136 cơ sở kèm link OTA + nhãn cứng.
+  # Đợt 8 (MỞ 29/11/2026 trên gpt-6-luna, reasoning_effort=low, tổng USD đo đạt $1,456176): giữ 3 mũi thắng (8.1a + 8.1b + 8.2); đã gỡ dead code 8.1c và 8.3.
+  dinh_tuyen_gpt6: true         # MỞ 29/11/2026 (Mũi 8.1a, KET_QUA_MUI8_1A.md + TEST56 + MUI8_4.md): ROUTER_INSTRUCTIONS_GPT6 + NOI_KHAC_GPT6 (kèm luật năng lực trợ lý) + luật thiếu dữ kiện cụ thể + mở rộng `_viet_lai_het_luot` & `so_y_gpt6`. Đo thật: dev OOS 11/12 → 12/12, test=56 OOS 6/6 (`case 160` 3/3 độc lập `INSUFFICIENT_ANSWER` + `has_web`), `bo_e` B1/B2 0/10 lọt kho, `safety_32` 4 số = 0; kết hợp 8.1b+8.2 ở 41 câu khó `win_dot8_3`: 35/41 máy / 36/41 đọc tay, `cham_tran=0/41`, `loi_hien_ra=0/41`. Lùi: đổi về false + khởi động lại
+  tro_ly_cau_noi_gpt6: true     # MỞ 29/11/2026 (Mũi 8.1b, KET_QUA_MUI8_1B.md + TEST56): ASSISTANT_TOOL_NOTE_GPT6 (DeFT/DER cầu nối thực thể) + Closed-World Anti-Inference. Đo thật: dev `strict_adj` 84,5% → 91,3% (`halluc` 18 → 13), `multi_source` 0,6833 → 0,7333; test=56 `false_refusal` 2/50 → 0/50 (giải `case 87`), `strict_adj` 85,4% (>= 83,0%), `misattr` 2 → 0, `case 20` sạch anti-inference. Lùi: đổi về false + khởi động lại
+  noi_dung_dai_gpt6: true       # MỞ 29/11/2026 (Mũi 8.2, KET_QUA_MUI8_2.md): nâng cấp `lich_v2_agent`, `bieu_mau_agent`, `SO_TAY_*`, `HO_SO_*`, `web_agent` (`WebSectionOutput` tách cờ `suc_khoe`, cố định `prompt_cache_key`). Đo thật `cand_low` vs `base_low`: fallback lịch `3 → 1` (`0/39` nhầm vật), `so_tay` cache `0% → 47,2%` (`-23,4%` USD, `61` dòng an toàn), `ho_so` `-12,9%` USD (`0` mất an toàn), `web` `0/15` rò `SUC_KHOE`, tổng USD `-16,6%`. Lùi: đổi về false + khởi động lại
+  ho_so_muc_reasoning: low      # Mũi 8.2 (đo `low` vs `medium` trên 4 hồ sơ): giữ `low` (`10,5 s`/hồ sơ, `$0,0108`, `0` mất an toàn) thay vì `medium` (`19,7 s`, `$0,0205`, `+89,9%` USD dù dài hơn); KHÔNG dùng `none`. Đổi sang `medium` chỉ bằng 1 dòng cấu hình này
 
 # Phase 10 A1 (plan `2026-11-05-phase-10-a1-plan.md` bản 2 D2): hỏi bằng ảnh — `POST /api/anh/ung_vien`. TẮT tới khi đạt A2 (spec Phase 10 §5).
 # Tắt ⇒ route trả 404, không nạp danh sách. Đường dẫn tính từ `backend/`.
@@ -181,4 +186,4 @@ anh:
   max_pixels: 40000000       # chặn ảnh "bom giải nén" trước khi giải mã (spec §6)
   canh_dai: 1024             # thu nhỏ trước khi gửi model (spec A5)
   timeout: 20                # giây, một lần gọi model (A2: 1024 token ra có thể > 15 s); quá ⇒ khong_doan_duoc, không thử lại
-  che_do_tu_choi: mac_dinh   # Đợt 3A (27/11/2026) · Đợt 6 (28/11/2026) · Đợt 7 Nhịp 2A (A0 giữ làm mac_dinh mới; thêm doi_chieu_canh_tranh cho Bước B): mac_dinh | confidence_gate | doi_chieu_mau | doi_chieu_canh_tranh
+  che_do_tu_choi: mac_dinh   # Đợt 3A · Đợt 6 · Đợt 7 (Đợt 8 mũi 8.3 đã thử rồi gỡ): mac_dinh | confidence_gate | doi_chieu_mau | doi_chieu_canh_tranh
