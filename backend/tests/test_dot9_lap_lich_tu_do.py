@@ -117,11 +117,11 @@ def _parse_sse(raw: str) -> list[tuple[str, dict]]:
     return events
 
 
-def test_settings_yaml_and_default_flags_keep_lap_lich_tu_do_off():
+def test_settings_yaml_and_default_flags_lap_lich_tu_do():
     settings = load_settings()
-    assert settings["assistant"]["lap_lich_tu_do"] is False
+    assert settings["assistant"]["lap_lich_tu_do"] is True
     assert AssistantFlags().lap_lich_tu_do is False
-    assert AssistantFlags.from_settings(settings).lap_lich_tu_do is False
+    assert AssistantFlags.from_settings(settings).lap_lich_tu_do is True
     with pytest.raises(ValueError, match="len_ke_hoach_v2"):
         AssistantFlags(lap_lich_tu_do=True, len_ke_hoach_v2=False)
 

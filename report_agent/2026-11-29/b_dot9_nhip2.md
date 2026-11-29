@@ -38,6 +38,17 @@
   - `tests/test_dot9_lap_lich_tu_do.py tests/test_dot9_bao_mat_harness.py tests/test_dot9_lich_rev.py tests/test_dot9_preflight.py tests/test_assistant_boundary.py` ⇒ **`69 passed` (18.84s)**.
   - `tests/test_b6_tra_web.py` (Qdrant `:6335`) ⇒ **`167 passed` (21.90s)**; `git diff --check` OK.
 
-## 4. Hạn chế / ngoài phạm vi lượt này
+## 4. Mở công tắc `lap_lich_tu_do: true` (#32, #34 — 2026-11-29 17:20 +0700)
 
-- Chưa chạy live `gpt-6-luna` (chờ `@eval` đo Nhịp 2b khi bật thử cờ ở cổng kiểm); mặc định `settings.yaml` giữ `lap_lich_tu_do: false`.
+- **`backend/config/settings.yaml`:** đổi `lap_lich_tu_do: true` (kèm số đo `KIEM_DINH_NHIP2B.md` và cách lùi `false`); giữ mặc định code `AssistantFlags().lap_lich_tu_do` là `False`.
+- **`guides/RUNBOOK_BAN_GIAO.md` §10.2:** cập nhật trạng thái `MỞ 29/11/2026` kèm số liệu kiểm định và cách lùi.
+- **`backend/tests/test_b5_lich_trinh.py` (`CO_SUA_LICH_TAT`):** thêm `"lap_lich_tu_do": False` vào hằng `CO_SUA_LICH_TAT` — vì mọi test cũ dựng `OFF` / `flags_from(len_ke_hoach_v2=False)` (`test_cong_dot_1.py`, `test_len_ke_hoach_v2.py`, `test_sua_lich_v2.py`, …) đọc `settings.yaml` thật rồi tắt `len_ke_hoach_v2`; khi `settings.yaml` bật `lap_lich_tu_do: true`, `AssistantFlags.__post_init__` đòi `len_ke_hoach_v2: true` nếu `CO_SUA_LICH_TAT` chưa tắt `lap_lich_tu_do`.
+- **`backend/tests/test_dot9_lap_lich_tu_do.py`:** cập nhật `test_settings_yaml_and_default_flags_lap_lich_tu_do` kiểm `settings.yaml` là `True` trong khi mặc định code `AssistantFlags().lap_lich_tu_do` vẫn là `False`.
+- **Kiểm tra sau mở công tắc (`0 USD`):**
+  - `git diff --check`: sạch.
+  - Offline (trong sandbox): `tests/test_dot9_lap_lich_tu_do.py tests/test_dot9_bao_mat_harness.py tests/test_dot9_lich_rev.py tests/test_dot8_chuan_bi.py tests/test_len_lich_dan_trang.py` ⇒ **`112 passed` (15.74s)**.
+  - Qdrant `:6335`: `tests/test_b5_lich_trinh.py` ⇒ **`245 passed` (25.30s)**; `-k "not test_health_is_cached_and_ready_after_real_lifespan" tests/test_len_ke_hoach_v2.py tests/test_luu_tru_lich.py tests/test_quan_lich.py tests/test_api_chat.py` ⇒ **`157 passed, 1 deselected` (85.61s)**.
+
+## 5. Hạn chế / ngoài phạm vi lượt này
+
+- Mọi luồng tự động đã chạy đạt trên `0 USD`; kết quả live `gpt-6-luna` và Playwright E2E đã ghi tại `data/dot9_chuan_bi_2026-11-29/KIEM_DINH_NHIP2B.md` (trước 2 gia cố nhỏ và mở công tắc).

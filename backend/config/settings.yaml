@@ -173,8 +173,8 @@ assistant:
   tro_ly_cau_noi_gpt6: true     # MỞ 29/11/2026 (Mũi 8.1b, KET_QUA_MUI8_1B.md + TEST56): ASSISTANT_TOOL_NOTE_GPT6 (DeFT/DER cầu nối thực thể) + Closed-World Anti-Inference. Đo thật: dev `strict_adj` 84,5% → 91,3% (`halluc` 18 → 13), `multi_source` 0,6833 → 0,7333; test=56 `false_refusal` 2/50 → 0/50 (giải `case 87`), `strict_adj` 85,4% (>= 83,0%), `misattr` 2 → 0, `case 20` sạch anti-inference. Lùi: đổi về false + khởi động lại
   noi_dung_dai_gpt6: true       # MỞ 29/11/2026 (Mũi 8.2, KET_QUA_MUI8_2.md): nâng cấp `lich_v2_agent`, `bieu_mau_agent`, `SO_TAY_*`, `HO_SO_*`, `web_agent` (`WebSectionOutput` tách cờ `suc_khoe`, cố định `prompt_cache_key`). Đo thật `cand_low` vs `base_low`: fallback lịch `3 → 1` (`0/39` nhầm vật), `so_tay` cache `0% → 47,2%` (`-23,4%` USD, `61` dòng an toàn), `ho_so` `-12,9%` USD (`0` mất an toàn), `web` `0/15` rò `SUC_KHOE`, tổng USD `-16,6%`. Lùi: đổi về false + khởi động lại
   ho_so_muc_reasoning: low      # Mũi 8.2 (đo `low` vs `medium` trên 4 hồ sơ): giữ `low` (`10,5 s`/hồ sơ, `$0,0108`, `0` mất an toàn) thay vì `medium` (`19,7 s`, `$0,0205`, `+89,9%` USD dù dài hơn); KHÔNG dùng `none`. Đổi sang `medium` chỉ bằng 1 dòng cấu hình này
-  # Đợt 9 Nhịp 2b (mặc định TẮT tới khi vượt cổng đo): lập lịch từ câu gõ tự do trong chat nối `CanonicalItinerary` qua thẻ nháp SSE `lap_lich_nhap`
-  lap_lich_tu_do: false
+  # Đợt 9 Nhịp 2b (MỞ 29/11/2026 sau khi vượt cổng `data/dot9_chuan_bi_2026-11-29/KIEM_DINH_NHIP2B.md`: 16/16 live gpt-6-luna đạt, 0/6 kích nhầm, 0 commit chưa xác nhận, p50=1,41s, p95=1,86s <= 5,0s, $0,003264 USD, Playwright desktop+mobile đạt). Lùi: đổi về false + khởi động lại
+  lap_lich_tu_do: true
 
 # Phase 10 A1 (plan `2026-11-05-phase-10-a1-plan.md` bản 2 D2): hỏi bằng ảnh — `POST /api/anh/ung_vien`. TẮT tới khi đạt A2 (spec Phase 10 §5).
 # Tắt ⇒ route trả 404, không nạp danh sách. Đường dẫn tính từ `backend/`.
