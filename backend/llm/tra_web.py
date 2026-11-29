@@ -273,10 +273,32 @@ def gia_tri_tien(chuoi: str) -> int | None:
     return None
 
 
+_KHOANG_TIEN = re.compile(
+    r"(?<![\w.,:/-])"
+    r"(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?)"
+    r"(?:\s*[-–—~]\s*|\s+(?:đến|tới)\s+)"
+    r"(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?)"
+    r"(\s*(?:(?i:đồng|vnđ|vnd)(?![\w])|₫|(?i:triệu)(?:\s+(?i:rưỡi))?(?![\w])"
+    r"|(?i:nghìn|ngàn)(?:\s+(?i:rưỡi))?(?!\s+(?:năm|người|lượt|bậc))(?![\w])|(?:đ|k|(?<=\d\d)K)(?![\w])))"
+)
+_RUOI_CUOI = re.compile(r"\s+(?i:rưỡi)$")
+
+
+def _chuan_hoa_khoang_tien(text: str) -> str:
+    """Tách khoảng tiền dùng chung một đơn vị cuối ('100–200 nghìn', '100.000–200.000đ') thành hai mốc tiền riêng."""
+    def _doi(m: re.Match) -> str:
+        so1, so2, dv2 = m.group(1), m.group(2), m.group(3)
+        dv1 = _RUOI_CUOI.sub("", dv2)
+        if dv1 == "K" and len(re.sub(r"\D", "", so1)) < 2:
+            dv1 = "k"
+        return f"{so1}{dv1} {so2}{dv2}"
+    return _KHOANG_TIEN.sub(_doi, unicodedata.normalize("NFC", text))
+
+
 def _so_tien_chuan(text: str) -> set:
     """Khoá so của mọi số tiền trong `text`: ("gia_tri", số đồng) khi đọc chắc được, không thì ("chuoi", chuỗi bỏ khoảng trắng, chữ thường)."""
     out = set()
-    for m in tim_so_tien(text):
+    for m in tim_so_tien(_chuan_hoa_khoang_tien(text)):
         v = gia_tri_tien(m)
         out.add(("gia_tri", v) if v is not None else ("chuoi", "".join(m.split()).casefold()))
     return out
@@ -301,7 +323,7 @@ def _gio_gon(m: re.Match) -> str:
 
 
 def _chuoi_so(text: str) -> set[str]:
-    text = _KHO_CODE.sub(" ", _WEB_CODE.sub(" ", text))
+    text = _chuan_hoa_khoang_tien(_KHO_CODE.sub(" ", _WEB_CODE.sub(" ", text)))
     for tien in tim_so_tien(text):
         text = text.replace(tien, " ")
     text = _GIO.sub(_gio_gon, text)
@@ -309,6 +331,35 @@ def _chuoi_so(text: str) -> set[str]:
 
 
 _NAM = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+_MIEN_PHI_RE = re.compile(r"\bmiễn\s+phí\b", re.IGNORECASE)
+_PHU_DINH_TRUOC_RE = re.compile(
+    r"(?:không|chưa|chẳng|hết|đâu\s+có)\s+(?:còn\s+|phải\s+|hề\s+|được\s+|có\s+)?$",
+    re.IGNORECASE,
+)
+_DAU_MIEN_PHI_NGUON_RE = re.compile(
+    r"\bfree\b|(?<![\d.,])0\s*(?:đ|đồng|vnđ|vnd|₫)(?!\w)|\bkhông\s+(?:thu|mất|tính)\s+phí\b|\bvào\s+cửa\s+tự\s+do\b",
+    re.IGNORECASE,
+)
+
+
+def _co_khang_dinh_mien_phi(text: str) -> bool:
+    """True nếu `text` nhắc 'miễn phí' ở dạng khẳng định (không đứng ngay sau 'không/chưa/chẳng/...')."""
+    s = unicodedata.normalize("NFC", text)
+    for m in _MIEN_PHI_RE.finditer(s):
+        cat_dau = max(s.rfind(ch, 0, m.start()) for ch in ".,;:\n(") + 1
+        if not _PHU_DINH_TRUOC_RE.search(s[cat_dau:m.start()]):
+            return True
+    return False
+
+
+def _nguon_co_tien_duong(so: dict) -> bool:
+    tien = _so_tien_chuan(f"{so.get('title', '')}\n{so.get('snippet', '')}")
+    return any(k == "chuoi" or (k == "gia_tri" and v > 0) for k, v in tien)
+
+
+def _nguon_co_mien_phi(so: dict) -> bool:
+    gop = unicodedata.normalize("NFC", f"{so.get('title', '')}\n{so.get('snippet', '')}")
+    return _co_khang_dinh_mien_phi(gop) or bool(_DAU_MIEN_PHI_NGUON_RE.search(gop))
 
 
 def kiem_muc_web(text: str, so_web: list[dict], luu_tru: bool, thoi_gian_thuc: bool = False, cau_hoi: str = "") -> list[str]:
@@ -362,6 +413,16 @@ def kiem_muc_web(text: str, so_web: list[dict], luu_tru: bool, thoi_gian_thuc: b
                 # (A 14/11 tối) năm có trong câu hỏi được qua; mỗi đoạn chỉ được dùng chuỗi số từ đúng các `[w n]` trích trong đoạn đó.
                 loi.append("so_ngoai_trich")
                 break
+    for p in doan:
+        if not _co_khang_dinh_mien_phi(p):
+            continue
+        ids_p = [int(m) for m in _WEB_CODE.findall(p) if int(m) in so_theo_id]
+        if not ids_p:
+            continue
+        cac_nguon = [so_theo_id[i] for i in ids_p]
+        if any(_nguon_co_tien_duong(s) for s in cac_nguon) and not any(_nguon_co_mien_phi(s) for s in cac_nguon):
+            loi.append("mien_phi_ngoai_trich")
+            break
     return loi
 
 

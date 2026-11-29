@@ -279,7 +279,28 @@ export function useChat() {
     }
   }
 
-  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac };
+  function chonNgayNhap(turnKey, soNgay, nhan) {
+    setTurns(all => {
+      const coLichHienHanh = all.some(t => t.lichV2 && t.phase !== "error");
+      return all.map(t => {
+        if (t.key !== turnKey || !t.lapLichNhap) return t;
+        const nhap = t.lapLichNhap;
+        return {
+          ...t,
+          lapLichNhap: {
+            ...nhap,
+            trang_thai: "san_sang",
+            cau_hoi: "",
+            truong: { ...(nhap.truong || {}), so_ngay: soNgay },
+            tom_tat: nhap.tom_tat ? `${nhan} · ${nhap.tom_tat}` : nhan,
+            co_lich_cu: nhap.co_lich_cu === true || coLichHienHanh,
+          },
+        };
+      });
+    });
+  }
+
+  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, chonNgayNhap };
 }
 
 // Trang `#/tro-ly` (H1, đợt 1): cột trái = câu gợi ý theo chủ đề + trợ lý làm được gì + lưu ý; phải = khung chat (cùng `ChatView` với khung nổi).
@@ -345,7 +366,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
 // Khung trò chuyện (dùng ở khung nổi và trang trợ lý). `onEditPlan(chon)`: "Sửa" của lịch từ biểu mẫu ⇒ quay lại biểu mẫu (D3: sửa lịch bằng chat
 // chưa có).
 export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false, nhacAnh = false }) {
-  const { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation } = chat;
+  const { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, chonNgayNhap } = chat;
   const lastTurnRef = useRef(null);
   const queryRef = useRef(null);
   const hoiAnhRef = useRef(null);
@@ -405,8 +426,9 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
               <Turn key={turn.key} turn={turn} turnRef={index === turns.length - 1 ? lastTurnRef : null} laCuoi={index === turns.length - 1}
                     laLichHienHanh={index === viTriLichHienHanh} chatPending={pending}
                     onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
-                    onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan} gon={idPrefix === "noi"}
-                    truongGoc={turns.findLast(t => t.bieuMau)?.truong} />
+                    onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan}
+                    onChonNgay={(soNgay, nhan) => chonNgayNhap(turn.key, soNgay, nhan)}
+                    gon={idPrefix === "noi"} truongGoc={turns.findLast(t => t.bieuMau)?.truong} />
             ))}
           </section>
         )}
@@ -455,7 +477,7 @@ const ICON_GHI_CHU = (  // chữ "i" trong vòng tròn, đứng trước ghi ch�
   </svg>
 );
 
-function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, laLichHienHanh = true, chatPending = false, truongGoc = null }) {
+function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCuoi = false, laLichHienHanh = true, chatPending = false, truongGoc = null }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
@@ -530,7 +552,7 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
       )}
       {turn.phase === "done" && turn.clarify && <ClarifyCard clarify={turn.clarify} onAsk={onAsk} />}
       {turn.phase === "done" && turn.lapLichNhap && (
-        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} pending={chatPending} />
+        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} onChonNgay={onChonNgay} pending={chatPending} />
       )}
       {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
       {turn.phase === "done" && turn.suaThe && <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>}
@@ -637,7 +659,7 @@ function SuaTheCard({ the, onAsk, nutMoi = false }) {
   );
 }
 
-function LapLichTuDoCard({ nhap, onAsk, onEditPlan, pending = false }) {
+function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false }) {
   const [daDung, setDaDung] = useState(false);
   const khoa = pending || daDung || !onAsk;
   const luaChon = Array.isArray(nhap.lua_chon_ngay) ? nhap.lua_chon_ngay : [];
@@ -649,12 +671,10 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, pending = false }) {
         <p className="mb-2 font-semibold text-accent-deep">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
         <div className="flex flex-wrap gap-2 pt-1">
           {luaChon.map(c => (
-            <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={khoa}
+            <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={pending || daDung || !onChonNgay}
                     onClick={() => {
-                      if (khoa) return;
-                      setDaDung(true);
-                      const tomTatMoi = nhap.tom_tat ? `${c.nhan} · ${nhap.tom_tat}` : c.nhan;
-                      onAsk(`Lên lịch Huế ${c.nhan}`, { truong: { ...(nhap.truong || {}), so_ngay: c.so_ngay }, summary: tomTatMoi, bieuMau: true });
+                      if (pending || daDung || !onChonNgay) return;
+                      onChonNgay(c.so_ngay, c.nhan);
                     }}>
               {c.nhan}
             </button>

@@ -396,3 +396,28 @@ def test_parity_truong_matches_form_canonical_itinerary():
     l_form = {k: v for k, v in t_form.lich_v2["lich"].items() if k not in ("lich_id", "lich_rev")}
     assert l_tu_do == l_form
     assert l_tu_do["tham_so"] == lt2.tu_truong(truong_form).__dict__ or l_tu_do["tham_so"]["so_ngay"] == 2
+
+
+def test_p1_2_chan_khan_cap_va_lam_thay_tu_do():
+    from llm.lap_lich_tu_do import co_dau_hieu_chan_tu_do
+
+    chan_cases = [
+        "Lên lịch giúp mình đi Huế, vừa bị tai nạn chảy máu cần gọi 115",
+        "Lập lịch 2 ngày ở Huế, có cơn bão lũ ngập sâu gọi 112",
+        "Đặt phòng khách sạn gần sông Hương và lên lịch 2 ngày",
+        "Book vé máy bay đi Huế rồi lên lịch giúp mình",
+        "Gọi điện đặt bàn nhà hàng giúp mình cho lịch 2 ngày",
+    ]
+    for q in chan_cases:
+        assert co_dau_hieu_chan_tu_do(q) is True
+        assert co_the_lap_lich(q, co_lich_cu=False) is False
+        assert co_the_lap_lich(q, co_lich_cu=True) is False
+
+
+def test_p2_1_tao_lich_moi_tu_nhien_nhung_giu_ranh_sua_lich():
+    assert co_the_lap_lich("Lên lại giúp mình lịch 3 ngày mới hoàn toàn", co_lich_cu=True) is True
+    assert co_the_lap_lich("Lập lại cho mình lịch trình 2 ngày mới", co_lich_cu=True) is True
+    assert co_the_lap_lich("Làm lại lịch đi Huế 3 ngày mới", co_lich_cu=True) is True
+    assert co_the_lap_lich("Đổi ngày 2 sang đi biển Thuận An", co_lich_cu=True) is False
+    assert co_the_lap_lich("Sửa buổi chiều ngày 1 thêm chùa Thiên Mụ", co_lich_cu=True) is False
+    assert co_the_lap_lich("Chùa mới nào vừa mở ở Huế?", co_lich_cu=True) is False

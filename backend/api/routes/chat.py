@@ -5,6 +5,7 @@ bằng sự kiện SSE (spec streaming `docs/superpowers/specs/2026-10-31-stream
 cùng một đoạn code (`_retrieval_not_ready`, `_error_response_for`) nên mã HTTP + thân giống nhau.
 """
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -307,9 +308,7 @@ def _nap_trang_thai_cuoc(request: Request, conversation_id: str | None, body: "C
         return
     store = request.app.state.conversations
     if (nap_sua and flags.sua_lich_v2) or flags.lap_lich_tu_do:
-        trace.lich_luu = store.lay_lich(conversation_id)
-        if trace.lich_luu is not None:
-            trace.rev_lich_cu = store.lay_lich_rev(conversation_id)
+        trace.lich_luu, trace.rev_lich_cu = store.lay_lich_va_rev(conversation_id)
     if nap_sua and flags.sua_lich_v2:
         trace.sua_chon = None if body.sua_chon is None or trace.lich_luu is None else body.sua_chon.model_dump()
         if flags.sua_lich_them_khong_the:
@@ -442,55 +441,67 @@ async def _answer(body: ChatRequest, request: Request, metrics: dict, vet: dict)
 
     trace = AnswerTrace()
     conversation_id = _start_conversation(request, trace, metrics, query)
+    raw_query = query
     query = _model_query(body, query, trace, metrics, state)
-    _nap_trang_thai_cuoc(request, conversation_id, body, trace, _flags(state), nap_sua=False)
-    vet.update(trace=trace, query=query)
-    sua_loi = lambda message: loi_bao_luoi_cuoi(body.query, message, _flags(state), trace.history, trace.thoi_tiet_ctx)  # noqa: E731
-    kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
-    try:
-        if ban_luu is None:  # trúng bản lưu ⇒ không tìm kho, không gọi model; phần dựng phản hồi bên dưới chạy như mọi lượt
-            await answer_turn(query, state.retrieval_service, state.context_builder, _ready_generator(state), trace, _flags(state), recorder,
-                              _tim_web(state))
-    except (RetrievalDependencyError, GeneratorNotReadyError, GenerationError) as exc:
-        trace.vet["loi"] = repr(exc)[:500]
-        return _error_response_for(exc, recorder, metrics, sua_loi), conversation_id
-    finally:
-        _copy_trace_metrics(trace, metrics)  # cả khi lỗi: bước nào đã chạy thì có số đo của bước đó
-    luoi_cuoi_bao(body.query, trace, _flags(state))  # lưới cuối câu bão: như đường stream
+    flags = _flags(state)
+    store = getattr(state, "conversations", None)
+    need_lock = store is not None and conversation_id is not None and (
+        body.bieu_mau or (flags.sua_lich_v2 and store.lay_lich(conversation_id) is not None)
+    )
+    lock_cm = store.lay_lock(conversation_id) if need_lock else contextlib.nullcontext()
+    async with lock_cm:
+        if need_lock and store is not None:
+            trace.history = lich_su_cho_luot(store.history(conversation_id), raw_query)
+        _nap_trang_thai_cuoc(request, conversation_id, body, trace, flags, nap_sua=False)
+        vet.update(trace=trace, query=query)
+        sua_loi = lambda message: loi_bao_luoi_cuoi(body.query, message, flags, trace.history, trace.thoi_tiet_ctx)  # noqa: E731
+        kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
+        try:
+            if ban_luu is None:  # trúng bản lưu ⇒ không tìm kho, không gọi model; phần dựng phản hồi bên dưới chạy như mọi lượt
+                await answer_turn(query, state.retrieval_service, state.context_builder, _ready_generator(state), trace, flags, recorder,
+                                  _tim_web(state))
+        except (RetrievalDependencyError, GeneratorNotReadyError, GenerationError) as exc:
+            trace.vet["loi"] = repr(exc)[:500]
+            return _error_response_for(exc, recorder, metrics, sua_loi), conversation_id
+        finally:
+            _copy_trace_metrics(trace, metrics)  # cả khi lỗi: bước nào đã chạy thì có số đo của bước đó
+        luoi_cuoi_bao(body.query, trace, flags)  # lưới cuối câu bão: như đường stream
 
-    if trace.fixed_outcome is not None:
-        metrics["outcome"] = trace.fixed_outcome  # câu cố định / từ chối trước model: không qua kiểm citation
-        metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS  # như đường stream: không tính phần code nối sau câu từ chối
-        _remember(request, conversation_id, query, trace, trace.fixed_outcome)
-        _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, trace.fixed_outcome, _flags(state))
-        if trace.lap_lich_nhap is not None:
-            return ChatResponse(answer="", sources=[], lap_lich_nhap=trace.lap_lich_nhap), conversation_id
-        if trace.clarify is not None:  # B4: lượt hỏi lại — không chữ, không mã đánh giá
-            return ChatResponse(answer="", sources=[], clarify=trace.clarify), conversation_id
-        return ChatResponse(answer=trace.answer, sources=[], turn_id=_new_turn_id(request, trace, trace.fixed_outcome),
-                            web=_web_payload(trace), notice=trace.notice), conversation_id
+        if trace.fixed_outcome is not None:
+            metrics["outcome"] = trace.fixed_outcome  # câu cố định / từ chối trước model: không qua kiểm citation
+            metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS  # như đường stream: không tính phần code nối sau câu từ chối
+            _remember(request, conversation_id, query, trace, trace.fixed_outcome)
+            _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, trace.fixed_outcome, flags)
+            if trace.lap_lich_nhap is not None:
+                return ChatResponse(answer="", sources=[], lap_lich_nhap=trace.lap_lich_nhap), conversation_id
+            if trace.clarify is not None:  # B4: lượt hỏi lại — không chữ, không mã đánh giá
+                return ChatResponse(answer="", sources=[], clarify=trace.clarify), conversation_id
+            return ChatResponse(answer=trace.answer, sources=[], turn_id=_new_turn_id(request, trace, trace.fixed_outcome),
+                                web=_web_payload(trace), notice=trace.notice), conversation_id
 
-    if trace.citation_error is not None:
-        logger.error("Citation integrity failed")
+        if trace.citation_error is not None:
+            logger.error("Citation integrity failed")
+            if recorder:
+                recorder.record_error("citation_integrity_failed")
+            return error_response(
+                500,
+                "citation_integrity_error",
+                sua_loi(_loi_trich_dan(trace)),
+            ), conversation_id
+
         if recorder:
-            recorder.record_error("citation_integrity_failed")
-        return error_response(
-            500,
-            "citation_integrity_error",
-            sua_loi(_loi_trich_dan(trace)),
-        ), conversation_id
+            recorder.mark_success()
 
-    if recorder:
-        recorder.mark_success()
-
-    _remember(request, conversation_id, query, trace, "success")
-    metrics["refusal"] = normalize_citations(chu_cua_model(trace)).strip() in REFUSAL_ANSWERS
-    if ban_luu is None:
-        _luu_cache(kho_cache, query, trace, metrics, _flags(state).web_chi_khi_tu_choi)
-    return ChatResponse(answer=normalize_citations(trace.answer), sources=_source_responses(trace.cited, _bai_ids(state)), notice=trace.notice,
-                        turn_id=_new_turn_id(request, trace, "success"),
-                        lich_trinh=_lich_giao_dien_co_rev(trace, _flags(state), trace.search_query or query),
-                        luu_tru=luu_tru_cho_giao_dien(trace), web=_web_payload(trace)), conversation_id
+        _remember(request, conversation_id, query, trace, "success")
+        metrics["refusal"] = normalize_citations(chu_cua_model(trace)).strip() in REFUSAL_ANSWERS
+        if ban_luu is None:
+            _luu_cache(kho_cache, query, trace, metrics, flags.web_chi_khi_tu_choi)
+        if flags.sua_lich_v2 and conversation_id is not None and trace.lich_v2 is not None:
+            luu_lich_cua_luot(store, conversation_id, trace, flags)
+        return ChatResponse(answer=normalize_citations(trace.answer), sources=_source_responses(trace.cited, _bai_ids(state)), notice=trace.notice,
+                            turn_id=_new_turn_id(request, trace, "success"),
+                            lich_trinh=_lich_giao_dien_co_rev(trace, flags, trace.search_query or query),
+                            luu_tru=luu_tru_cho_giao_dien(trace), web=_web_payload(trace)), conversation_id
 
 
 def _bieu_mau_off() -> JSONResponse:
@@ -668,30 +679,46 @@ async def chat_stream(body: ChatRequest, request: Request):
 
         trace = AnswerTrace()
         conversation_id = _start_conversation(request, trace, metrics, query)
+        raw_query = query
         query = _model_query(body, query, trace, metrics, state)
-        _nap_trang_thai_cuoc(request, conversation_id, body, trace, _flags(state))
-        kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
-        turn = _luot_tu_cache() if ban_luu is not None else answer_turn_stream_parallel(
-            query, state.retrieval_service, state.context_builder, generator, trace, _flags(state), recorder, _tim_web(state))
+        flags = _flags(state)
+        store = getattr(state, "conversations", None)
+        need_lock = store is not None and conversation_id is not None and (
+            body.bieu_mau or (flags.sua_lich_v2 and store.lay_lich(conversation_id) is not None)
+        )
+        conv_lock = store.lay_lock(conversation_id) if need_lock else None
+        kho_cache = ban_luu = None
+
+        def prep_turn():
+            nonlocal kho_cache, ban_luu
+            if need_lock and store is not None:
+                trace.history = lich_su_cho_luot(store.history(conversation_id), raw_query)
+            _nap_trang_thai_cuoc(request, conversation_id, body, trace, flags)
+            kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
+            return _luot_tu_cache() if ban_luu is not None else answer_turn_stream_parallel(
+                query, state.retrieval_service, state.context_builder, generator, trace, flags, recorder, _tim_web(state))
+
+        turn = None if conv_lock is not None else prep_turn()
         cau_goc = trace.search_query or query
 
-        def remember() -> None:  # gọi ở `finally` của luồng, sau khi outcome đã có
+        def remember() -> None:  # gọi trước khi phát `done` (hoặc ở `finally` khi chưa commit)
             _remember(request, conversation_id, query, trace, metrics["outcome"])
             if ban_luu is None and metrics["outcome"] == "success":
-                _luu_cache(kho_cache, query, trace, metrics, _flags(state).web_chi_khi_tu_choi)
-            _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, metrics["outcome"], _flags(state))
-            if _flags(state).sua_lich_v2 and conversation_id is not None and metrics["outcome"] == "success":
-                luu_lich_cua_luot(request.app.state.conversations, conversation_id, trace, _flags(state))
-                if _flags(state).sua_lich_them_khong_the and trace.goi_y_moi:
+                _luu_cache(kho_cache, query, trace, metrics, flags.web_chi_khi_tu_choi)
+            _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, metrics["outcome"], flags)
+            if flags.sua_lich_v2 and conversation_id is not None and metrics["outcome"] == "success":
+                luu_lich_cua_luot(request.app.state.conversations, conversation_id, trace, flags)
+                if flags.sua_lich_them_khong_the and trace.goi_y_moi:
                     request.app.state.conversations.luu_goi_y_sua(conversation_id, trace.goi_y_moi)
 
 
         response = StreamingResponse(
             _answer_events(turn, trace, metrics, started, remember, lambda: _new_turn_id(request, trace, metrics["outcome"]),
-                           lambda: _lich_giao_dien_co_rev(trace, _flags(state), cau_goc), _bai_ids(state),
+                           lambda: _lich_giao_dien_co_rev(trace, flags, cau_goc), _bai_ids(state),
                            ghi_vet=lambda: _ghi_vet(state, "chat_stream", metrics, trace, body.query, query),
-                           luoi_cuoi=lambda: luoi_cuoi_bao(body.query, trace, _flags(state)),
-                           sua_loi=lambda message: loi_bao_luoi_cuoi(body.query, message, _flags(state), trace.history, trace.thoi_tiet_ctx)),
+                           luoi_cuoi=lambda: luoi_cuoi_bao(body.query, trace, flags),
+                           sua_loi=lambda message: loi_bao_luoi_cuoi(body.query, message, flags, trace.history, trace.thoi_tiet_ctx),
+                           commit_truoc_done=remember, conv_lock=conv_lock, prep_turn=prep_turn if conv_lock is not None else None),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
@@ -855,43 +882,60 @@ class StreamEvents:
 
 
 async def _answer_events(turn, trace: AnswerTrace, metrics: dict, started: float, remember=None, new_turn_id=None, lich=None, bai_ids=(),
-                         ghi_vet=None, luoi_cuoi=None, sua_loi=None):
+                         ghi_vet=None, luoi_cuoi=None, sua_loi=None, commit_truoc_done=None, conv_lock=None, prep_turn=None):
     """Chuỗi sự kiện SSE của một lượt: đổi sự kiện của lõi (`answer_turn_stream`) ra `status … delta … sources | error [notice] … done`
     (spec streaming §4.1, §4.4). Tự bắt mọi `Exception` rồi phát `error` + `done`. Người dùng ngắt ⇒ không gửi gì thêm, raise lại.
     `finally`: đóng lõi **trong vùng che** (lõi ghi `llm_calls`, tự huỷ + đọc nốt có hạn giờ) rồi mới ghi dòng log — chỉ có `await` được che
     trước dòng log, nên ý spec streaming §4.5 (anyio không huỷ mất dòng log) giữ nguyên (C132 m-1)."""
     metrics["status_code"] = 200
     stream = StreamEvents(metrics, started, new_turn_id, lich, bai_ids, sua_loi)
-    try:
-        async for kind, data in turn:
-            # `thay_chu` từ lõi (lượt chạy lại sau khi bị rút — cờ `nho_cau_tra_loi`): thay cả ô chữ đã hiện; đi qua `stream.thay_chu` để sổ chữ đã phát về đúng
-            yield (stream.status(data) if kind == "status" else stream.delta(data) if kind == "delta" else stream.thay_chu(data) if kind == "thay_chu"
-                   else stream.lich_v2(kind, data))
-        if luoi_cuoi is not None:
-            luoi_cuoi()  # lưới cuối câu bão: sau khi lõi xong, trước `sources` / `notice` / `done`
-        an_toan_vao_ghi_chu(trace)  # lượt sửa lịch làm được thừa hưởng câu an toàn của bản lưu trước — trước khi phát `notice`
-        for event in (stream.fixed(trace) if trace.fixed_outcome is not None else stream.finish(trace)):
-            yield event
-    except (asyncio.CancelledError, GeneratorExit):
-        # Ngắt khi đang chờ model ⇒ CancelledError; ngắt đúng lúc đang đứng ở `yield` ⇒ Starlette bỏ dở, generator bị đóng ⇒ GeneratorExit.
-        metrics["outcome"] = "client_disconnected"  # token để None: lần hủy không có usage (spec §4.5)
-        raise
-    except Exception as exc:
-        trace.vet["loi"] = repr(exc)[:500]  # sổ vết debug (RAM); `chat_metrics` vẫn chỉ ghi tên lớp lỗi
-        for event in stream.failure(exc):
-            yield event
-    finally:
-        metrics["total_ms"] = elapsed_ms(started)  # như B0: thời gian người dùng thấy, chưa tính đọc nốt
+    da_commit = False
+
+    def _commit_once() -> None:
+        nonlocal da_commit
+        if da_commit:
+            return
+        fn = commit_truoc_done if commit_truoc_done is not None else remember
+        if fn is not None:
+            da_commit = True
+            fn()
+
+    lock_cm = conv_lock if conv_lock is not None else contextlib.nullcontext()
+    async with lock_cm:
         try:
-            with anyio.CancelScope(shield=True):  # vùng che: anyio không huỷ lại lần chờ này khi người dùng ngắt (B105)
-                await turn.aclose()  # lõi dừng ở `yield` (ngắt lúc gửi) ⇒ `finally` của lõi ghi `llm_calls`, huỷ lần gọi model + đọc nốt
+            if prep_turn is not None:
+                turn = prep_turn()
+            async for kind, data in turn:
+                # `thay_chu` từ lõi (lượt chạy lại sau khi bị rút — cờ `nho_cau_tra_loi`): thay cả ô chữ đã hiện; đi qua `stream.thay_chu` để sổ chữ đã phát về đúng
+                yield (stream.status(data) if kind == "status" else stream.delta(data) if kind == "delta" else stream.thay_chu(data) if kind == "thay_chu"
+                       else stream.lich_v2(kind, data))
+            if luoi_cuoi is not None:
+                luoi_cuoi()  # lưới cuối câu bão: sau khi lõi xong, trước `sources` / `notice` / `done`
+            an_toan_vao_ghi_chu(trace)  # lượt sửa lịch làm được thừa hưởng câu an toàn của bản lưu trước — trước khi phát `notice`
+            tail = stream.fixed(trace) if trace.fixed_outcome is not None else stream.finish(trace)
+            _commit_once()
+            for event in tail:
+                yield event
+        except (asyncio.CancelledError, GeneratorExit):
+            # Ngắt khi đang chờ model ⇒ CancelledError; ngắt đúng lúc đang đứng ở `yield` ⇒ Starlette bỏ dở, generator bị đóng ⇒ GeneratorExit.
+            metrics["outcome"] = "client_disconnected"  # token để None: lần hủy không có usage (spec §4.5)
+            raise
+        except Exception as exc:
+            trace.vet["loi"] = repr(exc)[:500]  # sổ vết debug (RAM); `chat_metrics` vẫn chỉ ghi tên lớp lỗi
+            for event in stream.failure(exc):
+                yield event
         finally:
-            _copy_trace_metrics(trace, metrics)  # sau `aclose` để có `llm_calls` lõi vừa ghi (C132 m-1)
-            metrics.update(n_tra_loi_bo=trace.n_tra_loi_bo, usd_bo=trace.usd_bo, bo_huy_giua=trace.bo_huy_giua)  # #6, chỉ đường stream
-            logger.info("chat_metrics %s", json.dumps(metrics))
+            metrics["total_ms"] = elapsed_ms(started)  # như B0: thời gian người dùng thấy, chưa tính đọc nốt
             try:
-                if remember is not None:  # B3: ghi lượt vào cuộc trò chuyện (chỉ outcome đã xong — `_remember` lọc)
-                    remember()
+                if turn is not None:
+                    with anyio.CancelScope(shield=True):  # vùng che: anyio không huỷ lại lần chờ này khi người dùng ngắt (B105)
+                        await turn.aclose()  # lõi dừng ở `yield` (ngắt lúc gửi) ⇒ `finally` của lõi ghi `llm_calls`, huỷ lần gọi model + đọc nốt
             finally:
-                if ghi_vet is not None:  # sổ vết debug SAU việc nhớ lượt (review B m-2): công cụ debug không đứng trước việc của lượt
-                    ghi_vet()
+                _copy_trace_metrics(trace, metrics)  # sau `aclose` để có `llm_calls` lõi vừa ghi (C132 m-1)
+                metrics.update(n_tra_loi_bo=trace.n_tra_loi_bo, usd_bo=trace.usd_bo, bo_huy_giua=trace.bo_huy_giua)  # #6, chỉ đường stream
+                logger.info("chat_metrics %s", json.dumps(metrics))
+                try:
+                    _commit_once()
+                finally:
+                    if ghi_vet is not None:  # sổ vết debug SAU việc nhớ lượt (review B m-2): công cụ debug không đứng trước việc của lượt
+                        ghi_vet()

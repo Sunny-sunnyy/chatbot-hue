@@ -5,10 +5,13 @@ không gửi lại "trợ lý đã nói…" (chỗ cài lệnh, spec §3). Hết
 ≤ 1.500 token lịch sử (bỏ lượt cũ nhất trước, không tóm tắt). Không ghi đĩa, không log chữ / mã cuộc. Khởi động lại server ⇒ mất hết.
 Không khoá: hai yêu cầu cùng cuộc chạy song song thì lượt xong sau ghi sau (một người dùng — spec §7).
 """
+import asyncio
 import copy
 import re
 import secrets
+import threading
 import time
+import weakref
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable
@@ -123,22 +126,44 @@ class ConversationStore:
         self.chi_dap_lien_truoc = chi_dap_lien_truoc
         self._clock = clock
         self._items: OrderedDict[str, Conversation] = OrderedDict()
+        self._locks: dict[str, weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]] = {}
+        self._state_lock = threading.Lock()
 
     def _drop_expired(self) -> None:
         now = self._clock()
-        for cid in [cid for cid, c in self._items.items() if c.expires_at <= now]:
-            del self._items[cid]
+        with self._state_lock:
+            for cid in [cid for cid, c in self._items.items() if c.expires_at <= now]:
+                del self._items[cid]
+                self._locks.pop(cid, None)
+
+    def lay_lock(self, conversation_id: str | None) -> asyncio.Lock:
+        """Khóa tuần tự theo cuộc và theo event loop hiện hành (tránh lỗi lock gắn loop cũ)."""
+        if not conversation_id:
+            return asyncio.Lock()
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.Lock()
+        with self._state_lock:
+            by_loop = self._locks.setdefault(conversation_id, weakref.WeakKeyDictionary())
+            lock = by_loop.get(loop)
+            if lock is None:
+                lock = asyncio.Lock()
+                by_loop[loop] = lock
+            return lock
 
     def ensure(self, conversation_id: str | None) -> str:
         """Mã cuộc dùng cho lượt này: mã còn hạn ⇒ giữ; không có / hết hạn / lạ ⇒ cuộc mới (mã mới)."""
         self._drop_expired()
-        if conversation_id in self._items:
-            return conversation_id
-        new_id = secrets.token_urlsafe(16)
-        self._items[new_id] = Conversation(expires_at=self._clock() + self._ttl)
-        while len(self._items) > self._max_conversations:  # trần RAM: bỏ cuộc cũ nhất
-            self._items.popitem(last=False)
-        return new_id
+        with self._state_lock:
+            if conversation_id in self._items:
+                return conversation_id
+            new_id = secrets.token_urlsafe(16)
+            self._items[new_id] = Conversation(expires_at=self._clock() + self._ttl)
+            while len(self._items) > self._max_conversations:  # trần RAM: bỏ cuộc cũ nhất
+                evicted_cid, _ = self._items.popitem(last=False)
+                self._locks.pop(evicted_cid, None)
+            return new_id
 
     def history(self, conversation_id: str) -> tuple[tuple[str, str], ...]:
         conversation = self._items.get(conversation_id)
@@ -182,15 +207,25 @@ class ConversationStore:
 
     def lay_lich(self, conversation_id: str | None) -> dict | None:
         """Lịch đã lưu của cuộc CÒN HẠN (cuộc đã quá hạn mà chưa bị dọn ⇒ None — đường tải file không gọi `ensure`, phải tự xét hạn)."""
-        conversation = self._items.get(conversation_id)
-        return None if conversation is None or conversation.expires_at <= self._clock() else conversation.lich
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            return None if conversation is None or conversation.expires_at <= self._clock() else conversation.lich
 
     def lay_lich_rev(self, conversation_id: str | None) -> str | None:
         """Mã phiên bản lịch hiện hành của cuộc CÒN HẠN (None nếu chưa có lịch hoặc hết hạn)."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
-            return None
-        return conversation.lich_rev
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
+                return None
+            return conversation.lich_rev
+
+    def lay_lich_va_rev(self, conversation_id: str | None) -> tuple[dict | None, str | None]:
+        """Trả nguyên tử `(lich, lich_rev)` từ cùng một đối tượng `Conversation` còn hạn."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
+                return None, None
+            return conversation.lich, conversation.lich_rev
 
     def lay_slide_cache(self, conversation_id: str | None, itinerary_hash: str, theme_id: str) -> dict | None:
         conversation = self._items.get(conversation_id)
@@ -233,42 +268,53 @@ class ConversationStore:
         """Ghi lịch mới nhất của cuộc (thay lịch cũ); cuộc hết hạn ⇒ không ghi. Cùng hạn với lịch sử (30 phút từ lượt cuối).
         `truoc` (công tắc `sua_lich_hoan_tac`, chỉ lượt SỬA đổi được lịch đưa): bản lưu ngay trước lượt này + `dong` = các dòng \"đã làm\" của lượt ⇒ giữ
         để hoàn tác MỘT bước. Không đưa `truoc`: khung đổi (xếp lịch mới) ⇒ xoá bản trước; ghi lại CÙNG khung (chỉ thêm câu an toàn) ⇒ giữ nguyên."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None:
-            return None
-        if truoc is not None:
-            conversation.lich_truoc, conversation.sua_truoc = truoc, tuple(dong)
-        elif conversation.lich is None or dau_lich(conversation.lich) != dau_lich(lich):
-            conversation.lich_truoc, conversation.sua_truoc = None, ()
-        rev = lich.get("lich_rev") if isinstance(lich, dict) else None
-        if not isinstance(rev, str) or not rev or rev == conversation.lich_rev:
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None:
+                return None
+            if truoc is not None:
+                conversation.lich_truoc, conversation.sua_truoc = truoc, tuple(dong)
+            elif conversation.lich is None or dau_lich(conversation.lich) != dau_lich(lich):
+                conversation.lich_truoc, conversation.sua_truoc = None, ()
+            rev = lich.get("lich_rev") if isinstance(lich, dict) else None
+            if not isinstance(rev, str) or not rev or rev == conversation.lich_rev:
+                rev = secrets.token_hex(6)
+            conversation.lich = lich
+            conversation.lich_rev = rev
+            conversation.nhap_lap_lich = None
+            conversation.slide_cache.clear()
+            return rev
+
+    def hoan_tac_voi_rev(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple, str] | None:
+        """Như `hoan_tac`, trả kèm `lich_rev` mới nguyên tử từ cùng đối tượng `Conversation`."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if (conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None or conversation.lich_truoc is None
+                    or ma != dau_lich(conversation.lich)):
+                return None
+            hien_tai = conversation.lich
+            lich, dong = conversation.lich_truoc, conversation.sua_truoc
+            if hien_tai.get("an_toan") and not lich.get("an_toan"):
+                lich = {**lich, "an_toan": hien_tai["an_toan"]}
+            conversation.lich, conversation.lich_truoc, conversation.sua_truoc, conversation.goi_y_sua = lich, None, (), ()  # gợi ý của lượt sửa đó hết nghĩa
             rev = secrets.token_hex(6)
-        conversation.lich = lich
-        conversation.lich_rev = rev
-        conversation.nhap_lap_lich = None
-        conversation.slide_cache.clear()
-        return rev
+            conversation.lich_rev = rev
+            conversation.nhap_lap_lich = None
+            conversation.slide_cache.clear()
+            return lich, dong, rev
 
     def hoan_tac(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple] | None:
         """Công tắc `sua_lich_hoan_tac`: đặt lịch của cuộc về bản trước lần sửa cuối ⇒ (bản đó, các dòng của lần sửa vừa bị hoàn tác). None (lịch giữ nguyên)
         khi cuộc hết hạn, không có bản trước, hoặc `ma` không phải dấu của lịch ĐANG lưu (lịch đã đổi thêm / nút của một lần sửa cũ / đã hoàn tác rồi)."""
-        conversation = self._items.get(conversation_id)
-        if (conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None or conversation.lich_truoc is None
-                or ma != dau_lich(conversation.lich)):
-            return None
-        hien_tai = conversation.lich
-        lich, dong = conversation.lich_truoc, conversation.sua_truoc
-        if hien_tai.get("an_toan") and not lich.get("an_toan"):
-            lich = {**lich, "an_toan": hien_tai["an_toan"]}
-        conversation.lich, conversation.lich_truoc, conversation.sua_truoc, conversation.goi_y_sua = lich, None, (), ()  # gợi ý của lượt sửa đó hết nghĩa
-        conversation.lich_rev = secrets.token_hex(6)
-        conversation.nhap_lap_lich = None
-        conversation.slide_cache.clear()
-        return lich, dong
+        ra = self.hoan_tac_voi_rev(conversation_id, ma)
+        return None if ra is None else (ra[0], ra[1])
 
     def reset(self, conversation_id: str | None) -> str:
         """"Cuộc trò chuyện mới": xoá cuộc hiện tại khỏi RAM, trả mã mới. Mã mới CHƯA chiếm chỗ trong kho — lượt hỏi đầu tiên mới tạo cuộc (`ensure` gặp
         mã lạ ⇒ cấp mã khác và đặt lại cookie). Rà bảo mật 22/11 (R4): trước đây mỗi lần gọi (giao diện gọi ở MỖI lần tải trang) chiếm một chỗ ⇒ 500 lần
         gọi, của bất kỳ ai, đẩy mọi cuộc đang có — kèm lịch đã lưu — ra khỏi kho."""
-        self._items.pop(conversation_id, None)
+        with self._state_lock:
+            self._items.pop(conversation_id, None)
+            if conversation_id:
+                self._locks.pop(conversation_id, None)
         return secrets.token_urlsafe(16)
