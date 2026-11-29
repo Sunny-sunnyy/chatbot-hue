@@ -158,7 +158,7 @@ class ChatResponse(BaseModel):
     clarify: dict | None = None  # B4 D8: thẻ hỏi lại (trường + lựa chọn do code dựng)
     lich_trinh: dict | None = None  # B5 D11 / D12: link bản đồ từng điểm + thẻ "Sửa" chọn sẵn (dữ liệu code, không chữ model)
     luu_tru: dict | None = None  # Đợt 7 (P11): dữ liệu lưu trú có kiểu + 3 link OTA + nhãn cứng do code dựng
-    web: dict | None = None  # B6 D6: mục "Từ web (chưa kiểm)" — chữ đã qua kiểm cuối + nguồn web (link do code); sau câu từ chối của kho
+    web: dict | None = None  # B6 D6: mục "Tham khảo thêm từ web" — chữ đã qua kiểm cuối + nguồn web (link do code); sau câu từ chối của kho
     lap_lich_nhap: dict | None = None  # Đợt 9 Nhịp 2b (`lap_lich_tu_do`): thẻ nháp xác nhận lập lịch từ câu tự do
 
 

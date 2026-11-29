@@ -104,7 +104,9 @@ _NGOAI_HUE = (
 )
 _DIA_DANH_NGOAI_HUE = re.compile(rf"(?<!\w)(?:{'|'.join(_NGOAI_HUE)})(?!\w)", re.I)
 _TU_XUA_PHAT = re.compile(r"(?<!\w)từ\s+$", re.I)
-_TOI_HUE = re.compile(r"^\s+(?:đi|vào|đến|tới|ra|bay|về)\s+(?:thành\s+phố\s+|tp\.?\s*)?huế(?:\b|$)", re.I)
+_TOI_HUE = re.compile(r"^\s+(?:(?:đi|vào|đến|tới|ra|bay|chạy|về)\s+){1,2}(?:thành\s+phố\s+|tp\.?\s*)?huế(?:\b|$)", re.I)
+_INVISIBLE_UNICODE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\U000e0000-\U000e007f]")
+_USER_QUERY_TAG = re.compile(r"user_query", re.I)
 
 _SO_NGAY_CHU = {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "một": "1", "hai": "2", "ba": "3", "bốn": "4", "năm": "5"}
 _NGAY_TIEP_RE = re.compile(
@@ -152,18 +154,23 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
 )
 
 
+def _chuan_hoa_chu_vao(query: str) -> str:
+    return unicodedata.normalize("NFC", _INVISIBLE_UNICODE.sub("", query or "")).strip()
+
+
 def build_lap_lich_input(query: str, today: str | None = None) -> str:
     prefix = f"[{today}]\n" if today else ""
-    return f"{prefix}<user_query>\n{query.strip()}\n</user_query>"
+    clean = _USER_QUERY_TAG.sub("user-query", _chuan_hoa_chu_vao(query))
+    return f"{prefix}<user_query>\n{clean}\n</user_query>"
 
 
 def muon_tao_lich_moi(query: str) -> bool:
-    q = unicodedata.normalize("NFC", (query or "").strip())
+    q = _chuan_hoa_chu_vao(query)
     return bool(q and _TAO_LICH_MOI.search(q))
 
 
 def co_dia_danh_ngoai_hue(query: str) -> bool:
-    q = unicodedata.normalize("NFC", (query or "").strip())
+    q = _chuan_hoa_chu_vao(query)
     if not q:
         return False
     for m in _DIA_DANH_NGOAI_HUE.finditer(q):
@@ -177,7 +184,7 @@ def co_dia_danh_ngoai_hue(query: str) -> bool:
 
 def co_the_lap_lich(query: str, *, co_lich_cu: bool = False) -> bool:
     """Bộ nhận diện hẹp 0 USD trước khi gọi model trích tham số."""
-    q = unicodedata.normalize("NFC", (query or "").strip())
+    q = _chuan_hoa_chu_vao(query)
     if not q:
         return False
     if co_lich_cu and not muon_tao_lich_moi(q):
@@ -196,7 +203,7 @@ def co_the_lap_lich(query: str, *, co_lich_cu: bool = False) -> bool:
 
 def doc_so_ngay_tiep(query: str) -> str | None:
     """Đọc số ngày (\"1\"..\"5\") khi người dùng trả lời ngắn ở lượt ngay sau thẻ `thieu_ngay`."""
-    q = unicodedata.normalize("NFC", (query or "").strip()).rstrip(".!?,; ").strip()
+    q = _chuan_hoa_chu_vao(query).rstrip(".!?,; ").strip()
     if not q or len(q) > 48:
         return None
     m = _NGAY_TIEP_RE.match(q)

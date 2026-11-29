@@ -172,7 +172,9 @@ def test_co_the_lap_lich_rejects_negative_traps_and_out_of_hue(query: str):
         "Lập kế hoạch du lịch Huế cuối tuần này với con nhỏ",
         "Bạn có thể lên lịch giúp mình đi Huế 3 ngày không?",
         "Từ Hà Nội vào Huế, lên lịch giúp mình 3 ngày",
+        "Từ Sài Gòn bay vào Huế, xếp giúp mình 1 lịch trình 4 ngày",
         "Gợi ý lịch đi Lăng Cô và Bạch Mã 2 ngày",
+        "Lên\u200b lịch đi Huế\U000e0061 2 ngày",
     ],
 )
 def test_co_the_lap_lich_accepts_valid_hue_requests(query: str):

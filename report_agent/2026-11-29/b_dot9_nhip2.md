@@ -30,6 +30,14 @@
   `cd backend && PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 UV_OFFLINE=1 OPENAI_API_KEY="" uv run --no-sync --no-cache python -B -m pytest -p no:cacheprovider -q tests/test_cau_nhieu_y.py tests/test_len_ke_hoach_v2.py tests/test_tim_theo_ve.py tests/test_b3_memory.py tests/test_api_chat.py`
   ⇒ **`211 passed, 1 error` (98.21s)** (`1 error` là `test_api_chat.py::test_health_is_cached_and_ready_after_real_lifespan` đòi `OPENAI_API_KEY`; 14/14 ca còn lại trong `test_api_chat.py` và 100% 4 file Qdrant kia pass).
 
-## 3. Hạn chế / ngoài phạm vi lượt này
+## 3. Cập nhật gia cố & vá 2 minor (#25, #28 — 2026-11-29 17:08 +0700)
+
+- **Gia cố `tra_web.py` & `lap_lich_tu_do.py` (`0 USD`):** lọc Unicode tàng hình / bidi / dải TAG `U+E0000–U+E007F` trên đầu vào; bọc đoạn trích web trong `<doan_trich_web id="w{id}">…</doan_trich_web>` kèm trung hoà thẻ đóng/mở giả `doan_trich_web` → `doan-trich-web` (và `user_query` → `user-query`); mở rộng `_la_ip_noi_bo` chặn đệ quy `ip.ipv4_mapped` (`::ffff:`), CGNAT `100.64.0.0/10` và AWS IPv6 IMDS `fd00:ec2::254`.
+- **2 minor từ `verifier` (#25):** `_TOI_HUE` nhận 1–2 động từ trước Huế (vd `"Từ Sài Gòn bay vào Huế…"`); sửa docstring `ChatResponse.web` ở `backend/api/routes/chat.py:161` sang `"Tham khảo thêm từ web"`.
+- **Kiểm tra sau cập nhật (`0 USD`):**
+  - `tests/test_dot9_lap_lich_tu_do.py tests/test_dot9_bao_mat_harness.py tests/test_dot9_lich_rev.py tests/test_dot9_preflight.py tests/test_assistant_boundary.py` ⇒ **`69 passed` (18.84s)**.
+  - `tests/test_b6_tra_web.py` (Qdrant `:6335`) ⇒ **`167 passed` (21.90s)**; `git diff --check` OK.
+
+## 4. Hạn chế / ngoài phạm vi lượt này
 
 - Chưa chạy live `gpt-6-luna` (chờ `@eval` đo Nhịp 2b khi bật thử cờ ở cổng kiểm); mặc định `settings.yaml` giữ `lap_lich_tu_do: false`.
