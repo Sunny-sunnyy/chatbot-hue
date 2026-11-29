@@ -21,11 +21,11 @@ import { linkPhongHopLe, LichV2, LuuLich, MAP_PREFIX, NutDoi, vanBanLich } from 
 
 const STATUS_TEXT = {
   routing: "Đang hiểu câu hỏi…",  // Phase 9 B1: lần gọi định tuyến
-  searching: "Đang tìm trong kho…",
-  searched: "Đã tìm trong kho, đang chuẩn bị câu trả lời…",
+  searching: "Đang tìm trong tư liệu về Huế…",
+  searched: "Đã tìm trong tư liệu, đang chuẩn bị câu trả lời…",
   generating: "Đang viết câu trả lời…",
   lich_trinh: "Đang xếp lịch…",  // Phase 9 B5 D14: code đang xếp lịch
-  tra_web: "Kho chưa có — đang tra web…",  // Phase 9 B6 D6: cổng web mở sau câu từ chối của kho
+  tra_web: "Tư liệu chưa có — đang tra web…",  // Phase 9 B6 D6: cổng web mở sau câu từ chối của kho
   thoi_tiet: "Đang xem dự báo thời tiết…",  // Phase 9 B5b: công cụ thời tiết đang chạy
   khoang_cach: "Đang tra khoảng cách…",  // Đợt 6 (6.4a): trạng thái từng công cụ
   gan_diem: "Đang tìm điểm gần đây…",
@@ -34,7 +34,7 @@ const STATUS_TEXT = {
   tinh_ve: "Đang tính vé tham quan…",
   goi_y_luu_tru: "Đang tìm gợi ý chỗ ở…",
   ngay_lich: "Đang xem lịch âm – dương…",
-  liet_ke_bai: "Đang xem mục lục kho…",
+  liet_ke_bai: "Đang xem danh sách bài viết…",
   sua_lich: "Đang hiểu yêu cầu sửa lịch…",  // sửa lịch bản 2: cuộc có lịch ⇒ một lần hiểu ý trước khi trả lời
 };
 const WEB_LINK = /^https?:\/\//;  // B6: link nguồn web do server dựng từ sổ — trình duyệt kiểm lại gốc trước khi vẽ
@@ -261,17 +261,19 @@ export function useChat() {
   // đã xong mang lịch server trả về; lượt đó mang một dòng "đã làm" (câu của server) trong `thay_doi` để mọi chỗ đang đọc "lượt sửa mới nhất có dòng
   // được" (cột lịch trang Lên kế hoạch, khung trợ lý gọn) tự lấy đúng lịch đã trở lại — không thêm đường đọc thứ hai. Không được ⇒ trả câu của server.
   async function hoanTac(ma) {
-    if (pending || resetting) return { ok: false, cau: "Trợ lý đang trả lời — đợi xong rồi bấm lại." };
+    if (pending || resetting) return { ok: false, hetHieuLuc: false, cau: "Trợ lý đang trả lời — đợi xong rồi bấm lại." };
     try {
       const r = await fetch("/api/lich/hoan_tac", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ma }) });
       const du = await r.json().catch(() => null);
-      if (!r.ok || du?.trang_thai !== "da_hoan_tac" || !du.lich) return { ok: false, cau: du?.error?.message || "Chưa hoàn tác được — thử lại sau." };
+      if (!r.ok || du?.trang_thai !== "da_hoan_tac" || !du.lich) {
+        return { ok: false, hetHieuLuc: r.status === 409, cau: du?.error?.message || "Chưa hoàn tác được — thử lại sau." };
+      }
       const key = ++keyRef.current;
       setTurns(all => [...all, { ...newTurn(key, "Hoàn tác lần sửa lịch vừa rồi", null, "", false), phase: "done", text: du.cau, sources: [], numbers: new Map(),
                                  noticeAnToan: du.an_toan || "", lichV2: { ...du.lich, thay_doi: [{ cau: du.cau, duoc: true }] }, cauV2: du.cau_muc || {} }]);
       return { ok: true };
     } catch {
-      return { ok: false, cau: "Chưa hoàn tác được — kiểm tra mạng rồi thử lại." };
+      return { ok: false, hetHieuLuc: false, cau: "Chưa hoàn tác được — kiểm tra mạng rồi thử lại." };
     }
   }
 
@@ -288,7 +290,7 @@ const CHU_DE = [
   { mau: ["#E1ECF7", "#1E4E8C"], d: "M5 17h14M7 17l1-6h8l1 6M9 11V7h6v4" },          // đi lại
 ];
 
-export function TrangTroLy({ chat, onEditPlan, tinhNang = {} }) {
+export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) {
   const anh = !!tinhNang.anh;
   return (
     <div className="khung tro-ly-trang">
@@ -317,7 +319,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {} }) {
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
               {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý đoán nơi / món trong ảnh (có thể sai) rồi trả lời.</li>}
-              {tinhNang.tra_web && <li>Kho chưa có ⇒ tra web, tách riêng "chưa kiểm".</li>}
+              {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tìm thêm trên web.</li>}
             </ul>
           </section>
           <p className="tl-hop" style={{ fontSize: 14, color: "var(--color-muted)" }}>
@@ -331,7 +333,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {} }) {
             </span>
             <span><b>Trợ lý Huế</b><small>Trả lời từ kho tư liệu về Huế, có nguồn</small></span>
           </div>
-          <ChatView chat={chat} idPrefix="trang" suggestions={GOI_Y} onEditPlan={onEditPlan} anh={anh} />
+          <ChatView chat={chat} idPrefix="trang" suggestions={GOI_Y} onEditPlan={onEditPlan} anh={anh} nhacAnh={hoiAnh} />
         </section>
       </div>
     </div>
@@ -340,7 +342,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {} }) {
 
 // Khung trò chuyện (dùng ở khung nổi và trang trợ lý). `onEditPlan(chon)`: "Sửa" của lịch từ biểu mẫu ⇒ quay lại biểu mẫu (D3: sửa lịch bằng chat
 // chưa có).
-export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false }) {
+export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false, nhacAnh = false }) {
   const { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation } = chat;
   const lastTurnRef = useRef(null);
   const queryRef = useRef(null);
@@ -375,8 +377,11 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
   }
 
   const hoiAnh = useHoiBangAnh({ bat: anh, draft, disabled: pending || resetting, onAsk: (query, hienThi) => { ask(query, { hienThi }); setDraft(""); },
-                                 onGoTen: () => queryRef.current?.focus() });
+                                 onGoTen: () => queryRef.current?.focus(), nhacChonAnh: nhacAnh && turns.length === 0 });
   hoiAnhRef.current = hoiAnh;  // `submit` khai báo phía trên dùng bản mới nhất của hook
+  const viTriLichHienHanh = turns.findLastIndex(
+    t => t.phase === "done" && t.lichV2 && !(Array.isArray(t.lichV2.thay_doi) && t.lichV2.thay_doi.length > 0 && !t.lichV2.thay_doi.some(d => d.duoc))
+  );
 
   return (
     <div className="chat-view">
@@ -396,6 +401,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
           <section aria-label="Cuộc trò chuyện">
             {turns.map((turn, index) => (
               <Turn key={turn.key} turn={turn} turnRef={index === turns.length - 1 ? lastTurnRef : null} laCuoi={index === turns.length - 1}
+                    laLichHienHanh={index === viTriLichHienHanh}
                     onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
                     onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan} gon={idPrefix === "noi"}
                     truongGoc={turns.findLast(t => t.bieuMau)?.truong} />
@@ -406,6 +412,11 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
 
       <form onSubmit={submit} className="chat-form">
         {hoiAnh.the}
+        {anh && nhacAnh && !hoiAnh.the && !hoiAnh.kem && turns.length === 0 && (
+          <p className="text-sm text-muted mb-2" role="status">
+            Bấm nút <b>+</b> bên trái ô nhập (hoặc dán ảnh vào ô) để chọn ảnh, rồi bấm <b>Hỏi</b>.
+          </p>
+        )}
         <div className={hoiAnh.nut ? "composer composer-co-nut" : "composer"}>
           {hoiAnh.nut}
           {hoiAnh.kem}
@@ -442,10 +453,15 @@ const ICON_GHI_CHU = (  // chữ "i" trong vòng tròn, đứng trước ghi ch�
   </svg>
 );
 
-function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, truongGoc = null }) {
+function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, laLichHienHanh = true, truongGoc = null }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
-  const coBongBong = Boolean(chuHien || turn.notice || turn.noticeAnToan || turn.hienThi?.doan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0));
+  const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
+    && Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0;
+  const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
+    ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
+    : turn.notice;
+  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || turn.hienThi?.doan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0));
   const pending = PENDING.has(turn.phase);
   const answerRef = useRef(null);  // việc nhỏ (1): chữ lịch đúng như đang hiện (đã qua DOMPurify) cho nút sao chép / tải
   useEffect(() => { trangTriTraLoi(answerRef.current); }, [html]);  // chỉ lớp nhìn: khối "chưa có" + con số giá / giờ (chữ không đổi)
@@ -471,7 +487,7 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
       )}
       {turn.phase === "stopped" && (
         <div className="bubble" role="status">
-          <p className="text-muted">Đã dừng. Phần trả lời chưa xong nên không hiện (chưa kiểm nguồn).</p>
+          <p className="text-muted">Đã dừng trả lời.</p>
           <button type="button" onClick={onRetry} className="retry">Hỏi lại</button>
         </div>
       )}
@@ -481,7 +497,8 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
         <LichV2 turn={turn} onEditPlan={turn.bieuMau ? onEditPlan : null} onAsk={laCuoi && turn.phase === "done" ? onAsk : null}
                 /* nút "mở biểu mẫu" của một dòng chưa làm được (điểm khu xa): về biểu mẫu với đúng giá trị của lượt biểu mẫu gần nhất */
                 onMo={laCuoi && turn.phase === "done" && onEditPlan ? () => onEditPlan(null, truongGoc ?? turn.truong) : null}
-                gon={gon || ((turn.lichV2.thay_doi || []).length > 0 && !turn.lichV2.thay_doi.some(d => d.duoc))} />
+                gon={gon || ((turn.lichV2.thay_doi || []).length > 0 && !turn.lichV2.thay_doi.some(d => d.duoc))}
+                laLichHienHanh={laLichHienHanh} />
       )}
       {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (  /* thẻ chọn đã hỏi đúng câu đó — không vẽ lần hai */
         <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
@@ -495,12 +512,12 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
           <TheKhachSan turn={turn} />
           {turn.sources?.length > 0 && <SourceLine turn={turn} />}
           {turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{ICON_GHI_CHU}{turn.noticeAnToan}</p>}
-          {turn.notice && (
+          {noticeHien && (
             <p className="notice">
               {ICON_GHI_CHU}
               {/* `.notice` xếp ngang (flex): chữ trước link, link và phần sau link từng là BA cột ⇒ link bị ép thành cột hẹp, xuống 3–4 dòng (phiên đo 22/11).
                   Gói cả câu vào một khối để link nằm liền trong câu. */}
-              <span>{ghiChuCoLink(turn.notice)}</span>
+              <span>{ghiChuCoLink(noticeHien)}</span>
             </p>
           )}
         </div>
@@ -539,13 +556,14 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
 }
 
 // Bước đang chạy của lượt (bước cuối trong các sự kiện `status` thật; chưa có sự kiện nào ⇒ nhãn của pha hiện tại).
-// B6 D6: khối riêng sau câu từ chối của kho. Nhãn "chưa kiểm" cố định; chữ + nguồn từ sự kiện `web` (server đã kiểm mã, link, số tiền).
+// B6 D6: khối riêng sau câu từ chối của kho. Chữ + nguồn từ sự kiện `web` (server đã kiểm mã, link, số tiền).
+const TIEU_DE_WEB = "Tham khảo thêm từ web";
 function WebSection({ web, turnKey }) {
   const sources = web.sources.filter(source => WEB_LINK.test(source.link));
   const html = useMemo(() => renderWebHtml(web.text), [web.text]);
   return (
-    <section className="bubble web" aria-label="Từ web (chưa kiểm)">
-      <h3 className="mb-2 font-semibold text-accent-deep">Từ web (chưa kiểm)</h3>
+    <section className="bubble web" aria-label={TIEU_DE_WEB}>
+      <h3 className="mb-2 font-semibold text-accent-deep">{TIEU_DE_WEB}</h3>
       <div className="answer" dangerouslySetInnerHTML={{ __html: html }} />
       {sources.length > 0 && (
         <ul className="mt-2 text-sm">
@@ -666,7 +684,7 @@ function TheKhachSan({ turn }) {
   const ds = tuDuLieu ? theKhachSan(turn, []) : (coSo ? theKhachSan(turn, coSo) : []);
   if (!ds.length) return null;
   const ghiChuNoiHang = tuDuLieu && turn.luuTru?.da_noi_hang ? turn.luuTru.ghi_chu_noi_hang : null;
-  const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục, chưa kiểm giá / phòng trống.";
+  const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng.";
   return (
     <div className="the-ks-hang" aria-label="Chỗ ở được nhắc">
       {ds.map(c => {

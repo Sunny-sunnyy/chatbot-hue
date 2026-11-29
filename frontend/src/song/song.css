@@ -32,7 +32,7 @@ html .answer:not(.ct-bai) th, html .answer:not(.ct-bai) td { border: 0; border-b
 html .answer:not(.ct-bai) tr:last-child td { border-bottom: 0; }
 /* câu từ chối / ngoài phạm vi: thẻ nền sương, không phải thẻ trả lời */
 html .bubble-tu-choi { background: var(--color-page); border-style: dashed; box-shadow: none; }
-html .bubble.web { margin-top: 12px; }  /* khối "Từ web (chưa kiểm)" không dính sát thẻ từ chối phía trên */
+html .bubble.web { margin-top: 12px; }  /* khối "Tham khảo thêm từ web" không dính sát thẻ từ chối phía trên */
 html .answer:not(.ct-bai) ul.y-thieu-ds > li::before { background: var(--color-muted); opacity: .5; }
 /* cảnh báo an toàn: khối viền đậm, không phải một dòng chữ */
 html .notice-an-toan { padding: 10px 14px; border-radius: 12px; border-left: 5px solid #B45309; background: #FFF4DB; color: #5A3A05; }

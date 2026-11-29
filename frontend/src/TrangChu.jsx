@@ -18,7 +18,7 @@ const NHANH = [
     d: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" },
   { href: "#/len-ke-hoach", ten: "Lên kế hoạch", mo: "Lịch theo buổi, có giờ gợi ý", mau: "lam", co: "lich_trinh_bieu_mau",
     d: "M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3zM9 7v13M15 4v13" },
-  { href: "#/tro-ly", ten: "Hỏi bằng ảnh", mo: "Gửi ảnh món ăn, công trình", mau: "tim", co: "anh",
+  { href: "#/hoi-bang-anh", ten: "Hỏi bằng ảnh", mo: "Gửi ảnh món ăn, công trình", mau: "tim", co: "anh",
     d: "M3 7h3l2-3h8l2 3h3v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
   { href: "#/kham-pha/travel", ten: "Đi lại", mo: "Sân bay, ga, bến xe, trong phố", mau: "la", d: "M5 17h14M7 17l1.5-6h7l1.5 6M9 11l1-4h4l1 4" },
 ];

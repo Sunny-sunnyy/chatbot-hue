@@ -85,3 +85,96 @@ def test_ota_links_use_shared_allowlist_helper_everywhere():
         src = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "linkPhongHopLe(" in src, rel
         assert ".startsWith(LINK_TIM_PHONG)" not in src, rel
+
+
+def test_dot9_no_chua_kiem_and_updated_copy():
+    """Đợt 9 Nhịp 1: bỏ hẳn 'chưa kiểm' khỏi frontend/src và đồng bộ bộ câu chữ mới."""
+    src_dir = REPO_ROOT / "frontend/src"
+    for path in src_dir.rglob("*"):
+        if path.is_file() and path.suffix in {".js", ".jsx", ".css", ".html"}:
+            text = path.read_text(encoding="utf-8")
+            assert "chưa kiểm" not in text.lower(), str(path.relative_to(REPO_ROOT))
+
+    chat_jsx = (src_dir / "chat.jsx").read_text(encoding="utf-8")
+    assert "Tham khảo thêm từ web" in chat_jsx
+    assert "Đang tìm trong kho" not in chat_jsx
+    assert "mục lục kho" not in chat_jsx
+    assert "Đã dừng trả lời." in chat_jsx
+    assert "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng." in chat_jsx
+
+    gioi_thieu = (src_dir / "GioiThieu.jsx").read_text(encoding="utf-8")
+    assert "Tham khảo thêm từ web" in gioi_thieu
+    assert "Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tra web và đưa đường dẫn để bạn đọc thêm." in gioi_thieu
+
+    lich_ics = (src_dir / "lich_ics.js").read_text(encoding="utf-8")
+    assert "Gợi ý giờ nhận phòng" in lich_ics and "Gợi ý giờ trả phòng" in lich_ics
+    assert "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng." in lich_ics
+
+    lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
+    assert "Tải tệp lịch" in lich_v2 and "Thêm vào lịch (.ics)" not in lich_v2
+    assert "Mở tệp vừa tải để thêm vào ứng dụng lịch." in lich_v2
+    assert "Xem giá và phòng còn trống trên trang đặt phòng." in lich_v2
+
+    so_tay = (src_dir / "SoTay.jsx").read_text(encoding="utf-8")
+    assert "Bạn cần một lịch để tạo sổ tay." in so_tay
+    assert "Tạo lịch mới" in so_tay
+
+
+def test_dot9_lich_rev_old_card_guard_and_state_fixes():
+    """Đợt 9 Nhịp 1: ẩn xuất server ở thẻ lịch cũ, truyền rev, và 4 vá trạng thái UI."""
+    src_dir = REPO_ROOT / "frontend/src"
+    chat_jsx = (src_dir / "chat.jsx").read_text(encoding="utf-8")
+    lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
+    so_tay = (src_dir / "SoTay.jsx").read_text(encoding="utf-8")
+    app_jsx = (src_dir / "App.jsx").read_text(encoding="utf-8")
+    ho_so = (src_dir / "HoSo.jsx").read_text(encoding="utf-8")
+    kham_pha = (src_dir / "KhamPha.jsx").read_text(encoding="utf-8")
+    hoi_anh = (src_dir / "HoiBangAnh.jsx").read_text(encoding="utf-8")
+
+    # P0 thẻ lịch cũ & lich_rev
+    assert "laLichHienHanh" in chat_jsx and "laLichHienHanh" in lich_v2
+    assert "Lịch cũ — xem lịch đang dùng ở cuối" in lich_v2
+    assert "/api/lich/ics?rev=" in lich_v2
+    assert 'params.set("rev", lichRev)' in lich_v2 and "lichRev ? { rev: lichRev }" in lich_v2
+    assert "/api/so_tay?rev=" in so_tay
+    assert 'r.headers.get("X-Slide-Source")' in lich_v2
+    assert "r.status === 409" in lich_v2
+
+    # 4 vá trạng thái
+    assert 't.bieuMau && t.phase === "done" && t.lichV2' in app_jsx
+    assert "Chưa xếp được lịch mới. Lịch trước vẫn đang dùng." in app_jsx
+    assert "hetHieuLuc: r.status === 409" in chat_jsx
+    assert "tt.dang || tt.hetHieuLuc" in lich_v2
+    assert "Tải lại danh sách" in ho_so and "Tải lại danh sách" in kham_pha
+    assert "daTai.current = true" not in ho_so
+    assert "luot.current += 1" in hoi_anh and "abortRef.current?.abort()" in hoi_anh
+
+
+def test_dot9_route_and_ics_runtime():
+    """Chạy node kiểm tra parseHash('#/hoi-bang-anh') và dungIcsV2 không còn 'chưa kiểm'."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if node is None:
+        return
+    js = (
+        "import { parseHash } from './frontend/src/route.js';"
+        "import { dungIcsV2 } from './frontend/src/lich_ics.js';"
+        "const r = parseHash('#/hoi-bang-anh');"
+        "const lich = {"
+        "  lich_id: 'rev1', tham_so: { ngay_di: '2026-12-10' },"
+        "  ngay: [{ ngay: 1, ngay_thang: '2026-12-10', muc: [] }, { ngay: 2, ngay_thang: '2026-12-11', muc: [] }],"
+        "  o_dau: { ten_khu: 'Trung tâm', nhan: 'Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng.', co_so: [{ ten: 'KS A', dia_chi: 'Huế' }] }"
+        "};"
+        "const ics = dungIcsV2(lich, {}, new Date('2026-11-29T09:00:00Z'))?.ics || '';"
+        "console.log(JSON.stringify({ r, ics }));"
+    )
+    res = subprocess.run([node, "--input-type=module", "-e", js], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+    out = json.loads(res.stdout.strip())
+    assert out["r"] == {"page": "tro-ly", "hoiAnh": True}
+    assert "Gợi ý giờ nhận phòng" in out["ics"]
+    assert "Gợi ý giờ trả phòng" in out["ics"]
+    assert "Đây là giờ gợi ý." in out["ics"]
+    assert "chưa kiểm" not in out["ics"].lower()

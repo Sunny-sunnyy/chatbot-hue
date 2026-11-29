@@ -32,7 +32,7 @@ function IconLv({ lv, lon }) {
 // tên chuyển cảnh: cùng một tên ở thẻ và ở ảnh đầu bài ⇒ trình duyệt "bay" ảnh sang trang mới (phải là tên CSS hợp lệ, duy nhất trên trang)
 const tenChuyenCanh = id => `kp-anh-${khoaBai(id)}`;
 
-function DanhSach({ bai, loi, linhVuc, dai = null }) {
+function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const [lv, setLv] = useState(linhVuc ?? null);
   const [loai, setLoai] = useState(null);
   const [tim, setTim] = useState("");
@@ -63,7 +63,12 @@ function DanhSach({ bai, loi, linhVuc, dai = null }) {
         </div>
       </section>
       <div className="khung kp2-than">
-        {loi && <p className="loi" role="alert">{loi}</p>}
+        {loi && (
+          <div className="loi flex flex-wrap items-center gap-3" role="alert">
+            <span>{loi}</span>
+            {onTaiLai && <button type="button" className="chip chip-sm" onClick={onTaiLai}>Tải lại danh sách</button>}
+          </div>
+        )}
         {/* bản thử "Hồ sơ theo chủ đề": dải ở đầu trang Khám phá (App chỉ đưa khi công tắc `ho_so_chu_de` bật; không đưa ⇒ trang như cũ) */}
         {dai}
         <div className="kp2-loc" role="group" aria-label="Lọc theo lĩnh vực">
@@ -103,11 +108,11 @@ function DanhSach({ bai, loi, linhVuc, dai = null }) {
   );
 }
 
-export function KhamPha({ bai, loi, dai = null }) {
-  return <DanhSach bai={bai} loi={loi} linhVuc={null} dai={dai} />;
+export function KhamPha({ bai, loi, onTaiLai = null, dai = null }) {
+  return <DanhSach bai={bai} loi={loi} onTaiLai={onTaiLai} linhVuc={null} dai={dai} />;
 }
 
-export function LinhVuc({ linhVuc, bai, loi }) {
+export function LinhVuc({ linhVuc, bai, loi, onTaiLai = null }) {
   if (!LINH_VUC.some(x => x.id === linhVuc)) {
     return (
       <div className="khung khoi-trang">
@@ -116,7 +121,7 @@ export function LinhVuc({ linhVuc, bai, loi }) {
       </div>
     );
   }
-  return <DanhSach bai={bai} loi={loi} linhVuc={linhVuc} />;
+  return <DanhSach bai={bai} loi={loi} onTaiLai={onTaiLai} linhVuc={linhVuc} />;
 }
 
 function TheBai({ b, n }) {

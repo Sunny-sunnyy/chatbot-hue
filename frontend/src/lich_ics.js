@@ -6,7 +6,7 @@ const LECH_UTC_PHUT = 7 * 60;
 const TZID = "Asia/Ho_Chi_Minh";
 const NHAC = "Giờ gợi ý theo thời lượng tham quan — kiểm lại giờ mở cửa trước khi đi.";
 const NHAC_CA_NGAY = "Chưa có khung giờ cố định — kiểm lại giờ mở cửa trước khi đi.";
-const DISCLAIMER_O_DAU = "Gợi ý theo vị trí và hạng — chưa kiểm giá, phòng trống.";
+const DISCLAIMER_O_DAU = "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng.";
 const MAP_PREFIX = "https://www.google.com/maps/search/";
 const GIO = /(\d{1,2}):(\d{2})/g;
 
@@ -158,11 +158,13 @@ export function dungIcsV2(lich, cau, dauThoiGian = new Date(), anToan = null) {
     const tenKhu = oDau.ten_khu || "Huế";
     const tenDau = oDau.co_so[0]?.ten || tenKhu;
     const dsTen = oDau.co_so.slice(0, 3).filter(c => c.ten).map(c => `${c.ten}${c.dia_chi ? ` (${c.dia_chi})` : ""}`).join("; ");
-    const nhan = (oDau.nhan || DISCLAIMER_O_DAU).includes("chưa kiểm giá, phòng trống") ? (oDau.nhan || DISCLAIMER_O_DAU) : `${oDau.nhan} (${DISCLAIMER_O_DAU})`;
+    const nhan = oDau.nhan && oDau.nhan !== DISCLAIMER_O_DAU && !oDau.nhan.includes(DISCLAIMER_O_DAU)
+      ? `${oDau.nhan} ${DISCLAIMER_O_DAU}`
+      : DISCLAIMER_O_DAU;
     const dauMap = oDau.co_so.find(c => typeof c.map_url === "string" && c.map_url.startsWith(MAP_PREFIX))?.map_url;
     for (const [ma, td, ngayIso, bd, kt] of [
-      ["checkin", `Nhận phòng gợi ý — ${tenDau}`, lich.ngay[0].ngay_thang, 14 * 60, 15 * 60],
-      ["checkout", `Trả phòng gợi ý — ${tenDau}`, lich.ngay[lich.ngay.length - 1].ngay_thang, 11 * 60, 12 * 60],
+      ["checkin", `Gợi ý giờ nhận phòng — ${tenDau}`, lich.ngay[0].ngay_thang, 14 * 60, 15 * 60],
+      ["checkout", `Gợi ý giờ trả phòng — ${tenDau}`, lich.ngay[lich.ngay.length - 1].ngay_thang, 11 * 60, 12 * 60],
     ]) {
       const moTa = [anToan, `Khu gợi ý: ${tenKhu}.`, dsTen ? `Cơ sở tham khảo: ${dsTen}.` : null, nhan].filter(Boolean).join("\n");
       dong.push(
