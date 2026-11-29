@@ -68,7 +68,7 @@ function reducedMotion() {
 function newTurn(key, question, truong, summary, bieuMau, hienThi = null) {
   // lượt thường bắt đầu ở "đang hiểu câu hỏi" (định tuyến — B1); lượt biểu mẫu không định tuyến ⇒ "đang xếp lịch"
   return { key, question, phase: bieuMau ? "lich_trinh" : "routing", text: "", sources: null, numbers: null, nSources: null, notice: "", outcome: null,
-           error: "", clarify: null, truong, summary, bieuMau, hienThi, progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [] };
+           error: "", clarify: null, lapLichNhap: null, truong, summary, bieuMau, hienThi, progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [] };
 }
 
 // Dòng ghi chú do server viết là chữ thường; riêng cụm "trang Lên kế hoạch" (cờ `len_lich_dan_trang`, `backend/llm/len_lich.py` `TEN_TRANG`) thành link
@@ -188,6 +188,8 @@ export function useChat() {
             update({ suaThe: data });  // sửa lịch: thẻ chọn điểm thay — nút chỉ chứa id code đưa
           } else if (name === "clarify") {
             update({ clarify: data });  // B4 D8: thẻ hỏi lại — code dựng nút từ danh sách trường
+          } else if (name === "lap_lich_nhap") {
+            update({ lapLichNhap: data });  // Đợt 9 (2b): thẻ nháp/xác nhận lập lịch từ câu tự do
           } else if (name === "lich_khung") {
             update({ lichV2: data, cauV2: {} });  // "Lên kế hoạch" bản 2: khung do code dựng hiện ngay, trước lần gọi model
           } else if (name === "lich_cau") {
@@ -214,14 +216,14 @@ export function useChat() {
         // Server thấy ngắt ⇒ huỷ lần gọi model, không nhớ lượt này (`client_disconnected` ∉ REMEMBERED_OUTCOMES). Rời trang ⇒ không còn ai xem.
         if (stoppedRef.current === controller) {
           stopFrame();
-          update({ phase: "stopped", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, clarify: null, lich: null, luuTru: null, progress: [],
+          update({ phase: "stopped", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, clarify: null, lapLichNhap: null, lich: null, luuTru: null, progress: [],
                    lichV2: null, cauV2: null });
         }
         return true;
       }
       // D3: kiểm cuối hỏng (rút lại) hoặc lỗi / đứt giữa chừng (xoá hết) — xoá chữ + nguồn đã hiện, hiện lời báo + "Thử lại" (yêu cầu 10, 11).
       stopFrame();
-      update({ phase: "error", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null });
+      update({ phase: "error", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, clarify: null, lapLichNhap: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null });
     }
     return true;
   }
@@ -401,7 +403,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
           <section aria-label="Cuộc trò chuyện">
             {turns.map((turn, index) => (
               <Turn key={turn.key} turn={turn} turnRef={index === turns.length - 1 ? lastTurnRef : null} laCuoi={index === turns.length - 1}
-                    laLichHienHanh={index === viTriLichHienHanh}
+                    laLichHienHanh={index === viTriLichHienHanh} chatPending={pending}
                     onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
                     onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan} gon={idPrefix === "noi"}
                     truongGoc={turns.findLast(t => t.bieuMau)?.truong} />
@@ -453,7 +455,7 @@ const ICON_GHI_CHU = (  // chữ "i" trong vòng tròn, đứng trước ghi ch�
   </svg>
 );
 
-function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, laLichHienHanh = true, truongGoc = null }) {
+function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, laLichHienHanh = true, chatPending = false, truongGoc = null }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
@@ -527,6 +529,9 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, gon, laCuoi = false, 
         <p className="progress" role="status">{turn.progress[turn.progress.length - 1]}</p>
       )}
       {turn.phase === "done" && turn.clarify && <ClarifyCard clarify={turn.clarify} onAsk={onAsk} />}
+      {turn.phase === "done" && turn.lapLichNhap && (
+        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} pending={chatPending} />
+      )}
       {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
       {turn.phase === "done" && turn.suaThe && <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>}
       {turn.phase === "done" && turn.lich && !turn.lichV2 && (
@@ -627,6 +632,59 @@ function SuaTheCard({ the, onAsk, nutMoi = false }) {
             {c.nhan}
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function LapLichTuDoCard({ nhap, onAsk, onEditPlan, pending = false }) {
+  const [daDung, setDaDung] = useState(false);
+  const khoa = pending || daDung || !onAsk;
+  const luaChon = Array.isArray(nhap.lua_chon_ngay) ? nhap.lua_chon_ngay : [];
+
+  if (nhap.trang_thai === "thieu_ngay") {
+    return (
+      <div className="clarify bubble lap-lich-nhap">
+        {nhap.tom_tat && <p className="mb-1 text-sm text-muted">Đã hiểu: {nhap.tom_tat}</p>}
+        <p className="mb-2 font-semibold text-accent-deep">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {luaChon.map(c => (
+            <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={khoa}
+                    onClick={() => {
+                      if (khoa) return;
+                      setDaDung(true);
+                      const tomTatMoi = nhap.tom_tat ? `${c.nhan} · ${nhap.tom_tat}` : c.nhan;
+                      onAsk(`Lên lịch Huế ${c.nhan}`, { truong: { ...(nhap.truong || {}), so_ngay: c.so_ngay }, summary: tomTatMoi, bieuMau: true });
+                    }}>
+              {c.nhan}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="clarify bubble lap-lich-nhap">
+      <p className="mb-1 font-semibold text-accent-deep">Xác nhận thông tin lịch trình</p>
+      {nhap.tom_tat && <p className="mb-2">{nhap.tom_tat}</p>}
+      {nhap.co_lich_cu === true && (
+        <p className="mb-2 text-sm text-muted">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
+      )}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button type="button" className="send" disabled={khoa}
+                onClick={() => {
+                  if (khoa) return;
+                  setDaDung(true);
+                  onAsk("Lập lịch trình du lịch Huế", { truong: nhap.truong || {}, summary: nhap.tom_tat || "", bieuMau: true });
+                }}>
+          Xếp lịch
+        </button>
+        {onEditPlan && (
+          <button type="button" className="retry mt-0" disabled={pending} onClick={() => onEditPlan(null, nhap.truong || {})}>
+            Sửa thông tin
+          </button>
+        )}
       </div>
     </div>
   );

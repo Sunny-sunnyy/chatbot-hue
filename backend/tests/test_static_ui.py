@@ -178,3 +178,22 @@ def test_dot9_route_and_ics_runtime():
     assert "Gợi ý giờ trả phòng" in out["ics"]
     assert "Đây là giờ gợi ý." in out["ics"]
     assert "chưa kiểm" not in out["ics"].lower()
+
+
+def test_dot9_nhip2_lap_lich_nhap_and_minors():
+    """Đợt 9 Nhịp 2b: SSE lap_lich_nhap, LapLichTuDoCard và 2 minor Nhịp 1."""
+    src_dir = REPO_ROOT / "frontend/src"
+    chat_jsx = (src_dir / "chat.jsx").read_text(encoding="utf-8")
+    lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
+
+    assert 'name === "lap_lich_nhap"' in chat_jsx
+    assert "LapLichTuDoCard" in chat_jsx
+    assert 'nhap.trang_thai === "thieu_ngay"' in chat_jsx
+    assert "Dùng lịch mới này (sẽ thay lịch đang mở)" in chat_jsx
+    assert '"Xếp lịch"' not in chat_jsx and "Xếp lịch" in chat_jsx
+    assert "Sửa thông tin" in chat_jsx
+    assert "bieuMau: true" in chat_jsx
+
+    # 2 minor Nhịp 1
+    assert 'r.status === 409' in lich_v2
+    assert 'className="retry lkh-nut-so-tay" disabled={!!dang}' in lich_v2
