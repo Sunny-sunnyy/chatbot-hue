@@ -88,3 +88,13 @@
   - Gọt bộ nhớ: tách nhật ký `25–29/11` sang `data/bo_nho_agent/claude_memory/lich_su_memory_25_29_11_2026.md`, rút gọn `data/bo_nho_agent/MEMORY.md` từ **`23.760` B → `11.576` B** (`-12.184` B).
   - Ghi nhận `3` bẫy kỹ thuật mới vào `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
 - **Trạng thái bàn giao sang phiên mới:** mã nguồn local sạch (`73a69e14`), giáo trình khớp (`9ac6302d`), spec `deploy/` `01 → 05` sẵn (`3187c173`), Qdrant `:6335` đủ `9.540` điểm, lộ trình 4 bước phiên mới đã ghi rõ trong `VIEC_DANG_MO.md` & `CURRENT_HANDOFF.md`.
+
+---
+
+## 8. Tổng kết Đợt khuya — Deploy AWS `01 → 05`, Đề bài & Chấm Bộ A, Tiếp nhận soát 6.2 Sol (`22:18 29/11/2026`)
+
+- **Dựng & gộp `deploy/` chuẩn hoá `01 → 05` (`main @ 85866b19`, `0 USD`):** qua `/swarm` (`deploy-infra`, `deploy-docs`, `verifier` duyệt `READY 0/0/0` tại `v_review_deploy_01_05_va_bo_kin.md`), đã dựng đầy đủ kiến trúc `00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`, `01` IAM/Budgets/SNS/S3/ECR + 2 guide, `02` Docker/ECR/Caddy HTTP/3 `zstd` giữ SSE + `day_ecr.sh` + `keo_bi_mat_ssm.sh`, `03` VPC/EC2/IMDSv2/sysctl/CWAgent + 2 guide, `04` Log Group `/hue-rag/prod/application` + SSM CWAgent + 6 Metric Filters `HueRag/LLMOps` + 5 Alarms + Dashboard `hue-rag-overview` + 5 query Logs Insights, `05` 2 guide + `kiem_tra_sach_tai_nguyen.sh`, gỡ sạch `deploy/{docker,guides,terraform}` cũ và cập nhật tương thích `backend/ops/preflight.py` (`6 passed`).
+- **Đề bài GPT 6.2 Sol & Chấm mù Bộ A (`$0,037017`):**
+  - Soạn `DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md` + 2 script `0 USD` (`kiem_tra_schema_bo_de.py`, `chay_bo_de.py`); GPT 6.2 Sol bàn giao Bộ A (`35` ca / `63` lượt) và Bộ B niêm phong (`35` ca / `60` lượt, giữ kín 100%).
+  - `eval-a` chạy thật cổng `:8019` (`ab9ae6e2`) & `verifier` đối chiếu tại `data/bo_kin_moi_2026-11-29/KET_QUA_CHAM_BO_A.md`: **`30 PASS / 4 PARTIAL / 0 FAIL / 1 HARD_FAIL`** (`0` `5xx`/`429`/`retracted`, chữ đầu `p50=3,04s / p95=6,96s`); bắt `2` dòng lỗi kỹ thuật thật ở `backend/llm/assistant.py:2090,2578` (`trace.emergency_by is None` chặn `tra_web` & dòng nhắc Lên kế hoạch cho câu khẩn cấp).
+- **Soát độc lập `deploy/` từ GPT 6.2 Sol (`KET_QUA_6_2_SOL_SOAT_DEPLOY_01_05.md`):** phán quyết **`GO sau khi vá P0`**, chỉ ra `P0-1..P0-5` (Free/Paid plan `$100` + `allowed_account_ids`, cô lập quyền bootstrap IAM, dấu `'` `'Let's Encrypt'` tại `03/main.tf:105`, kiểm `TestMetricFilter`, chốt đặt mật khẩu web) và cụm `P1` (keepalive Caddy↔Uvicorn, cổng `127.0.0.1:8000` ở Guide 4, `day_ecr.sh`, `4` placeholder guide, `kiem_tra_sach_tai_nguyen.sh`). Toàn bộ tồn đọng đã ghi vào `VIEC_DANG_MO.md` chờ sáng mai Hiếu chốt 1 câu đơn giản về mật khẩu web rồi vá trọn gói.

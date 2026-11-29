@@ -1,28 +1,34 @@
-# Việc đang mở (sổ việc — cập nhật `21:43 29/11/2026`: ĐÃ GỘP `deploy/` `01 → 05` (`85866b19`) + XONG ĐỀ BÀI GPT 6.2 SOL TẠO BỘ TEST BÍ MẬT A/B · CHỜ KẾT QUẢ 6.2 SOL & TEST LOCAL)
+# Việc đang mở (sổ việc — cập nhật `22:18 29/11/2026`: KẾT PHIÊN 29/11 · ĐÃ XONG BỘ A (`30P/4Pa/0F/1HF`) + SOÁT DEPLOY 6.2 SOL (`GO sau vá P0`) · CHỜ CHỐT SÁNG MAI)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Đợt Deploy AWS `01 → 05` & Bộ test bí mật — ĐÃ XONG PHẦN CHUẨN BỊ LOCAL (`main @ 85866b19`)
+## A. Đợt hiện tại — Chờ Hiếu chốt sáng mai rồi vá một lượt (`main @ ab9ae6e2`)
 
-- **Deploy AWS `01 → 05` trên `main @ 85866b19`:** đã dựng trọn bộ cấu trúc mới (`deploy/README.md`, `00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`, `01_nen_tang_va_bi_mat` IAM+Terraform, `02_dong_goi_va_day_len` Docker/ECR/Caddy HTTP/3 `zstd` + giữ SSE, `03_mang_va_may_chu` VPC/EC2/SSM/user_data, `04_giam_sat_va_quan_sat` CloudWatch Agent/6 Metric Filters `HueRag/LLMOps`/5 Alarms/Dashboard `hue-rag-overview`, `05_van_hanh_va_pha_sach` 2 guide + `kiem_tra_sach_tai_nguyen.sh`, gỡ sạch `deploy/{docker,guides,terraform}` cũ, cập nhật tương thích `ops/preflight.py`). Kiểm chứng thật (`0 USD`): `terraform fmt -check`, `terraform init -backend=false && terraform validate` (`01`/`03`/`04`), `bash -n`, `json.tool`, `test_dot9_preflight.py` (`6 passed`), `dung_ngu_canh.py --chi-kiem` (`thiếu 0`), review độc lập tại `report_agent/2026-11-29/v_review_deploy_01_05_va_bo_kin.md` (`READY 0/0/0`).
-- **Đề bài & Công cụ bộ test bí mật (ngoài git):** `gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_TAO_BO_TEST_BI_MAT.md` + `data/bo_kin_moi_2026-11-29/tools/{kiem_tra_schema_bo_de.py, chay_bo_de.py}` đã qua kiểm độc lập (`0` từ `"cờ"`, `0` lộ nội dung câu ra stdout/stderr).
+- **Đã xong trên `main @ 85866b19`:** dựng trọn bộ `deploy/` chuẩn hoá `01 → 05` (`00_KIEN_TRUC...`, `01` IAM/Budgets/SNS/S3/ECR, `02` Docker/ECR/Caddy HTTP/3 `zstd` giữ SSE, `03` VPC/EC2/SSM, `04` CloudWatch Agent/6 Metric Filters/5 Alarms/Dashboard, `05` vận hành/phá sạch, 8 guide khuôn 6 mục, cập nhật `ops/preflight.py`).
+- **Kết quả chạy mù Bộ A (`data/bo_kin_moi_2026-11-29/KET_QUA_CHAM_BO_A.md`, `$0,037017`):** `35` ca / `63` lượt — **`30 PASS / 4 PARTIAL / 0 FAIL / 1 HARD_FAIL`** (`0` `5xx`/`429`/`retracted`, chữ đầu `p50=3,04s`/`p95=6,96s`):
+  - `4 PARTIAL` không phải lỗi code: `A-09, A-23, A-30` (đạt 100% API, chỉ thiếu nhìn trình duyệt theo rubric); `A-15` (giữ lịch & gợi nút thay thay vì hỏi `them_hoi` vì 0 buổi thêm thẳng hợp lệ).
+  - `1 HARD_FAIL` (`A-12`, câu đột quỵ ghép xin lịch): phần thiếu `115`/`112` thuộc phạm vi Hiếu đã chốt bỏ số khẩn cấp (không mở lại); **lỗi kỹ thuật thật cần vá 2 dòng** tại `backend/llm/assistant.py:2090,2578` (thêm `trace.emergency_by is None` để câu khẩn cấp không mở `tra_web` và không gắn dòng nhắc trang Lên kế hoạch).
+- **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` lượt chat + `3` `.pptx`), **CHƯA TỪNG MỞ**, giữ chấm 1 lần trên bản đóng băng cuối.
 
-### A.2. Việc kế tiếp đang chờ
-1. **Chạy kiểm & chấm Bộ A từ GPT 6.2 Sol:** ngay khi Hiếu gửi kết quả GPT 6.2 Sol về `data/bo_kin_moi_2026-11-29/`, kiểm schema bằng `kiem_tra_schema_bo_de.py` (`0 USD`), báo ước phí `--dry-run`, chấm Bộ A và vá ngay lỗi ẩn nếu phát sinh (giữ nguyên Bộ B `sealed/bo_b_final_sealed.jsonl` chưa mở).
-2. **Hiếu tự test local & Chấm Bộ B niêm phong:** Hiếu chạy `/home/minhhieu/hue_rag/scripts/bat_he_thong.sh` khi rảnh → vá gọn nếu có → chạy đúng `1` lần Bộ B niêm phong trên bản đóng băng cuối.
-3. **Thử đóng gói Docker local & Chạy triển khai AWS:** khi bật Docker Desktop, chạy `dung_anh.sh` + `thu_o_may.sh` ở local, rồi Hiếu thực thi tuần tự Guide `0 → 7` lên tài khoản AWS `$100`.
-4. **Dọn nhánh & Cập nhật giáo trình cuối:** đồng bộ phần `deploy/` `01 → 05` & kết quả bộ câu kín vào `bai_hoc/giao_trinh/`, xoá nhánh cũ khi Hiếu duyệt.
+### A.1. Điểm GPT 6.2 Sol chỉ ra cho `deploy/ 01–05` (`KET_QUA_6_2_SOL_SOAT_DEPLOY_01_05.md` — `GO sau khi vá P0`)
+1. **`P0-1` Gói tài khoản & khoá account:** AWS cấp `$100` cho cả Free/Paid plan (Free plan có thể khoá `t3a.medium`/`t3a.large`) → thêm kiểm Free/Paid + ngày hết credit đầu Guide 0; thêm `allowed_account_ids` vào cả 3 `versions.tf` + đặt đủ `AWS_REGION` & `AWS_DEFAULT_REGION`.
+2. **`P0-2` Cô lập quyền IAM & vòng đời:** tách quyền bootstrap IAM hoặc dùng boundary + siết `PassRole` theo đúng ARN; bổ sung `logs:TestMetricFilter`, `logs:StopQuery` (`*`), `cloudwatch:GetMetricData`; thêm `SourceArn` + `depends_on` cho Scheduler (`03/main.tf`); đổi lệnh mở phiên SSM ở Guide 3/4/6 sang `aws ssm start-session --target "$ID"` (bỏ `AWS-StartInteractiveCommand`); bỏ lệnh `ecr describe-repositories` dùng instance role ở Guide 3:180–182; sửa mô tả Guide 0:51.
+3. **`P0-3` Lỗi chắc chắn nổ khi `apply` tầng `03`:** `deploy/03_mang_va_may_chu/terraform/main.tf:105` chứa dấu `'` trong `"Let's Encrypt"` (API EC2 cấm U+0027) → đổi sang `ACME` và kiểm allowlist mô tả các rule khác.
+4. **`P0-4` Tầng `04` CloudWatch & Agent:** thêm bước `aws logs test-metric-filter` (mẫu dương/âm) đầu Guide 5; đồng bộ tên Log Group từ Terraform vào `cw_agent_config.json` (dùng `templatefile`) + thêm `timestamp_format`; thêm widget `CPUCreditBalance` lên Dashboard + đổi tên panel lỗi; sửa query Logs Insights Guide 5 (`/chat_metrics\s+(?<json_str>\{.*\})/` và `sum(if(..., 1, 0))`).
+5. **`P0-5` Chờ Hiếu chốt sáng mai (nói bằng lời đời thường):** đặt 1 mật khẩu cửa vào trang web AWS (chống người lạ/bot đốt tiền OpenAI; lưu hash ngoài gói nâng cấp; `Cache-Control: private`) HAY để mở tự do 1 chạm (dựa trần lượt IP + trần OpenAI).
+6. **Cụm `P1` vá cùng lượt (đã đối chiếu code thật):**
+   - `Caddyfile` (`keepalive 60s`) ↔ `Dockerfile`/`compose.yml` (Uvicorn `--timeout-keep-alive 75`) tránh race `502`.
+   - Guide 4 `ops.preflight --profile aws --live` bổ sung `--base-url http://127.0.0.1:8000` (mặc định profile aws gọi cổng 80 sẽ lỗi).
+   - `day_ecr.sh`: đổi sang `aws ecr describe-image-scan-findings` (query theo digest, bắt lỗi waiter), thêm `--no-follow-symlinks`, đóng gói thư mục sạch theo manifest; tách `uv export` và `grep` trong `Dockerfile`; tăng cường smoke không mạng trong `dung_anh.sh`.
+   - Sửa 4 dòng `<placeholder>` lỗi `bash -n` (Guide 2:73, Guide 4:68/168, Guide 6:107); sửa `deploy/README.md:11` (SSM kéo ở Guide 4); stage thư mục theo SHA ở Guide 4/6 trước khi đè bản chạy.
+   - `kiem_tra_sach_tai_nguyen.sh`: không nuốt lỗi ECR/Budgets thành sạch (báo `UNKNOWN` + exit khác 0), dùng đúng `$HUE_SSM_PREFIX` cho SSM/Log Group; Guide 7 dừng CW Agent trước khi phá `04`.
+   - `user_data.sh.tftpl`: dùng URL `amazoncloudwatch-agent.s3.amazonaws.com` + `apt-get install`, kiểm `swapon`/fstab khi chạy lại, chặt regex biến `03/variables.tf`; ghi chú nâng `HUE_LUOT_MOI_NGAY=80` nếu chấm Bộ B (`54` lượt) qua web.
 
-### A.3. Hàng đợi các session
-- **A (điều phối), `sol-brief`, `deploy-infra`, `deploy-docs`, `verifier`, `monitor`:** đã xong việc, đang ở trạng thái `waiting` trên `/swarm` sẵn sàng nhận tiếp kết quả GPT 6.2 Sol hoặc phản hồi test của Hiếu.
+### A.2. Việc sáng mai ngay khi Hiếu quay lại
+1. Hỏi Hiếu **đúng 1 câu đơn giản về mật khẩu trang web (`P0-5`, không thuật ngữ)** + hỏi Hiếu đã kiểm tra AWS `$100` là gói Free hay Paid chưa (`P0-1`).
+2. Sau khi Hiếu chốt: giao `/swarm` vá trọn cụm `P0-1..P0-5` + `P1` trong `deploy/` và 2 dòng `backend/llm/assistant.py:2090,2578` (kèm test unit + thử lại ca `A-12`), review độc lập, `--squash` lên `main`.
+3. Khi Hiếu test local xong (`scripts/bat_he_thong.sh`) → chấm **Bộ B niêm phong** đúng `1` lần → bật Docker Desktop dựng/thử ảnh local (`02`) → Hiếu chạy AWS `01 → 05` → cập nhật giáo trình cuối & dọn nhánh.
 
-### A.4. Nhánh Git đang giữ (chờ Hiếu duyệt xoá)
-- **Nhánh Đợt 9 + Đợt `deploy/` đã `--squash` vào `main`:** `p26-b-dot9-backend`, `p26-b-dot9-nhip2`, `p26-b-dot9-fix62`, `p26-c-dot9-frontend`, `p26-c-dot9-nhip2`, `p26-c-dot9-fix62`, `p26-d-giao-trinh-dot9`, `p26-d-giao-trinh-fix62`, `p26-dot9-full`, `p26-dot9-nhip1`, `p26-dot9-fix62` (local), `p27-deploy-infra` (local), `p27-deploy-docs` (local), `stash@{0}`, cùng 5 worktree/nhánh `swarm-*` (`7d433421...` và `67e5ac21...`).
-- **9 nhánh hồ sơ / bản thử còn giữ đối chiếu:** `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.
-
-## B. Chỉ số nền & Trần OpenAI của nhóm
-- **Model viết mặc định:** `gpt-6-luna` (`full_corpus_generation.provider: openai`).
-- **Tính năng (`backend/config/settings.yaml`):** **76 MỞ · 9 TẮT** (`75` công tắc `assistant:` + `anh.bat: true`, cộng `slide_designer_cfg.use_llm: true` local / `dong_goi.sh` ép `false`, `cong_cong_cu: linh_hoat`, `ho_so_muc_reasoning: low`, `anh.che_do_tu_choi: mac_dinh`).
-- **Kho & Chỉ mục Qdrant (`hue_full_corpus_7a2_e5_small_384`):** **269 bài · 9.540 đoạn** (`269/269` ảnh Khám phá).
-- **Kiểm chứng trên `main @ 73a69e14` (`0 USD`):** `260 passed` (`8` tệp hồi quy) trên Qdrant `:6335` (+ quét rộng 57 tệp `1.464 passed` ở mốc `e192cb78`).
-- **Chi phí OpenAI phần test của nhóm:** **~$4,29 USD** + vài lượt live Playwright hậu 6.2 Sol trong trần `<= $0,05 USD`.
+### A.3. Nhánh Git đang giữ (chờ Hiếu duyệt xoá)
+- Đợt 9 + `deploy/` đã `--squash`: `p26-b-dot9-backend`, `p26-b-dot9-nhip2`, `p26-b-dot9-fix62`, `p26-c-dot9-frontend`, `p26-c-dot9-nhip2`, `p26-c-dot9-fix62`, `p26-d-giao-trinh-dot9`, `p26-d-giao-trinh-fix62`, `p26-dot9-full`, `p26-dot9-nhip1`, `p26-dot9-fix62`, `p27-deploy-infra`, `p27-deploy-docs`, `stash@{0}`, 5 worktree `swarm-*`.
+- 9 nhánh hồ sơ giữ đối chiếu: `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.

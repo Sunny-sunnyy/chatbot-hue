@@ -1,6 +1,6 @@
 # Sổ cải tiến cách làm — harness của các session
 
-Cập nhật lần cuối: `20:41 29/11/2026` (A — vòng kết phiên tối 29/11 sau Đợt 9 & vá GPT 6.2 Sol: `0` luật chữ tự thêm mới; gọt `MEMORY.md` `23.760 → 11.576 B`; ghi `3` bẫy lần đầu; tổng file mở phiên `59.347 B`, mọi file `< 20.000 B`).
+Cập nhật lần cuối: `22:18 29/11/2026` (A — vòng kết phiên khuya 29/11 sau Deploy `01 → 05`, chấm Bộ A & soát 6.2 Sol: `0` luật chữ mới; ghi nhận `2` bài học + bẫy thực tế).
 Lịch sử đầy đủ trước 28/11 (W1–W68, S1–S130b, các vòng 25/10–25/11): `session_prompt/archive/SO_CAI_TIEN_LICH_SU_2026-11-28.md`.
 
 **Kỷ luật vận hành từ tối 23/11/2026 (chủ dự án chọn để nhóm tự giữ):**
@@ -17,6 +17,20 @@ Lịch sử đầy đủ trước 28/11 (W1–W68, S1–S130b, các vòng 25/10�
 | Thời gian & máy | `W30`, `W31`, `W37`, `pkill -f` | `.githooks/pre-commit`, `AGENTS.md` | Giờ trong file luôn lấy từ `date`; 1 việc nặng/lúc; tắt server bằng `pkill -f "[u]vicorn ..."` |
 | Đọc hiểu & số liệu | `W6`, `W14`, `W18`, `W21`, `W28`, `W36`, `W40`, `W65–W67` | `AGENTS.md`, `WORKFLOW.md`, `propose-options` | Nhắc lại cách hiểu trước khi xây; probe thật trước khi khẳng định; nhãn `[máy kiểm]`/`[chưa kiểm]` |
 | Gọn hồ sơ | `I7`, `I9`, đợt gọt 23/11, 28/11 & 29/11 | `session_prompt/archive/`, `HIEN_TRANG.md` | Dời nhật ký/sự cố cũ sang `archive/`, giữ `HIEN_TRANG.md < 24 KB` để mở phiên nhanh |
+
+## VÒNG CẢI TIẾN 29/11/2026 (Lượt khuya `22:18` — sau Deploy `01 → 05`, Bộ A & soát 6.2 Sol, `0 USD`)
+
+- **Bốn con số lượt khuya (`20:50 → 22:18`, nguồn: `v_review_deploy_01_05_va_bo_kin.md`, `KET_QUA_CHAM_BO_A.md`, `KET_QUA_6_2_SOL_SOAT_DEPLOY_01_05.md`):**
+  - Báo "xong" bị lật lại trên `main`: **`1` đợt cần vá trước `apply` thật** — dù `deploy/` `01 → 05` (`85866b19`) qua đủ `terraform validate` và review cùng hãng `READY 0/0/0`, vòng soát **GPT 6.2 Sol** chỉ ra `P0-3` dấu nháy đơn `'` tại `03/main.tf:105` sẽ bị EC2 API từ chối khi `apply`, kèm `P0-1/P0-2/P0-4/P0-5` và `4` lệnh `<placeholder>` gãy `bash -n` trong guide. Bộ A mù (`35` ca) đạt `30 PASS / 4 PARTIAL / 0 FAIL / 1 HARD_FAIL` (`A-12`: bắt thêm `2` dòng thiếu `trace.emergency_by is None` ở `assistant.py:2090,2578`).
+  - User phải nhắc lại / báo khó hiểu: **`1`** — Hiếu trả lời *"tôi không hiểu câu này"* khi câu hỏi về `P0-5` nhồi thuật ngữ (`basic_auth` Caddy, `Cache-Control: private`, `sslip.io`).
+  - User phải tự gợi hướng: **`2`** — (1) nhắc nghiên cứu thêm DevOps/MLOps/AIOps mốc `29/11/2026` cho tài liệu deploy; (2) nhắc gửi 6.2 Sol soát luôn bộ `deploy/` `01 → 05` trước khi chạy thật.
+  - User nhắc test quá đà / chi tiêu dư: **`0`** (đợt deploy `0 USD`; chạy Bộ A thật tốn `$0,037017` OpenAI+Serper).
+- **Đối chiếu hai chiều (`0` luật chữ mới):**
+  - *Làm thừa:* dồn thuật ngữ kỹ thuật (`basic_auth`, `Cache-Control`) vào câu hỏi quyết định của User — phần kỹ thuật tự giữ bên trong, chỉ hỏi User hệ quả đời thường ("đặt 1 mật khẩu cửa vào hay mở link cho ai cũng vào được").
+  - *Nhìn hẹp:* kiểm `bash -n` trên file `.sh` mà quên chạy `bash -n` trên từng khối lệnh mẫu trong các file `guide/*.md`; không kiểm quy tắc ký tự EC2 API (`IpRange.Description`) ngoài `terraform validate`.
+- **Bẫy mới ghi nhận (lần đầu):**
+  1. Câu hỏi gửi User không nhồi tên công nghệ/chỉ thị cấu hình (`basic_auth`, `Cache-Control`, tên biến) — chỉ nói hệ quả bằng ví dụ đời thường.
+  2. Mỗi khối lệnh copy-paste trong guide deploy phải chạy được độc lập (không để `<placeholder>` trần gây lỗi `syntax error` nếu người dùng dán nguyên khối) và đối chiếu quy tắc API thật của AWS (như EC2 `IpRange.Description` cấm dấu nháy đơn `'`, `keepalive` proxy < timeout Uvicorn).
 
 ## VÒNG CẢI TIẾN 29/11/2026 (Lượt tối — kết phiên sau Đợt 9 & vá 6.2 Sol, `0 USD`)
 
