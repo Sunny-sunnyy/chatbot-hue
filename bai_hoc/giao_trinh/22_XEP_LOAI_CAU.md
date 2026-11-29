@@ -1,6 +1,6 @@
 # Bài 22 — Xếp loại câu trước khi tìm: bốn tuyến
 
-*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống **Đợt 8** (`a766a188`, **`75` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bật `dinh_tuyen_gpt6: true` dùng `ROUTER_INSTRUCTIONS_GPT6` đưa `bo_e` tỉnh khác từ **`4/10 → 0/10`** và giữ ngoài phạm vi **`12/12`** · các mốc trước: Nguồn.*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · ghi nhận thêm nhánh lập lịch từ câu tự do (`lap_lich_tu_do`) chạy ở cổng trước khi gọi bộ định tuyến bốn tuyến khi không ở biểu mẫu/sửa lịch; các mốc trước (`dinh_tuyen_gpt6` `bo_e 4/10 → 0/10`, `OOS 12/12`): Nguồn.*
 
 **Bài trước đã biết:** harness: chương trình đi trước và đi sau model; model chỉ quyết có xin công cụ không và viết gì.
 **Bài này thêm:** việc đầu tiên của mọi lượt hỏi, trước cả lần tìm đầu. Không phải câu nào cũng cần tìm trong kho. Một lần gọi model rất ngắn xếp câu vào một trong bốn tuyến, và mỗi tuyến được xử lý khác nhau.

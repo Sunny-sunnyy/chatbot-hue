@@ -1,6 +1,6 @@
 # Bài 4 — Bài toán: ai dùng, hỏi gì, nhận gì, và những thứ cố ý không làm
 
-*Cập nhật 21:03, ngày 23/11/2026 · khớp hệ thống lúc code đứng yên tối 23/11 (57 tính năng mở, 6 tắt, kho 269 bài / 9.533 đoạn) · cả bộ test xong 20:09 23/11 (bài 38) · 22:20: áp biên bản kiểm (câu tỉnh khác ghi "lượt đo") · các mốc trước: khối Nguồn. · 09:56 24/11/2026: số đoạn của kho trong thân bài 9.533 ⇒ 9.536 (ba bài kho được thêm câu sáng 24/11; chỉ mục cập nhật 07:30 và 07:49; bản ghi chỉ mục và Qdrant cùng ghi 9.536).*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho **269 bài / 9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`): cập nhật nhãn mục web **"Tham khảo thêm từ web"** (bỏ `"chưa kiểm"` khỏi giao diện) và nhắc luật nhiều ý trả phần kho có kèm phần thiếu; các mốc cũ (23–24/11) giữ trong khối Nguồn.*
 
 **Bài trước đã biết:** ba ý nền: model ngôn ngữ viết trôi chảy mà vẫn sai; RAG cho model đọc tài liệu trước khi viết; công cụ cho model nhờ chương trình làm việc phải đúng.
 **Bài này thêm:** chính sản phẩm. hue_rag làm gì, cho ai, theo luật nào, và ranh giới của nó ở đâu.
@@ -44,7 +44,7 @@ Ngoài ra có trang Khám phá để đọc thẳng các bài của kho, có ả
 
 Bốn luật dưới đây do chủ dự án chốt. Mọi quyết định kỹ thuật ở các chặng sau đều phải giữ chúng.
 
-1. **Chỉ trả lời từ kho, có nguồn.** Câu ngoài kho phải bị từ chối. Điều kiện không được vỡ: 0 câu ngoài kho được trả lời bằng kho. Khi kho từ chối, hệ thống tra web một lần, nhưng để riêng ở một mục ghi rõ "chưa kiểm".
+1. **Chỉ trả lời từ kho, có nguồn.** Câu ngoài kho phải bị từ chối. Điều kiện không được vỡ: 0 câu ngoài kho được trả lời bằng kho. Khi kho từ chối cả câu, hệ thống tra web một lần và để riêng ở mục **"Tham khảo thêm từ web"** kèm đường dẫn công khai để người dùng tự kiểm (câu nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần).
 2. **Việc phải luôn đúng thì chương trình làm.** Phép tính, ngày, tiền, thứ tự bắt buộc do chương trình; model chỉ diễn đạt. Luật này chưa giữ được trọn với tiền: khi người dùng hỏi tổng tiền vé, model vẫn tự cộng các giá lấy từ kho; bản cho chương trình cộng đã thử và bị bỏ (bài 24).
 3. **Chất lượng trước, tốc độ và tiền sau.** Thời gian chờ và tiền mỗi câu được đo và báo, nhưng không được dùng để cắt chất lượng.
 4. **Thứ tự các loại lỗi, từ nặng tới nhẹ:** sai hoặc thiếu một cảnh báo an toàn · nói chắc mà sai · trả lời một câu ngoài kho · thiếu ý · từ chối nhầm.
@@ -74,7 +74,7 @@ Các quyết định của bài này là quyết định về **sản phẩm**, 
 
 ### 1. Vì sao chỉ trả lời từ kho, mà không cho model trả lời thêm bằng hiểu biết của nó?
 
-- **Đã chọn:** kho không có thì từ chối; khi đó tra web một lần và để riêng ở một mục ghi "chưa kiểm".
+- **Đã chọn:** kho không có thì từ chối; khi đó tra web một lần và để riêng ở mục **"Tham khảo thêm từ web"**.
 - **Vì sao:** quyết định đã ghi của chủ dự án. Điều thấy được: sản phẩm trả lời về giá vé, giờ mở cửa, quy định, và câu từ kho thì có nguồn để người dùng tự xem lại.
 - **Cách khác:** cho model dùng hiểu biết sẵn có: không thử, vì đây là luật nền. Phép gần nhất đã đo là nới luật từ chối: khi câu hỏi có hai ý mà kho chỉ có một, cho trả lời ý kho có. Kết quả: 2 câu ngoài kho bị trả lời, nên bỏ (bài 15). Từ 14/11 có một bản hẹp hơn cho tin hỏi nhiều ý: ý nào kho có thì trả lời, ý nào thiếu thì ghi rõ "Tư liệu chưa có thông tin về: …" (bài 23).
 - **Cái giá:** từ chối nhầm: 3 trên 158 câu kho có (khoảng 2 %) ở lượt đo 12/11 với gpt-6-luna; 0 trên 78 câu ở lượt đo 21/11 với Claude (mẫu nhỏ hơn). Và khi kho từ chối, câu hỏi của người dùng được gửi ra một dịch vụ tìm web bên ngoài.
@@ -115,7 +115,7 @@ Các quyết định của bài này là quyết định về **sản phẩm**, 
 
 | Nếu | Hệ thống làm gì | Người dùng thấy gì | Đã có chưa |
 |---|---|---|---|
-| người dùng hỏi một điều về Huế mà kho không có | từ chối bằng câu cố định, rồi tra web một lần | khung riêng "Từ web (chưa kiểm)" (từ 25/11 ẩn bong bóng dẫn lặp phía trên khi có kết quả web). Tra web không ra thì: câu từ chối, một dòng cố định của mục web (ví dụ "Mình chưa tìm thấy thông tin phù hợp trên web."), và gợi ý cách hỏi | đã có (bài 16, 25) |
+| người dùng hỏi một điều về Huế mà kho không có | từ chối bằng câu cố định, rồi tra web một lần | khung riêng **"Tham khảo thêm từ web"** (từ 25/11 ẩn bong bóng dẫn lặp phía trên khi có kết quả web). Tra web không ra thì: câu từ chối, một dòng cố định của mục web (ví dụ "Mình chưa tìm thấy thông tin phù hợp trên web."), và gợi ý cách hỏi | đã có (bài 16, 25) |
 | người dùng gõ không dấu | bước tìm gần như không khớp được | hay nhận câu từ chối | **không làm**; ranh giới đã chọn |
 | người dùng hỏi một việc không thuộc Huế | bước xếp loại câu đưa vào tuyến "ngoài phạm vi"; câu có chữ "Huế" mà hỏi việc ở tỉnh, thành khác ("Từ Huế vào Hội An thì ở Hội An nên ăn món gì?") thường được cho đi đường "về Huế", rồi một đoạn dặn bảo model từ chối (lời dặn, không phải bước chương trình chặn) | "Mình chỉ hỗ trợ thông tin về văn hoá và du lịch Huế. Bạn muốn hỏi gì về Huế không?"; câu có chữ "Huế": câu từ chối của kho, có mục web thì câu dẫn sang mục web | đã có (bài 22); câu có chữ "Huế": đoạn dặn trên cả hai model, lượt đo 0 trên 20 lọt mỗi model; model cũ còn hở câu Đà Nẵng 1 trên 5 (bài 16) |
 | người dùng nhờ đặt phòng, mua vé | trả một câu nói thật theo loại việc | câu nói rõ là chưa làm thay được, kèm cách tự làm | đã có |

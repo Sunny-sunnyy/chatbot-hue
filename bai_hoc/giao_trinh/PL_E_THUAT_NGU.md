@@ -1,10 +1,10 @@
 # Phụ lục E — Thuật ngữ Việt – Anh
 
-*Cập nhật 14:36, ngày 29/11/2026 · khớp hệ thống Đợt 8 (`a766a188`; **`75` tính năng mở, `9` tắt**, bật thêm `dinh_tuyen_gpt6`, `tro_ly_cau_noi_gpt6`, `noi_dung_dai_gpt6`, giữ `ho_so_muc_reasoning: low` và `anh.che_do_tu_choi: mac_dinh` `A0`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · đồng bộ mốc tính năng `75/9` và bổ sung `3` thuật ngữ Đợt 8 (`bộ nhãn đủ ý`, `cầu nối thực thể`, `chống suy vượt` — tổng `243` dòng dữ liệu thực tế ở bảng mục 1; chi tiết trong Nguồn).*
+*Cập nhật 17:56, ngày 29/11/2026 · khớp hệ thống Đợt 9 (`e192cb78`; **`76` tính năng mở, `9` tắt**, bật thêm `lap_lich_tu_do: true`, giữ `anh.che_do_tu_choi: mac_dinh` `A0`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · đồng bộ mốc tính năng `76/9`, sửa nghĩa `mục web` sang `"Tham khảo thêm từ web"`, và bổ sung `3` thuật ngữ Đợt 9 (`kiểm sẵn sàng trước vận hành`, `lập lịch tự do`, `mã phiên bản lịch` — tổng `246` dòng dữ liệu thực tế ở bảng mục 1; chi tiết trong Nguồn).*
 
 **Cách dùng trang này.** Mỗi dòng là một từ lấy từ bảng "Từ dùng trong bài" của bài 1–44, xếp theo thứ tự chữ cái tiếng Việt. Cột "Nghĩa" chép câu giải nghĩa của bài gốc; khi hai bài giảng cùng một từ với hai câu khác nhau, câu chính lấy từ một bài và phần ngoặc ghi điều bài kia nói thêm. Cột cuối ghi bài giảng từ đó lần đầu, trong ngoặc là các bài giảng lại. Từ có dấu "—" ở cột tên gốc là tên do giáo trình đặt, không có tên tiếng Anh quen dùng. Cuối trang là bảng tra ngược, từ tên tiếng Anh ra tên trong giáo trình.
 
-Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của các bài, cộng 1 từ lịch sử bài 26, cộng 5 từ thân bài gốc; tương ứng `240` dòng dữ liệu thực tế sau đồng bộ Đợt 6) và bổ sung **3 thuật ngữ Đợt 8** (`243` dòng dữ liệu thực tế ở bảng Việt → Anh dưới đây). Đếm 14:36 29/11/2026 (trước đó: 240 lúc Đợt 6–7; 237 lúc 23:15 24/11; 234 lúc 09:46 24/11; 229 lúc 01:49 24/11; 223 tối 23/11).
+Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùng trong bài" của các bài, cộng 1 từ lịch sử bài 26, cộng 5 từ thân bài gốc; tương ứng `240` dòng dữ liệu thực tế sau đồng bộ Đợt 6), bổ sung **3 thuật ngữ Đợt 8** (`243`) và **3 thuật ngữ Đợt 9** (`246` dòng dữ liệu thực tế ở bảng Việt → Anh dưới đây). Đếm 17:56 29/11/2026 (trước đó: 243 lúc Đợt 8; 240 lúc Đợt 6–7; 237 lúc 23:15 24/11; 234 lúc 09:46 24/11; 229 lúc 01:49 24/11; 223 tối 23/11).
 
 ## Bảng thuật ngữ (Việt → Anh)
 
@@ -133,8 +133,10 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | khung nhìn | viewport | phần trang thấy được trong cửa sổ trình duyệt khi chưa cuộn (bài 35 thêm: đo bằng điểm ảnh (px) rộng × cao) | 5 (cũng ở 35) |
 | khuôn đầu ra | output schema, JSON schema | mẫu bắt model trả về đúng các ô đã định (ví dụ ô "câu trả lời", ô "tuyến"), để chương trình đọc được (bài 43 ghi tên gốc **structured output**, như "đầu ra có khuôn" của bài 29: ở sổ tay, model trả theo khuôn cố định: danh sách ý, mỗi ý có chữ và số nguồn) | 33 (cũng ở 43) |
 | kiểm khuôn | validation, schema | máy chủ đối chiếu mỗi giá trị gửi lên với một danh sách giá trị được phép; lạ là từ chối | 27 |
+| kiểm sẵn sàng trước vận hành | pre-flight check | lệnh chạy nhanh ngoài máy chủ (`ops.preflight`) kiểm kết nối và điều kiện 6 nhóm dịch vụ ngoài cùng Qdrant trước khi bật cho người dùng thật | 6 (cũng ở 36) |
 | kiểm số nguồn | citation check, citation integrity | kiểm mọi số [n] trong câu trả lời trỏ tới một đoạn có thật | 16 |
 | kiểm số sau khi viết | — | bước so mọi số thời tiết, khoảng cách trong chữ model với các số chương trình đã đưa | 24 |
+| lập lịch tự do | free-text scheduling | gõ câu tự do xin lập lịch trong ô chat; qua rào 0 đồng và gọi model trích tham số ra thẻ nháp xác nhận rồi mới xếp lịch qua khuôn chuẩn | 27 |
 | lần hiểu ý | intent parsing call | một lần gọi model riêng, không công cụ, chỉ đọc tin thành danh sách lệnh | 31 |
 | lần lưu code | commit | một lần ghi thay đổi vào lịch sử repo; đã đẩy lên mạng thì coi như không xoá được | 37 (cũng ở 39) |
 | lần viết cuối | final generation call | lời gọi model viết ra câu trả lời người dùng đọc | 34 |
@@ -154,6 +156,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | mã đoạn | chunk_id | tên riêng của mỗi đoạn: đường dẫn file của bài kèm số thứ tự của đoạn trong bài (đếm từ 0) | 8 |
 | mã lượt | turn id | chuỗi ngẫu nhiên 16 ký tự máy chủ cấp cho một lượt có câu trả lời cuối; nút 👍 / 👎 dùng nó để chỉ đúng lượt đó | 35 |
 | mã mục | item id | nhãn của từng mục trong khung, dạng "ngày 1, buổi sáng, mục 1"; model phải trả câu theo đúng nhãn này | 29 |
+| mã phiên bản lịch | itinerary revision | chuỗi 12 ký tự (`lich_rev`) đổi mỗi lần tạo, sửa hoặc hoàn tác lịch để chặn bấm nút xuất ở thẻ lịch cũ | 30 (cũng ở 35) |
 | máy chủ | backend, server | chương trình chạy trên máy của dự án; nhận yêu cầu từ giao diện, tìm trong kho, gọi model, gửi kết quả về | 5 (cũng ở 6) |
 | mẫu bài | template | khung các mục mà mọi bài cùng chủ đề phải theo | 7 |
 | model embedding | embedding model; ở đây là intfloat/multilingual-e5-small | model đổi chữ thành vector; khác với model viết | 10 |
@@ -165,7 +168,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | mô phỏng | simulation | cho bộ xếp chạy trên mọi tổ hợp biểu mẫu mà không gọi model, rồi đếm lỗi | 29 |
 | mốc | baseline | kết quả của bản đang chạy, đo lại ngay trước khi thử, để so vào | 20 |
 | mốc kiến thức | knowledge cutoff | thời điểm dữ liệu huấn luyện dừng lại; model không biết gì xảy ra sau đó | 1 |
-| mục web | — | khối "Từ web (chưa kiểm)" dưới câu từ chối của kho | 25 |
+| mục web | — | khối "Tham khảo thêm từ web" dưới câu từ chối của kho (tới Đợt 8 gọi là "Từ web (chưa kiểm)") | 25 |
 | mức suy luận | reasoning effort | model "nghĩ" nhiều hay ít trước khi viết; nghĩ nhiều thì chậm và tốn hơn (bài 33 thêm: bốn nấc không, thấp, vừa, cao; phần nghĩ thầm tính tiền như chữ viết ra) | 15 (cũng ở 33) |
 | nDCG | nDCG (normalized discounted cumulative gain) | giống điểm thứ hạng nhưng tính cả việc nhiều đoạn đúng cùng đứng cao; từ 0 tới 1 | 18 |
 | nền tảng cho thuê model | Amazon Bedrock | dịch vụ của Amazon cho gọi model của nhiều hãng, trong đó có Claude của Anthropic; trả tiền cho Amazon | 33 |
@@ -336,6 +339,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | fixed refusal, fallback answer | câu từ chối cố định |
 | form | biểu mẫu |
 | frame check | bước kiểm khung |
+| free-text scheduling | lập lịch tự do |
 | frontend, UI | giao diện |
 | generation | sinh câu trả lời |
 | generator, LLM | model viết |
@@ -362,6 +366,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | IP address | địa chỉ mạng |
 | item id | mã mục |
 | itinerary frame | khung lịch |
+| itinerary revision | mã phiên bản lịch |
 | itinerary table | bảng điểm tham quan |
 | JSON | JSON |
 | keyword search, lexical search, sparse retrieval | tìm theo từ khoá |
@@ -403,6 +408,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | point | điểm (trong Qdrant) |
 | port | cổng |
 | pre-compute | tính sẵn |
+| pre-flight check | kiểm sẵn sàng trước vận hành |
 | pre-registered criteria | điều kiện ghi trước |
 | prefers-reduced-motion | giảm chuyển động |
 | prefix (query:  / passage: ) | tiền tố |
@@ -498,4 +504,5 @@ Gom từ mục "Từ dùng trong bài" của các bài 1–40 trong cùng thư m
 - **Đợt 6 (28/11/2026):** đồng bộ dòng Cập nhật về mốc **71 mở / 9 tắt** (`76f65ff3`) và đồng bộ số đếm về `240` dòng dữ liệu thực tế ở bảng mục 1 (khớp `00_GIAO_TRINH.md`).
 - **Đợt 7 (28/11/2026):** đồng bộ dòng Cập nhật về mốc **72 mở / 9 tắt** (`1e79ea0a` Nhịp 1 + `314d3533` Nhịp 2), giữ `240` dòng dữ liệu thực tế ở bảng mục 1.
 - **Đợt 8 (29/11/2026):** đồng bộ dòng Cập nhật về mốc **75 mở / 9 tắt** (`a766a188`) và bổ sung `3` thuật ngữ Đợt 8 (`bộ nhãn đủ ý` / `required facts`, `cầu nối thực thể` / `entity bridging`, `chống suy vượt` / `closed-world anti-inference` — tổng `243` dòng dữ liệu thực tế ở bảng mục 1).
+- **Đợt 9 (29/11/2026):** đồng bộ dòng Cập nhật về mốc **76 mở / 9 tắt** (`e192cb78`), sửa nghĩa `mục web` sang `"Tham khảo thêm từ web"`, và bổ sung `3` thuật ngữ Đợt 9 (`kiểm sẵn sàng trước vận hành` / `pre-flight check`, `lập lịch tự do` / `free-text scheduling`, `mã phiên bản lịch` / `itinerary revision` — tổng `246` dòng dữ liệu thực tế ở bảng mục 1).
 </details>

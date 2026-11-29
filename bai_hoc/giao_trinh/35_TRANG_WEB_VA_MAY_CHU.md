@@ -1,6 +1,6 @@
 # Bài 35 — Trang web và máy chủ: ai gửi gì cho ai
 
-*Cập nhật 22:23, ngày 28/11/2026 · khớp hệ thống Đợt 7 (**`72` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`, kèm `cong_cong_cu: linh_hoat`, `kiem_trich_dan_cau: true` và `anh.che_do_tu_choi: mac_dinh`) · bổ sung **Đợt 7 Nhịp 1 (`0 USD`)**: thêm tin dữ liệu lưu trú có cấu trúc `luu_tru` trên luồng SSE để giao diện tự dựng thẻ kèm 3 nút đặt phòng (`P3`), giữ nguyên `\n` cuối luồng SSE tránh vỡ bảng Markdown (`P7`), phân biệt lỗi hết lượt `429` ở luồng ảnh (`P6`), dọn danh sách bài đã tìm cũ khi bấm Thử lại (`P15`), tách hẳn bộ đệm xuất PPTX nhanh vs bản AI và trả `409` trước khi trừ hạn mức khi AI tắt (`P13+P14`).*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`, kèm `lap_lich_tu_do: true`, `cong_cong_cu: linh_hoat`, `kiem_trich_dan_cau: true` và `anh.che_do_tu_choi: mac_dinh`) · bổ sung kết quả **Đợt 9**: thêm sự kiện SSE `lap_lich_nhap` cho thẻ nháp lập lịch từ câu tự do (`chat.jsx`), gắn mã `lich_rev` (`?rev=` ở `.ics`/`pptx`/`so_tay`) trả `409 lich_da_cu` & ẩn nút xuất trên thẻ lịch cũ, bỏ hẳn nhãn `"chưa kiểm"` sang **"Tham khảo thêm từ web"** & **"Tải tệp lịch"**, và 4 bản vá trạng thái giao diện (`App.jsx` giữ lịch tốt trước đó, `HoSo.jsx`/`KhamPha.jsx` thêm nút **"Tải lại danh sách"** khi lỗi mạng, `SoTay.jsx` chỉ hiện 1 nút **"Tạo lịch mới"** khi `409 khong_co_lich`, `HoiBangAnh.jsx` tăng biến lượt & hỗ trợ `#/hoi-bang-anh`) · các mốc Đợt 7 Nhịp 1 (`luu_tru`, `\n` cuối SSE, `429`, dọn `daTim`, tách đệm PPTX).*
 *Mốc trước (24–25/11): 00:44 24/11 (58 mở / 6 tắt) · 01:15 và 06:35 24/11 · 00:21 25/11 · 16:08 25/11 (22 đường gọi).*
 
 **Bài trước đã biết:** giao diện chạy trong trình duyệt, máy chủ chạy ở máy dự án, chữ được gửi dần, cuộc trò chuyện nằm trong bộ nhớ của máy chủ (bài 6); model viết gửi chữ dần trên `gpt-6-luna` (bài 33).
@@ -49,8 +49,8 @@ Khi người dùng gửi câu hỏi, trang mở một yêu cầu gửi lên đư
 | thay chữ | chữ đã hiện cần đổi: model trả chữ dần mà một câu có con số không có nguồn bị gỡ (bài 16), hoặc lượt chạy lại / viết lại (chi tiết ở nửa để tra) | thay cả ô chữ bằng bản cuối |
 | nguồn | chữ đã qua bước kiểm số nguồn | vẽ bản cuối, rồi mới hiện khối "Nguồn đã dùng (N bài)": mỗi bài một nút có chấm màu theo chủ đề, bấm mở đoạn trích |
 | ghi chú | có dòng "có thể đã thay đổi", hoặc câu an toàn bão lũ | hiện dưới câu trả lời; câu an toàn in đậm, trong khung nền vàng ("Chi tiết để tra") |
-| mục web | kho đã từ chối và đã tra web (bài 25) | hiện mục "Từ web (chưa kiểm)" |
-| các tin của lịch; thẻ hỏi lại, thẻ chọn điểm thay | lượt lập hay sửa lịch (bài 27, 29, 31); câu thiếu thông tin, lệnh sửa cần người dùng chọn | hiện khung lịch ngay, đổ câu vào từng mục; vẽ các nút, nút chỉ mang giá trị do máy chủ đưa |
+| mục web | kho đã từ chối và đã tra web (bài 25) | hiện mục **"Tham khảo thêm từ web"** (từ 25/11 ẩn câu từ chối lặp phía trên; Đợt 9 bỏ hẳn chữ `"chưa kiểm"`) |
+| các tin của lịch; thẻ hỏi lại, thẻ chọn điểm thay, `lap_lich_nhap` | lượt lập hay sửa lịch (bài 27, 29, 31); câu thiếu thông tin, lệnh sửa cần người dùng chọn, hoặc gõ xin lập lịch tự do (Đợt 9) | hiện khung lịch ngay (kèm mã phiên bản `lich_rev`), đổ câu vào từng mục; vẽ thẻ nháp 5 chip `1..5 ngày` / nút **"Xếp lịch"**; hoặc vẽ các nút gợi ý do máy chủ đưa |
 | lỗi | lượt hỏng, kể cả khi kiểm số nguồn hỏng sau khi chữ đã hiện | xoá mọi thứ đã hiện; hiện lời báo của máy chủ và nút "Thử lại" |
 | xong | lượt kết thúc | ghi kết cục; nếu kho không đủ thì hiện gợi ý cách hỏi |
 
@@ -120,7 +120,7 @@ Lời báo là nguyên văn; các dòng đọc từ chương trình, chưa thử
 |---|---|---|
 | không kết nối được máy chủ (máy chủ tắt) | "Không kết nối được máy chủ. Vui lòng thử lại." | người vận hành bật máy chủ (bài 36) |
 | luồng đứt giữa chừng | "Kết nối bị gián đoạn. Vui lòng thử lại." | người dùng bấm "Thử lại" |
-| người dùng bấm "Dừng" | "Đã dừng. Phần trả lời chưa xong nên không hiện (chưa kiểm nguồn)." | — |
+| người dùng bấm "Dừng" | "Đã dừng trả lời." | — |
 | không tải được danh sách tính năng lúc mở trang | trang chạy như mọi tính năng đều tắt: không biểu mẫu lập lịch, không dòng thời tiết, không nút gửi ảnh | tải lại trang |
 | Qdrant ngừng giữa chừng **(đã thử)** | câu hỏi lỗi, nhưng đường báo tình trạng vẫn "ok" | bật lại Qdrant; đừng dựa vào đường báo tình trạng |
 | mở trang ở tab thứ hai | tab thứ nhất trả lời câu tiếp như câu đầu của cuộc mới, mất lịch đã lập, không có lời báo | người dùng dùng một tab; **chưa có** cách tách cuộc theo tab |
@@ -201,10 +201,10 @@ Khung nhìn thấp hơn 869 px thì hình sông bị nén dọc; dòng mô tả 
 | hỏi bằng ảnh | gửi lên | có | nút gửi ảnh (bài 26) |
 | tính năng ảnh có bật không | lấy về | không | có ở máy chủ; giao diện nay đọc danh sách tính năng thay cho đường này |
 | tải PowerPoint bản cũ / xem nhanh (không AI) | lấy về | không | thẻ lịch khi dùng đường tải trực tiếp |
-| tạo PowerPoint mới kèm chọn bảng màu (Đợt 5A → tách 2 nút Đợt 6) | gửi lên | tách 2 nút khi bật AI (`Tải PowerPoint nhanh` dưới 1 giây / 0 đồng; `Tải PowerPoint AI` khoảng 15–20 giây); tự thu về 1 nút `Tải PowerPoint` ở bản deploy tắt AI (theo công tắc `slide_designer_ai` từ `/api/tinh_nang`) | nút chọn 3 bảng màu + nút tải PowerPoint nhanh / AI ở thẻ lịch (bài 30) |
-| tải tệp lịch điện thoại `.ics` nâng cao (Đợt 5A) | lấy về | không | nút "Thêm vào lịch (.ics)" khi đã chọn ngày đi (bài 30) |
-| hoàn tác lần sửa lịch (máy demo) | gửi lên | không | nút "Hoàn tác lần sửa này" ở lượt sửa lịch mới nhất (bài 31) |
-| dựng sổ tay cho chuyến đi (máy demo) | gửi lên, kết quả gửi dần | có | nút "Sổ tay cho chuyến đi" dưới thẻ lịch; máy chủ tự lấy lịch đang lưu (bài 43) |
+| tạo PowerPoint mới kèm chọn bảng màu (Đợt 5A → tách 2 nút Đợt 6; kèm `rev` Đợt 9) | gửi lên | tách 2 nút khi bật AI (`Tải PowerPoint nhanh` dưới 1 giây / 0 đồng; `Tải PowerPoint AI` khoảng 15–20 giây); tự thu về 1 nút `Tải PowerPoint` ở bản deploy tắt AI (theo công tắc `slide_designer_ai` từ `/api/tinh_nang`); chặn `409 lich_da_cu` nếu sai `lich_rev` | nút chọn 3 bảng màu + nút tải PowerPoint nhanh / AI ở thẻ lịch mới nhất (bài 30) |
+| tải tệp lịch điện thoại `.ics` nâng cao (Đợt 5A; kèm `?rev=` Đợt 9) | lấy về | không | nút **"Tải tệp lịch"** khi đã chọn ngày đi (bài 30; chặn `409 lich_da_cu` nếu từ thẻ cũ) |
+| hoàn tác lần sửa lịch (máy demo) | gửi lên | không | nút "Hoàn tác lần sửa này" ở lượt sửa lịch mới nhất (bài 31; lỗi mạng/bận giữ nút bấm lại được) |
+| dựng sổ tay cho chuyến đi (máy demo; kèm `?rev=` Đợt 9) | gửi lên, kết quả gửi dần | có | nút "Sổ tay cho chuyến đi" dưới thẻ lịch mới nhất; máy chủ tự lấy lịch đang lưu (bài 43; `409 khong_co_lich` chỉ hiện 1 nút **"Tạo lịch mới"**) |
 | danh sách chủ đề (máy demo) | lấy về | không | dải "Đọc theo chủ đề" ở trang Khám phá, lưới chủ đề (bài 44) |
 | dựng hồ sơ một chủ đề (máy demo) | gửi lên, kết quả gửi dần | có | trang hồ sơ; chỉ nhận mã một chủ đề trong danh sách (bài 44) |
 | danh sách bài · một bài | lấy về | không | trang Khám phá, Trang chủ |
@@ -374,4 +374,5 @@ Khung nhìn thấp hơn 869 px thì hình sông bị nén dọc; dòng mô tả 
 - **Đợt 5 — Phần A (28/11/2026):** đồng bộ **70 mở / 8 tắt** và bổ sung 2 đường gọi xuất mới trong `backend/api/routes/xuat.py` (`GET /api/lich/ics` xuất `.ics` v2, trả HTTP 400 nếu thiếu `ngay_di`; `POST /api/lich/pptx` nhận `theme_id` và tôn trọng `slide_designer_cfg.use_llm`, trong khi `GET /api/lich/pptx` ép `use_llm=False`) — tổng **23 đường gọi** (`22` `/api` + `/health`); trọng số `/api/lich/pptx = 3` trong `backend/api/gioi_han.py` (`TRONG_SO_DUONG`); bộ nhớ đệm `slide_cache` trong `backend/api/conversations.py`; kiểm allowlist 3 tên miền đặt phòng ở `frontend/src/LichV2.jsx`, `ChoO.jsx`, `chat.jsx` (`linkPhongHopLe`).
 - **Đợt 6 (28/11/2026):** đồng bộ **71 mở / 9 tắt** (`76f65ff3`); luồng trạng thái `frontend/src/chat.jsx` (`STATUS_TEXT`) bổ sung 8 nhãn tiến độ công cụ (`routing → searched → <công cụ> → generating`); `backend/api/routes/cong.py` (`/api/tinh_nang`) trả thêm `slide_designer_ai` để `frontend/src/App.jsx` + `LichV2.jsx` tách 2 nút PowerPoint Nhanh (`<1s` / `0đ`) và AI (`~15–20s`) khi `use_llm: true`, tự ẩn nút AI thành 1 nút khi tắt LLM; Playwright 2 khổ `1536×695` và `390×844` sạch `0` lỗi (`data/thu_dot6_2026-11-28/KET_LUAN_DOT6.md`).
 - **Đợt 7 — Nhịp 1 (`1e79ea0a`, `0 USD`, 28/11/2026):** đồng bộ **`72` mở / `9` tắt** (`314d3533`); bổ sung `luu_tru` SSE payload (`backend/llm/assistant.py`, `backend/api/routes/chat.py`, `frontend/src/chat.jsx`, `theKhachSan.js`), giữ `\n` cuối `StreamEvents.finish` (`routes/chat.py`), phân biệt `429` vs `du.loi` (`frontend/src/HoiBangAnh.jsx`), dọn `daTim`/`nSources`/`buoc`/`progress` khi retry (`chat.jsx`), tách đệm xuất PPTX nhanh vs AI & trả `409 slide_ai_disabled` trước hạn mức (`routes/xuat.py`, `gioi_han.py`, `X-Slide-Source`), theo `report_agent/2026-11-28/b_dot7_cum1.md` & `e_review_dot7_cum1.md`.
+- **Đợt 9 (29/11/2026):** đồng bộ **`76` mở / `9` tắt** (`e192cb78`); thêm SSE `lap_lich_nhap` (`chat.py`, `chat.jsx`), `lich_rev` & `409 lich_da_cu` (`conversations.py`, `xuat.py`, `so_tay.py`, `LichV2.jsx`), đổi nhãn `"Tham khảo thêm từ web"` & `"Tải tệp lịch"` (`moDauWeb.js`, `chat.jsx`, `GioiThieu.jsx`, `LichV2.jsx`), cùng 4 vá UI (`App.jsx`, `HoSo.jsx`, `KhamPha.jsx`, `SoTay.jsx`, `HoiBangAnh.jsx`, `route.js` `#/hoi-bang-anh`) theo `test_dot9_lich_rev.py`, `test_dot9_lap_lich_tu_do.py` & `test_static_ui.py`.
 </details>

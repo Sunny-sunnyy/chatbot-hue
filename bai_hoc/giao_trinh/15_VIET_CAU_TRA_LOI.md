@@ -1,6 +1,6 @@
 # Bài 15 — Viết câu trả lời: lời dặn, ngữ cảnh 10 đoạn, và số nguồn [n]
 
-*Cập nhật 15:05, ngày 29/11/2026 · khớp hệ thống Đợt 8 (`a766a188`, **`75` tính năng mở, `9` tắt** — kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`) · cập nhật `dinh_tuyen_gpt6` (`NOI_KHAC_GPT6`, `LUAT_THIEU_DU_KIEN_CU_THE`) và `tro_ly_cau_noi_gpt6` (`CHONG_SUY_VUOT_NOTE` cấm suy vượt mốc thời gian/giá vé, `bo_e 4/10 → 0/10`, `test=56` từ chối nhầm `2/50 → 0/50` & `85,4%` bám nguồn) · các mốc trước: Nguồn.*
+*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt** — kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`) · đồng bộ kết quả Đợt 9 đo rồi BỎ `I1/I2` (giữ nguyên luật trả lời ngắn & lời dặn làm thay, chi tiết ở bài 16) · các mốc trước (Đợt 8 `dinh_tuyen_gpt6`, `tro_ly_cau_noi_gpt6`): Nguồn.*
 
 **Bài trước đã biết:** bước tìm chọn ra 10 đoạn, và hệ thống không xếp lại chúng.
 **Bài này thêm:** 10 đoạn được gửi cho model viết như thế nào, lời dặn nói gì, và model trả về cái gì. Đây là lời gọi chính của đường hỏi đáp; ở trợ lý đang chạy, một lượt hỏi có thể lặp lời gọi này vài vòng khi model tự tìm thêm (bài 21).
@@ -215,7 +215,7 @@ Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả l
 
 | # | Thử gì | Model | Kết quả | Giữ / bỏ |
 |---|---|---|---|---|
-| 1 | Cho trả lời phần có bằng chứng khi thiếu một vế, thay vì từ chối cả câu | gpt-6-luna | câu từ chối nhầm từ 13 xuống 1; nhưng 2 câu ngoài kho bị trả lời, trong khi điều kiện là 0 | bỏ |
+| 1 | Cho trả lời phần có bằng chứng khi thiếu một vế ở câu hỏi thường, thay vì từ chối cả câu (bước đầu tháng 10; từ 14/11 có đường riêng cho tin **nhiều ý** trả phần kho có + ghi rõ phần kho thiếu, bài 23) | gpt-6-luna | câu từ chối nhầm từ 13 xuống 1; nhưng 2 câu ngoài kho bị trả lời, trong khi điều kiện là 0 | bỏ (giữ từ chối cho câu đơn thiếu chứng cứ; tin nhiều ý đi đường riêng) |
 | 2 | Thêm một câu dặn chống tự thêm lời khuyên chung | gpt-6-luna | bản dặn rộng: câu từ chối nhầm lên 7 (ngưỡng 5) ⇒ bỏ. Bản dặn hẹp: 4 câu, và lỗi an toàn hết ⇒ giữ; đây là ý số 5 của lời dặn | **giữ bản hẹp** |
 | 3 | Thêm dòng "hôm nay là ngày…" vào tin nhắn | gpt-6-luna | câu từ chối nhầm từ 5,0 xuống 4,5 (cần giảm ít nhất 3) | bỏ; về sau ngày do chương trình tính (bài 24) |
 | 4 | Tắt hẳn phần suy luận của model | gpt-6-luna | tiền giảm khoảng 5 %; 1 câu lẽ ra phải từ chối thì bị trả lời vòng vo | bỏ |
