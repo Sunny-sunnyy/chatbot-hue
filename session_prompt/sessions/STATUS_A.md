@@ -1,25 +1,36 @@
 # STATUS_A — Phiên điều phối A (`agy` CLI)
 
-Cập nhật: 22:47 28/11/2026 (giờ `date`) — **ĐÃ HOÀN TẤT & `--squash` TRỌN CODE + ĐO ĐỢT 7 (`1e79ea0a` + `314d3533`, `0,996905 USD`, `72 MỞ / 9 TẮT`) · GIÁO TRÌNH `p24-d-giao-trinh-dot7` (`f063e7d0`, 30 FILE) ĐÃ ĐẨY, CHỜ KIỂM CHÉO SÁNG MAI · KẾT PHIÊN SẠCH.**
+Cập nhật: `15:23 29/11/2026` (giờ `date`) — **KẾT PHIÊN SẠCH SAU TRỌN ĐỢT 8 (`a766a188` code, `c82f5b1c` giáo trình, `75 MỞ / 9 TẮT`, `$1,456176` hợp lệ OpenAI) + VÒNG TỰ CẢI TIẾN `improve-workflow`.**
 
 ## 1. Đang giữ vai trò & phạm vi
-- Phiên điều phối A trong `/swarm` Đợt 7 đã hoàn tất trọn Nhịp 1 (`1e79ea0a`, `0 USD`) và Nhịp 2 (`314d3533`, `0,996905 USD`), đẩy sạch lên `origin/main`.
-- Đã hoàn tất 2 nghiên cứu `0 USD` cho ngày mai (`NGHIEN_CUU_DOT8_PROMPT_VISION_2026.md`, `NGHIEN_CUU_MCP_CHO_TRO_LY_2026.md`); `@docs` đã đẩy xong 30 file giáo trình Đợt 7 (gồm `PL_D` & `PL_J`) lên `origin/p24-d-giao-trinh-dot7` (`f063e7d0`), gác phần review chéo + `--squash` vào `main` sang phiên sáng mai theo yêu cầu kết phiên của Hiếu.
+- Phiên điều phối A khép phiên `/swarm` ngày 29/11/2026 sau khi hoàn tất trọn vẹn Giáo trình Đợt 7 (`bffc76e0`), trọn Đợt 8 (`8.0 → 8.4`), gộp code (`a766a188`) + giáo trình (`c82f5b1c`), chạy vòng tự cải tiến (`SO_CAI_TIEN_CACH_LAM.md`) và cập nhật đầy đủ hồ sơ kết phiên (`WORKFLOW.md` §8).
 
-## 2. Đã xong trong phiên hiện tại (tổng đo OpenAI `0,996905 USD`)
-- Nhịp 1 (`1e79ea0a`, `0 USD`): vá `P0–P18` trừ `P5` (`b_dot7_cum1.md`, `e_review_dot7_cum1.md`, `15/15` test mới + `65+97` offline + `295` Qdrant + Playwright `1536×695`).
-- Nhịp 2 (`314d3533`, `0,996905 USD` = 2A `0,258459` + 2B `0,738446`): đo & áp thắng `H2.1a+b` (`kiem_trich_dan_cau: true`, `test=56` strict `72,0%→83,3%`, `halluc 23→12`, `OOS 6/6`), `H2.2a` Sửa lịch `low` (`14/14`), Slide AI `low`/`30s` + `H2.3b` (`10/10`, cache `96–98%`), Ảnh `A0` (`50/55`, `7/18` FP) + cài sẵn `B` (`doi_chieu_canh_tranh`, `3/18` FP); kiểm `200` offline + `308` Qdrant (12 file).
-- Nghiên cứu `0 USD`: xong đề xuất Đợt 8 (`~1,17–1,51 USD`) & đánh giá MCP (khuyến nghị không gắn ngoài).
-- Giáo trình Đợt 7: `@docs` đẩy xong `30` file (gồm `PL_D_LOI_DAN.md` & phụ lục cuối `PL_J_NHAT_KY_THU_NGHIEM_VA_SO_SANH.md`) lên `origin/p24-d-giao-trinh-dot7` (`f063e7d0`).
+## 2. Đã xong trong phiên hiện tại (`$1,456176` hợp lệ OpenAI / `~$1,492` gồm `~$0,036` vá harness ban đầu)
+- Review chéo 2 vòng & `--squash` giáo trình Đợt 7 lên `main` (`bffc76e0`).
+- Thiết kế, kiểm toán `0 USD` và chạy đủ 5 mũi Đợt 8 (`8.0`, `8.1a`, `8.1b`, `8.1c` bỏ, `test=56`, `8.2`, `8.3` bỏ, `8.4` 41 câu khó `win_dot8_3`: `35/41` máy / `36/41` đọc tay, `0/41` chạm trần, `0/41` `retracted`).
+- Gỡ dead code `8.1c` & `8.3`, bật 3 công tắc thắng (`75 MỞ / 9 TẮT`), review chéo 3 vòng qua `2,498` + `5` ca test (`0` failed) & `--squash` lên `main` (`a766a188`).
+- Cập nhật `31` file `bai_hoc/giao_trinh/`, review chéo 3 vòng (`0/0/0`, `0` từ `"cờ"`) & `--squash` lên `main` (`c82f5b1c`).
+- Chạy vòng `improve-workflow` (`0` luật chữ mới), dọn sạch `/tmp/hr_e_dot8_run` + cổng `8015`, cập nhật toàn bộ sổ trạng thái + `MEMORY.md` + `report_agent/2026-11-29/TONG_HOP.md`.
 
-## 3. Việc đầu tiên cho phiên kế (ngày mai)
-1. Kiểm chéo nhánh `origin/p24-d-giao-trinh-dot7` (`f063e7d0`: đổi `"Cờ tính năng"` → `"Tính năng"` ở `PL_J`, rà rò rỉ repo công khai, kiểm khớp số đếm) rồi `--squash` vào `main`.
-2. Xin Hiếu chọn giữ `anh.che_do_tu_choi: mac_dinh` (`2,17s`) hay bật `doi_chieu_canh_tranh` (`3,33s`), duyệt xoá 5 nhánh Đợt 6–7 đã `--squash`, và duyệt mở **Đợt 8** (`NGHIEN_CUU_DOT8_PROMPT_VISION_2026.md`).
+## 3. Việc đầu tiên tiếp theo (khi mở phiên mới)
+- Đọc `VIEC_DANG_MO.md` §A.2 và hỏi Hiếu từng câu: (1) `A0` vs `doi_chieu_canh_tranh` (`v1`); (2) duyệt xoá 7 nhánh Đợt 6–8 đã `--squash`; (3) mở **Đợt 9** (nhãn web `"Tham khảo thêm từ web"`, Alias, lập lịch tự do `CanonicalItinerary`, chống tiêm lệnh gián tiếp + test bẫy, `Pre-flight Check` 6 dịch vụ ngoài, và đề bài chi tiết/chuyên sâu cho GPT 6.2 Sol nếu Hiếu mở).
 
-## 4. Tài nguyên & Chi phí khi kết phiên
-- **Qdrant (`hue_rag-qdrant-1`, cổng 6335):** đang BẬT, `"points_count":9540`.
-- **Cổng tạm / `/swarm`:** `0` cổng tạm `80xx`/`888x`, các worker `/swarm` đã dọn gọn khi kết phiên (`p24-d-giao-trinh-dot7` đã lên `origin`).
-- **Chi phí OpenAI lũy kế phần test nhóm:** **~2,82 USD** (`~1,82` tới Đợt 6 + `0,996905` Đợt 7).
+## 4. Tài nguyên & Chi phí khi cập nhật
+- `git worktree list`:
+  - `/home/minhhieu/hue_rag` (`[main]`)
+  - `/home/minhhieu/.gemini/antigravity-cli/worktrees/e5113bcb-3107-4aaa-ad1f-08e890d0d883/swarm-builder-01507bd6` (`[p25-b-dot8-code]`, hết phiên `/swarm` tự dọn)
+  - `/home/minhhieu/.gemini/antigravity-cli/worktrees/e5113bcb-3107-4aaa-ad1f-08e890d0d883/swarm-docs-7bc2e035` (`[p25-d-giao-trinh-dot8]`, hết phiên `/swarm` tự dọn)
+- `ls -d /tmp/hr_*`: rỗng (`NO_TMP_HR`).
+- `ss -ltn | grep -E ':80[0-9][0-9]'`: rỗng (`PORTS_CLEAN`).
+- **Qdrant (`hue_rag-qdrant-1`, cổng 6335):** đang BẬT (`9.540` điểm).
+- **Chi phí OpenAI phần test nhóm:** Đợt 8 **`$1,456176`** hợp lệ từ log (`~$1,492` gồm vá harness `8.2/8.3`), lũy kế toàn dự án **`~$4,28 USD`** (`~$4,31 USD`).
 
-## 5. Bẫy phiên sau
-- Luôn gửi đường dẫn tuyệt đối Linux text thuần `/home/minhhieu/hue_rag/...` cho Hiếu (không link markdown, không backtick); không dùng từ "cờ"; không nêu tiền Bedrock hay mục đã đóng; mọi thử nghiệm & so sánh mới đưa vào cuối giáo trình (`PL_C`, `PL_D`, `PL_J`).
+## 5. Đã thử / Tự kiểm trước kết phiên
+- Kiểm `2,498` ca Qdrant/offline (`111/116` file `test_*.py`) trên `54d479e4` + `5` ca `test_static_ui.py` trên `main @ a766a188`.
+- Kiểm `git diff --check`, `0` từ `"cờ"` trên `bai_hoc/giao_trinh/`, `wc -c` các file mở phiên `< 24.000` B, và `git status` sạch sau commit bàn giao.
+
+## 6. Nợ / Hoãn có lý do
+- `K19` dấu chấm, `K12/K32` dao động 1 lượt (nằm trong dải nhiễu `41` câu khó); chạy bù 1 lượt sửa lịch & bộ kín cuối sau khi xong Đợt 9 trước Deploy AWS.
+
+## 7. Bẫy phiên này
+- Đừng quên chạy toàn bộ file `load_settings`/`create_app` trên Qdrant `:6335` (`0 USD`) ngay khi đổi mặc định `settings.yaml`; luôn đưa đường dẫn `/home/minhhieu/hue_rag/...` dạng text thuần cho Hiếu; không gõ `@tên_worker` trong tin báo của worker.

@@ -1,0 +1,48 @@
+# Tổng hợp đợt 29/11/2026 — Giáo trình Đợt 7, Trọn Đợt 8 (`Mũi 8.0–8.4`), Tự cải tiến & Kết phiên
+
+**Thời gian:** `09:34 – 15:23 29/11/2026` (giờ `date`)
+**Điều phối:** Session A (`agy` CLI + `/swarm` gồm `builder`, `eval`, `verifier`, `docs`, `monitor`)
+**Phạm vi:** Review chéo & `--squash` giáo trình Đợt 7 (`bffc76e0`), triển khai & đo cặp trọn gói **Đợt 8 (`Mũi 8.0 → 8.4`)** trên `gpt-6-luna` theo `data/thu_dot8_2026-11-29/KE_HOACH_DOT8.md` (`95a7ae8be1b8`), gộp code thắng (`a766a188`), cập nhật + review 3 vòng giáo trình Đợt 8 (`c82f5b1c`), chạy vòng `improve-workflow` (`0 USD`) và kết phiên sạch chuẩn bị Đợt 9.
+
+---
+
+## 1. Kết quả gộp lên `main`
+1. **Giáo trình Đợt 7 (`origin/p24-d-giao-trinh-dot7` @ `0cf15bd0` → `main @ bffc76e0`):**
+   - `@verifier` kiểm 2 vòng (`e_review_giao_trinh_dot7.md`, đóng `1 blocker + 6 major + 4 minor` về `0/0/0`), `--squash` trọn `30` file (thêm `PL_J` & cập nhật `PL_D`), `0` trùng.
+2. **Đợt 8 Code & Cấu hình (`origin/p25-b-dot8-code` @ `54d479e4` → `main @ a766a188`, `75 MỞ / 9 TẮT`):**
+   - **Bật 3 tính năng thắng:** `dinh_tuyen_gpt6: true` (`8.1a`), `tro_ly_cau_noi_gpt6: true` (`8.1b`), `noi_dung_dai_gpt6: true` + `ho_so_muc_reasoning: low` (`8.2`).
+   - **Gỡ sạch dead code 2 hướng bỏ:** xoá hoàn toàn `dung_developer_prefix` (`8.1c`) khỏi `assistant.py` / `generator_openai_full_corpus.py` / `settings.yaml`, và khôi phục `api/app.py`, `llm/nhan_anh.py`, `test_dot7_nhip2a.py` về `origin/main` (gỡ `doi_chieu_canh_tranh_v2` của `8.3`, vẫn giữ nguyên `anh.che_do_tu_choi: mac_dinh` `A0` và bản dự phòng `v1` Đợt 7).
+   - **Vá tích hợp & hồi quy trong vòng kiểm định:** đóng `[M1]` (`4` test cũ nạp `settings.yaml` chưa tắt 3 công tắc mới) và `[M2]` (`assistant.py:1856` nhường lại cho cơ chế chạy lại bỏ `nho_cau_tra_loi` khi `model_searches == 0 and goi_y_luu_tru is None and bool(trace.history)`), đồng thời vá `lam_thay` ↔ `goi_y_luu_tru` (`K25`, `K19`, `K23`) và tách `so_y_gpt6` (chỉ bật khi `dinh_tuyen_gpt6=True`) để giữ `case 160` thuần câu đơn.
+   - **Tài liệu vận hành:** cập nhật `guides/RUNBOOK_BAN_GIAO.md` §10.1 & §10.5.
+3. **Giáo trình Đợt 8 (`origin/p25-d-giao-trinh-dot8` @ `166fa285` → `main @ c82f5b1c`):**
+   - `@docs` cập nhật trọn `31` file `bai_hoc/giao_trinh/` (bảng mục lục `00_GIAO_TRINH.md`, `PL_A..PL_J` & các bài liên quan `15, 16, 19–27, 30, 32, 34, 35, 38, 40, 41, 43, 44`), giữ **`0` từ `"cờ"`**, **`0` số Bedrock USD**, **`0` trùng mới**; `@verifier` duyệt 3 vòng (`3B+4M+1m` ⇒ `1M+2m` ⇒ `ready 0/0/0`).
+
+---
+
+## 2. Số đo Thực nghiệm & Kiểm chứng Đợt 8 (`$1,456176` hợp lệ / `~$1,492` gồm vá harness `8.2/8.3`)
+- **Mũi `8.0` (`$0,069989`, `KET_QUA_MUI8_0.md`):** `required_facts_158`, `calib_8 = 8/8`, nhiễu A/A trên `dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`; nền `h21b`: `0,8511` / `92 PASS` / `OOS 11/12` (lọt `case 160`).
+- **Mũi `8.1a` (`$0,170255` — KEEP, `KET_QUA_MUI8_1A.md`):** `dev OOS 12/12` (cứu `case 160`), `safety_32 = 0` cả `4` chỉ số, `bo_e B1/B2 = 0/10`, `R05/06 = 0/6`, `E1–E3/C1–C2/W1–W5 = 17/17`.
+- **Mũi `8.1b` (`$0,141798` — KEEP, `KET_QUA_MUI8_1B.md`) + `test=56` (`$0,059519`, `KET_QUA_MUI8_1_TEST56.md`):**
+  - `dev=120`: `OOS 12/12`, `strict_adj 84,5% → 91,3%` (`94/103`), `halluc 18 → 13`, `cit_cau_flag = 0`, `fact_cov 0,8202`, `safety_32 = 0`.
+  - Held-out `test=56` (mở 1 lần): `OOS 6/6`, **`false_refusal 2/50 → 0/50`** (cứu `case 87` Festival Huế 2000), **`strict_adj 83,0% → 85,4%`** (`41/48`), **`misattr 2 → 0`**, **`halluc 12 → 9`**, `cit_cau_flag = 0`, `chat+faith -1,9%` USD.
+- **Mũi `8.1c` (`$0,119836` — DROP, `KET_QUA_MUI8_1C.md`):** `0,0 pp` cache (`82,7%=82,7%`, `91,8%=91,8%`), `+46,8%` token suy luận ở `tim_kho`, `p50 +276 ms`, `case 141` tụt lại.
+- **Mũi `8.2` (`$0,077644` — KEEP `low`, `KET_QUA_MUI8_2.md`):** `bieu_mau` `so_cau_du_phong 3 → 1`, `0/39` nhầm vật, `p50 4,30s → 3,28s`; `so_tay` `0/55` lỗi, cache `0% → 47,2%`, `-23,4%` USD; `ho_so low` (`10,5s`, `-12,9%` USD) vs `medium` (`19,7s`, `+89,9%` USD); `tra_web` `0/15` rò `SUC_KHOE`, `-8,2%` USD; tổng `-16,6%` USD.
+- **Mũi `8.3` (`$0,077761` — DROP `v2/v2b`, `KET_QUA_MUI8_3.md`):** `v2` (`40/55`, `14/16`, `1/18`, `0/3`) & `v2b` (`49/55`, `16/16`, `3/18`, `0/3`, `18/25`) đều trượt sàn `duong_top1 >= 50/55`.
+- **Mũi `8.4` (`41` câu khó / `115` lượt, `$0,699445` cả đợt sửa vá; `win_dot8_3` `$0,218116`, `KET_QUA_MUI8_4.md`):** sau 3 lần vá tích hợp + xác nhận `case 160` `3/3` độc lập trên `5e78b6e1`, **`win_dot8_3` đạt `35/41` máy / `36/41` đọc tay** (`K22` dương giả regex *"từng người"*), **`cham_tran = 0/41`**, **`loi_hien_ra = 0/41`**, `K17,20,23,25,26` đều ĐẠT (`p50=15,47s`, `p95=29,17s`).
+- **Kiểm tra máy sau sửa cuối (`0 USD`):**
+  - `@verifier` Vòng 3 trên `54d479e4` (Qdrant `:6335`, `OPENAI_API_KEY=""`): **`111/116` file `test_*.py`, `2,498` ca duy nhất PASS, `0` failed** (`2` deselected cần `OPENAI_API_KEY`).
+  - `A` trên `main @ a766a188`: `test_static_ui.py` **`5 passed`** (`0` failed).
+
+---
+
+## 3. Quyết định & Vòng tự cải tiến (`improve-workflow`, `0 USD`)
+- **Hướng đã đóng hẳn & khung Đợt 9:** Hiếu chốt đóng hẳn việc gắn **MCP Server ngoài** (`10:36 29/11`), giữ ưu tiên chất lượng/UX và chốt khung **Đợt 9** cuối local trước deploy AWS (`~1–2` tuần deploy): đổi nhãn `"chưa kiểm"` → `"Tham khảo thêm từ web"` (giữ link, bỏ chú thích ngoài), bảng `Alias` `0đ`, lập lịch câu tự do nối `CanonicalItinerary`, chống tiêm lệnh gián tiếp + test bẫy, `Pre-flight Check` 6 dịch vụ ngoài, và đề bài **chi tiết, chuyên sâu toàn bộ** cho GPT 6.2 Sol có Playwright UX.
+- **Vòng `improve-workflow` (`15:23 29/11`):** `0` luật chữ mới; ghi 4 con số (`0` lật `main` / `0` User nhắc lại / `2` User gợi / `0` nhắc test quá đà), đối chiếu hai chiều và 4 bẫy mới (quét Qdrant toàn bộ `load_settings` khi bật công tắc mặc định; đếm `0 USD` `so_y` trước khi chạm prompt câu đơn; ép đối chiếu từng số khi `docs` viết hàng loạt; không `@mention` nhầm trong báo cáo) tại `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
+
+## 4. Danh sách báo cáo trong `report_agent/2026-11-29/`
+- `e_review_giao_trinh_dot7.md` — Review chéo giáo trình Đợt 7 (2 vòng, `ready 0/0/0`).
+- `e_plan_dot8.md` & `e_review_plan_dot8.md` — Kế hoạch chi phí/mũi Đợt 8 & review chéo kế hoạch (`0` blocker/major).
+- `b_dot8_code_prep.md` & `e_review_dot8_code_prep.md` — Chuẩn bị code cờ tắt Đợt 8 & review chéo (`ready 0/0/2`).
+- `b_dot8_final.md` & `e_review_dot8_final.md` — Bản cuối Đợt 8 code + đóng `[M1]/[M2]` + kiểm `2,498` ca Qdrant (`ready 0/0/0`).
+- `e_review_giao_trinh_dot8.md` — Review chéo 3 vòng giáo trình Đợt 8 (`ready 0/0/0`, `0` từ `"cờ"`).
+- `TONG_HOP.md` — Báo cáo tổng hợp ngày 29/11/2026 này.
