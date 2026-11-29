@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from core.schema import GenerationError
 from llm.bedrock_model import BedrockClaudeModel, BedrockError
+from llm.lap_lich_tu_do import LAP_LICH_TU_DO_INSTRUCTIONS, LapLichTuDoOutput, build_lap_lich_input
 from llm.pricing import cost_usd
 from llm.openai_goi_lai import OpenAIGoiLaiModel
 from llm.sua_lich_v2 import HOI_THEM, MAX_HANH_DONG, HanhDong, HanhDongCHT, HanhDongHoi, HanhDongToi, HanhDongToiHoi, HanhDongToiHoiBo
@@ -627,6 +628,19 @@ class OpenAIFullCorpusGenerator:
             ),
             output_type=WebSectionOutput if noi_dung_dai_gpt6 else AnswerOutput,
         )
+        # Đợt 9 Nhịp 2b (cờ `lap_lich_tu_do`): 1 lần gọi Structured Output (reasoning="low", prompt_cache_key cố định) trích tham số lập lịch
+        self.lap_lich_tu_do_agent = Agent(
+            name="hue_lap_lich_tu_do",
+            instructions=LAP_LICH_TU_DO_INSTRUCTIONS,
+            model=self.responses_model,
+            model_settings=ModelSettings(
+                include_usage=True,
+                store=False,
+                reasoning=Reasoning(effort=BIEU_MAU_REASONING),
+                extra_args={"prompt_cache_key": "hue_lap_lich_tu_do_v1"},
+            ),
+            output_type=LapLichTuDoOutput,
+        )
 
     @classmethod
     def from_environment(
@@ -1161,6 +1175,18 @@ class OpenAIFullCorpusGenerator:
 
     def finish_lich_v2_stream(self, result: RunResultStreaming, call_log: CallLog, started: float) -> tuple[GeneratedText, list[dict]]:
         return self._generated_text(result, "", started, call_log), parse_cau_lich(getattr(result, "final_output", None))
+
+    async def trich_lap_lich_tu_do(self, query: str, today: str | None = None, call_log: "CallLog | None" = None) -> LapLichTuDoOutput:
+        """Đợt 9 Nhịp 2b (`lap_lich_tu_do`): 1 lần gọi Structured Output (reasoning="low") trích ý định + tham số lập lịch Huế."""
+        log = call_log if call_log is not None else CallLog()
+        result = await self._run(self.lap_lich_tu_do_agent, build_lap_lich_input(query, today), log, self.sua_lich_timeout)
+        output = getattr(result, "final_output", None)
+        try:
+            return output if isinstance(output, LapLichTuDoOutput) else (
+                LapLichTuDoOutput.model_validate_json(output) if isinstance(output, str) else LapLichTuDoOutput.model_validate(output)
+            )
+        except Exception as exc:
+            raise GenerationError("Invalid free-text schedule extraction output") from exc
 
     async def aclose(self) -> None:
         """Close AsyncOpenAI client connection (đường Bedrock: đóng kết nối của lớp dịch)."""

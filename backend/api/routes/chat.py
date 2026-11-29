@@ -34,6 +34,7 @@ from llm import lich_trinh_v2 as lt2
 from llm import ngay_lich as nl
 from llm import thoi_tiet as tt
 from llm.ten_goi_y import ghi_chu_goi_y, lich_su_cho_luot
+from llm.lap_lich_tu_do import co_the_lap_lich
 from llm.hoi_lai import TruongInput, co_gia_tri_moi, doi_sang_moi, ghep_cau, ghep_cau_v2, loi_v2
 from api.conversations import TTL_SECONDS, dap_duoc_nho, ghi_chu_sua_lich
 from api.cache_tra_loi import BanLuu, luot_luu_duoc
@@ -158,6 +159,7 @@ class ChatResponse(BaseModel):
     lich_trinh: dict | None = None  # B5 D11 / D12: link bản đồ từng điểm + thẻ "Sửa" chọn sẵn (dữ liệu code, không chữ model)
     luu_tru: dict | None = None  # Đợt 7 (P11): dữ liệu lưu trú có kiểu + 3 link OTA + nhãn cứng do code dựng
     web: dict | None = None  # B6 D6: mục "Từ web (chưa kiểm)" — chữ đã qua kiểm cuối + nguồn web (link do code); sau câu từ chối của kho
+    lap_lich_nhap: dict | None = None  # Đợt 9 Nhịp 2b (`lap_lich_tu_do`): thẻ nháp xác nhận lập lịch từ câu tự do
 
 
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -298,13 +300,40 @@ def _tim_web(state):
     return getattr(state, "tim_web", None)
 
 
+def _nap_trang_thai_cuoc(request: Request, conversation_id: str | None, body: "ChatRequest", trace: AnswerTrace, flags: AssistantFlags,
+                           *, nap_sua: bool = True) -> None:
+    """Nạp lịch đã lưu (`sua_lich_v2` / `lap_lich_tu_do`), gợi ý sửa và nháp lập lịch tự do 1 lượt từ kho cuộc."""
+    if conversation_id is None:
+        return
+    store = request.app.state.conversations
+    if (nap_sua and flags.sua_lich_v2) or flags.lap_lich_tu_do:
+        trace.lich_luu = store.lay_lich(conversation_id)
+        if trace.lich_luu is not None:
+            trace.rev_lich_cu = store.lay_lich_rev(conversation_id)
+    if nap_sua and flags.sua_lich_v2:
+        trace.sua_chon = None if body.sua_chon is None or trace.lich_luu is None else body.sua_chon.model_dump()
+        if flags.sua_lich_them_khong_the:
+            trace.goi_y_sua = store.lay_goi_y_sua(conversation_id)
+    if flags.lap_lich_tu_do:
+        trace.nhap_lap_lich_truoc = store.lay_nhap_lap_lich(conversation_id)
+
+
+def _luu_nhap_lap_lich_neu_can(request: Request, conversation_id: str | None, trace: AnswerTrace, outcome: str | None, flags: AssistantFlags) -> None:
+    """Lưu nháp `thieu_ngay` đúng một lượt kế để người dùng có thể gõ \"3 ngày\" bằng chữ; KHÔNG lưu lịch chính."""
+    if (flags.lap_lich_tu_do and conversation_id is not None and outcome == "lap_lich_nhap"
+            and trace.lap_lich_nhap and trace.lap_lich_nhap.get("trang_thai") == "thieu_ngay"):
+        request.app.state.conversations.luu_nhap_lap_lich(conversation_id, trace.lap_lich_nhap)
+
+
 def _tra_cache(state, body: "ChatRequest", query: str, trace: AnswerTrace, metrics: dict):
     """Nhớ câu trả lời giữa các cuộc trò chuyện (`api/cache_tra_loi.py`). Trả (kho, bản lưu): kho = None ⇒ lượt này KHÔNG được tra và cũng không
     được lưu (cờ tắt, lượt có lịch sử, lượt từ nút / biểu mẫu / thẻ chọn); bản lưu khác None ⇒ đã trúng, `trace` đã mang chữ + nguồn + ghi chú
     của bản lưu để đường dựng phản hồi sẵn có chạy như mọi lượt. Khoá log `cache` chỉ có ở lượt được tra ("trung" / "truot")."""
     kho = getattr(state, "cache_tra_loi", None)
+    flags = _flags(state)
     # `lich_luu`: cuộc đã có lịch thì luôn có lịch sử — vế này để không dựa vào bất biến ngầm đó (review C 20/11)
-    if kho is None or trace.history or trace.lich_luu is not None or body.truong is not None or body.bieu_mau or body.sua_chon is not None:
+    if (kho is None or trace.history or trace.lich_luu is not None or body.truong is not None or body.bieu_mau or body.sua_chon is not None
+            or (flags.lap_lich_tu_do and (trace.nhap_lap_lich_truoc is not None or co_the_lap_lich(query, co_lich_cu=trace.lich_luu is not None)))):
         return None, None
     ban = kho.lay(query)
     metrics["cache"] = "truot" if ban is None else "trung"
@@ -414,6 +443,7 @@ async def _answer(body: ChatRequest, request: Request, metrics: dict, vet: dict)
     trace = AnswerTrace()
     conversation_id = _start_conversation(request, trace, metrics, query)
     query = _model_query(body, query, trace, metrics, state)
+    _nap_trang_thai_cuoc(request, conversation_id, body, trace, _flags(state), nap_sua=False)
     vet.update(trace=trace, query=query)
     sua_loi = lambda message: loi_bao_luoi_cuoi(body.query, message, _flags(state), trace.history, trace.thoi_tiet_ctx)  # noqa: E731
     kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
@@ -432,6 +462,9 @@ async def _answer(body: ChatRequest, request: Request, metrics: dict, vet: dict)
         metrics["outcome"] = trace.fixed_outcome  # câu cố định / từ chối trước model: không qua kiểm citation
         metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS  # như đường stream: không tính phần code nối sau câu từ chối
         _remember(request, conversation_id, query, trace, trace.fixed_outcome)
+        _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, trace.fixed_outcome, _flags(state))
+        if trace.lap_lich_nhap is not None:
+            return ChatResponse(answer="", sources=[], lap_lich_nhap=trace.lap_lich_nhap), conversation_id
         if trace.clarify is not None:  # B4: lượt hỏi lại — không chữ, không mã đánh giá
             return ChatResponse(answer="", sources=[], clarify=trace.clarify), conversation_id
         return ChatResponse(answer=trace.answer, sources=[], turn_id=_new_turn_id(request, trace, trace.fixed_outcome),
@@ -636,11 +669,7 @@ async def chat_stream(body: ChatRequest, request: Request):
         trace = AnswerTrace()
         conversation_id = _start_conversation(request, trace, metrics, query)
         query = _model_query(body, query, trace, metrics, state)
-        if _flags(state).sua_lich_v2 and conversation_id is not None:  # sửa lịch bản 2: lịch đã lưu của cuộc + lựa chọn của thẻ
-            trace.lich_luu = request.app.state.conversations.lay_lich(conversation_id)
-            trace.sua_chon = None if body.sua_chon is None or trace.lich_luu is None else body.sua_chon.model_dump()
-            if _flags(state).sua_lich_them_khong_the:  # câu code gợi ý ở lượt ngay trước (đọc là xoá ⇒ chỉ lượt này thấy)
-                trace.goi_y_sua = request.app.state.conversations.lay_goi_y_sua(conversation_id)
+        _nap_trang_thai_cuoc(request, conversation_id, body, trace, _flags(state))
         kho_cache, ban_luu = _tra_cache(state, body, query, trace, metrics)
         turn = _luot_tu_cache() if ban_luu is not None else answer_turn_stream_parallel(
             query, state.retrieval_service, state.context_builder, generator, trace, _flags(state), recorder, _tim_web(state))
@@ -650,6 +679,7 @@ async def chat_stream(body: ChatRequest, request: Request):
             _remember(request, conversation_id, query, trace, metrics["outcome"])
             if ban_luu is None and metrics["outcome"] == "success":
                 _luu_cache(kho_cache, query, trace, metrics, _flags(state).web_chi_khi_tu_choi)
+            _luu_nhap_lap_lich_neu_can(request, conversation_id, trace, metrics["outcome"], _flags(state))
             if _flags(state).sua_lich_v2 and conversation_id is not None and metrics["outcome"] == "success":
                 luu_lich_cua_luot(request.app.state.conversations, conversation_id, trace, _flags(state))
                 if _flags(state).sua_lich_them_khong_the and trace.goi_y_moi:
@@ -756,6 +786,8 @@ class StreamEvents:
         self.metrics["outcome"] = trace.fixed_outcome
         self.metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS  # trên chữ trước phần code nối (lượt bão / lũ chạm trần có câu 112 nối sau)
         self.metrics["delta_matches_final"] = "".join(self.shown).strip() == trace.answer.strip()
+        if trace.lap_lich_nhap is not None:  # Đợt 9 Nhịp 2b: thẻ nháp xác nhận lập lịch tự do (chưa lưu lịch)
+            return [sse_event("lap_lich_nhap", trace.lap_lich_nhap), self.done()]
         if trace.clarify is not None:  # B4 D8: lượt hỏi lại ⇒ thẻ nút, không chữ, không mã đánh giá
             return [sse_event("clarify", trace.clarify), self.done()]
         notice = [] if trace.notice is None else [_notice_event(trace)]  # câu cố định chỉ có dòng ghi chú khi lưới cuối câu bão đặt

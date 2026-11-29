@@ -1,0 +1,35 @@
+# Báo cáo Backend — Đợt 9 Nhịp 2b (`lap_lich_tu_do`)
+
+- **Thời gian:** 2026-11-29 16:57 +0700
+- **Nhánh:** `p26-b-dot9-nhip2` (từ nền `origin/p26-dot9-nhip1`)
+- **Phạm vi:** chỉ backend + runbook + report; không chạm `frontend/**`, `bai_hoc/**`, `session_prompt/**`.
+
+## 1. Phần đã làm
+
+1. **Cờ tắt mặc định (`backend/config/settings.yaml`, `backend/llm/assistant.py`):**
+   - Thêm `lap_lich_tu_do: false` trong mục `assistant:` của `backend/config/settings.yaml` và trường `AssistantFlags.lap_lich_tu_do: bool = False` (ràng buộc `len_ke_hoach_v2: true`).
+2. **Module `backend/llm/lap_lich_tu_do.py` (không import SDK/mạng — giữ ranh giới AST `test_assistant_boundary.py`):**
+   - **Bước 1 (`co_the_lap_lich`, 0 USD):** bỏ yêu cầu phải có sẵn số ngày nhưng siết đủ 3 rào âm: (a) mở rộng `_LICH` (chặn thêm `sử|hẹn|của|phát sóng|công bố|chi tiết tour|tham quan\b[^,;.?!]*\b(?:tiếng|giờ|phút)` và sửa chặn khớp nhầm `"lịch"` bên trong `"lịch trình"` bằng `lịch(?!\s+trình\b)`) và thêm `"1"` vào `_DEM`; (b) chặn câu ghép hỏi dữ kiện (`so_y_gpt6 >= 2` dùng chung hàm từ `lap_lich_tu_do` ở cả `assistant.py`, cụm `mấy giờ|ở đâu|bao nhiêu|giá vé|mở cửa|đóng cửa`, và vế `có ... không` tách biệt `có thể/có được`); (c) pre-filter địa danh ngoài Huế phổ biến (`co_dia_danh_ngoai_hue`, vẫn cho qua điểm xuất phát `"từ X đi/vào Huế"`). Khi cuộc đã có lịch lưu (`co_lich_cu=True`), ưu tiên đường sửa lịch trừ khi câu gõ rõ `"tạo/lập/lên lịch mới"` (`muon_tao_lich_moi`).
+   - **Bước 2 (`LapLichTuDoOutput`, `chuan_hoa_nhap`):** hậu kiểm qua `TruongInput` + `loi_v2(..., nl.hom_nay(), flags.so_thich_hien)`; điền mặc định an toàn (`nguoi_lon=2`, `kieu_di="nhe_nhang"` nếu có trẻ em / người lớn tuổi else `"can_bang"`, `so_thich=[]`, lọc ngày quá khứ/ngoài 180 ngày) và **không bao giờ tự bịa `so_ngay`**.
+   - **Bước 3 (`_tao_payload`, `gan_so_ngay_nhap`, `doc_so_ngay_tiep`):** dựng đúng tải `lap_lich_nhap` (`ma_nhap`, `trang_thai`, `cau_hoi`, `tom_tat`, `co_lich_cu`, `rev_lich_cu`, `truong`, `lua_chon_ngay`), hỗ trợ người dùng gõ tiếp số ngày (vd `"3 ngày"`) ở lượt kế (`0 USD`).
+3. **Structured Output & Luồng xử lý (`backend/llm/generator_openai_full_corpus.py`, `backend/llm/assistant.py`, `backend/api/conversations.py`, `backend/api/routes/chat.py`):**
+   - Thêm `hue_lap_lich_tu_do` (`reasoning="low"`, `prompt_cache_key="hue_lap_lich_tu_do_v1"`) và `trich_lap_lich_tu_do(...)`.
+   - Lưu nháp tạm `thieu_ngay` đúng 1 lượt kế trong `ConversationStore` (`lay_nhap_lap_lich` đọc-là-xoá, `luu_nhap_lap_lich`; tự xoá khi `luu_lich` / `hoan_tac`).
+   - Luồng stream (`/api/chat/stream`) phát `event: lap_lich_nhap` + `done` (luồng non-stream trả `ChatResponse.lap_lich_nhap`) và **không lưu lịch vào `ConversationStore`** ở bước nháp. Khi model trả `ngoai_nhanh` hoặc lỗi/timeout ⇒ rơi êm về đường hỏi đáp thường.
+4. **Minor Nhịp 1 (`backend/api/lich_pptx.py:320`) & Tài liệu (`guides/RUNBOOK_BAN_GIAO.md` §10.2):**
+   - Chuẩn hoá kiểm `DISCLAIMER_O_DAU` và thay chuỗi cũ chứa `"chưa kiểm"` nếu có.
+   - Bổ sung mục `lap_lich_tu_do` vào bảng §10.2 của `guides/RUNBOOK_BAN_GIAO.md`.
+
+## 2. Bằng chứng tự chạy (`0 USD`)
+
+- `git diff --check`: sạch (0 lỗi).
+- Offline backend suite (trong sandbox, `OPENAI_API_KEY=""`):
+  `cd backend && PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 UV_OFFLINE=1 OPENAI_API_KEY="" uv run --no-sync --no-cache python -B -m pytest -p no:cacheprovider -q tests/test_dot9_lap_lich_tu_do.py tests/test_assistant_boundary.py tests/test_dot8_chuan_bi.py tests/test_dot9_lich_rev.py tests/test_dot9_bao_mat_harness.py tests/test_dot5a_slide_designer.py tests/test_dot5a_ics_deeplink.py tests/test_sua_lich_v2.py tests/test_dot9_preflight.py tests/test_hoan_tac.py`
+  ⇒ **`113 passed` (25.17s)** (bao gồm 38 ca trong `test_dot9_lap_lich_tu_do.py`: 25 ca âm/bẫy/ghép/ngoài Huế kích nhầm `0`, 6 ca dương hợp lệ, `thieu_ngay` 0 commit & không bịa ngày, gõ tiếp `"3 ngày"` ở 0 USD + tự xoá nháp khi đổi chủ đề, `ngoai_nhanh`/lỗi fallback, ưu tiên `sua_lich_v2` vs `"tạo lịch mới"`, cờ tắt giữ hành vi cũ, đối chứng `truong` với `chuan_bi`/`CanonicalItinerary`).
+- Qdrant `:6335` suite (`OPENAI_API_KEY=""`):
+  `cd backend && PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 UV_OFFLINE=1 OPENAI_API_KEY="" uv run --no-sync --no-cache python -B -m pytest -p no:cacheprovider -q tests/test_cau_nhieu_y.py tests/test_len_ke_hoach_v2.py tests/test_tim_theo_ve.py tests/test_b3_memory.py tests/test_api_chat.py`
+  ⇒ **`211 passed, 1 error` (98.21s)** (`1 error` là `test_api_chat.py::test_health_is_cached_and_ready_after_real_lifespan` đòi `OPENAI_API_KEY`; 14/14 ca còn lại trong `test_api_chat.py` và 100% 4 file Qdrant kia pass).
+
+## 3. Hạn chế / ngoài phạm vi lượt này
+
+- Chưa chạy live `gpt-6-luna` (chờ `@eval` đo Nhịp 2b khi bật thử cờ ở cổng kiểm); mặc định `settings.yaml` giữ `lap_lich_tu_do: false`.
