@@ -65,3 +65,16 @@
   - `b_dot9_nhip1.md`, `b_dot9_nhip2.md` — Backend Nhịp 1 & Nhịp 2b + `hermes` + sửa `test_dot6_local.py`.
   - `c_dot9_nhip1.md`, `c_dot9_nhip2.md` — Frontend Nhịp 1 & Nhịp 2b (`LapLichTuDoCard`, UI fixes).
   - `v_review_dot9_backend.md`, `v_review_dot9_frontend.md`, `v_review_dot9_backend_nhip2.md`, `v_review_dot9_frontend_nhip2.md`, `v_review_dot9_final.md`, `v_review_dot9_docs.md` — toàn bộ lượt review độc lập đạt READY.
+
+---
+
+## 6. Tổng kết Vòng vá hậu GPT 6.2 Sol & Spec Deploy `01 → 05` (`20:29 29/11/2026`)
+
+- **Phản hồi từ `KET_QUA_6_2_SOL_SAU_DOT9.md` (`GO sau vá P0`):**
+  - **Code (`main @ 73a69e14`):** đã sửa trọn P0 (`LapLichTuDoCard` bấm chip chuyển `san_sang` không ghi đè lịch đang mở), `5` điểm P1 (`ops.preflight` khoá `"anh"` + profile `aws`, chặn khẩn cấp `_KHAN_CAP_TU_DO` + làm-thay ghép `_LAM_THAY_GHEP`, `lay_lock(cid)` + `lay_lich_va_rev` nguyên tử + `commit_truoc_done` + `POST /api/lich/pptx` đọc `request.json()` trước chụp rev, `PerLoopSemaphore(2)` qua `WeakKeyDictionary` cho ảnh/`.pptx`, `tra_web.kiem_muc_web` khoảng tiền & chặn `"miễn phí"` trái nguồn), và `2` điểm P2 (`_TAO_LICH_MOI` tự nhiên hơn, `SoTay.jsx` bỏ lặp chữ `409`).
+  - **Kiểm chứng thật:** `260 passed` (`8` tệp test hồi quy trực tiếp trên `main @ 73a69e14` với Qdrant `:6335`), `ops.preflight --profile demo-local --strict-demo --json` đạt `7/7 OK`, Playwright E2E trên `:8019` (`data/dot9_chuan_bi_2026-11-29/KIEM_DINH_HAU_62SOL.md`) đạt `5/5` trên cả `1536×695` và `390×844`.
+  - **Giáo trình (`main @ 9ac6302d`):** đồng bộ `6` tệp (`00`, `PL_B`, `PL_F`, `PL_G`, `PL_I`, `PL_J`) theo §5 của 6.2 Sol & xác nhận giữ ẩn ghi nguồn OSM trên `2` bản đồ của Hiếu (`0` từ `"cờ"`).
+- **Kiến trúc Deploy AWS (`docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md`):** hoàn tất bản thiết kế 5 khối `01 → 05` cho tài khoản AWS `$100` mới của Hiếu tới `12/01/2027` (`EC2 t3a` 24/7 + `ECR` + `SSM Parameter Store` miễn phí + `S3` + `CloudWatch Logs/Dashboard/Alarms` + bảng đối chiếu `Amazon S3 Vectors`).
+- **Báo cáo mới thêm cuối ngày:**
+  - `b_dot9_fix62.md`, `c_dot9_fix62.md` — Vá P0/P1/P2 backend & frontend hậu 6.2 Sol.
+  - `v_review_dot9_frontend_fix62.md`, `v_review_dot9_backend_fix62.md`, `v_review_dot9_docs_fix62.md` — Review chéo độc lập đạt `READY` (bắt & đóng thêm 1 `major` event-loop semaphore trước khi gộp).

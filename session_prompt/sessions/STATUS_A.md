@@ -1,28 +1,29 @@
-# Trạng thái Session A (`Điều phối`, `18:16 29/11/2026`)
+# Trạng thái Session A (`Điều phối`, `20:29 29/11/2026`)
 
 ## 1. Đang ở đâu
-- Đã hoàn tất **Đợt 9** qua `/swarm` (`hue_rag Đợt 9 — Vá P0/P1, Bảo mật, UX & Alias`) và `--squash` lên `main`:
-  - Code Đợt 9 (`e192cb78`, `54` file): Nhịp 1 + Nhịp 2b (`lap_lich_tu_do: true`) + 2 lớp gia cố từ `NousResearch/hermes-agent`.
-  - Giáo trình Đợt 9 (`151494a3`, `38` file): 37 file `bai_hoc/giao_trinh/` + `v_review_dot9_docs.md`, `0` từ `"cờ"`.
+- Đã hoàn tất **vá toàn bộ P0/P1/P2 từ `KET_QUA_6_2_SOL_SAU_DOT9.md`**, đồng bộ giáo trình và viết spec chuẩn hoá `deploy/` `01 → 05`:
+  - Code (`main @ 73a69e14`): `260 passed` trực tiếp trên `main`, `ops.preflight --strict-demo` `7/7 OK`, Playwright E2E `:8019` đạt `5/5` (`1536×695` & `390×844`).
+  - Giáo trình (`main @ 9ac6302d`): đồng bộ 6 tệp theo §5 của 6.2 Sol (`0` từ `"cờ"`).
+  - Spec Deploy (`docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md`): sẵn sàng chờ Hiếu duyệt thực thi.
 
 ## 2. Vừa kiểm / chốt với Hiếu
-- Giữ ảnh mặc định `A0` (`mac_dinh`); bỏ hẳn `"chưa kiểm"` ở UI → `"Tham khảo thêm từ web"`.
-- Bỏ qua cổng `0 USD`: Mảnh `2a Alias` (`1/158`, `p95 +92,8%`) và Nhịp `2c I1/I2` (`0` lỗi).
-- Đọc nghiên cứu `NousResearch/hermes-agent` (`0 USD`, không chạy mã ngoài) và lấy 2 lớp chặn nhẹ vào backend Đợt 9 + tóm tắt 13 dòng vào giáo trình.
+- Hiếu đã có tài khoản AWS **`$100` tín dụng** (dự kiến bảo vệ **`12/01/2027`**, chỉ dùng cho `hue_rag`).
+- Hiếu chốt theo khuyến nghị của nhóm cho kiến trúc AWS `01 → 05` (EC2 `t3a` 24/7 + ECR + SSM Parameter Store + S3 + CloudWatch + giữ Qdrant + so sánh S3 Vectors trong tài liệu).
+- **Xác nhận `20:19 29/11`:** Hiếu chọn giữ ẩn dòng ghi nguồn OSM trên 2 bản đồ (`BanDoLich.jsx`, `TrangBanDo.jsx`) vì đồ án chỉ dùng trình bày giáo viên, không thương mại.
 
 ## 3. Việc giao / trạng thái worker
-- `eval`, `hermes`, `backend`, `frontend`, `verifier`, `docs`, `monitor`: đều hoàn thành nhiệm vụ và đang nghỉ (`waiting`), chờ tổng kết xong.
+- `frontend` (`d921de32`), `backend` (`fc9bd90d`), `eval` (`5/5` Playwright), `docs` (`ce805c60`), `verifier` (review chéo `READY` cả code lẫn docs), `hermes`, `monitor`: đều hoàn thành và đang `waiting`.
 
 ## 4. Thay đổi cấu hình đã áp dụng
-- `backend/config/settings.yaml`: mở `lap_lich_tu_do: true` ⇒ tổng `76 MỞ / 9 TẮT` (`75` công tắc `assistant:` + `anh.bat: true`, cộng `slide_designer_cfg.use_llm: true` local).
+- Không đổi công tắc (`settings.yaml` giữ **`76 MỞ / 9 TẮT`**, `anh.che_do_tu_choi: mac_dinh` `A0`). Bổ sung `PerLoopSemaphore(2)` bảo vệ RAM `2 GiB`, `lay_lock(cid)` + `commit_truoc_done`, `ops.preflight --profile aws`.
 
 ## 5. Tồn đọng chờ Hiếu
-- Gửi `gửi chatgpt/2026-11-29/DE_BAI_6_2_SOL_SAU_DOT9.md` cho **GPT 6.2 Sol** và nhận `KET_QUA_6_2_SOL_SAU_DOT9.md`.
-- Duyệt xoá 7 nhánh `p26-*` Đợt 9 đã `--squash` vào `main` và `stash@{0}`.
-- Quyết định bước đóng băng Deploy AWS (EC2 đơn + OpenAI).
+- Hiếu tự test toàn bộ bản local rồi báo chỗ cần chỉnh cuối (nếu có).
+- Duyệt bắt đầu dựng bộ `deploy/` mới `01 → 05` theo spec (`"làm đi"`).
+- Chốt chạy bộ câu kín (`*sealed*`, và/hoặc câu mù của 6.2 Sol) & duyệt xoá 10 nhánh `p26-*` + `stash@{0}`.
 
 ## 6. Rủi ro / Lệch đã rà
-- Các worktree `/tmp/hr_a_dot9_*` dọn sạch trước khi kết phiên; worker `workspace: share` giữ nguyên ở trạng thái `waiting` (chỉ xoá khi hết swarm).
+- Server `:8019` và worktree `/tmp/hr_a_dot9_fix62` đã dọn sạch; cổng `:8010` không bị chạm.
 
 ## 7. Bước tiếp khi mở phiên sau
-- Đọc `KET_QUA_6_2_SOL_SAU_DOT9.md`, xử lý các điểm P0 (nếu có), dọn 7 nhánh `p26-*` nếu Hiếu duyệt, rồi triển khai gói `deploy/` lên EC2 AWS.
+- Tiếp nhận phản hồi test local của Hiếu, xây bộ `deploy/` `01 → 05` sau khi Hiếu duyệt, chạy chốt câu kín cuối và đồng hành Hiếu deploy lên tài khoản AWS mới.
