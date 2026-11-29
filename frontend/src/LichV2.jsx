@@ -511,7 +511,9 @@ function XuatLich({ lichRev = null }) {
         : await fetch(getUrl, { credentials: "same-origin" });
       if (!r.ok) {
         const loi = await r.json().catch(() => null);
-        setBao(loi?.error?.message || "Chưa tải được file — thử lại sau.");
+        setBao(loi?.error?.message || (r.status === 409
+          ? "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
+          : "Chưa tải được file — thử lại sau."));
         return;
       }
       const slideSource = r.headers.get("X-Slide-Source");
@@ -548,7 +550,7 @@ function XuatLich({ lichRev = null }) {
       ) : (
         <button type="button" className="retry" disabled={!!dang} onClick={() => taiPptx(false)}>Tải PowerPoint</button>
       )}
-      {MO_SO_TAY && <button type="button" className="retry lkh-nut-so-tay" onClick={() => MO_SO_TAY(lichRev)}>Sổ tay cho chuyến đi</button>}
+      {MO_SO_TAY && <button type="button" className="retry lkh-nut-so-tay" disabled={!!dang} onClick={() => MO_SO_TAY(lichRev)}>Sổ tay cho chuyến đi</button>}
       <span className="text-sm text-muted" role="status">{bao}</span>
     </span>
   );
