@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ChatView, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
 import { TrangChu } from "./TrangChu.jsx";
@@ -42,16 +42,21 @@ export default function App() {
   const [planPrefill, setPlanPrefill] = useState(null);
   const onTroLy = route.page === "tro-ly";
 
+  const taiBai = useCallback(() => {
+    setBaiLoi("");
+    getJson("/api/kham_pha").then(data => setBai(data.bai)).catch(() => setBaiLoi("Chưa tải được danh sách bài."));
+  }, []);
+
   useEffect(() => {
     getJson("/api/tinh_nang").then(t => {
       datNguonBanDo(t.ban_do); batXuatLich(t.xuat_pptx);
       batXuatNangCao(t.xuat_nang_cao); batSlideDesigner(t.slide_designer); batSlideDesignerAi(t.slide_designer_ai);
       // nút ở thẻ lịch: dựng lại sổ tay từ lịch MỚI NHẤT của cuộc rồi sang trang đọc (lịch có thể vừa được sửa bằng lời)
-      batSoTay(t.so_tay === true ? () => { soTay.tao(); window.location.hash = "#/so-tay"; } : null);
+      batSoTay(t.so_tay === true ? (rev) => { soTay.tao(rev); window.location.hash = "#/so-tay"; } : null);
       setTinhNang(t);
     }).catch(() => setTinhNang(TINH_NANG_TAT)).finally(() => setDaCoTinhNang(true));  // lỗi ⇒ coi như mọi cờ tắt (ẩn mục)
-    getJson("/api/kham_pha").then(data => setBai(data.bai)).catch(() => setBaiLoi("Chưa tải được danh sách bài — thử tải lại trang."));
-  }, []);
+    taiBai();
+  }, [taiBai]);
   useEffect(() => {
     if (tinhNang.thoi_tiet) getJson("/api/thoi_tiet").then(setThoiTiet).catch(() => setThoiTiet(null));  // lỗi ⇒ ẩn ô, không số cũ
   }, [tinhNang.thoi_tiet]);
@@ -87,9 +92,11 @@ export default function App() {
   // (`lichV2.thay_doi[].duoc`). Lượt sửa đang chạy / bị dừng / lỗi / ra thẻ chọn / không đổi được gì ⇒ không đủ điều kiện ⇒ cột giữ lịch tốt gần nhất.
   // `truong` lấy của lượt biểu mẫu: nút "Sửa — điền lại biểu mẫu" điền theo biểu mẫu gốc (không đồng bộ nút theo lời); khoá riêng để id trong cột
   // không trùng id của cùng lượt đang vẽ trong khung trợ lý.
-  const viTriGoc = chat.turns.findLastIndex(t => t.bieuMau);
-  const gocTurn = viTriGoc >= 0 ? chat.turns[viTriGoc] : null;
-  const sauGoc = gocTurn ? chat.turns.slice(viTriGoc + 1) : [];
+  const viTriGocTot = chat.turns.findLastIndex(t => t.bieuMau && t.phase === "done" && t.lichV2);
+  const viTriGocCuoi = chat.turns.findLastIndex(t => t.bieuMau);
+  const bieuMauMoi = viTriGocCuoi > viTriGocTot ? chat.turns[viTriGocCuoi] : null;
+  const gocTurn = viTriGocTot >= 0 ? chat.turns[viTriGocTot] : null;
+  const sauGoc = gocTurn ? chat.turns.slice(viTriGocTot + 1) : [];
   const suaTurn = gocTurn && sauGoc.findLast(t => t.phase === "done" && t.lichV2 && (t.lichV2.thay_doi || []).some(d => d.duoc));
   // Lượt sửa XONG mới nhất mà KHÔNG áp được gì (mọi dòng là "Chưa làm…" / "Không đổi được…") đứng sau bản lịch đang hiện: lịch giữ nguyên nhưng cột
   // phải nói điều đó — khối báo của cột = các dòng "Đã…" của bản lịch đang hiện + dòng báo của lượt mới này (thay dòng "Chưa làm" đã cũ của lượt trước;
@@ -100,10 +107,18 @@ export default function App() {
   // phải có câu ấy như khung chat; trước đây chỉ các dòng báo được chép sang, câu an toàn thì mất.
   const voiBao = t => (baoMoi ? { ...t, noticeAnToan: cuoiTurn.noticeAnToan || t.noticeAnToan,
                                   lichV2: { ...t.lichV2, thay_doi: [...(t.lichV2.thay_doi || []).filter(d => d.duoc), ...baoMoi] } } : t);
-  // `question` + `summary` cũng của lượt biểu mẫu: dòng đầu của "Sao chép lịch" là tóm tắt biểu mẫu, không phải câu chat của lượt sửa
-  const lichTurn = suaTurn
+  const dangXepMoi = bieuMauMoi && !["done", "error", "stopped"].includes(bieuMauMoi.phase);
+  const viTriSua = suaTurn ? chat.turns.indexOf(suaTurn) : -1;
+  const loiXepSau = Boolean(bieuMauMoi && !dangXepMoi && gocTurn && viTriSua < viTriGocCuoi);
+  const lichTot = suaTurn
     ? voiBao({ ...suaTurn, key: `${suaTurn.key}-cot`, truong: gocTurn.truong, question: gocTurn.question, summary: gocTurn.summary, daSua: true })
-    : gocTurn && gocTurn.lichV2 ? voiBao(gocTurn) : gocTurn;
+    : gocTurn ? voiBao(gocTurn) : null;
+  // `question` + `summary` cũng của lượt biểu mẫu: dòng đầu của "Sao chép lịch" là tóm tắt biểu mẫu, không phải câu chat của lượt sửa
+  const lichTurn = dangXepMoi
+    ? bieuMauMoi
+    : lichTot
+      ? (loiXepSau ? { ...lichTot, canhBaoMoi: "Chưa xếp được lịch mới. Lịch trước vẫn đang dùng." } : lichTot)
+      : bieuMauMoi;
 
   // `chon` = lựa chọn bộ xếp đã dùng (biểu mẫu cũ); `truong` = giá trị đã gửi — biểu mẫu bản 2 điền lại từ đây (server đổi giá trị mới về trường cũ)
   function editPlan(chon, truong) {
@@ -157,11 +172,11 @@ export default function App() {
         {route.page === "trang-chu" && <TrangChu bai={bai} tinhNang={tinhNang} thoiTiet={thoiTiet} onAsk={askAnywhere} onAskAbout={askAbout}
                                                  /* bản thử: dải hồ sơ theo chủ đề ở Trang chủ — cần CẢ công tắc hồ sơ lẫn khoá riêng `chu_de_trang_chu` (server chưa gửi) */
                                                  dai={tinhNang.ho_so_chu_de === true && tinhNang.chu_de_trang_chu === true ? <DaiChuDe hoSo={hoSo} tieuDe="Hồ sơ theo chủ đề" /> : null} />}
-        {route.page === "kham-pha" && <KhamPha bai={bai} loi={baiLoi} dai={tinhNang.ho_so_chu_de === true ? <DaiChuDe hoSo={hoSo} /> : null} />}
+        {route.page === "kham-pha" && <KhamPha bai={bai} loi={baiLoi} onTaiLai={taiBai} dai={tinhNang.ho_so_chu_de === true ? <DaiChuDe hoSo={hoSo} /> : null} />}
         {(route.page === "chu-de" || route.page === "ho-so") && daCoTinhNang && (tinhNang.ho_so_chu_de === true
           ? (route.page === "chu-de" ? <LuoiChuDe hoSo={hoSo} /> : <HoSoChuDe ma={route.ma} hoSo={hoSo} />)
           : <div className="khung"><p>Trang hồ sơ theo chủ đề chưa bật. <a href="#/kham-pha">Về trang Khám phá</a></p></div>)}
-        {route.page === "linh-vuc" && <LinhVuc linhVuc={route.linhVuc} bai={bai} loi={baiLoi} />}
+        {route.page === "linh-vuc" && <LinhVuc linhVuc={route.linhVuc} bai={bai} loi={baiLoi} onTaiLai={taiBai} />}
         {route.page === "bai" && <Bai baiId={route.baiId} bai={bai} onAskAbout={askAbout} />}
         {route.page === "len-ke-hoach" && !daCoTinhNang && <div className="lkh-cho" aria-busy="true" />}
         {route.page === "len-ke-hoach" && daCoTinhNang && (
@@ -179,7 +194,7 @@ export default function App() {
           ? <Suspense fallback={<div className="khung co-cho" aria-busy="true" />}><TrangBanDo /></Suspense>
           : <div className="khung"><p>Trang bản đồ chưa bật. <a href="#/">Về trang chủ</a></p></div>)}
         {route.page === "gioi-thieu" && <GioiThieu tinhNang={tinhNang} daCo={daCoTinhNang} muc={route.muc} />}
-        {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} />}
+        {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} hoiAnh={!!route.hoiAnh} />}
       </main>
 
       {!onTroLy && <footer className="ft"><div className="khung">{TEN_DAY_DU} — đồ án tốt nghiệp. Trả lời từ kho tư liệu về Huế, có thể sai. <a href="#/gioi-thieu">Giới thiệu</a></div></footer>}

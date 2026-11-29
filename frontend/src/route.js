@@ -32,7 +32,9 @@ export function parseHash(hash) {
   }
   if (parts[0] === "gioi-thieu") return parts[1] ? { page: "gioi-thieu", muc: parts[1] } : { page: "gioi-thieu" };
   if (parts[0] === "cho-o") return parts[1] ? { page: "cho-o", khu: parts[1] } : { page: "cho-o" };
-  if (["len-ke-hoach", "tro-ly", "ban-do", "theo-doi", "so-tay"].includes(parts[0])) return { page: parts[0] };
+  if (parts[0] === "hoi-bang-anh") return { page: "tro-ly", hoiAnh: true };
+  if (parts[0] === "tro-ly") return parts[1] === "anh" ? { page: "tro-ly", hoiAnh: true } : { page: "tro-ly" };
+  if (["len-ke-hoach", "ban-do", "theo-doi", "so-tay"].includes(parts[0])) return { page: parts[0] };
   return { page: "trang-chu" };
 }
 

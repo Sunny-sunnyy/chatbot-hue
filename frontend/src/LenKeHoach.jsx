@@ -137,6 +137,7 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
     <div className="lkh-lich" data-phase={t.phase} ref={khungRef}>
       {!t.lichV2 && dangChay && t.progress?.length > 0 && <p className="progress" role="status">{t.progress[t.progress.length - 1]}</p>}
       {!t.lichV2 && dangChay && <span className="lkh-go" role="status" aria-label="đang xếp lịch"><i /><i /><i /></span>}
+      {t.canhBaoMoi && <p className="loi" role="alert">{t.canhBaoMoi}</p>}
       {t.error && <p className="loi" role="alert">{t.error}</p>}
       {/* lịch đã sửa bằng lời trong khung trợ lý (App.jsx `lichTurn`): nhãn nói rõ đây là bản đã sửa và biểu mẫu vẫn là bản gốc */}
       {t.daSua && (() => {

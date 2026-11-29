@@ -39,21 +39,30 @@ export function cauGhep(chu, ten) {
 // Thẻ chọn tên chỉ còn ở MỘT ca: tên về lúc đang có lượt khác chạy (không tự hỏi chen ngang).
 // Hook trả: `nut` (dấu cộng) + `kem` (ảnh nhỏ có nút ×) đặt trong ô nhập, `the` (thẻ chờ / xác nhận / lời báo) đặt trên ô nhập, `onPaste`
 // gắn vào ô gõ, `gui()` gọi khi bấm Hỏi — trả true nếu lượt này do ảnh xử lý (ô nhập không gửi câu trần). Cờ tắt ⇒ tất cả rỗng.
-export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
+export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAnh = false }) {
   // null · {phase: "kem", file, preview} (đã đính kèm, chưa gửi gì) · {phase: "dang" | "loi", preview, text}
   // · {phase: "xong", preview, ungVien (tên về lúc đang bận ⇒ chờ bấm), anh, nhac}
   // · {phase: "doan", chon (tên đang được trả lời), khac (các tên còn lại ⇒ nút "Hỏi lại với"), chu (câu đã gõ lúc hỏi), anh, tuChon (true = hệ thống
   //   tự lấy tên đầu; false = người dùng vừa bấm "Hỏi lại với")}; `anh` = URL ảnh cho bong bóng
   const [state, setState] = useState(null);
   const inputRef = useRef(null);
+  const nutRef = useRef(null);
   const rootRef = useRef(null);
   // Lượt nhận ảnh chạy qua `await` ⇒ lúc tên về, mọi thứ lấy từ lần vẽ lúc bấm Hỏi đã cũ (review C M-1). `luot` tăng mỗi khi người dùng bỏ / thay
   // ảnh hoặc mở cuộc mới ⇒ kết quả của lượt cũ bị bỏ; `moi` luôn giữ `disabled` / `onAsk` / `draft` của lần vẽ MỚI NHẤT.
   const luot = useRef(0);
+  const abortRef = useRef(null);
   const moi = useRef({});
   moi.current = { disabled, onAsk, draft };
 
   useEffect(() => () => { if (state?.preview) URL.revokeObjectURL(state.preview); }, [state?.preview]);
+  useEffect(() => () => {
+    luot.current += 1;
+    abortRef.current?.abort();
+  }, []);
+  useEffect(() => {
+    if (bat && nhacChonAnh) nutRef.current?.focus();
+  }, [bat, nhacChonAnh]);
   // Trang trợ lý: khung nhập dính đáy màn hình (sticky) và thẻ nằm trong khung ⇒ thẻ hiện là đè lên cuối câu trả lời đang đọc
   // (E bật ảnh 08/11, Playwright 1440 + 390). Cuộn trang xuống đáy ⇒ khung về đúng chỗ của nó, cuối cuộc trò chuyện nằm ngay trên thẻ.
   useEffect(() => {
@@ -66,11 +75,13 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
   // để người dùng sửa câu rồi bấm Hỏi gửi lại, hoặc bấm × bỏ ảnh. Server vẫn chạy xong lượt cũ — chỉ giao diện bỏ kết quả.
   function huy() {
     luot.current += 1;
+    abortRef.current?.abort();
     setState({ phase: "kem", file: state.file, preview: state.preview });
   }
 
   function dong(goTen) {
     luot.current += 1;
+    abortRef.current?.abort();
     setState(null);
     if (goTen) onGoTen();
   }
@@ -82,6 +93,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
   // kế càng phải mang đuôi "chưa nhận ra" để trợ lý không bám vào nơi đó.
   function khongPhai() {
     luot.current += 1;
+    abortRef.current?.abort();
     setState({ preview: state.preview, phase: "loi", text: KHONG_NHAN_RA });
     onGoTen();
   }
@@ -115,6 +127,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
     if (!KIEU.includes(file.type)) return setState({ phase: "loi", text: "Chọn ảnh JPEG, PNG hoặc WEBP." });
     if (file.size > MAX_BYTES) return setState({ phase: "loi", text: "Ảnh lớn hơn 10 MB — chọn ảnh nhỏ hơn." });
     luot.current += 1;
+    abortRef.current?.abort();
     setState({ phase: "kem", file, preview: URL.createObjectURL(file) });
   }
 
@@ -140,11 +153,14 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
 
   async function nhanAnh(file, preview) {
     const toi = ++luot.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setState({ file, preview, phase: "dang" });  // giữ `file` để nút Huỷ trả ảnh về ô nhập
     let ungVien = [];
     let loiThongBao = null;
     try {
-      const r = await fetch("/api/anh/ung_vien", { method: "POST", headers: { "Content-Type": file.type }, body: file });
+      const r = await fetch("/api/anh/ung_vien", { method: "POST", headers: { "Content-Type": file.type }, body: file, signal: controller.signal });
       const du = await r.json().catch(() => null);
       if (!r.ok) {
         if (r.status === 429) {
@@ -158,10 +174,11 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
           loiThongBao = "Hệ thống xem ảnh đang bận hoặc quá thời gian — bạn thử lại hoặc gõ tên nhé.";
         }
       }
-    } catch {
+    } catch (e) {
+      if (e?.name === "AbortError" || toi !== luot.current) return;
       loiThongBao = "Chưa xem được ảnh lúc này — kiểm tra mạng rồi thử lại nhé.";
     }
-    if (toi !== luot.current) return;  // trong lúc chờ người dùng đã bỏ ảnh / mở cuộc mới ⇒ không làm gì với kết quả cũ
+    if (toi !== luot.current) return;  // trong lúc chờ người dùng đã bỏ ảnh / mở cuộc mới / unmount ⇒ không làm gì với kết quả cũ
     if (loiThongBao) return setState({ preview, phase: "loi", text: loiThongBao });
     if (!ungVien.length) return setState({ preview, phase: "loi", text: KHONG_NHAN_RA });
     // URL riêng cho bong bóng câu hỏi — KHÔNG thu hồi ở đâu cả (sống tới khi tải lại trang; rò nhỏ có sẵn), nên lượt "Hỏi lại với" dùng lại được;
@@ -187,7 +204,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
 
   const nut = (
     <>
-      <button type="button" className="nut-anh" aria-label="Hỏi bằng ảnh" title="Hỏi bằng ảnh" disabled={disabled || state?.phase === "dang"}
+      <button ref={nutRef} type="button" className="nut-anh" aria-label="Hỏi bằng ảnh" title="Hỏi bằng ảnh" disabled={disabled || state?.phase === "dang"}
               onClick={() => inputRef.current?.click()}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="M12 5v14M5 12h14" />
@@ -247,5 +264,5 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen }) {
       </div>
     </div>
   );
-  return { nut, kem, the, onPaste, gui, xoa: () => { luot.current += 1; setState(null); } };  // `xoa`: "Cuộc trò chuyện mới" gỡ ảnh đính kèm + đóng thẻ
+  return { nut, kem, the, onPaste, gui, xoa: () => { luot.current += 1; abortRef.current?.abort(); setState(null); } };  // `xoa`: "Cuộc trò chuyện mới" gỡ ảnh đính kèm + đóng thẻ
 }
