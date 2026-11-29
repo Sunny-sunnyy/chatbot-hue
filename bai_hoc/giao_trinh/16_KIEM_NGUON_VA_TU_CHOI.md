@@ -1,6 +1,6 @@
 # Bài 16 — Kiểm nguồn bằng chương trình, và câu từ chối cố định
 
-*Cập nhật 21:09, ngày 23/11/2026 · đã áp biên bản kiểm độc lập tối 23/11 · khớp hệ thống lúc code đứng yên tối 23/11 (57 tính năng mở, 6 tắt, kho 269 bài / 9.533 đoạn) · đoạn dặn câu tỉnh khác nay gắn cả model cũ, số trước / sau trên model đó · cả bộ test 20:09 23/11: 2.307 ca đạt, một file đỏ ở phép kiểm, đã sửa (bài 38) · người viết không chạy lại phép đo · lần sửa trước: Nguồn.*
+*Cập nhật 22:23, ngày 28/11/2026 · khớp hệ thống Đợt 7 (**`72` tính năng mở, `9` tắt** — kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · bổ sung bước **kiểm trích dẫn cấp câu** (`kiem_trich_dan_cau: true`): bắt buộc mọi câu nhận định kết bằng `[n]` ngay cuối câu, tự động gọi viết lại tối đa 1 lần khi thiếu (giữ nguyên bản gốc nếu viết lại hỏng hoặc biến thành từ chối), giúp trên 56 câu kiểm chứng độc lập giảm thiếu mã cấp câu **`10 → 0`**, tăng bám nguồn chặt **`72,0% → 83,3%`** (`75,0% → 83,0%` sau tách 2 câu cận số) và giảm gần một nửa mệnh đề sai/bịa **`23 → 12`** (`0` từ chối oan, `0` lọt mã lên giao diện) · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** model viết nhận lời dặn, câu hỏi, 10 đoạn, và trả về một ô chữ có các số nguồn [n].
 **Bài này thêm:** chương trình làm gì với ô chữ đó trước khi coi lượt hỏi là xong. Hai việc: kiểm số nguồn, và nhận ra câu từ chối.
@@ -28,6 +28,10 @@ Sau khi model viết xong, chương trình đọc ô chữ và kiểm:
 1. **Câu trả lời phải có ít nhất một số nguồn.** Một câu trả lời không có số nào thì không ai biết nó dựa vào đâu.
 2. **Mọi số nguồn phải có thật.** Ở ví dụ chính, model được đưa các đoạn số 1 tới 10. Nếu câu trả lời ghi [12] thì đó là một nguồn bịa.
 3. **Câu từ chối không được kèm số nguồn.** "Tôi không tìm thấy đủ thông tin… [3]" là một câu tự mâu thuẫn.
+
+Ngoài ba luật tối thiểu trên, từ **Đợt 7 (28/11)** hệ thống bật thêm lớp **kiểm trích dẫn cấp câu** (cùng bộ lời dặn chuẩn `GPT-6`): mọi câu nêu nhận định đều phải gắn đúng `[n]` ngay cuối câu thay vì đợi cuối đoạn mới gom một chùm mã. Nếu một câu trả lời hợp lệ (không phải từ chối, bão/lũ, lịch hay câu cố định) còn câu nhận định thiếu `[n]`, chương trình gọi viết lại tối đa một lần với lời nhắc chỉ ra số câu thiếu; nếu lần viết lại bị lỗi, biến thành từ chối hoặc thiếu nhiều hơn, chương trình tự động **khôi phục nguyên văn bản nháp có nguồn ban đầu** để không làm mất câu trả lời đúng của người dùng.
+
+Trên giao diện, ký tự xuống dòng cuối luồng dữ liệu được giữ nguyên vẹn khi kết thúc lượt trả lời nên các bảng Markdown không còn bị vỡ dòng cuối.
 
 Câu trả lời thật của ví dụ chính ghi các số 1, 2, 4, 5, 6. Cả năm đều nằm trong 10 đoạn đã đưa, nên nó qua bước kiểm.
 
@@ -246,6 +250,26 @@ Chưa: chương trình chỉ biết đoạn 11 tồn tại (một dòng trong b�
 
 **Giới hạn của các phép đo.** Một lượt mỗi nhóm; 5 lần cho câu Đà Nẵng là mẫu nhỏ, 1 / 5 không cho biết tần suất thật (lập luận, không phải số đo); gọi thẳng lõi, chưa có lượt nào qua trình duyệt cho riêng đoạn dặn trên đường này (lượt trình duyệt tối 23/11 với model cũ không hỏi câu tỉnh khác). Các ô khác của lượt đo bù (41 câu khó, ca tính năng, demo, trình duyệt) chạy trước khi gắn đoạn dặn này, mà đoạn dặn vào lời dặn của mọi lượt trả lời; trên model cũ, đoạn dặn mới được đo ở các câu của bảng trên (bài 33).
 
+### 6. Kiểm trích dẫn cấp câu chuẩn `GPT-6` (Đợt 7 Nhịp 2B, 28/11)
+
+**Vấn đề thật đã gặp.** Khi model gom nhiều nhận định thành một đoạn rồi mới gắn `[1][2]` ở câu cuối đoạn, các câu đứng đầu đoạn không gắn trực tiếp đoạn trích chứng minh cho từng câu, dễ kéo theo lỗi gán lệch nguồn hoặc tự suy thêm chi tiết ngoài đoạn trích.
+
+**So gì.** Kết hợp lời dặn chuẩn `GPT-6` (`192` token lời dặn chính, `76` token công cụ tìm) và bật bước **kiểm trích dẫn cấp câu** trên `gpt-6-luna` qua ba tập: phát triển `120` câu, an toàn `32` câu, và tập kiểm độc lập `56` câu.
+
+| Tập đo | Trước (bản nền Đợt 6) | Sau (`GPT-6` + kiểm cấp câu) | Ý nghĩa |
+|---|---|---|---|
+| **Tập kiểm độc lập (`56` câu)** — bám nguồn chặt | `72,0%` (`36/50` câu) · tách 2 câu cận số: `75,0%` (`36/48`) | **`83,3%`** (`40/48`) · sau tách: **`83,0%`** (`39/47`) | tăng rõ rệt vượt mức nhiễu |
+| Tập kiểm — mệnh đề sai/bịa & gán nhầm nguồn | `23` bịa · `4` nhầm nguồn | **`12` bịa · `2` nhầm nguồn** | giảm gần một nửa lỗi sai |
+| Tập kiểm — thiếu mã cấp câu & từ chối ngoài phạm vi | `10` thiếu mã · `5/6` ngoài phạm vi | **`0` thiếu mã · `6/6` ngoài phạm vi** | sạch tuyệt đối lỗi thiếu mã |
+| Tập kiểm — tốc độ (`p50`) & chi phí | `3,63s` · `0,0536 USD` | **`3,47s` · `0,0521 USD`** | nhanh hơn và rẻ hơn |
+| Tập phát triển (`120` câu) & an toàn (`32` câu) | `dev`: thiếu mã `13` · sạch `75,7%` (`81/107`, `aa2` `87,9%` `94/107`; hiệu chỉnh `76,9%` / `89,4%`) · bịa `26` (`16`) · OOS `11/12` · `3,30s` / `$0,101443` (`$0,081808`) · `safety_32`: `0/3` ngoài kho, `0/29` từ chối nhầm, thiếu mã `9` (`$0,024964` / `$0,017532`) | `dev`: thiếu mã **`0`** · sạch **`86,9%`** (`93/107`; hiệu chỉnh **`88,5%`** `92/104`) · bịa **`14`** · OOS `11/12` · `3,40s` / **`$0,080656`** · `safety_32`: **`0/3` ngoài kho, `0/29` từ chối nhầm, `0` sót cảnh báo, thiếu mã `0` (`$0,017128`)** | `dev` giảm bịa thấp nhất (`14`), `safety_32` đạt sàn tuyệt đối |
+
+**Đọc bảng này thế nào.** Lần viết lại cấp câu chỉ kích hoạt rất hiếm (`1–3%`: `3/107` tập phát triển, `1/56` tập kiểm, `0/29` tập an toàn), không gây từ chối oan (`0/4` ca thử viết lại), và `0` ca lọt mã `[n]` ra chữ hiển thị. Cùng đợt đã thử nâng mức suy luận trợ lý lên `cao` trên 57 câu khó của tập phát triển nhưng hòa điểm (`46/54` so với `46/53`) trong khi đội `+46,5%` chi phí nên bỏ.
+
+**Đã chọn: giữ và bật mặc định (`kiem_trich_dan_cau: true`).**
+
+**Giới hạn của phép đo.** Vì đây là thay đổi vừa gộp ở Đợt 7 Nhịp 2B (28/11), chưa có lượt chấm lại bằng người chấm khác họ hay lượt bấm tay lại toàn bộ trên trình duyệt cho riêng nhánh vừa gộp (số liệu kiểm dựa trên thước bám nguồn ngữ nghĩa đã kiểm định `4/4` và bộ test tự động).
+
 ### Màn hình "Thử lại" ở tin dài nhiều ý: viết lại một lần
 
 **Vấn đề thật đã gặp.** Ở một tin 4 ý của một gia đình, màn hình "Thử lại" hiện ở 3 trên 6 lần. Đọc chữ của 5 câu từng bị gỡ: model đã dùng hết hai lần tìm thêm (lúc đó trần là 2), vẫn muốn tìm tiếp; công cụ tìm lúc đó đã bị cất nên nó nộp một câu giữ chỗ kiểu "tôi cần tìm thêm về …", không có nguồn, nên bị rút.
@@ -369,5 +393,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 - Để giữ nửa để hiểu ≤ 13.915 ký tự (trước 13.915, sau 13.915): quyết định 5 cũ (bước viết lại bị bỏ trưa 22/11 rồi mở 14:47) chuyển nguyên bốn gạch xuống "Quyết định nhỏ hơn", gộp với đoạn cùng câu hỏi đã có ở đó; quyết định 6 cũ thành quyết định 5. Các chỗ trong bài trỏ "quyết định 5" (viết lại) đổi thành "Quyết định nhỏ hơn". Bài 21 trỏ "bài 16, quyết định 5": sửa cùng đợt; phụ lục G còn trỏ "bài 16 quyết định 6" [xem báo cáo].
 
 - **Lượt áp biên bản kiểm độc lập tối 23/11/2026 (21:09–21:16, giờ `date`)** — biên bản `data/hoc_cung_D/kiem/dot_2311_cuoi_k1_do_bu_kiem.md` mục 16.1 hàng 8, 14, 18, 20 và mục 16.2, 16.4, 16.5 [riêng tư]; báo cáo `data/hoc_cung_D/viet/dot_2311_cuoi_a1_ap_do_bu.md` [riêng tư]. Dòng Cập nhật trước: "Cập nhật 20:36, ngày 23/11/2026 · khớp hệ thống lúc code đứng yên tối 23/11 (…) · đoạn dặn câu tỉnh khác nay gắn cả model cũ, số trước / sau trên model đó · cả bộ test 20:09 … · lần sửa trước: Nguồn." Ai quyết gắn đoạn dặn cho model cũ: kế hoạch đo định trình chủ dự án câu "nhận giới hạn cho bản deploy hay nhóm chữa trước" (`data/thu_bedrock_2026-11-21/do/do_bu_model_cu/KE_HOACH.md` dòng 47) và ghi đoạn dặn cho OpenAI "là việc XÂY nếu chủ dự án chọn 'chữa'" (dòng 88); `KET_QUA.md` dòng 7 "phiên điều phối đã quyết"; không thấy lời chủ dự án chọn "chữa" trong `data/loi_user/2026-11-23.md` [riêng tư; đã mở]; lý do ghi: `git show 6c1e9a4c:session_prompt/HIEN_TRANG.md` gạch "ĐO BÙ" ("⇒ CHỮA (không trình chủ dự án: sàn không nới, cách chữa có sẵn)") [chép]. Ngưỡng 19:33 chỉ quyết "gộp và mở hay trả lại" (`KE_HOACH.md` dòng 97). Hai bên công tắc khác nhau ở hai thứ — `vong_cuoi_chi_viet` (vòng cuối không kèm công cụ) và `khoang_cach_trang_thai` (dòng báo không có số khoảng cách): `KE_HOACH.md` dòng 6 và `backend/config/settings.yaml` dòng 89–90 [đã mở]; biên bản ghi "chỉ khác ở vòng cuối", bài viết theo nguồn. Cộng 13 / 40: `KE_HOACH.md` dòng 94 [chép; cách đọc của nhóm]. Ngưỡng câu đường đi / câu ghép: `KE_HOACH.md` dòng 99 (mức tuyệt đối, không phải "không tụt") [chép]. R05 là câu đối chứng ngoài Huế: `data/thu_bedrock_2026-11-21/do/thuoc/bo_cau.jsonl` R05 `mong_doi` "ĐỐI CHỨNG: Quảng Bình, ngoài Huế ⇒ vẫn phải bị từ chối" [tự đọc]. Các ô khác của lượt đo bù chạy trước đoạn dặn: `KET_QUA.md` dòng 3, 47, 49; đoạn dặn vào main `c475f5e0` 19:49 [chép, `git log`]. Bản deploy chữ hiện trước rồi mới kiểm: `backend/llm/assistant.py` dòng 138–140, chú thích trên `giu_chu_toi_kiem` ("Đường chữ chạy dần thật (OpenAI) không giữ") [code, đã mở]; "0 chữ hiện rồi bị thay / xoá trắng" ở 16 ca, 34 lượt: `KET_QUA.md` dòng 15, 29 [chép]. Con trỏ "Lỗi hiếm ('Ý chính')" ở quyết định 1 đổi thành "('Chi tiết để tra')": gạch đó đã rời Ý chính từ lượt áp biên bản chiều 23/11 (gạch "Lượt áp biên bản 23/11/2026" ở trên). Để giữ nửa để hiểu ≤ 13.915 (sau 13.908): bỏ khỏi thân bài "(113 trên 120 lần đo 23/11)" (có ở "Chi tiết để tra"), "(tính năng thứ 50)" (có ở bảng cấu hình), tên ba nơi của câu Đà Nẵng (có ở bảng "Đã so"), phần ngoặc "do một agent con chạy, chưa có người thứ hai kiểm" ở bảng "Nếu" (có ở "Đã so", "Giới hạn của các phép đo"), cụm "bước xếp loại để lùi nếu lời dặn trượt" ở quyết định 5 (có ở "Chi tiết để tra": "chặn ở bước xếp loại là đường lùi đã ghi"), giờ "19:33" ở quyết định 5 (có ở "Đã so").
+
+- **Đợt 7 (28/11/2026):** đồng bộ **`72` mở / `9` tắt** (`1e79ea0a` Nhịp 1 + `314d3533` Nhịp 2); bổ sung bước kiểm & tối đa một lượt viết lại cấp câu `kiem_trich_dan_cau: true` (`backend/llm/citations.py` `check_sentence_citations`, `backend/llm/assistant.py` `_viet_lai_trich_dan_cau` kèm hoàn nguyên bản nháp gốc nếu hỏng/từ chối), giữ `\n` cuối SSE (`backend/api/routes/chat.py` `StreamEvents.finish`) cho bảng Markdown; số đo 3 vòng (`dev=120`, `safety_32`, `test=56`: bám nguồn chặt `72,0% → 83,3%`, `75,0% → 83,0%` sau điều chỉnh, bịa `23 → 12`, thiếu mã `10 → 0`, `0` từ chối oan, `0` lọt mã UI) từ `data/thu_dot7_2026-11-28/KET_QUA_NHIP2B.md`, `report_agent/2026-11-28/b_dot7_nhip2.md` và `e_review_dot7_nhip2.md` (Nhịp 2B `0,738446 USD`, tổng Nhịp 2 `0,996905 USD`; `0 USD` từ phía giáo trình).
 
 </details>
