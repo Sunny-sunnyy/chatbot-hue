@@ -28,6 +28,17 @@ KIEU_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presen
 KIEU_ICS = "text/calendar; charset=utf-8"
 CAU_HET_HAN = "Chưa có lịch để tải hoặc lịch đã hết hạn — bấm Lên kế hoạch để tạo lại rồi tải."
 CAU_THIEU_NGAY_DI = "Lịch chưa có ngày đi — hãy chọn ngày đi ở biểu mẫu hoặc nhắn ngày khởi hành để tải file .ics."
+CAU_LICH_DA_CU = "Lịch này đã cũ do bạn vừa tạo hoặc sửa lịch mới. Hãy dùng nút xuất ở lịch đang hiện ở cuối."
+
+
+def kiem_tra_rev(store, cid: str | None, rev: str | None):
+    """Nếu caller gửi `rev` mà khác `lich_rev` hiện hành trong kho ⇒ trả 409 `lich_da_cu`; không gửi `rev` ⇒ tương thích ngược."""
+    if rev is None or store is None or not hasattr(store, "lay_lich_rev"):
+        return None
+    hien_hanh = store.lay_lich_rev(cid)
+    if hien_hanh is not None and rev != hien_hanh:
+        return error_response(409, "lich_da_cu", CAU_LICH_DA_CU)
+    return None
 
 
 def lich_tu_luu(luu: dict, flags) -> tuple[dict, dict]:
@@ -113,15 +124,19 @@ async def _tao_pptx_v2(request: Request, luu: dict, flags, *, theme_id: str | No
 
 
 @router.get("/api/lich/pptx")
-async def tai_pptx(request: Request, theme: str | None = Query(default=None, max_length=40)):
+async def tai_pptx(request: Request, theme: str | None = Query(default=None, max_length=40), rev: str | None = Query(default=None, max_length=64)):
     state = request.app.state
     flags = _flags(state)
     if not flags.xuat_pptx and not getattr(flags, "slide_designer", False):
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
-    luu = store.lay_lich(request.cookies.get(CONVERSATION_COOKIE)) if store is not None else None
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    luu = store.lay_lich(cid) if store is not None else None
     if luu is None:
         return error_response(404, "khong_co_lich", CAU_HET_HAN)
+    loi_rev = kiem_tra_rev(store, cid, rev)
+    if loi_rev is not None:
+        return loi_rev
     if getattr(flags, "slide_designer", False):
         return await _tao_pptx_v2(request, luu, flags, theme_id=theme, use_llm=False)
     lich, cau = lich_tu_luu(luu, flags)
@@ -132,7 +147,7 @@ async def tai_pptx(request: Request, theme: str | None = Query(default=None, max
 
 
 @router.post("/api/lich/pptx")
-async def tai_pptx_thong_minh(request: Request):
+async def tai_pptx_thong_minh(request: Request, rev: str | None = Query(default=None, max_length=64)):
     state = request.app.state
     flags = _flags(state)
     if not getattr(flags, "slide_designer", False):
@@ -140,29 +155,41 @@ async def tai_pptx_thong_minh(request: Request):
     if not bool((getattr(flags, "slide_designer_cfg", None) or {}).get("use_llm", False)):
         return error_response(409, "slide_ai_disabled", "Chế độ thiết kế slide AI hiện đang tắt — hãy dùng Tải PowerPoint nhanh.")
     store = getattr(state, "conversations", None)
-    luu = store.lay_lich(request.cookies.get(CONVERSATION_COOKIE)) if store is not None else None
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    luu = store.lay_lich(cid) if store is not None else None
     if luu is None:
         return error_response(404, "khong_co_lich", CAU_HET_HAN)
     theme_id = None
+    body_rev = None
     try:
         body = await request.json()
-        if isinstance(body, dict) and isinstance(body.get("theme_id"), str):
-            theme_id = body["theme_id"]
+        if isinstance(body, dict):
+            if isinstance(body.get("theme_id"), str):
+                theme_id = body["theme_id"]
+            if "rev" in body and body.get("rev") is not None:
+                body_rev = str(body["rev"])
     except Exception:
         theme_id = None
+    loi_rev = kiem_tra_rev(store, cid, body_rev if body_rev is not None else rev)
+    if loi_rev is not None:
+        return loi_rev
     return await _tao_pptx_v2(request, luu, flags, theme_id=theme_id)
 
 
 @router.get("/api/lich/ics")
-def tai_ics(request: Request):
+def tai_ics(request: Request, rev: str | None = Query(default=None, max_length=64)):
     state = request.app.state
     flags = _flags(state)
     if not getattr(flags, "xuat_nang_cao", False):
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
-    luu = store.lay_lich(request.cookies.get(CONVERSATION_COOKIE)) if store is not None else None
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    luu = store.lay_lich(cid) if store is not None else None
     if luu is None:
         return error_response(404, "khong_co_lich", CAU_HET_HAN)
+    loi_rev = kiem_tra_rev(store, cid, rev)
+    if loi_rev is not None:
+        return loi_rev
     if not luu.get("ngay_di"):
         return error_response(400, "thieu_ngay_di", CAU_THIEU_NGAY_DI)
     lich, cau = lich_tu_luu(luu, flags)

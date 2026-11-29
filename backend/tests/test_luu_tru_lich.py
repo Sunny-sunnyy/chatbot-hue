@@ -61,7 +61,7 @@ def test_simulation_always_rules(mo_phong):
             phia = {"dong_bien": "bac", "nam_xa": "nam"}  # viết lại độc lập với `ltl.PHIA_CUM`
             cum = Counter(c for c in (BANG_V2.theo_id[j]["cum"] for j in v2.diem_ban_ngay(khung)) if c in phia).most_common(1)[0][0]
             assert all(theo_ten[c["ten"]]["phia_bien"] == phia[cum] for c in o["co_so"]), key
-        assert 1 <= len(o["co_so"]) <= 5 and o["nhan"].startswith("Gợi ý theo vị trí và hạng — chưa kiểm giá")
+        assert 1 <= len(o["co_so"]) <= 5 and o["nhan"] == ltl.NHAN
         for c in o["co_so"]:
             assert c["ten"] in theo_ten and theo_ten[c["ten"]]["khu"] == o["khu"] and c["xep_hang"] == theo_ten[c["ten"]]["xep_hang"]
             assert c["link"].startswith(ltl.LINK_TIM) and "\n" not in c["link"]

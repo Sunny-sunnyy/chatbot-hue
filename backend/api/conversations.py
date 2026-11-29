@@ -100,6 +100,7 @@ class Conversation:
     sua_truoc: tuple = ()
     goi_y_sua: tuple = ()  # cờ `sua_lich_them_khong_the`: câu sửa lịch code vừa gợi ý ("thay Y bằng X") — sống đúng MỘT lượt, không chữ người dùng / model
     slide_cache: dict[tuple[str, str], dict] = field(default_factory=dict)  # Đợt 5A: cache (itinerary_hash, theme_id) -> SlideDesignResult deck
+    lich_rev: str | None = None  # Đợt 9 P0: mã phiên bản lịch hiện hành của cuộc, đổi sau mỗi lần lưu / sửa / hoàn tác
 
 
 def dau_lich(luu: dict) -> str:
@@ -182,6 +183,13 @@ class ConversationStore:
         conversation = self._items.get(conversation_id)
         return None if conversation is None or conversation.expires_at <= self._clock() else conversation.lich
 
+    def lay_lich_rev(self, conversation_id: str | None) -> str | None:
+        """Mã phiên bản lịch hiện hành của cuộc CÒN HẠN (None nếu chưa có lịch hoặc hết hạn)."""
+        conversation = self._items.get(conversation_id)
+        if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
+            return None
+        return conversation.lich_rev
+
     def lay_slide_cache(self, conversation_id: str | None, itinerary_hash: str, theme_id: str) -> dict | None:
         conversation = self._items.get(conversation_id)
         if conversation is None or conversation.expires_at <= self._clock():
@@ -206,18 +214,24 @@ class ConversationStore:
         if conversation is not None:
             conversation.goi_y_sua = tuple(goi_y)
 
-    def luu_lich(self, conversation_id: str | None, lich: dict, truoc: dict | None = None, dong: tuple = ()) -> None:
+    def luu_lich(self, conversation_id: str | None, lich: dict, truoc: dict | None = None, dong: tuple = ()) -> str | None:
         """Ghi lịch mới nhất của cuộc (thay lịch cũ); cuộc hết hạn ⇒ không ghi. Cùng hạn với lịch sử (30 phút từ lượt cuối).
         `truoc` (công tắc `sua_lich_hoan_tac`, chỉ lượt SỬA đổi được lịch đưa): bản lưu ngay trước lượt này + `dong` = các dòng \"đã làm\" của lượt ⇒ giữ
         để hoàn tác MỘT bước. Không đưa `truoc`: khung đổi (xếp lịch mới) ⇒ xoá bản trước; ghi lại CÙNG khung (chỉ thêm câu an toàn) ⇒ giữ nguyên."""
         conversation = self._items.get(conversation_id)
-        if conversation is not None:
-            if truoc is not None:
-                conversation.lich_truoc, conversation.sua_truoc = truoc, tuple(dong)
-            elif conversation.lich is None or dau_lich(conversation.lich) != dau_lich(lich):
-                conversation.lich_truoc, conversation.sua_truoc = None, ()
-            conversation.lich = lich
-            conversation.slide_cache.clear()
+        if conversation is None:
+            return None
+        if truoc is not None:
+            conversation.lich_truoc, conversation.sua_truoc = truoc, tuple(dong)
+        elif conversation.lich is None or dau_lich(conversation.lich) != dau_lich(lich):
+            conversation.lich_truoc, conversation.sua_truoc = None, ()
+        rev = lich.get("lich_rev") if isinstance(lich, dict) else None
+        if not isinstance(rev, str) or not rev or rev == conversation.lich_rev:
+            rev = secrets.token_hex(6)
+        conversation.lich = lich
+        conversation.lich_rev = rev
+        conversation.slide_cache.clear()
+        return rev
 
     def hoan_tac(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple] | None:
         """Công tắc `sua_lich_hoan_tac`: đặt lịch của cuộc về bản trước lần sửa cuối ⇒ (bản đó, các dòng của lần sửa vừa bị hoàn tác). None (lịch giữ nguyên)
@@ -231,6 +245,7 @@ class ConversationStore:
         if hien_tai.get("an_toan") and not lich.get("an_toan"):
             lich = {**lich, "an_toan": hien_tai["an_toan"]}
         conversation.lich, conversation.lich_truoc, conversation.sua_truoc, conversation.goi_y_sua = lich, None, (), ()  # gợi ý của lượt sửa đó hết nghĩa
+        conversation.lich_rev = secrets.token_hex(6)
         conversation.slide_cache.clear()
         return lich, dong
 

@@ -13,11 +13,11 @@ import logging
 import time
 
 import anyio
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
 from api.routes.chat import CONVERSATION_COOKIE, _flags, _ready_generator, _retrieval_not_ready, error_response, sse_event
-from api.routes.xuat import lich_tu_luu
+from api.routes.xuat import kiem_tra_rev, lich_tu_luu
 from core.schema import GenerationError, RetrievalDependencyError
 from llm import so_tay as st
 from llm.generator_openai_full_corpus import CallLog
@@ -27,7 +27,7 @@ from retrieval.full_corpus_context import FullCorpusContextBuilder
 router = APIRouter()
 logger = logging.getLogger("so_tay")
 SONG_SONG = 4
-CAU_KHONG_CO_LICH = "Chưa có lịch để dựng sổ tay hoặc lịch không còn được giữ — bấm Lên kế hoạch để xếp lại lịch."
+CAU_KHONG_CO_LICH = "Bạn cần một lịch để tạo sổ tay."
 
 
 def _cong_usage(dem: dict, calls: list[dict], provider: str = "openai") -> None:
@@ -193,15 +193,19 @@ async def _su_kien(dan_y: list[dict], lich: dict, an_toan: str | None, state, fl
 
 
 @router.post("/api/so_tay")
-async def so_tay(request: Request):
+async def so_tay(request: Request, rev: str | None = Query(default=None, max_length=64)):
     state = request.app.state
     flags = _flags(state)
     if not getattr(flags, "so_tay", False):
         return error_response(404, "not_found", "Tính năng này chưa bật.")
     store = getattr(state, "conversations", None)
-    luu = store.lay_lich(request.cookies.get(CONVERSATION_COOKIE)) if store is not None else None
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    luu = store.lay_lich(cid) if store is not None else None
     if luu is None:
         return error_response(409, "khong_co_lich", CAU_KHONG_CO_LICH)
+    loi_rev = kiem_tra_rev(store, cid, rev)
+    if loi_rev is not None:
+        return loi_rev
     chua_san = _retrieval_not_ready(state, None)
     if chua_san is not None:
         return chua_san

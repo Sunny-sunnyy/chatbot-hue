@@ -90,7 +90,7 @@ def test_pptx_v2_renders_all_3_themes_and_9_layouts_without_distortion_or_attrib
             p.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs
         )
         assert tt.CAU_BAO_LU in all_text
-        assert "chưa kiểm giá, phòng trống" in all_text
+        assert "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng." in all_text
         for bad in ("CC BY", "Wikimedia", "tac_gia", "giay_phep", "Tác giả"):
             assert bad not in all_text
 

@@ -17,7 +17,7 @@ TZID = "Asia/Ho_Chi_Minh"
 NHAC_GIO = "Giờ gợi ý theo thời lượng tham quan — kiểm lại giờ mở cửa trước khi đi."
 NHAC_CA_NGAY = "Chưa có khung giờ cố định — kiểm lại giờ mở cửa trước khi đi."
 NHAC_SUAT = "Có nhiều suất — chọn suất khác nếu cần."
-DISCLAIMER_O_DAU = "Gợi ý theo vị trí và hạng — chưa kiểm giá, phòng trống."
+DISCLAIMER_O_DAU = "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng."
 _GIO_RE = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
 _LOAI_SU_KIEN = frozenset({"tham_quan", "hoat_dong_toi"})
 
@@ -200,15 +200,19 @@ def dung_ics(
             for c in co_so[:3] if c.get("ten")
         )
         ten_khu = o_dau.get("ten_khu") or "Huế"
-        disclaimer = o_dau.get("nhan") or DISCLAIMER_O_DAU
-        if "chưa kiểm giá, phòng trống" not in disclaimer:
-            disclaimer = f"{disclaimer} ({DISCLAIMER_O_DAU})"
+        nhan_o_dau = str(o_dau.get("nhan") or "").strip()
+        if not nhan_o_dau:
+            disclaimer = DISCLAIMER_O_DAU
+        elif DISCLAIMER_O_DAU not in nhan_o_dau:
+            disclaimer = f"{nhan_o_dau} {DISCLAIMER_O_DAU}"
+        else:
+            disclaimer = nhan_o_dau
         dau_map = next((c.get("map_url") for c in co_so if isinstance(c.get("map_url"), str) and c["map_url"].startswith(MAP_PREFIX)), None)
         ten_dau = co_so[0].get("ten") or ten_khu
 
         for ma_su_kien, tieu_de, ngay_iso, bd, kt in (
-            ("checkin", f"Nhận phòng gợi ý — {ten_dau}", ngay_ds[0]["ngay_thang"], 14 * 60, 15 * 60),
-            ("checkout", f"Trả phòng gợi ý — {ten_dau}", ngay_ds[-1]["ngay_thang"], 11 * 60, 12 * 60),
+            ("checkin", f"Gợi ý giờ nhận phòng — {ten_dau}", ngay_ds[0]["ngay_thang"], 14 * 60, 15 * 60),
+            ("checkout", f"Gợi ý giờ trả phòng — {ten_dau}", ngay_ds[-1]["ngay_thang"], 11 * 60, 12 * 60),
         ):
             mo_ta = _mo_ta([
                 an_toan_chu,

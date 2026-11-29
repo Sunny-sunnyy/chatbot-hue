@@ -113,7 +113,9 @@ async def chuan_bi(query: str, retrieval_service, context_builder, trace: Answer
     lich = lt2.dung_lich(bang, khung, nguon, ngay_di, dong_du_bao(bang, khung, db),
                          flags.toa_do_lich if flags.ban_do_lich else None, flags.anh_lich_bang if flags.anh_lich else None)
     lich_id = (sua.get("lich_id") if sua else None) or secrets.token_hex(8)
+    lich_rev = secrets.token_hex(6)
     lich["lich_id"] = lich_id
+    lich["lich_rev"] = lich_rev
     gan_o_an(lich, bang, khung, flags)
     giu_cau: dict[str, str] = {}
     if sua:
@@ -128,7 +130,7 @@ async def chuan_bi(query: str, retrieval_service, context_builder, trace: Answer
             if cu and m["nguon"] is not None:
                 giu_cau[m["id_muc"]] = CITATION_PATTERN.sub(f"[{m['nguon']}]", cu)
     trace.lich_v2 = {"lich": lich, "loi_khung": lt2.kiem_khung_v2(bang, khung), "cau": None, "loi_cau": None, "khung": khung,
-                     "ngay_di": ngay_di, "mua": mua, "giu_cau": giu_cau, "lich_id": lich_id}
+                     "ngay_di": ngay_di, "mua": mua, "giu_cau": giu_cau, "lich_id": lich_id, "lich_rev": lich_rev}
     trace.buoc_lich += [{"buoc": "xep_xong", "n_diem": len(lt2.diem_v2(khung))}, {"buoc": "lay_nguon", "n_doan": len(packed.sources)}]
     moi = {**lich, "ngay": [{**ng, "muc": [m for m in ng["muc"] if m["id_muc"] not in giu_cau]} for ng in lich["ngay"]]}
     return lt2.tin_nhan_model(moi, packed.text)
@@ -422,6 +424,7 @@ def luu_sau_luot(trace: AnswerTrace, flags: AssistantFlags) -> dict | None:
         return None
     luu = sl.luu_tu_lich(v["khung"], v["ngay_di"], v["mua"])
     luu["lich_id"] = v.get("lich_id") or (v.get("lich") or {}).get("lich_id") or secrets.token_hex(8)
+    luu["lich_rev"] = v.get("lich_rev") or (v.get("lich") or {}).get("lich_rev") or secrets.token_hex(6)
     luu["loai"] = list(v.get("loai") or [])
     muc = {m["id_muc"]: m["id_diem"] for m in lt2.moi_muc(v["lich"]) if m.get("id_diem")}
     luu["cau"] = {muc[k]: c for k, c in v["cau"].items() if k in muc}

@@ -127,8 +127,10 @@ def test_duong_hoan_tac_tra_lich_ve_dung_ban_truoc_roi_tu_choi_lan_bam_lai():
         assert ra.status_code == 200
         du = ra.json()
         lich_truoc, cau_truoc = lich_tu_luu(a, MO)
-        # thẻ trả về là đúng thẻ của lịch trước lần sửa — cả quán ăn, ghi chú, giờ (cùng hàm dựng với sổ tay / file tải)
-        assert du["trang_thai"] == "da_hoan_tac" and du["lich"] == lich_truoc and du["cau_muc"] == cau_truoc
+        # thẻ trả về là đúng thẻ của lịch trước lần sửa — cả quán ăn, ghi chú, giờ (cùng hàm dựng với sổ tay / file tải), kèm `lich_rev` mới
+        assert du["trang_thai"] == "da_hoan_tac" and du["cau_muc"] == cau_truoc
+        assert du.get("lich_rev") and du["lich"].get("lich_rev") == kho.lay_lich_rev(cid) == du["lich_rev"]
+        assert {k: v for k, v in du["lich"].items() if k != "lich_rev"} == lich_truoc
         assert "hoan_tac" not in du["lich"] and "thay_doi" not in du["lich"]                # lịch trở lại không mang nút nào ⇒ chỉ một bước
         assert du["cau"].startswith("Đã hoàn tác") and all(c in du["cau"] for c in dong)    # nói rõ đã trả lại gì, bằng dòng do code viết
         assert kho.lay_lich(cid) == a

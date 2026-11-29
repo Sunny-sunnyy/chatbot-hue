@@ -35,7 +35,7 @@ LINK_TIM = "https://www.booking.com/searchresults.html?ss="  # link tìm (không
 ALLOWED_OTA_HOSTS = frozenset({"www.booking.com", "www.agoda.com", "www.traveloka.com"})
 _CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
 ANH_GOC = "/anh/khach_san/"  # ảnh tự host (1 agent con chọn + B nhìn lại 14/11); bảng ghi đường khác gốc này ⇒ không khởi động
-NHAN = "Gợi ý theo vị trí và hạng — chưa kiểm giá, phòng trống."
+NHAN = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
 
 
 def sach_chuoi_tham_so(chuoi: str | None) -> str:
