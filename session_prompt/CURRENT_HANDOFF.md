@@ -1,11 +1,13 @@
-# Bàn giao hiện tại — hue_rag (`20:29 29/11/2026`, sau vá hậu 6.2 Sol & Spec Deploy `01 → 05`)
+# Bàn giao hiện tại — hue_rag (`20:41 29/11/2026`, Kết phiên sạch sau vá 6.2 Sol, Spec Deploy `01 → 05` & Vòng tự cải tiến)
 
 ## Phiên sau đọc trước
-- **Code & Giáo trình sau soát GPT 6.2 Sol ĐÃ XONG & `--squash` lên `main`:**
-  - **Code (`73a69e14`):** đã vá trọn P0 (`LapLichTuDoCard` bấm chip chuyển `san_sang` không ghi đè lịch đang mở), 5 P1 (`ops/preflight.py` đọc khoá `"anh"` + tách profile `aws`, chặn khẩn cấp & đặt phòng trước `lap_lich_tu_do`, `lay_lock(cid)` + `lay_lich_va_rev` nguyên tử + `commit_truoc_done` + `POST /api/lich/pptx` await json trước, `PerLoopSemaphore(2)` cho ảnh/`.pptx` bảo vệ RAM `2 GiB`, `tra_web.kiem_muc_web` khoảng tiền + chặn `"miễn phí"` trái nguồn), và 2 P2 (mở rộng mẫu *"Lên lại giúp mình lịch 3 ngày mới hoàn toàn"*, sửa câu lặp `409` ở `SoTay.jsx`).
-  - **Kiểm chứng thật:** `260 passed` trên `main @ 73a69e14`, `ops.preflight --profile demo-local --strict-demo` `7/7 OK`, Playwright E2E trên `:8019` (`KIEM_DINH_HAU_62SOL.md`) đạt `5/5` cả `1536×695` và `390×844` (`0` tràn, `0 pageerror`).
-  - **Giáo trình (`9ac6302d`):** đồng bộ đủ 6 tệp (`00`, `PL_B`, `PL_F`, `PL_G`, `PL_I`, `PL_J`) theo §5 của 6.2 Sol & bản vá mới (`0` từ `"cờ"`).
-- **Deploy AWS (`100 USD` tài khoản mới, bảo vệ `12/01/2027`):**
-  - Đã viết bản thiết kế chi tiết `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` (EC2 `t3a` 24/7 + ECR + SSM Parameter Store miễn phí + S3 + CloudWatch Logs/Dashboard/Alarms + 5 khối `01 → 05` + so sánh S3 Vectors; KHÔNG ghi nguồn OSM trên 2 bản đồ theo xác nhận `20:19 29/11` của Hiếu).
-- **Việc tiếp theo khi Hiếu quay lại:**
-  - Hiếu test toàn bộ ở local (`scripts/bat_he_thong.sh`) → nhóm vá nốt (nếu có) → chốt chạy bộ câu kín cuối (nếu Hiếu chọn) → Hiếu nói **"làm đi"** để nhóm dựng bộ `deploy/` chuẩn hoá `01 → 05` rồi Hiếu tự chạy trên tài khoản AWS mới.
+- **Đã đóng gọn toàn bộ công việc ngày `29/11` trên `main` (`e192cb78` → `73a69e14` → `9ac6302d` → `3187c173`):**
+  - **Code (`73a69e14`):** trọn Đợt 9 (`lap_lich_tu_do: true`, 2 gia cố từ `hermes-agent`, bỏ `Alias` & `I1/I2`) + vá đủ **P0** (`LapLichTuDoCard` bấm chip chuyển `san_sang` không ghi đè lịch đang mở), **5 P1** (`ops.preflight` `"anh"` & profile `aws`, chặn khẩn cấp/đặt phòng trước `lap_lich_tu_do`, `lay_lock(cid)` + `lay_lich_va_rev` + `commit_truoc_done` + `POST /api/lich/pptx`, `PerLoopSemaphore(2)` cho ảnh/`.pptx`, `kiem_muc_web` khoảng tiền & `"miễn phí"`), **2 P2** (`_TAO_LICH_MOI`, `SoTay 409`). Trực tiếp trên `main`: `260 passed`, `ops.preflight` `7/7 OK`, Playwright `:8019` `5/5` (`KIEM_DINH_HAU_62SOL.md`).
+  - **Giáo trình (`9ac6302d`):** đồng bộ đủ Đợt 9 + §5 soát 6.2 Sol (`0` từ `"cờ"`).
+  - **Spec Deploy mới (`3187c173`):** `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` (`$100` AWS mới của Hiếu tới `12/01/2027`, EC2 `t3a` 24/7 + ECR + SSM Parameter Store + S3 + CloudWatch + 5 khối `01 → 05` + so sánh S3 Vectors; giữ ẩn ghi nguồn OSM theo xác nhận `20:19 29/11`).
+  - **Vòng tự cải tiến tối `29/11`:** `0` luật chữ mới; đã gọt `data/bo_nho_agent/MEMORY.md` (`23.760 B → 11.576 B`, dời nhật ký `25–29/11` sang `claude_memory/lich_su_memory_25_29_11_2026.md`) và ghi 3 bẫy mới vào `SO_CAI_TIEN_CACH_LAM.md`.
+- **Lộ trình 4 bước cho phiên mới khi Hiếu quay lại:**
+  1. Nhận kết quả Hiếu tự test toàn bộ bản local (`scripts/bat_he_thong.sh`) & vá gọn lần cuối (nếu có).
+  2. Chạy `1` lượt cuối trên bộ câu kín (`*sealed*`) sẵn có + viết đề bài gửi **GPT 6.2 Sol** sinh bộ câu kín mù mới (do Hiếu hoặc 1 phiên độc lập duyệt, chấm đúng `1` lần).
+  3. Chốt chi tiết & dựng trọn bộ code Terraform + Docker + Guide `deploy/` mới `01 → 05` theo spec (`terraform validate`, đóng gói Docker local sẵn sàng cho Hiếu chạy lên AWS).
+  4. Dọn `10` nhánh `p26-*` + `stash@{0}` (khi Hiếu duyệt) & cập nhật giáo trình cuối.

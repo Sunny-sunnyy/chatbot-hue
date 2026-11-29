@@ -78,3 +78,13 @@
 - **Báo cáo mới thêm cuối ngày:**
   - `b_dot9_fix62.md`, `c_dot9_fix62.md` — Vá P0/P1/P2 backend & frontend hậu 6.2 Sol.
   - `v_review_dot9_frontend_fix62.md`, `v_review_dot9_backend_fix62.md`, `v_review_dot9_docs_fix62.md` — Review chéo độc lập đạt `READY` (bắt & đóng thêm 1 `major` event-loop semaphore trước khi gộp).
+
+---
+
+## 7. Vòng tự cải tiến tối `29/11` & Chốt kết phiên sạch (`20:41 29/11/2026`)
+
+- **Kết quả vòng `improve-workflow` (`0 USD`, không thêm luật chữ mới):**
+  - Bốn con số lượt tối: `1` báo xong bị lật trên `main` (P0 chip ngày `LapLichTuDoCard` do 6.2 Sol bắt trên trạng thái đã có lịch cũ), `0` User nhắc lại, `2` User tự gợi hướng (nghiên cứu `hermes-agent` & mở rộng chọn dịch vụ AWS gồm `Amazon S3 Vectors`), `0` chi tiêu dư.
+  - Gọt bộ nhớ: tách nhật ký `25–29/11` sang `data/bo_nho_agent/claude_memory/lich_su_memory_25_29_11_2026.md`, rút gọn `data/bo_nho_agent/MEMORY.md` từ **`23.760` B → `11.576` B** (`-12.184` B).
+  - Ghi nhận `3` bẫy kỹ thuật mới vào `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
+- **Trạng thái bàn giao sang phiên mới:** mã nguồn local sạch (`73a69e14`), giáo trình khớp (`9ac6302d`), spec `deploy/` `01 → 05` sẵn (`3187c173`), Qdrant `:6335` đủ `9.540` điểm, lộ trình 4 bước phiên mới đã ghi rõ trong `VIEC_DANG_MO.md` & `CURRENT_HANDOFF.md`.

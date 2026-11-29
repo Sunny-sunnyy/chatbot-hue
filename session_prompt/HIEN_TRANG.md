@@ -1,6 +1,6 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `20:29 29/11/2026` (giờ `date`) — **ĐÃ VÁ XONG P0/P1/P2 TỪ `KET_QUA_6_2_SOL_SAU_DOT9.md` (`73a69e14` code, `260 passed`, Playwright `5/5`) · ĐÃ ĐỒNG BỘ GIÁO TRÌNH (`9ac6302d`, `0` từ `"cờ"`) · ĐÃ LẬP SPEC DEPLOY AWS `01 → 05` (`100 USD`, bảo vệ `12/01/2027`) CHỜ HIẾU TEST LOCAL & DUYỆT XÂY.**
+Cập nhật: `20:41 29/11/2026` (giờ `date`) — **ĐÃ VÁ XONG P0/P1/P2 HẬU 6.2 SOL (`73a69e14` code, `260 passed`, Playwright `5/5`) · ĐỒNG BỘ GIÁO TRÌNH (`9ac6302d`, `0` từ `"cờ"`) · LẬP SPEC DEPLOY AWS `01 → 05` (`3187c173`, `$100` tới `12/01/2027`) · ĐÃ CHẠY VÒNG TỰ CẢI TIẾN & GỌT `MEMORY.md` (`11.576 B`) SẴN SÀNG MỞ PHIÊN MỚI.**
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 28/11: `git show 646d247:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho BẤT KỲ coding agent nào vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Thứ tự mở phiên: `session_prompt/START_SESSION.md`; mục lục bộ nhớ riêng tư nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở, ai làm, bước kế, quyết định đang chờ: CHỈ ở `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và file cấu hình thắng trang này — thấy lệch thì báo để sửa trang.
@@ -46,10 +46,11 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 ## 3. Đang chờ User & ranh giới
 
-- **Đang chờ Hiếu sau vòng vá 6.2 Sol (mỗi lần MỘT câu có ô tick):**
-  1. Hiếu tự test toàn bộ giao diện & tính năng ở local (`/home/minhhieu/hue_rag/scripts/bat_he_thong.sh`) rồi báo lại chỗ cần chỉnh cuối (nếu có).
-  2. Duyệt bắt đầu dựng bộ `deploy/` mới chuẩn hoá `01 → 05` theo bản thiết kế `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` (`"làm đi"`).
-  3. Chốt có chạy thêm `1` lượt cuối trên bộ câu kín (`*sealed*`, và/hoặc bộ câu mù do 6.2 Sol sinh cho phiên độc lập chấm) + duyệt xoá `10` nhánh `p26-*` Đợt 9 và `stash@{0}`.
+- **Lộ trình phiên mới chờ Hiếu chốt & triển khai (mỗi lần MỘT câu có ô tick):**
+  1. Hiếu tự test toàn bộ bản local (`/home/minhhieu/hue_rag/scripts/bat_he_thong.sh`) → báo nhóm vá lần cuối (nếu có).
+  2. Chốt chạy `1` lượt cuối trên bộ câu kín (`*sealed*`) và gửi đề bài cho **GPT 6.2 Sol** sinh vài bộ câu kín mù mới (Hiếu / phiên độc lập duyệt chỉnh rồi chấm đúng `1` lần).
+  3. Chốt chi tiết & dựng trọn bộ `deploy/` mới `01 → 05` theo `docs/superpowers/specs/2026-11-29-deploy-aws-chuan-hoa-01-05.md` + chạy kiểm đóng gói Docker/Terraform ở máy local (chưa chạy lên AWS khi Hiếu chưa thực thi theo guide).
+  4. Duyệt xoá `10` nhánh `p26-*` Đợt 9 + `stash@{0}` & cập nhật giáo trình cuối.
 - **Gác tới khi User TỰ mở lại (không nhắc):** tín dụng AWS, ngày 5/12, quyền stream Bedrock, **tiền Bedrock**, buổi tự test, **bảo vệ đồ án / trình bày**, Codex thay Claude, giọng nói, 11 quán thiếu giờ / quán ngoài kho, ngắt dòng PPTX, dòng "có thể đã thay đổi". **ĐÃ ĐÓNG HẲN:** thuê GPU fine-tune ảnh (`27/11`), Đợt 5B Google OAuth (`28/11`), Google Cloud Vision (`28/11`), **MCP Server ngoài** (`29/11`).
 - **Chưa hỏi, không tự mở:** giá phòng cụ thể · bổ sung kho loại khác (SĐT…) · vị trí người dùng.
 
