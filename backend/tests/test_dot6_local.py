@@ -220,7 +220,7 @@ def test_default_off_flags_and_tinh_nang_slide_designer_ai():
         assert f"{stage}:" in chat_jsx
     lich_jsx = (REPO_ROOT / "frontend" / "src" / "LichV2.jsx").read_text(encoding="utf-8")
     assert "Tải PowerPoint nhanh" in lich_jsx and "Tải PowerPoint AI (~15–20s)" in lich_jsx
-    assert "/api/lich/pptx?theme=" in lich_jsx
+    assert 'params.set("theme", themeId)' in lich_jsx and "`/api/lich/pptx?${qs}`" in lich_jsx
     for bad in ("CC BY", "Wikimedia", "tac_gia", "giay_phep"):
         assert bad not in lich_jsx
 

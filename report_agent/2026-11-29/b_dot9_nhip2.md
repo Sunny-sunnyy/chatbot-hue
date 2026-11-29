@@ -48,6 +48,7 @@
   - `git diff --check`: sạch.
   - Offline (trong sandbox): `tests/test_dot9_lap_lich_tu_do.py tests/test_dot9_bao_mat_harness.py tests/test_dot9_lich_rev.py tests/test_dot8_chuan_bi.py tests/test_len_lich_dan_trang.py` ⇒ **`112 passed` (15.74s)**.
   - Qdrant `:6335`: `tests/test_b5_lich_trinh.py` ⇒ **`245 passed` (25.30s)**; `-k "not test_health_is_cached_and_ready_after_real_lifespan" tests/test_len_ke_hoach_v2.py tests/test_luu_tru_lich.py tests/test_quan_lich.py tests/test_api_chat.py` ⇒ **`157 passed, 1 deselected` (85.61s)**.
+- **Vá thêm 1 ca test cũ lệch từ Nhịp 1 (#39 — 2026-11-29 17:30 +0700):** `backend/tests/test_dot6_local.py:223` (`test_default_off_flags_and_tinh_nang_slide_designer_ai`) cập nhật khẳng định tĩnh cho khớp `URLSearchParams` (`params.set("theme", themeId)` và `` `/api/lich/pptx?${qs}` ``) ở `frontend/src/LichV2.jsx` ⇒ chạy lại `tests/test_dot6_local.py` đạt **`8 passed` (11.24s)**.
 
 ## 5. Hạn chế / ngoài phạm vi lượt này
 
