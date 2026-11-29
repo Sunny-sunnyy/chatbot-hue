@@ -1795,7 +1795,7 @@ def _chan_doan_viet_lai(citation_error: CitationIntegrityError | None, n_nguon: 
     if msg == "lodging availability without source":
         return (
             "Lưu ý sửa lỗi (bản nháp trước trượt kiểm tình trạng phòng): không khẳng định tình trạng còn/hết phòng, "
-            "chỉ nêu gợi ý vị trí và nhãn chưa kiểm giá, phòng trống."
+            "chỉ nêu gợi ý theo vị trí và hạng sao, đồng thời mời người dùng xem giá và phòng còn trống trên trang đặt phòng."
         )
     if msg == "lodging price without source":
         return (

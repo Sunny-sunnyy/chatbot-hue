@@ -19,7 +19,7 @@ from urllib.parse import quote
 
 MAP_BASE = "https://www.google.com/maps/search/?api=1&query="  # link do code dựng từ toạ độ, chỉ mở khi người dùng bấm
 LOAI = {"quan_an": "quán ăn", "ca_phe": "cà phê"}
-NHAN = {"du_lieu_mo": "dữ liệu mở của thành phố, chưa kiểm", "osm": "từ bản đồ mở, chưa kiểm"}  # kho ⇒ không nhãn (có bài để đọc)
+NHAN = {"du_lieu_mo": "Theo dữ liệu mở của thành phố", "osm": "Theo bản đồ mở"}  # kho ⇒ không nhãn (có bài để đọc)
 NGUON = ("kho", "du_lieu_mo", "osm")
 SO_QUAN = 2
 # "gần" = ≤ 2 km đường chim bay tới điểm: mô phỏng đầu (không giới hạn) có p95 9,3 km (cùng cụm nhưng cụm rộng — phá, biển, lăng xa) ⇒ dòng "ăn gần X"
@@ -165,5 +165,5 @@ def dong_chu(an: list[dict]) -> list[str]:
     for a in an:
         ds = a.get("ghi_chu") or " · ".join(q["ten"] + (f" ({q['nhan']})" if q["nhan"] else "") for q in a["quan"])
         dong.append(f"- Ngày {a['ngay']}, ăn {'trưa' if a['bua'] == 'trua' else 'tối'} gần {a['gan']}: {ds}")
-    dong.append("Gợi ý theo vị trí — chưa kiểm giờ mở cửa, giá; quán có thể đã đổi.")
+    dong.append("Quán gợi ý theo vị trí. Hãy xem giờ mở cửa và giá trước khi đi.")
     return dong

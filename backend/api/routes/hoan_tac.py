@@ -15,7 +15,7 @@ from api.routes.xuat import lich_tu_luu
 router = APIRouter()
 CAU_HOI = "Hoàn tác lần sửa lịch vừa rồi"  # chữ của ô câu hỏi trong lịch sử cuộc (do code đặt — lần bấm nút không có chữ người dùng)
 CAU_DA_HOAN_TAC = "Đã hoàn tác lần sửa «{dong}» — lịch trở lại như trước lần sửa đó."  # dòng của lần sửa đứng trong «…»: nó tả lịch SAU lần sửa ("…nay để trống")
-CAU_KHONG_DUOC = "Không hoàn tác được nữa: lịch đã đổi thêm sau lần sửa đó, hoặc lần sửa đó đã được hoàn tác."
+CAU_KHONG_DUOC = "Lần sửa này không còn hoàn tác được. Bạn có thể sửa tiếp từ lịch hiện tại hoặc mở Lên kế hoạch để xem lịch."
 
 
 class HoanTac(BaseModel):
@@ -38,5 +38,9 @@ def hoan_tac(body: HoanTac, request: Request):
     cau = CAU_DA_HOAN_TAC.format(dong=" ".join(dong))
     store.append(cid, CAU_HOI, "", f"{GHI_CHU_SUA_DAU}{cau}]")
     lich, cau_muc = lich_tu_luu(luu, flags)
+    rev = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
+    if rev:
+        lich["lich_rev"] = rev
     # `lich`: đối tượng lịch như thẻ của một lượt lịch (không `thay_doi`, không `hoan_tac`, số nguồn của mục là null, không dòng dự báo); `cau_muc`: câu tả theo mã mục
-    return {"trang_thai": "da_hoan_tac", "cau": cau, "lich": lich, "cau_muc": cau_muc, "an_toan": luu.get("an_toan")}
+    return {"trang_thai": "da_hoan_tac", "cau": cau, "lich": lich, "cau_muc": cau_muc, "an_toan": luu.get("an_toan"),
+            **({"lich_rev": rev} if rev else {})}

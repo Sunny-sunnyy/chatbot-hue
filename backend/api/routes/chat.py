@@ -212,9 +212,24 @@ def luu_lich_cua_luot(store, conversation_id: str, trace: AnswerTrace, flags: As
         if an_toan:
             luu["an_toan"] = an_toan
         if dong:
-            store.luu_lich(conversation_id, luu, truoc=trace.lich_luu, dong=dong)
+            rev = store.luu_lich(conversation_id, luu, truoc=trace.lich_luu, dong=dong)
         else:
-            store.luu_lich(conversation_id, luu)
+            rev = store.luu_lich(conversation_id, luu)
+        if rev and trace.lich_v2 and isinstance(trace.lich_v2.get("lich"), dict):
+            trace.lich_v2["lich_rev"] = rev
+            trace.lich_v2["lich"]["lich_rev"] = rev
+
+
+def _lich_giao_dien_co_rev(trace: AnswerTrace, flags: AssistantFlags, cau_goc: str) -> dict | None:
+    """Đảm bảo sự kiện `lich_trinh` (và `/api/chat`) trả về luôn mang `lich_rev` ở cả `lich` lẫn cấp ngoài khi là lịch v2."""
+    kq = lich_cho_giao_dien(trace, flags, cau_goc)
+    if kq is not None and kq.get("phien_ban") == 2 and isinstance(kq.get("lich"), dict):
+        v = trace.lich_v2 or {}
+        rev = kq["lich"].get("lich_rev") or v.get("lich_rev")
+        if rev:
+            kq["lich"]["lich_rev"] = rev
+            kq["lich_rev"] = rev
+    return kq
 
 
 def _start_conversation(request: Request, trace: AnswerTrace, metrics: dict, cau: str) -> str | None:
@@ -441,7 +456,7 @@ async def _answer(body: ChatRequest, request: Request, metrics: dict, vet: dict)
         _luu_cache(kho_cache, query, trace, metrics, _flags(state).web_chi_khi_tu_choi)
     return ChatResponse(answer=normalize_citations(trace.answer), sources=_source_responses(trace.cited, _bai_ids(state)), notice=trace.notice,
                         turn_id=_new_turn_id(request, trace, "success"),
-                        lich_trinh=lich_cho_giao_dien(trace, _flags(state), trace.search_query or query),
+                        lich_trinh=_lich_giao_dien_co_rev(trace, _flags(state), trace.search_query or query),
                         luu_tru=luu_tru_cho_giao_dien(trace), web=_web_payload(trace)), conversation_id
 
 
@@ -643,7 +658,7 @@ async def chat_stream(body: ChatRequest, request: Request):
 
         response = StreamingResponse(
             _answer_events(turn, trace, metrics, started, remember, lambda: _new_turn_id(request, trace, metrics["outcome"]),
-                           lambda: lich_cho_giao_dien(trace, _flags(state), cau_goc), _bai_ids(state),
+                           lambda: _lich_giao_dien_co_rev(trace, _flags(state), cau_goc), _bai_ids(state),
                            ghi_vet=lambda: _ghi_vet(state, "chat_stream", metrics, trace, body.query, query),
                            luoi_cuoi=lambda: luoi_cuoi_bao(body.query, trace, _flags(state)),
                            sua_loi=lambda message: loi_bao_luoi_cuoi(body.query, message, _flags(state), trace.history, trace.thoi_tiet_ctx)),

@@ -3,7 +3,7 @@
 Tái sử dụng trực tiếp `llm.luu_tru_lich` (bảng 136 cơ sở lưu trú, deep link 3 sàn Booking/Agoda/Traveloka,
 danh sách tên miền cho phép `ALLOWED_OTA_HOSTS`).
 Bất biến cứng:
-- Luôn kèm đúng `ltl.NHAN`: "Gợi ý theo vị trí và hạng — chưa kiểm giá, phòng trống."
+- Luôn kèm đúng `ltl.NHAN`: "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
 - Tuyệt đối không bịa giá phòng, tình trạng còn phòng hay email.
 """
 from __future__ import annotations
@@ -267,7 +267,7 @@ _MO_TA_CACH_DUNG = (
     "ven_bien_bac (Thuận An, Phá Tam Giang, Đầm Chuồn), ven_bien_nam (Lăng Cô, Chân Mây, Đầm Lập An, Phú Lộc), bat_ky.\n"
     "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
-    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (mặc định 2); luôn giữ nhãn chưa kiểm giá/phòng trống và không bịa giá.\n"
+    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (mặc định 2); luôn giữ nhãn gợi ý theo vị trí và hạng sao (`ltl.NHAN`), không nêu giá phòng và không khẳng định còn phòng.\n"
     'Ví dụ: khu="ven_bien_nam", hang_sao="tat_ca", so_khach=4 | khu="trung_tam", hang_sao="binh_dan", so_khach=2.'
 )
 

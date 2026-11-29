@@ -19,7 +19,7 @@ LICH = {"ngay": [{"ngay": 1, "muc": [
                  {"ngay": 2, "muc": [{"id_muc": "n2-sang-1", "buoi": "sang", "id_diem": "dam_chuon", "ten": "Đầm Chuồn", "gio": "8:00 – 10:30",
                                       "bai_id": "travel/places/Đầm Chuồn.md", "anh": None}]}],
         "an": [{"ngay": 1, "bua": "trua", "gan": "Đại Nội Huế", "quan": [{"ten": "Quán A", "loai": "quán ăn", "nhan": None, "bai_id": "foods/restaurants/a.md"},
-                                                                         {"ten": "Quán B", "loai": "quán ăn", "nhan": "chưa kiểm", "bai_id": None}]}],
+                                                                         {"ten": "Quán B", "loai": "quán ăn", "nhan": "Theo bản đồ mở", "bai_id": None}]}],
         "ghi_chu": [{"ma": "mua_mua", "cau": "Huế đang mùa mưa — nên mang áo mưa"}, {"ma": "gio_goi_y", "cau": "…"}]}
 
 
@@ -98,12 +98,12 @@ def test_khoi_model_rong_thi_la_o_thieu():
 
 def test_muc_an_uong_la_quan_cua_lich_va_doan_chung():
     doan, nguon = st.muc_an_uong(st.dan_y(LICH)[1]["an"])
-    assert doan == [{"nhan": "Bữa trưa — gần Đại Nội Huế", "kieu": "gach", "chu": None, "gach": ["Quán A (quán ăn) [1]", "Quán B (quán ăn) — chưa kiểm"]}]
+    assert doan == [{"nhan": "Bữa trưa — gần Đại Nội Huế", "kieu": "gach", "chu": None, "gach": ["Quán A (quán ăn) [1]", "Quán B (quán ăn) — Theo bản đồ mở"]}]
     assert nguon == [{"id": 1, "title": "Quán A", "bai_id": "foods/restaurants/a.md", "heading_path": [st.MUC_QUAN], "excerpts": []}]
     # bài của quán có dòng địa chỉ / giờ ⇒ code chép kèm vào dòng quán, nguồn mang đúng các dòng đó
     the = thn.Bang((thn.Noi("Quán A", "foods/restaurants/a.md", re.compile("Quán A"), ("Địa chỉ: 12 Lê Lợi, Huế.", "Giờ hoạt động: 06:00 – 14:00."), None, None),))
     doan, nguon = st.muc_an_uong(st.dan_y(LICH)[1]["an"], the)
-    assert doan[0]["gach"][0] == "Quán A (quán ăn) · địa chỉ: 12 Lê Lợi, Huế · giờ: 06:00 – 14:00 [1]" and doan[0]["gach"][1] == "Quán B (quán ăn) — chưa kiểm"
+    assert doan[0]["gach"][0] == "Quán A (quán ăn) · địa chỉ: 12 Lê Lợi, Huế · giờ: 06:00 – 14:00 [1]" and doan[0]["gach"][1] == "Quán B (quán ăn) — Theo bản đồ mở"
     assert nguon[0]["excerpts"] == ["Địa chỉ: 12 Lê Lợi, Huế.", "Giờ hoạt động: 06:00 – 14:00."] and nguon[0]["heading_path"] == [thn.MUC_THE]
     chung = st.doan_chung(LICH, "Câu an toàn bão lũ")
     assert [(d["kieu"], d["chu"]) for d in chung[:2]] == [("an_toan", "Câu an toàn bão lũ"), ("an_toan", "Huế đang mùa mưa — nên mang áo mưa")] and chung[-1]["nhan"] == "Lưu ý chung"
@@ -112,10 +112,10 @@ def test_muc_an_uong_la_quan_cua_lich_va_doan_chung():
 
 def test_tach_ma_chu_gui_ra_khong_con_so_tham_chieu():
     ra = st.tach_ma([{"nhan": "Giờ mở cửa", "kieu": "van", "chu": "07h00 – 17h30. [1]", "gach": None},
-                     {"nhan": "Nên xem", "kieu": "gach", "chu": None, "gach": ["Hồ Lưu Khiêm [3][2]", "Quán B (quán ăn) — chưa kiểm"]},
+                     {"nhan": "Nên xem", "kieu": "gach", "chu": None, "gach": ["Hồ Lưu Khiêm [3][2]", "Quán B (quán ăn) — Theo bản đồ mở"]},
                      {"nhan": "Lưu ý", "kieu": "thieu", "chu": None, "gach": None}])
     assert ra == [{"nhan": "Giờ mở cửa", "kieu": "van", "chu": "07h00 – 17h30.", "so": [1], "gach": None, "gach_so": None},
-                  {"nhan": "Nên xem", "kieu": "gach", "chu": None, "so": [], "gach": ["Hồ Lưu Khiêm", "Quán B (quán ăn) — chưa kiểm"], "gach_so": [[3, 2], []]},
+                  {"nhan": "Nên xem", "kieu": "gach", "chu": None, "so": [], "gach": ["Hồ Lưu Khiêm", "Quán B (quán ăn) — Theo bản đồ mở"], "gach_so": [[3, 2], []]},
                   {"nhan": "Lưu ý", "kieu": "thieu", "chu": None, "so": [], "gach": None, "gach_so": None}]
 
 
