@@ -1,0 +1,19 @@
+# Chép thành `terraform.tfvars` (KHÔNG commit) rồi điền 3 giá trị lấy từ tầng 01:
+#   cd ../../01_nen_tang_va_bi_mat/terraform
+#   terraform output -raw instance_profile_name; echo
+#   terraform output -raw artifact_bucket_name; echo
+#   terraform output -raw ecr_repository_url; echo
+
+instance_profile_name = "DIEN-TEN-HO-SO-GAN-MAY-TANG-01"
+artifact_bucket_name  = "DIEN-TEN-THUNG-S3-TANG-01"
+ecr_repository_url    = "DIEN-URL-ECR-TANG-01"
+
+# Tuỳ chọn (bỏ dấu # nếu muốn đổi):
+# aws_region           = "ap-southeast-1"
+# project_name         = "hue-rag"
+# instance_type        = "t3a.medium"
+# root_volume_gb       = 40
+# swap_gb              = 4
+# ssm_parameter_prefix = "/hue-rag/prod"
+# auto_stop_enabled    = false
+# auto_stop_schedule   = "cron(30 23 * * ? *)"

@@ -205,7 +205,15 @@ def test_preflight_openai_404_vs_429_quota_and_cli_exit_2(capsys):
     assert pf.main(["--profile", "unknown-profile"]) == 2
 
 
-def _seed_local_repo(root, *, with_dist: bool = True, with_deploy: bool = True, manifest: dict | None = None, with_img: bool = True):
+def _seed_local_repo(
+    root,
+    *,
+    with_dist: bool = True,
+    with_deploy: bool = True,
+    deploy_subdir: str = "deploy/docker",
+    manifest: dict | None = None,
+    with_img: bool = True,
+):
     (root / "backend" / "config").mkdir(parents=True, exist_ok=True)
     (root / "backend" / "config" / "settings.yaml").write_text("assistant: {}\n", encoding="utf-8")
     pub_anh = root / "frontend" / "public" / "anh" / "lich"
@@ -218,9 +226,10 @@ def _seed_local_repo(root, *, with_dist: bool = True, with_deploy: bool = True, 
         (root / "frontend" / "dist").mkdir(parents=True, exist_ok=True)
         (root / "frontend" / "dist" / "index.html").write_text("<html></html>", encoding="utf-8")
     if with_deploy:
-        (root / "deploy" / "docker").mkdir(parents=True, exist_ok=True)
-        (root / "deploy" / "docker" / "dong_goi.sh").write_text("#!/bin/sh\n# so_tay ho_so_chu_de use_llm\n", encoding="utf-8")
-        (root / "deploy" / "docker" / "compose.yml").write_text("services:\n  qdrant: {}\n  app: {}\n  caddy: {}\n", encoding="utf-8")
+        target = root / deploy_subdir
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "dong_goi.sh").write_text("#!/bin/sh\n# so_tay ho_so_chu_de use_llm\n", encoding="utf-8")
+        (target / "compose.yml").write_text("services:\n  qdrant: {}\n  app: {}\n  caddy: {}\n", encoding="utf-8")
 
 
 def test_preflight_p1_profiles_and_anh_manifest(tmp_path, monkeypatch):
@@ -249,11 +258,24 @@ def test_preflight_p1_profiles_and_anh_manifest(tmp_path, monkeypatch):
     r_demo = _check(aws_no_dist, "demo-local")
     assert r_demo.status == "DEGRADED" and r_demo.code == "missing_frontend_dist"
 
-    # build-host không cần dist nhưng bắt buộc deploy/docker/dong_goi.sh + compose.yml
+    # build-host không cần dist nhưng bắt buộc dong_goi.sh + compose.yml (fallback deploy/docker)
     r_bh_ok = _check(aws_no_dist, "build-host")
     assert r_bh_ok.status == "OK"
     r_bh_miss = _check(aws_ok, "build-host")
     assert r_bh_miss.status == "BLOCKED" and r_bh_miss.code == "missing_deploy_files"
+
+    # ưu tiên deploy/02_dong_goi_va_day_len/docker/ khi tồn tại (kể cả khi thiếu 1 trong 2 file ở 02)
+    bh_02_ok = tmp_path / "bh_02_ok"
+    _seed_local_repo(bh_02_ok, with_dist=False, with_deploy=True, deploy_subdir="deploy/02_dong_goi_va_day_len/docker")
+    r_02_ok = _check(bh_02_ok, "build-host")
+    assert r_02_ok.status == "OK"
+
+    bh_02_broken = tmp_path / "bh_02_broken"
+    _seed_local_repo(bh_02_broken, with_dist=False, with_deploy=True, deploy_subdir="deploy/docker")
+    (bh_02_broken / "deploy" / "02_dong_goi_va_day_len" / "docker").mkdir(parents=True, exist_ok=True)
+    (bh_02_broken / "deploy" / "02_dong_goi_va_day_len" / "docker" / "dong_goi.sh").write_text("#!/bin/sh\n# so_tay ho_so_chu_de use_llm\n", encoding="utf-8")
+    r_02_broken = _check(bh_02_broken, "build-host")
+    assert r_02_broken.status == "BLOCKED" and r_02_broken.code == "missing_deploy_files"
 
     # sai khoá manifest (`diem` thay vì `anh`) hoặc thiếu file ảnh => BLOCKED
     bad_key = tmp_path / "bad_key"

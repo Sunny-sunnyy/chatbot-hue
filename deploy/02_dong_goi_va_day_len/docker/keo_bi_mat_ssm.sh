@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Kéo bí mật từ AWS Systems Manager Parameter Store (SecureString) xuống máy EC2 và ghi nguyên tử ra /srv/hue/hue.khoa.env (chmod 600).
+# Không bao giờ in giá trị bí mật ra màn hình hay log.
+set +x
+set -euo pipefail
+
+DICH=${1:-/srv/hue/hue.khoa.env}
+PREFIX=${HUE_SSM_PREFIX:-/hue-rag/prod}
+PREFIX=${PREFIX%/}
+REGION=${AWS_DEFAULT_REGION:-${AWS_REGION:-ap-southeast-1}}
+
+install -d -m 0750 "$(dirname "$DICH")"
+TMP=$(mktemp "$(dirname "$DICH")/.hue.khoa.env.XXXXXX")
+chmod 600 "$TMP"
+trap 'rm -f "$TMP"' EXIT
+
+DA_GHI=()
+
+lay_va_ghi() {
+  local ten=$1
+  local bat_buoc=$2
+  local param_name="${PREFIX}/${ten}"
+  local val=""
+
+  if ! val=$(aws ssm get-parameter \
+    --region "$REGION" \
+    --name "$param_name" \
+    --with-decryption \
+    --query 'Parameter.Value' \
+    --output text 2>/dev/null); then
+    if [ "$bat_buoc" = "1" ]; then
+      echo "DỪNG: không đọc được tham số bắt buộc $param_name từ SSM ($REGION)" >&2
+      exit 1
+    fi
+    echo "bỏ qua tham số tuỳ chọn chưa đặt: $param_name"
+    return 0
+  fi
+
+  if [ -z "$val" ] || [ "$val" = "None" ]; then
+    if [ "$bat_buoc" = "1" ]; then
+      echo "DỪNG: tham số bắt buộc $param_name đang rỗng" >&2
+      exit 1
+    fi
+    echo "bỏ qua tham số tuỳ chọn rỗng: $param_name"
+    return 0
+  fi
+
+  case "$val" in
+    *$'\n'*|*$'\r'*)
+      echo "DỪNG: giá trị của $param_name chứa ký tự xuống dòng không hợp lệ cho file env" >&2
+      exit 1
+      ;;
+  esac
+
+  printf '%s=%s\n' "$ten" "$val" >> "$TMP"
+  DA_GHI+=("$ten")
+}
+
+lay_va_ghi "OPENAI_API_KEY" "1"
+lay_va_ghi "SERPER_API_KEY" "0"
+lay_va_ghi "HUE_KHOA_THEO_DOI" "0"
+
+chmod 600 "$TMP"
+mv -f "$TMP" "$DICH"
+echo "ĐÃ GHI $DICH (chmod 600) cho ${#DA_GHI[@]} khoá: ${DA_GHI[*]}"

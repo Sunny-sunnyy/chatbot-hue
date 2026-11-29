@@ -1,0 +1,8 @@
+# Chép thành `terraform.tfvars` rồi sửa giá trị (KHÔNG commit `terraform.tfvars`).
+
+aws_region           = "ap-southeast-1"
+project_name         = "hue-rag"
+alert_email          = "ban@example.com"
+monthly_budget_usd   = 50
+ecr_retain_count     = 3
+ssm_parameter_prefix = "/hue-rag/prod"

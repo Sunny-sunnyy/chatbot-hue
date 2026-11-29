@@ -1,0 +1,12 @@
+# Chép thành `terraform.tfvars` (KHÔNG commit) rồi điền 2 giá trị lấy từ tầng 03 và tầng 01:
+#   terraform -chdir=../../03_mang_va_may_chu/terraform output -raw instance_id; echo
+#   terraform -chdir=../../01_nen_tang_va_bi_mat/terraform output -raw alert_topic_arn; echo
+
+instance_id     = "DIEN-INSTANCE-ID-TANG-03"
+alert_topic_arn = "DIEN-ARN-CHU-DE-SNS-TANG-01"
+
+# Tuỳ chọn:
+# aws_region           = "ap-southeast-1"
+# project_name         = "hue-rag"
+# ssm_parameter_prefix = "/hue-rag/prod"
+# log_retention_days   = 14

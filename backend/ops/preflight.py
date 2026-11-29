@@ -447,8 +447,11 @@ def check_local_assets_and_packaging(settings: dict, profile: str, *, required: 
     if profile == "aws":
         return CheckResult("local_assets", "OK", required, _elapsed_ms(started), None, "assets_and_config_ok")
 
-    dong_goi = REPO_ROOT / "deploy" / "docker" / "dong_goi.sh"
-    compose = REPO_ROOT / "deploy" / "docker" / "compose.yml"
+    docker_dir = REPO_ROOT / "deploy" / "02_dong_goi_va_day_len" / "docker"
+    if not (docker_dir / "dong_goi.sh").is_file() and not (docker_dir / "compose.yml").is_file():
+        docker_dir = REPO_ROOT / "deploy" / "docker"
+    dong_goi = docker_dir / "dong_goi.sh"
+    compose = docker_dir / "compose.yml"
     if profile == "build-host" or dong_goi.is_file() or compose.is_file():
         if not dong_goi.is_file() or not compose.is_file():
             status = "BLOCKED" if profile == "build-host" else "DEGRADED"

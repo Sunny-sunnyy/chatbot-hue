@@ -1,0 +1,207 @@
+# Kiến trúc Deploy AWS `01 → 05`, Chọn Công nghệ & Dự toán Chi phí (`hue_rag`)
+
+- **Cập nhật:** `29/11/2026` (mốc tra cứu giá & đặc tính dịch vụ: `11/2026`, vùng Singapore `ap-southeast-1`)
+- **Trạng thái:** tài liệu thiết kế & giải thích kiến trúc cho bộ `deploy/` mới (`01 → 05`). Nhóm agent chưa tạo tài nguyên AWS nào; người triển khai tự chạy lệnh theo từng guide từ `01` đến `05`.
+- **Đối tượng đọc:** chủ dự án (mới làm quen DevOps/MLOps/LLMOps/AIOps) và giảng viên chấm đồ án tốt nghiệp.
+
+---
+
+## 1. Giải thích DevOps / MLOps / LLMOps / AIOps bằng lời thường & Từ điển thuật ngữ
+
+Nếu bạn mới làm quen mảng triển khai hệ thống AI, bốn chữ *"-Ops"* dưới đây thực chất chỉ là bốn góc nhìn cho cùng một câu hỏi: **"Làm sao đưa ứng dụng từ máy mình lên mạng chạy ổn định, đo được, sửa được, và kiểm soát được tiền?"**
+
+1. **DevOps (Phát triển + Vận hành phần mềm truyền thống):** lo phần đóng gói code thành hộp chạy đồng nhất (`Docker`), dựng máy chủ và mạng bằng file cấu hình (`Terraform`), mở cổng HTTPS an toàn (`Caddy`), xem CPU/RAM/ổ đĩa có khoẻ không (`CloudWatch Agent`).
+2. **MLOps (Vận hành mô hình Học máy truyền thống):** lo dữ liệu tri thức và mô hình nhúng (*embedding*) — đóng gói chỉ mục vector Qdrant thành bản chụp (*snapshot*) kèm mã kiểm băm (`SHA256SUMS`), kiểm tra đúng mô hình `intfloat/multilingual-e5-small` chạy offline ổn định bên trong container mà không lệch phiên bản với lúc lập chỉ mục.
+3. **LLMOps (Vận hành Mô hình Ngôn ngữ Lớn / Trợ lý AI):** phần riêng biệt của ứng dụng dùng LLM như `hue_rag` — làm sao chữ trả lời chảy ra từng nhịp qua **SSE** (*Server-Sent Events*) không bị proxy gom lại, tính được **TTFT** (*Time To First Token* — thời gian chờ tới chữ đầu tiên), đếm được tiền từng câu hỏi (`usd`), tỉ lệ dùng lại bộ đệm prompt (`cached_tokens`), kiểm soát giới hạn lượt gọi để không cháy tiền API, và bảo vệ khoá API.
+4. **AIOps (Dùng tự động hoá & quan sát thông minh để phát hiện sự cố):** thu thập log cấu trúc `chat_metrics`, lọc ra các chỉ số bất thường (lỗi gọi model, lượt bị rào kiểm chứng rút lại, RAM/CPU/Disk vượt ngưỡng) để tự động gửi cảnh báo về email trước khi người dùng kịp phàn nàn.
+
+### Từ điển thuật ngữ tra nhanh
+
+| Thuật ngữ | Nghĩa bằng lời thường | Trong `hue_rag` là gì |
+|---|---|---|
+| **Docker image (Ảnh)** | Bản đóng gói "đóng băng" gồm hệ điều hành gọn, Python, code và giao diện đã dựng sẵn, chạy ở máy nào cũng giống nhau. | `hue-rag-app:<sha>` chứa backend FastAPI, `frontend/dist`, model `e5-small` và `269` bài kho. |
+| **Container (Hộp)** | Một bản đang chạy thật từ ảnh Docker (một ảnh có thể bật thành một hoặc nhiều hộp). | Ba hộp chạy cùng nhau qua Docker Compose: `qdrant`, `app`, `caddy`. |
+| **VPC / Subnet / Security Group** | Mạng riêng ảo trên AWS / dải địa chỉ con trong mạng đó / "bức tường lửa" quy định cổng nào được phép đi vào máy. | VPC riêng, Public Subnet, Security Group chỉ mở cổng `80` (HTTP), `443` (HTTPS + HTTP/3 QUIC) và **khoá hẳn cổng `22` (SSH)**. |
+| **Elastic IP (IP tĩnh)** | Địa chỉ IP công khai cố định gắn vào máy ảo; tắt máy bật lại địa chỉ vẫn không đổi. | Gắn vào EC2 để tên trang `<ip-gach-ngang>.sslip.io` luôn trỏ đúng máy và giữ chứng chỉ HTTPS. |
+| **IAM Role / Instance Profile** | "Thẻ quyền" gắn thẳng vào máy chủ AWS để máy tự xin khoá tạm dùng các dịch vụ AWS được phép, không cần chép khoá AWS dài hạn lên đĩa. | Vai của EC2 chỉ được đọc thùng S3 chứa snapshot, kéo ảnh từ ECR, ghi log/chỉ số CloudWatch, đọc tham số SSM và nhận phiên Session Manager. |
+| **SSM Session Manager** | Cách mở cửa sổ dòng lệnh vào máy EC2 thông qua AWS (kèm kiểm soát quyền IAM), không cần mở cổng SSH `22` ra internet. | Dùng lệnh `aws ssm start-session` từ máy cá nhân để vào máy chủ bảo trì. |
+| **SSM Parameter Store** | Kho lưu cấu hình và bí mật có mã hoá của AWS; cấp Standard miễn phí hoàn toàn (`$0`). | Cất 3 chuỗi bí mật `/hue-rag/prod/OPENAI_API_KEY`, `/hue-rag/prod/SERPER_API_KEY`, `/hue-rag/prod/HUE_KHOA_THEO_DOI`. |
+| **Amazon ECR Private** | Kho chứa ảnh Docker riêng tư trên AWS (cùng vùng `ap-southeast-1` kéo ảnh về EC2 miễn phí lưu lượng). | Kho lưu các phiên bản ảnh `hue-rag-app:<sha>`, lùi bản hỏng trong ~30 giây. |
+| **Terraform & `terraform.tfstate`** | Công cụ mô tả hạ tầng AWS bằng file code (IaC); file `.tfstate` là "sổ ghi nhớ" của Terraform xem nó đã tạo những gì. | Chia làm 3 tầng độc lập (`01`, `03`, `04`), mỗi tầng có file state riêng để dựng/phá sạch không vướng nhau. |
+| **SSE (Server-Sent Events)** | Kiểu truyền dữ liệu một chiều liên tục từ máy chủ xuống trình duyệt để chữ AI hiện dần từng cụm thay vì đợi xong cả bài. | Đường `/api/chat/stream`; bắt buộc Caddy đặt `flush_interval -1` và **không nén** để chữ ra ngay. |
+| **HTTP/3 (QUIC) & `zstd`/`gzip`** | Giao thức web thế hệ mới chạy trên UDP cổng `443` (giảm nghẽn khi tải nhiều tài nguyên song song) + thuật toán nén file tĩnh (`zstd` nhanh và gọn hơn `gzip`). | Caddy `2.11.7` tự bật HTTP/3 qua UDP `443` và nén trang/JS/CSS bằng `zstd gzip` (loại trừ các luồng SSE). |
+| **TTFT & `p50` / `p95`** | **TTFT**: thời gian từ lúc bấm gửi tới khi chữ đầu tiên hiện ra (`first_text_ms`). **`p50` / `p95`**: 50% hoặc 95% số lượt nhanh hơn ngưỡng đó. | Xem trực tiếp qua 5 câu truy vấn mẫu trong CloudWatch Logs Insights. |
+| **Embedding & Hybrid Search (RRF)** | Đổi câu chữ thành dãy số (`dense` vector 384 chiều) để tìm theo nghĩa, kết hợp tìm khớp từ khoá (`sparse` BM25) rồi trộn hạng (**RRF**). | Mô hình `intfloat/multilingual-e5-small` + BM25 tìm trong `9.540` đoạn của Qdrant, lấy `10` đoạn tốt nhất. |
+| **Prompt Cache (`cached_tokens`)** | Phần lời dặn và ngữ cảnh lặp lại được OpenAI lưu tạm phía máy chủ để các lượt kế đọc lại với giá rẻ hơn `90%` (`$0,01` vs `$0,10` / 1M token). | Theo dõi qua trường `cached_tokens` trên mỗi dòng `chat_metrics`. |
+
+---
+
+## 2. Chân dung kỹ thuật thật của `hue_rag` & Ràng buộc kiến trúc
+
+Mọi lựa chọn hạ tầng AWS trong bộ `deploy/` đều xuất phát từ số đo thực tế trên mã nguồn hiện hành (không chọn công nghệ theo phong trào):
+
+1. **Kho tri thức tĩnh, gọn nhẹ:** `269` bài viết Markdown (`~14 MB`) đã nạp thành **`9.540` điểm vector** trong Qdrant (tìm kiếm lai `dense` `384` chiều `intfloat/multilingual-e5-small` + `sparse` BM25 tiếng Việt, gộp RRF). Container Qdrant đo thực tế tốn **`222 MiB` RAM** (giới hạn an toàn `mem_limit: 768m`).
+2. **Giao diện tĩnh tự host gọn:** toàn bộ `frontend/dist/` (gồm `269` ảnh Khám phá, `47` ảnh lịch, `70` ảnh cơ sở lưu trú) nặng **`17 MB`**, được phục vụ trực tiếp từ hộp `app` qua `Caddy`.
+3. **Lõi ứng dụng Python (`backend/`):** FastAPI + BM25 + `e5-small` chạy CPU (`HF_HUB_OFFLINE=1` đóng sẵn trong ảnh Docker) + `OpenAI Agents SDK` + `python-pptx`, đo thực tế tốn **`1.021 MiB` RAM** (`mem_limit: 2g`). Đã tích hợp `PerLoopSemaphore(2)` cho giải mã ảnh và xuất PowerPoint để giữ ổn định RAM.
+4. **76 tính năng mở / 9 tính năng tắt (`backend/config/settings.yaml`):** sinh câu trả lời mặc định qua OpenAI `gpt-6-luna` (`provider: openai`), có cổng kiểm `python -m ops.preflight --profile aws --strict-demo --json` kiểm tra đủ `7` hạng mục (OpenAI, Qdrant `9.540` điểm, Serper nếu bật, Open-Meteo, NCHMF, OSM tiles, cùng `frontend/dist` & bảng ảnh).
+5. **Hai ràng buộc kiến trúc sống còn của bản local hiện tại:**
+   - **Phát chữ liên tục qua SSE:** một lượt chat nhiều ý hoặc lập lịch có thể giữ kết nối mở vài chục giây; proxy phía trước không được cắt sớm ở ngưỡng 30s/120s và không được gom bộ đệm nén.
+   - **Trạng thái phiên nằm trong RAM của đúng `1` tiến trình FastAPI (`--workers = 1`):** lịch sử hội thoại (`30` phút), `CanonicalItinerary` đang chỉnh sửa, phiên bản lịch `lich_rev`, và bộ đếm giới hạn lượt nằm trong bộ nhớ tiến trình. Nếu chạy nhiều worker hoặc tách serverless không trạng thái (Lambda) mà chưa chuyển toàn bộ trạng thái ra Redis/DynamoDB, tính năng hỏi nối tiếp và sửa lịch sẽ hỏng ngay.
+6. **Bối cảnh ngân sách & lịch trình của chủ dự án:**
+   - Tài khoản AWS mới có **`$100 USD` tín dụng** (dự phòng nâng được `140–160 USD` nếu cần, nhưng cấu hình này chỉ tiêu hết **khoảng 2/3 gói `$100`**).
+   - Thời gian mở liên tục 24/7 dự kiến **tối đa ~45 ngày (`01/12/2026 → bảo vệ 12/01/2027`)**, ưu tiên trang luôn sẵn sàng cho giảng viên chấm điểm, dễ thao tác từng bước, và phá sạch 100% sau khi bảo vệ xong.
+
+---
+
+## 3. Sơ đồ kiến trúc tổng thể & Dòng phụ thuộc `01 → 05`
+
+```text
+Người dùng / Giảng viên (Trình duyệt)
+   │  HTTPS / HTTP3 QUIC (TCP 80, TCP/UDP 443)
+   ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ VPC Public Subnet — Security Group (chỉ mở 80, 443; CẤM cổng 22 SSH)    │
+│ ┌─────────────────────────────────────────────────────────────────────┐ │
+│ │ EC2 t3a.medium (x86_64, 2 vCPU, 4 GB RAM, Swap 4 GB, EBS 40 GB gp3) │ │
+│ │  ┌─────────────┐    HTTP :8000    ┌──────────────┐    ┌───────────┐ │ │
+│ │  │ Caddy 2.11  │ ───────────────► │  app (1.02G) │ ─► │ Qdrant    │ │ │
+│ │  │ zstd/gzip   │   (không đệm)    │  FastAPI +   │    │ (222 MiB) │ │ │
+│ │  │ flush -1    │                  │  e5-small +  │    │ 9.540 đ.  │ │ │
+│ │  └─────────────┘                  │  frontend    │    └───────────┘ │ │
+│ │         │                         └──────┬───────┘                  │ │
+│ │         │ (chỉ gửi log cấu trúc)         │ ./logs/application.log   │ │
+│ │         ▼                                ▼                          │ │
+│ │  [CloudWatch Agent] ──► Amazon CloudWatch Logs / Metrics / Alarms   │ │
+│ └─────────┬──────────────────────────────┬─────────────────┬──────────┘ │
+└───────────┼──────────────────────────────┼─────────────────┼────────────┘
+            │ HTTPS                        │ IAM Role        │ IAM Role
+            ▼                              ▼                 ▼
+     OpenAI API                    Amazon ECR Private   Amazon S3 (snapshot)
+    (`gpt-6-luna`)                + SSM Parameter Store + SNS Email Alerts
+```
+
+### Kiến trúc phân tầng Terraform & Thứ tự chạy (`01 → 05`)
+
+Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi phụ thuộc vòng hoặc lỡ tay phá nhầm kho dữ liệu khi chỉ muốn tắt máy ảo), bộ `deploy/` chia thành **5 bước tuần tự** với **3 file state Terraform độc lập**:
+
+| Khối | Thư mục | Loại | Vai trò & Trạng thái chi phí |
+|---|---|---|---|
+| **01** | `01_nen_tang_va_bi_mat/` | Terraform (State 1) + IAM | Dựng 1 lần gần `$0`: IAM policy hẹp, S3 bucket snapshot, ECR Private repo, SNS topic + AWS Budgets, và nơi người dùng tự nạp 3 tham số SSM (`SecureString`). |
+| **02** | `02_dong_goi_va_day_len/` | Docker + Script local | Build ảnh `linux/amd64` sạch từ đúng 1 commit trên máy local, test trọn gói (`thu_o_may.sh`), đẩy ảnh lên ECR Private, chụp `qdrant.snapshot` + kiểm băm đẩy lên S3. |
+| **03** | `03_mang_va_may_chu/` | Terraform (State 2) | **Bắt đầu tính tiền giờ EC2 + IP tĩnh + EBS:** VPC, Subnet, Security Group, Elastic IP, EC2 `t3a.medium`/`t3a.large`, SSM Session Manager, và lịch tự dừng ban đêm EventBridge Scheduler (tắt/bật qua công tắc). |
+| **04** | `04_giam_sat_va_quan_sat/` | Terraform (State 3) | Lớp quan sát Production: CloudWatch Log Group (`/hue-rag/prod/application`), Metric Filters rút số đo từ `chat_metrics`, CloudWatch Dashboard (`hue-rag-overview`), Alarms (EC2 status, RAM, Disk, lỗi app) nối tới SNS của tầng `01`. |
+| **05** | `05_van_hanh_va_pha_sach/` | Hướng dẫn + Script kiểm sạch | Dừng/bật máy, đổi `t3a.medium` ↔ `t3a.large`, nâng cấp/lùi bản qua ECR trong 30 giây, khoá mật khẩu Caddy, và **phá sạch theo thứ tự ngược bắt buộc `04 → 03 → rỗng S3 & ECR → 01`**. |
+
+> **Lý do tách 3 state thay vì dùng `-target` hay Terraform workspaces:**
+> - Tầng `01` giữ thứ bền vững (ECR repo, S3 snapshot, email cảnh báo đã bấm xác nhận).
+> - Tầng `03` chứa máy ảo tính tiền theo giờ: bạn có thể phá riêng `03` (sau khi phá `04`) khi nghỉ dài ngày mà vẫn giữ nguyên gói ảnh/snapshot ở `01`.
+> - Tầng `04` có thể bật/tắt hoặc chỉnh sửa bảng Dashboard/Alarms độc lập mà không bao giờ đụng chạm hay vô tình khởi động lại máy chủ EC2 ở tầng `03`.
+
+---
+
+## 4. So sánh lựa chọn công nghệ cho TỪNG khâu (mốc `11/2026`, vùng `ap-southeast-1`)
+
+*(Đơn giá dưới đây tham chiếu giá công khai vùng Singapore `ap-southeast-1` kiểm chứng tháng `11/2026`; các hạng mục phụ thuộc dung lượng thực tế được đánh dấu **[ước tham khảo]**).*
+
+### Khâu 1 — Kho dữ liệu & Nạp chỉ mục (`ingestion`)
+- **Chọn:** Đóng gói offline trên máy local → tạo `qdrant.snapshot` + `SHA256SUMS` → tải lên **Amazon S3** riêng tư (chặn truy cập công khai, mã hoá SSE-S3, tự huỷ mảnh upload dở sau 3 ngày).
+- **Đối chiếu & loại:** **SQS + AWS Lambda ingestion** (chỉ phù hợp khi có người dùng đẩy tài liệu mới liên tục 24/7; kho `hue_rag` có `269` bài tĩnh, nạp 1 lần hết vài phút).
+- **Đánh đổi:** Muốn thêm bài mới vào kho trên AWS phải chạy đóng gói lại snapshot ở local rồi nạp lên S3/EC2 — nhưng đổi lại kiểm soát được chất lượng tìm kiếm và khớp 100% mã băm `SHA256` với ảnh ứng dụng.
+
+### Khâu 2 — Lưu trữ & Tìm kiếm Vector (`9.540` điểm, `dense + sparse + RRF`)
+| Phương án | Chi phí tại `ap-southeast-1` | Độ trễ truy vấn | Mức độ phù hợp với `hue_rag` |
+|---|---|---|---|
+| **Qdrant container gắn EBS `gp3` (CHỌN)** | Đã nằm trong máy EC2; EBS `gp3` `~$0,096/GB-tháng` (40 GB `~$3,84/tháng`), sẵn `3.000 IOPS` & `125 MB/s` miễn phí. | **`< 10 ms`** (gọi qua mạng Docker nội bộ `http://qdrant:6333`). | **Khớp 100%:** giữ nguyên tìm kiếm lai `dense` + `sparse` BM25 tiếng Việt + trộn RRF đã đo qua 9 đợt. |
+| **Amazon S3 Vectors** *(GA `12/2025`, có tại `ap-southeast-1`)* | Lưu trữ thấp (`~$0,02–0,07/GB-tháng`), truy vấn `~$2,50–2,70 / 1 triệu lượt`. | `~100 ms` (thường xuyên) tới `< 1s` (ít truy vấn). | **Loại cho quy mô hiện tại:** rất tốt cho kho hàng chục triệu vector phi tập trung, nhưng `hue_rag` chỉ có `9.540` điểm và một câu hỏi nhiều ý gọi tìm `3–6` lần (sẽ đội tổng độ trễ), đồng thời buộc viết lại adapter ghép `sparse` BM25 và đo lại từ đầu bộ Golden `158`. |
+| **Amazon Aurora PostgreSQL `pgvector`** | Serverless v2 tính theo ACU (`~$0,12–0,15+/ACU-giờ` ở châu Á) + lưu trữ/I/O, thực tế tối thiểu `~$40+/tháng`. | `~5–20 ms`. | **Loại:** quá đắt cho ngân sách `$100` và buộc bỏ Qdrant để viết lại tầng retrieval. |
+| **Qdrant Cloud** | Gói miễn phí `1 GB` RAM không đủ an toàn nếu tăng tải; gói trả phí từ `~$25+/tháng` trở lên + độ trễ đi ra ngoài internet. | `~20–60 ms` qua mạng ngoài. | **Loại:** tốn thêm một tài khoản ngoài AWS và không tận dụng được `$100` tín dụng AWS. |
+| **ECS + EFS cho Qdrant** | EFS trả theo GB (~`$0,30+/GB-tháng`), chia sẻ qua NFS. | Chậm hơn ổ khối cục bộ. | **Loại:** Qdrant dùng cơ chế ánh xạ bộ nhớ (`mmap`), chạy trên NFS mạng (EFS) dễ nghẽn I/O hơn ổ khối EBS `gp3`. |
+
+### Khâu 3 — Embedding câu hỏi (`intfloat/multilingual-e5-small`)
+- **Chọn:** Chạy CPU trực tiếp bên trong container `app` (`HF_HUB_OFFLINE=1`, tải sẵn lúc build Docker) → **`$0`**, độ trễ vài chục mili-giây.
+- **Đối chiếu & loại:** **Amazon SageMaker Endpoint** (tốn **[ước]** `$35–50/tháng` để treo một model chỉ ~130 MB và thêm một chặng gọi mạng vô ích).
+
+### Khâu 4 — Máy chủ chạy ứng dụng, Agent & Luồng SSE
+| Phương án | Chi phí tại `ap-southeast-1` | Giới hạn kỹ thuật quyết định | Kết luận |
+|---|---|---|---|
+| **EC2 `t3a.medium` (`2 vCPU, 4 GB`) + biến nâng `t3a.large` (`8 GB`) (CHỌN)** | **`$0,0472/giờ`** (`t3a.medium` ~`$34,46/tháng` 24/7) / **`$0,0944/giờ`** (`t3a.large`). | Chạy đủ 3 hộp Docker (`qdrant` + `app` + `caddy`) trên 1 máy `x86_64`, giữ nguyên trạng thái RAM 1 worker, không giới hạn thời gian SSE. | **Chọn:** rẻ, khớp kiến trúc local 100%, đổi `medium` ↔ `large` chỉ mất 1 dòng `terraform.tfvars`. |
+| **ECS Fargate + ALB** | Fargate (`~$0,0505/vCPU-h` + `$0,0055/GB-h`) + **ALB cố định `~$18,40/tháng`** (chưa kể NAT Gateway nếu subnet kín). | Phức tạp khi gộp Qdrant dùng ổ khối bền vững, ALB tốn phí cứng hàng tháng. | **Loại:** đội chi phí cố định và kéo dài thời gian sửa/gỡ lỗi trước ngày bảo vệ. |
+| **AWS App Runner** | `$0,064/vCPU-h` + `$0,007/GB-h` (đã chuyển sang chế độ bảo trì với khách mới, AWS khuyến nghị sang ECS Express Mode). | **Chặn cứng `120 giây/request`** (rủi ro cắt luồng SSE/xuất hồ sơ dài) và không chạy kèm hộp Qdrant cùng máy. | **Loại.** |
+| **AWS Lambda** | `$0,20 / 1M request` + `$0,00001667 / GB-s`. | **Cold start nặng** khi nạp `torch + e5-small`, không giữ được lịch sử/lịch đang sửa trong RAM, không chứa Qdrant. | **Loại.** |
+| **EC2 `t4g` (ARM Graviton)** | Rẻ hơn ~20% so với `t3a`. | Máy dựng local là `x86_64` (`amd64`), cross-build Docker `arm64` chậm và dễ lệch wheel Python CPU. | **Loại:** giữ `x86_64` để tránh lỗi ngầm khi gấp rút bảo vệ. |
+
+- **Đánh đổi của chọn EC2 đơn:** Dừng/bật/nâng cấp máy sẽ làm mất các cuộc trò chuyện và lịch đang mở trong RAM (phải nói rõ khi demo, tránh khởi động lại giữa giờ chấm). Ngoài ra, dòng `t3a` dùng cơ chế *CPU credits* (`standard`): nếu gửi hàng loạt câu liên tục trong thời gian dài, cần theo dõi chỉ số `CPUCreditBalance` trên Dashboard `hue-rag-overview` (tụt sát `0` thì AWS bóp CPU về mức nền — lúc đó nâng lên `t3a.large` tuần bảo vệ là xử lý dứt điểm).
+
+### Khâu 5 — Kho chứa ảnh Docker (`Container Registry`)
+- **Chọn:** **Amazon ECR Private** (`$0,10/GB-tháng`; kéo ảnh từ ECR về EC2 trong cùng vùng `ap-southeast-1` là **`$0`** lưu lượng), bật tự động quét lỗ hổng lúc đẩy ảnh (`scan_on_push = true`) và chính sách tự dọn ảnh cũ (`lifecycle policy`).
+- **Đối chiếu & loại:** Nén ảnh thành `app_<sha>.tar.gz` (~1 GB) đẩy lên S3 rồi giải nén tay `docker load` (như bản thiết kế cũ).
+- **Lý do nâng cấp:** Ảnh Docker của `hue_rag` chứa 11 file bảng dữ liệu riêng tư nên không được đẩy lên Docker Hub công khai; dùng ECR Private vừa bảo mật vừa chuyên nghiệp chuẩn Production (`docker pull` nhanh, đổi bản/lùi bản bằng tag SHA trong ~30 giây, không phải giữ file `.tar.gz` cồng kềnh).
+
+### Khâu 6 — Quản lý bí mật & Khoá API
+- **Chọn:** **AWS Systems Manager (SSM) Parameter Store (`SecureString`, cấp Standard — MIỄN PHÍ `$0`)** lưu `/hue-rag/prod/OPENAI_API_KEY`, `/hue-rag/prod/SERPER_API_KEY`, `/hue-rag/prod/HUE_KHOA_THEO_DOI`. Người triển khai nạp tay qua AWS CLI sau khi chạy tầng `01`; máy EC2 tự tải về file `hue.khoa.env` (quyền `600`) lúc bật nhờ IAM Role — **không lưu bí mật trong code, trong ảnh Docker, hay trong `terraform.tfstate`**.
+- **Đối chiếu & loại:** **AWS Secrets Manager** (`$0,40/bí mật/tháng` + phí API; thế mạnh là tự động xoay mật khẩu cơ sở dữ liệu RDS — tính năng mà khoá API OpenAI không dùng được). Với `3` bí mật, SSM Parameter Store tiết kiệm `~$1,20/tháng` và giữ chi phí tầng `01` ở mức `$0`.
+
+### Khâu 7 — Mạng, HTTPS, Proxy cửa vào & Tài nguyên tĩnh
+- **Chọn:** VPC + 1 Public Subnet + Security Group (chỉ mở `80/443`, cấm `22`) + Elastic IP + SSM Session Manager + **Caddy `2.11.7`**.
+- **Vì sao dùng Caddy thay Nginx + Certbot hay S3 + CloudFront:**
+  1. **Tự động xin & gia hạn chứng chỉ HTTPS (Let's Encrypt)** mà không cần cài thêm cronjob Certbot; tên trang dùng `<ip-gach-ngang>.sslip.io` khi chưa mua tên miền riêng (lưu ý giới hạn 5 chứng chỉ/tuần cùng tên miền nếu dựng/phá liên tục với tên miền riêng).
+  2. **Hỗ trợ sẵn HTTP/3 (QUIC) qua UDP `443`**, giảm nghẽn khi trình duyệt tải đồng thời CSS/JS/ảnh bản đồ và giữ kết nối SSE chat.
+  3. **Nén thông minh + không đệm SSE:** Caddy bật `encode zstd gzip` cho trang/JS/CSS nhưng loại trừ `@nen not path /api/chat/stream /api/so_tay /api/ho_so` và đặt `flush_interval -1` ở `reverse_proxy` — đảm bảo chữ stream ra trình duyệt từng nhịp ngay lập tức.
+  4. **Không tách S3 + CloudFront** cho `17 MB` giao diện lúc này để tránh phát sinh lỗi CORS, cấu hình 2 tên miền và bước xoá cache CloudFront mỗi lần cập nhật giao diện trước ngày bảo vệ.
+
+### Khâu 8 — Giám sát, Quan sát (`Observability`) & An toàn chi phí
+| Công cụ | Chi phí (`ap-southeast-1`, 11/2026) | Lý do chọn / loại |
+|---|---|---|
+| **CloudWatch Agent + Metric Filters + Logs Insights + Dashboard + Alarms + SNS + Budgets (CHỌN)** | **Trong Free Tier hàng tháng:** `5 GB` log (nhận + lưu + quét), `10` custom metrics, `3` dashboard đầu (tối đa 50 metric), `10` alarms chuẩn = **`$0`** nếu dùng gọn; vượt Free Tier: `~$0,50/GB` log nạp, `$0,005/GB` Insights quét, `$0,30/metric`, `$0,10/alarm`. | Tận dụng ngân sách `$100` để có bảng điều khiển CloudWatch thật trên AWS Console khi trình bày hội đồng; đo đủ cả **hệ thống** (RAM, Disk, CPU credit) lẫn **LLMOps** (TTFT, `p95`, USD OpenAI, tỉ lệ trúng cache, lỗi) mà không cần dựng thêm container tốn RAM trên `t3a.medium`. |
+| **Prometheus + Grafana tự host** | Tốn thêm `~300–500 MB RAM` trên EC2 (hoặc thuê Amazon Managed Grafana tính phí theo người dùng). | **Loại:** làm chật RAM `4 GB` của `t3a.medium` đang chạy `app` + `qdrant` và tăng khối lượng cấu hình bảo trì. |
+| **Langfuse / Arize Phoenix** | Cloud miễn phí giới hạn lượt (gửi prompt người dùng ra bên thứ ba) hoặc tự host cần thêm PostgreSQL/ClickHouse (rất nặng RAM). | **Loại:** `hue_rag` đã tự ghi log cấu trúc `chat_metrics` không chứa nội dung chữ người dùng hay IP; đẩy qua CloudWatch Logs Insights đáp ứng đủ nhu cầu quan sát an toàn riêng tư mà không tốn thêm máy chủ hay gửi dữ liệu ra ngoài. |
+
+---
+
+## 5. Tối ưu Tốc độ, Chi phí & Quan sát trong thiết kế
+
+1. **Tối ưu tốc độ cảm nhận của người dùng:**
+   - Giữ Qdrant ngay trên cùng máy EC2 (`< 10 ms`) vì mỗi tin nhiều ý gọi tìm kiếm `3–6` vòng.
+   - Caddy nén `zstd`/`gzip` cho tài nguyên tĩnh (`Cache-Control: immutable` 1 năm cho `/static/assets/*` có hash, 1 ngày cho `/static/anh/*`), mở HTTP/3 (UDP `443`), và tắt đệm (`flush_interval -1`) + tắt nén cho SSE để giữ TTFT sát bản local.
+   - Giới hạn song song giải mã ảnh / xuất PPTX bằng `PerLoopSemaphore(2)` trong code để không làm treo vòng lặp SSE khi nhiều người bấm cùng lúc.
+2. **Tối ưu chi phí trong trần `$100 USD`:**
+   - SSM Parameter Store Standard (`$0`), CloudWatch nằm gọn trong Free Tier (`3` dashboard, `< 5 GB` log, `< 10` custom metric/alarm), kéo ảnh ECR cùng vùng (`$0`).
+   - File `dong_goi.sh` tự động ép tắt các tính năng ngốn nhiều token dài (`so_tay: false`, `ho_so_chu_de: false` nếu không đặt `HUE_MO_SO_TAY_HO_SO=1`, và luôn ép `slide_designer_cfg.use_llm: false`) trên bản deploy.
+   - Trần lượt theo IP (`HUE_LUOT_MOI_NGAY=50`) và toàn máy (`HUE_LUOT_TONG_MOI_NGAY=500`) đứng chặn trước API OpenAI; phía OpenAI đặt thêm **trần cứng tháng (`Enforce a hard limit`)** và tắt tự nạp tiền.
+   - Hỗ trợ EventBridge Scheduler tự dừng máy lúc `23:30` giờ Việt Nam (`auto_stop_enabled = false` mặc định để phục vụ 24/7, bật `true` chỉ bằng 1 biến).
+3. **Tối ưu quan sát mà giữ riêng tư:**
+   - Chỉ đẩy lên CloudWatch các dòng log `/srv/hue/logs/application.log` (chứa `chat_metrics` JSON không chữ người dùng, không IP) vào Log Group `/hue-rag/prod/application` cùng thông số OS (CPU, RAM, Swap, Disk `/`) từ CloudWatch Agent (`cw_agent_config.json` nạp qua `/hue-rag/prod/cloudwatch-agent-config`).
+   - Lưu giữ log `14` ngày (`log_retention_days = 14`), tổng hợp trực tiếp qua `6` Metric Filters (`HueRag/LLMOps`), `5` Alarms nối SNS và Dashboard `hue-rag-overview`.
+
+---
+
+## 6. Dự toán chi phí 45 ngày (`01/12/2026 → 12/01/2027`, `ap-southeast-1`)
+
+Kịch bản dự toán dưới đây tính cho trường hợp **bật máy 24/7 liên tục suốt 45 ngày (`1.080` giờ)** để sẵn sàng phục vụ bất kỳ lúc nào giảng viên mở link chấm điểm:
+
+| Hạng mục | Đơn giá tham chiếu (`ap-southeast-1`, `11/2026`) | Cách tính 45 ngày | Thành tiền ước tính |
+|---|---|---|---|
+| **EC2 `t3a.medium` (`2 vCPU, 4 GB`)** | `$0,0472 / giờ` | `1.080 giờ × $0,0472` | **`~$50,98 USD`** |
+| **Ổ đĩa EBS `40 GB gp3`** | `~$0,096 / GB-tháng` (`~$3,84 / tháng`) | `1,5 tháng × $3,84` | **`~$5,76 USD`** |
+| **Elastic IP (IPv4 công khai)** | `$0,005 / giờ` (tính cả lúc tắt máy) | `1.080 giờ × $0,005` | **`~$5,40 USD`** |
+| **ECR Private (`~3–4 GB`), S3 snapshot (`~1 GB`), CloudWatch, SNS, Budgets, SSM Standard** | ECR `$0,10/GB-tháng`, S3 `$0,025/GB-tháng`, SSM `$0`, CloudWatch phần lớn trong Free Tier | **[ước tham khảo]** lưu trữ + log/query phát sinh nhẹ | **`~$2,00 – $5,00 USD`** |
+| **TỔNG CỘNG (45 ngày 24/7)** | | | **`~$64 – $68 USD`** |
+
+- **Khoảng dư an toàn trong gói `$100 USD` tín dụng AWS:** còn dư **`~$32 – $36 USD`** để thoải mái diễn tập dựng/phá thử 1–2 lần và nâng tạm máy lên **`t3a.large` (`8 GB RAM`, `$0,0944/giờ`, tăng thêm `~$0,0472/giờ` ≈ `+$1,13/ngày`)** trong tuần lễ chấm điểm/bảo vệ.
+- **Nếu tắt máy ban đêm hoặc giữa các tuần không chấm:** chi phí EC2 giảm tỷ lệ thuận theo số giờ bật (khi dừng máy chỉ còn tiền EBS + Elastic IP khoảng **`~$7,44/tháng`**, cộng vài xu lưu trữ S3/ECR).
+- **Chi phí gọi model (`gpt-6-luna` của OpenAI):** trả riêng ở tài khoản OpenAI (không trừ vào tín dụng `$100` của AWS), rất rẻ (~`$0,0004 – $0,002 USD/câu`).
+
+---
+
+## 7. Giải thích giữ ẩn ghi nguồn OpenStreetMap trên bản đồ (`attributionControl: false`)
+
+Trên cả hai màn hình bản đồ (`frontend/src/BanDoLich.jsx` dòng `14` và `frontend/src/TrangBanDo.jsx` dùng chung `TUY_CHON_BAN_DO`), hệ thống đang giữ thiết lập:
+
+```javascript
+export const TUY_CHON_BAN_DO = { scrollWheelZoom: false, dragging: !L.Browser.mobile, attributionControl: false };
+```
+
+và không hiển thị dòng chữ ghi công tác giả/giấy phép trên ảnh bài viết/lịch.
+
+- **Lý do giữ nguyên trên bản deploy AWS này:** theo xác nhận trực tiếp của chủ dự án lúc `20:19 29/11/2026`, bản deploy lên AWS chỉ phục vụ **trình bày đồ án tốt nghiệp với giảng viên**, tuyệt đối **không thương mại hoá và không phát triển công khai đại chúng** (cũng có thể khoá mật khẩu `basic_auth` trên Caddy chỉ cấp cho giảng viên khi chấm).
+- **Lưu ý khi chuyển sang mở công khai thật sau này:** theo điều khoản sử dụng ô bản đồ của OpenStreetMap, nếu sản phẩm được mở rộng phục vụ công chúng hoặc thương mại, cần bật lại `attributionControl: true` trước khi phát hành công khai.
