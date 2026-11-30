@@ -1,14 +1,24 @@
 """Cờ `len_lich_dan_trang` (20/11) — câu nhờ lập lịch nhiều ngày gõ trong ô chat ⇒ code nối một dòng trỏ sang trang Lên kế hoạch.
-Hàm thuần + chỗ gắn ở `set_notice`; không model, không mạng, không Qdrant. Câu trong test tự đặt (không phải câu bộ đo).
+Hàm thuần + chỗ gắn ở `set_notice`, `_before_model`, `_merge_spec`; không model, không mạng, không Qdrant. Câu trong test tự đặt (không phải câu bộ đo).
 Đây KHÔNG phải bằng chứng trên câu trả lời thật — phần đó là bộ dò độc lập + một lượt thật qua giao diện."""
+import asyncio
 import dataclasses
+import itertools
+import json
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from openai.types.responses import Response, ResponseCompletedEvent, ResponseCreatedEvent, ResponseTextDeltaEvent
 
-from llm.assistant import AnswerTrace, AssistantFlags, set_notice
-from llm.full_corpus_prompt import INSUFFICIENT_ANSWER
+from core.schema import RetrievedDocument
+from llm import tra_web as tw
+from llm.assistant import (AnswerTrace, AssistantFlags, answer_turn, answer_turn_stream, answer_turn_stream_parallel,
+                           set_notice)
+from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, ROUTER_INSTRUCTIONS
+from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from llm.len_lich import CAU_DAN_TRANG, TEN_TRANG, nho_len_lich
-from retrieval.full_corpus_context import PackedSource
+from retrieval.full_corpus_context import PackedContext, PackedSource
 
 PHAI_NHAN = [
     "lên lịch giúp mình 2 ngày ở Huế",
@@ -84,6 +94,143 @@ def test_set_notice_adds_the_pointer_and_keeps_the_answer():
 
 
 def test_turn_not_marked_or_itinerary_turn_gets_no_pointer():
-    for trace in (_trace(), _trace(nho_len_lich=True, bieu_mau=True), _trace(nho_len_lich=True, lich_v2={"lich": {}}), _trace(nho_len_lich=True, lich={"x": 1})):
+    for trace in (_trace(), _trace(nho_len_lich=True, bieu_mau=True), _trace(nho_len_lich=True, lich_v2={"lich": {}}),
+                  _trace(nho_len_lich=True, lich={"x": 1}), _trace(nho_len_lich=True, emergency_by="router")):
         set_notice(trace, BAT)
         assert CAU_DAN_TRANG not in (trace.notice or "")
+
+
+class _FakeRetrieval:
+    def search(self, query: str, **kw):
+        doc = RetrievedDocument(
+            id="c1",
+            score=0.9,
+            text="Đại Nội Huế mở cửa hằng ngày đón khách tham quan.",
+            metadata={"title": "Đại Nội Huế", "heading_path": ("Tổng quan",), "relative_path": "travel/places/dai_noi.md"},
+        )
+        return SimpleNamespace(documents=[doc], trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+
+class _FakeContextBuilder:
+    def build(self, query, docs, today=None, instructions=None, history=(), **kw):
+        src = PackedSource(
+            id=1,
+            title="Đại Nội Huế",
+            heading_path=("Tổng quan",),
+            excerpts=("Đại Nội Huế mở cửa hằng ngày đón khách tham quan.",),
+            source="travel/places/dai_noi.md",
+        )
+        return PackedContext(text="[Nguồn 1]\nĐại Nội Huế mở cửa hằng ngày.", sources=(src,), input_tokens=50, document_ids=("c1",))
+
+
+class _ScriptedResponses:
+    _ids = itertools.count(1)
+    _usage = {"input_tokens": 50, "output_tokens": 10, "total_tokens": 60,
+              "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
+              "output_tokens_details": {"reasoning_tokens": 0}}
+
+    def __init__(self, route: str, router_delay: float = 0.0):
+        self.route = route
+        self.router_delay = router_delay
+
+    async def create(self, **kwargs):
+        instructions = str(kwargs.get("instructions", ""))
+        is_router = instructions.startswith(ROUTER_INSTRUCTIONS[:80])
+        if is_router:
+            if self.router_delay:
+                await asyncio.sleep(self.router_delay)
+            payload = {"route": self.route}
+        else:
+            payload = {"answer": INSUFFICIENT_ANSWER}
+        msg = {
+            "type": "message",
+            "id": f"msg_{next(self._ids)}",
+            "role": "assistant",
+            "status": "completed",
+            "content": [{"type": "output_text", "text": json.dumps(payload, ensure_ascii=False), "annotations": []}],
+        }
+        response = Response.model_validate({
+            "id": f"resp_{next(self._ids)}",
+            "created_at": 0,
+            "model": "probe",
+            "object": "response",
+            "output": [msg],
+            "parallel_tool_calls": False,
+            "tool_choice": "auto",
+            "tools": [],
+            "usage": self._usage,
+            "status": "completed",
+        })
+        if not kwargs.get("stream"):
+            return response
+
+        async def events():
+            yield ResponseCreatedEvent.model_validate({"type": "response.created", "response": response.model_dump(), "sequence_number": 0})
+            yield ResponseTextDeltaEvent.model_validate({
+                "type": "response.output_text.delta",
+                "item_id": msg["id"],
+                "output_index": 0,
+                "content_index": 0,
+                "delta": msg["content"][0]["text"],
+                "sequence_number": 1,
+                "logprobs": [],
+            })
+            yield ResponseCompletedEvent.model_validate({"type": "response.completed", "response": response.model_dump(), "sequence_number": 2})
+
+        return events()
+
+
+class _FakeClient:
+    def __init__(self, responses):
+        self.responses = responses
+
+
+def _fake_web(calls: list):
+    def handler(request: httpx.Request):
+        calls.append(request)
+        return httpx.Response(200, json={"organic": []})
+
+    return lambda cau: tw.tim_web(cau, api_key="test-key", timeout=5, transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize("mode", ["turn", "stream", "parallel"])
+@pytest.mark.parametrize("route,expect_emergency", [("khan_cap", True), ("tro_ly_hue", False)])
+def test_emergency_by_router_blocks_planning_notice_and_web_gate_across_paths(mode, route, expect_emergency):
+    query = "Bạn lên lịch trình Huế 3 ngày cho gia đình mình. Người nhà bị tai nạn chảy máu nhiều, giờ cần gọi ai?"
+    flags = AssistantFlags(
+        router=True,
+        tim_them=True,
+        tra_web=True,
+        lich_trinh_bieu_mau=True,
+        bang_lich=object(),
+        len_lich_dan_trang=True,
+        may_have_changed_notice=False,
+        song_song_tra_loi=(mode == "parallel"),
+    )
+    gen = OpenAIFullCorpusGenerator(
+        client=_FakeClient(_ScriptedResponses(route=route, router_delay=(0.05 if mode == "parallel" else 0.0))),
+        model="probe",
+    )
+    trace = AnswerTrace()
+    web_calls: list = []
+    tim_web = _fake_web(web_calls)
+
+    async def run_one():
+        if mode == "turn":
+            await answer_turn(query, _FakeRetrieval(), _FakeContextBuilder(), gen, trace, flags, None, tim_web)
+        elif mode == "stream":
+            _ = [e async for e in answer_turn_stream(query, _FakeRetrieval(), _FakeContextBuilder(), gen, trace, flags, None, tim_web)]
+        else:
+            _ = [e async for e in answer_turn_stream_parallel(query, _FakeRetrieval(), _FakeContextBuilder(), gen, trace, flags, None, tim_web)]
+
+    asyncio.run(run_one())
+    if expect_emergency:
+        assert trace.emergency_by == "router"
+        assert trace.nho_len_lich is False
+        assert CAU_DAN_TRANG not in (trace.notice or "")
+        assert trace.web is None and web_calls == []
+    else:
+        assert trace.emergency_by is None
+        assert trace.nho_len_lich is True
+        assert CAU_DAN_TRANG in (trace.notice or "")
+        assert trace.web is not None and len(web_calls) == 1

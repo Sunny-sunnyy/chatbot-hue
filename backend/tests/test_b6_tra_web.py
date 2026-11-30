@@ -157,6 +157,8 @@ def test_lodging_section_has_no_money_even_if_in_snippet():
     (refused(answer=f"{INSUFFICIENT_ANSWER} Nhưng có thể [1]."), WEB, False),  # trả lời một phần ⇒ kho thắng
     (refused(fixed_outcome="max_turns"), WEB, False),
     (refused(route="tro_chuyen"), WEB, False),
+    (refused(emergency_by="router"), WEB, False),                      # khẩn cấp không tự mở tra web
+    (refused(emergency_by=None), WEB, True),                           # không khẩn cấp giữ hành vi cũ
     (refused(lich={"khung": {}}), WEB, False),
     (refused(truong={}), WEB, False),                                  # lượt ghép từ nút (D8)
     (refused(clarify={"loai": "lich_trinh"}), WEB, False),

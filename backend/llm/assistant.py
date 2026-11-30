@@ -2032,6 +2032,7 @@ def set_notice(trace: AnswerTrace, flags: AssistantFlags) -> None:
     Khoảng cách (16/11): câu trả lời TRÍCH nguồn khoảng cách mà chữ model không nhắc "kẹt xe" ⇒ code nối câu ghi chú của nguồn vào dòng cố định —
     ghi chú là phần bắt buộc đi cùng số ước, model bỏ nó ở ~35 % câu (đếm 4 lượt đo: 33 / 52 câu có), cả đường công cụ lẫn đường tính sẵn."""
     dong = []
+    trace.luu_y_nguon = None
     # cờ `liet_ke_bai`: câu trả lời trích nguồn "mục lục" ⇒ bài nào của mục lục đó CÓ TÊN trong câu trả lời được coi như bài đã trích khi xét hai dòng ghi chú
     # dưới (rỗng khi cờ tắt / không trích mục lục ⇒ `notice` y như trước)
     tra_loi = (trace.answer or "").casefold()
@@ -2058,12 +2059,11 @@ def set_notice(trace: AnswerTrace, flags: AssistantFlags) -> None:
                                                            or any(bai.rel.startswith(NOTICE_SOURCE_PREFIXES) for bai in bai_neu)):
         dong.append(MAY_HAVE_CHANGED_NOTICE)
     # câu nhờ lập lịch nhiều ngày ở lượt hỏi đáp thường (kể cả khi kho không trả lời được) ⇒ trỏ sang trang Lên kế hoạch; đứng CUỐI dòng ghi chú
-    if trace.nho_len_lich and not trace.bieu_mau and trace.lich is None and trace.lich_v2 is None:
+    if trace.nho_len_lich and trace.emergency_by is None and not trace.bieu_mau and trace.lich is None and trace.lich_v2 is None:
         dong.append(CAU_DAN_TRANG)
     if trace.goi_y_luu_tru and gylt.NHAN not in (trace.answer or "") and gylt.NHAN not in " ".join(dong):
         dong.append(gylt.NHAN)
-    if dong:
-        trace.notice = " ".join(dong)
+    trace.notice = " ".join(dong) if dong else None
 
 
 def _nguon_lich_dang_co(trace: AnswerTrace, bang: "lt2.BangV2") -> str:
@@ -2087,7 +2087,7 @@ async def _before_model(query: str, retrieval_service, context_builder, generato
     trace.nhieu_y = flags.cau_nhieu_y and (so_y_gpt6(query) if flags.dinh_tuyen_gpt6 else so_y(query)) >= 2
     trace.lam_thay = nho_lam_thay(query) if flags.noi_that_lam_thay else None
     trace.xin_danh_sach = query if flags.danh_sach_noi_that and xin_danh_sach(query) else None
-    trace.nho_len_lich = flags.len_lich_dan_trang and flags.lich_trinh_bieu_mau and nho_len_lich(query)
+    trace.nho_len_lich = flags.len_lich_dan_trang and flags.lich_trinh_bieu_mau and nho_len_lich(query) and trace.emergency_by is None
     if flags.lan_tim_dau == "v2":
         if generator is None:
             raise GeneratorNotReadyError("generator is not ready")
@@ -2576,6 +2576,7 @@ def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web) -> bool:
     không lỗi công cụ, không hỏi lại ∧ tuyến `tro_ly_hue` (khẩn cấp / ngoài phạm vi / trò chuyện không mở) ∧ chưa tra ∧ lượt không có lịch ∧
     không phải lượt ghép từ nút (D8) ∧ cờ bật ∧ nơi gọi có hàm tra (bộ đánh giá không truyền ⇒ không tra)."""
     return (flags.tra_web and tim_web is not None and trace.web is None and trace.route == ROUTE_TRO_LY_HUE
+            and trace.emergency_by is None
             and trace.fixed_outcome in (None, "refusal_no_sources") and trace.citation_error is None and trace.tool_error is None
             and trace.clarify is None and trace.lich is None and trace.truong is None
             and ((trace.answer or "").strip() == INSUFFICIENT_ANSWER
@@ -3309,7 +3310,7 @@ async def _answer_core(query: str, retrieval_service, context_builder, generator
             while (event := await queue.get()) is not _SPEC_END:
                 yield event
             await task  # lỗi của (ii) đi ra nguyên kiểu như đường cũ
-            _merge_spec(trace, spec, recorder)
+            _merge_spec(trace, spec, recorder, flags)
             merged = True
             async for event in _web_stream(query, generator, trace, flags, tim_web):  # B6: sau khi gộp (tuyến đã chắc là `tro_ly_hue`)
                 yield event
@@ -3330,7 +3331,7 @@ async def _answer_core(query: str, retrieval_service, context_builder, generator
         with anyio.CancelScope(shield=True):
             await asyncio.gather(task, return_exceptions=True)  # (ii) tự ghi `llm_calls` + đọc nốt trong `finally` của nó; lỗi của (ii) bị bỏ (D3)
         if keep and not merged:  # lỗi / ngắt trước khi gộp xong ⇒ gộp ở đây như trước B6
-            _merge_spec(trace, spec, recorder)
+            _merge_spec(trace, spec, recorder, flags)
         elif not keep:
             usd = sum(call["usd"] for call in spec.llm_calls)
             trace.n_tra_loi_bo, trace.bo_huy_giua = 1, not finished_before_route
@@ -3339,13 +3340,18 @@ async def _answer_core(query: str, retrieval_service, context_builder, generator
             trace.usd_bo = usd
 
 
-def _merge_spec(trace: AnswerTrace, spec: AnswerTrace, recorder) -> None:
+def _merge_spec(trace: AnswerTrace, spec: AnswerTrace, recorder, flags: AssistantFlags | None = None) -> None:
     """Tuyến `tro_ly_hue` ⇒ trace chính nhận mọi thứ (ii) đã làm; giữ phần định tuyến của trace chính; `llm_calls` = định tuyến rồi trả lời."""
     keep_own = {"route", "route_error", "routing_ms", "emergency_by", "llm_calls", "sua", *ROUTE_INPUTS}  # `sua`: số đếm lần hiểu ý sửa lịch
     vet_rieng = trace.vet
     for item in dataclasses.fields(AnswerTrace):
         if item.name not in keep_own:
             setattr(trace, item.name, getattr(spec, item.name))
+    if trace.emergency_by is not None:
+        # nhánh chạy song song `spec` chạy khi chưa biết `emergency_by="router"` ⇒ bỏ `nho_len_lich` và dựng lại `notice`
+        trace.nho_len_lich = False
+        if flags is not None:
+            set_notice(trace, flags)
     trace.vet = {**spec.vet, **vet_rieng}
     if "tim" in spec.vet and "tim" in vet_rieng:  # hai nhánh đều có lần tìm ⇒ nối, không ghi đè (review B m-1)
         trace.vet["tim"] = vet_rieng["tim"] + spec.vet["tim"]
