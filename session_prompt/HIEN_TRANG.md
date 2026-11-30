@@ -82,4 +82,4 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 ## 6–7. Nhật ký & Cách giữ trang này
 
-Nhật ký trong ngày: `session_prompt/CURRENT_HANDOFF.md` & `report_agent/2026-11-29/TONG_HOP.md` (cũ hơn: `session_prompt/archive/`). Giữ trang này `< 24.000 B`, cập nhật mục 4 ngay khi có quyết định mới (có giờ `date`).
+Nhật ký trong ngày: `session_prompt/CURRENT_HANDOFF.md` & `report_agent/2026-11-30/TONG_HOP.md` (cũ hơn: `report_agent/2026-11-29/` & `session_prompt/archive/`). Giữ trang này `< 24.000 B`, cập nhật mục 4 ngay khi có quyết định mới (có giờ `date`).

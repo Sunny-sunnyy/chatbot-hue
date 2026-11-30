@@ -1,0 +1,67 @@
+# Tổng hợp đợt `30/11/2026` — Vá 2 vòng `deploy/ 01–05` & `A-12` sau soát GPT 6.2 Sol
+
+**Thời gian:** `08:12 – 09:45 30/11/2026` (giờ `date`)
+**Điều phối:** Session A (`agy` CLI + `/swarm` gồm `deploy-infra`, `deploy-docs`, `backend`, `verifier`, `monitor`)
+**Phạm vi:** Chốt 2 câu còn treo từ tối `29/11`, vá trọn bộ `P0-1..P0-5` + `P1` cho `deploy/ 01–05` và lỗi `A-12` trong `backend/llm/assistant.py` (Vòng 1), soạn đề bài & tiếp nhận soát vòng 2 từ GPT 6.2 Sol, vá tiếp các điểm thực tế vòng 2 (Vòng 2), và mở việc soạn tài liệu hướng dẫn test End-to-End toàn dự án (`guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`). Bộ B niêm phong (`35` ca / `60` lượt) vẫn giữ nguyên chưa mở.
+
+---
+
+## 1. Quyết định chủ dự án đã chốt sáng `30/11/2026`
+
+1. **`P0-1` Gói tài khoản AWS `$100`:** Hiếu xác nhận trực tiếp trên AWS Console tài khoản mới là **gói trả phí (`Paid plan`)** → giữ nguyên cấu hình `t3a.medium` / `t3a.large`, đồng thời bổ sung `aws_account_id` + `allowed_account_ids` vào cả 3 tầng Terraform `01`, `03`, `04`.
+2. **`P0-5` Chính sách mật khẩu cửa vào trang web AWS:** Hiếu chốt **mặc định bật 1 mật khẩu chung ở cửa vào bảo vệ toàn bộ trang web hue_rag** (lưu ngoài thư mục gói nâng cấp tại `/srv/hue/config/auth.caddy`), kèm sẵn **hướng dẫn thao tác ~1 phút gỡ mật khẩu mở cửa tự do sát ngày demo và bật khoá lại khi cần** (Guide 6 mục `3.6`).
+
+---
+
+## 2. Các mốc đã `--squash` lên `main` (`0 USD`)
+
+1. **Vòng 1 — Vá trọn `P0-1..P0-5` + `P1` deploy (`9dd1c863`) & vá `A-12` (`9ad1c283`):**
+   - `main @ 9dd1c863` (`34` file `deploy/`, gộp `--squash` từ `p27-fix-deploy-infra` @ `81e90a84` + `p27-fix-deploy-docs` @ `27409f6e`): tách `hue-rag-bootstrap-policy.json` khỏi `hue-rag-deploy-policy.json`, thêm `aws_account_id` & `allowed_account_ids`, sửa dấu `'` thành `ACME` tại `03/main.tf:105`, dùng `templatefile` render `cw_agent_config.json.tftpl` + thêm widget `EC2 CPUCreditBalance (Standard)`, thiết lập `/srv/hue/config/auth.caddy` + `Cache-Control: private` + keepalive `60s`/`75s`, sửa `dong_goi.sh` (`yaml.safe_load`), `dung_anh.sh` (smoke không mạng), `day_ecr.sh` (`describe-image-scan-findings` theo `imageDigest` + S3 manifest), `kiem_tra_sach_tai_nguyen.sh`, và đồng bộ Guide `0–7` (`aws ssm start-session`, `--base-url http://127.0.0.1:8000`, `aws logs test-metric-filter`, mục `3.6` tắt/bật mật khẩu 1 phút).
+   - `main @ 9ad1c283` (`3` file `backend/`, gộp `--squash` từ `p27-fix-bo-a` @ `c457bde6`): thêm `trace.emergency_by is None` vào `_before_model`, `web_gate_open`, `set_notice`, và xử lý đường chạy song song `spec` trong `_merge_spec`, kèm unit test khoá cả 3 đường (`turn`, `stream`, `parallel`).
+   - `main @ e01031e6`: cập nhật hiện trạng và sổ việc sau Vòng 1.
+
+2. **Soát vòng 2 với GPT 6.2 Sol (`09:04 – 09:22 30/11/2026`):**
+   - Đề bài: `gửi chatgpt/2026-11-30/DE_BAI_6_2_SOL_SOAT_VONG_2_DEPLOY.md`.
+   - Kết quả: `gửi chatgpt/2026-11-30/KET_QUA_6_2_SOL_SOAT_VONG_2_DEPLOY.md` (**`GO sau khi vá P0`**) — xác nhận phần lõi đã sạch (`ACME`, `OpenDataChannel`, định dạng thời gian CWAgent, keepalive `60s/75s`, Frontend tương thích Basic Auth), đồng thời chỉ ra các lỗi thực tế mới để vá ở Vòng 2.
+
+3. **Vòng 2 — Đóng các điểm thực tế sau soát 6.2 Sol (`24552ed8` & `1f59ab97`):**
+   - `main @ 24552ed8` (`12` file `deploy/`, gộp `--squash` từ `p27-fix2-deploy-infra` @ `94cb9747` + `p27-fix2-deploy-docs` @ `f7f65057`):
+     - `Caddyfile`: đưa `import /etc/caddy/auth.caddy` lên đầu khối `route { ... }` kèm `handle_errors 401` (`Cache-Control: no-store`) để phản hồi `401` không dính `immutable`.
+     - `day_ecr.sh`: thêm tuỳ chọn `--chi-s3` (resume S3 bỏ qua `docker push` tránh vướng `IMMUTABLE`) và tách cột findings bằng `IFS=$'\t'`.
+     - `kiem_tra_sach_tai_nguyen.sh`: hỗ trợ `EXPECTED_ACCOUNT_ID`, bọc lỗi `sts get-caller-identity`, ưu tiên thoát `2` (`UNKNOWN`) trước `1` (`CON_SOT`).
+     - `hue-rag-deploy-policy.json`: bổ sung `ec2:DeleteVolume` (`ap-southeast-1`) cho lệnh dọn EBS sót.
+     - Guide `0, 2, 4, 5, 6, 7`: bỏ `env | grep '^AWS_'` thay bằng `unset` + `compgen -v AWS_`, tạo `auth.caddy` fail-closed qua tệp tạm `chmod 600` + `curl -u "$AUTH_USER"`, sửa Guide 6 mục `3.6` chịu chạy mở demo 2 lần (`khoá → mở → mở lại → khoá` kiểm `401 → 200 → 200 → 401`) + bọc `( set -euo pipefail; ... )`, mở rộng cổng `aws logs test-metric-filter` Guide 5 đủ 3 mã lỗi thật + `exit 1` khi lệch + sửa Query 5 + `systemctl disable --now` khi dừng CW Agent + `describe-volumes` sau phá `03`.
+   - `main @ 1f59ab97` (`6` file `backend/`, gộp `--squash` từ `p27-fix2-bo-a` @ `f9f2a2e2`):
+     - `assistant.py`: giữ `emergency_by` qua `_co_the_thu_lap_lich` và nhánh chạy lại trong `answer_turn_stream_parallel` (lượt kế tiếp vẫn tạo `AnswerTrace()` mới sạch).
+     - `lap_lich_tu_do.py`: bổ sung 7 cụm dấu hiệu cấp tính (`méo miệng`, `yếu nửa người`, `đau ngực`, `khó thở`, `ngất xỉu`, `co giật`, `bất tỉnh`).
+     - `cache_tra_loi.py`: loại mọi trace có `trace.emergency_by is not None` khỏi cache trả lời.
+   - `main @ 02305bf8`: cập nhật hiện trạng, sổ việc và đẩy `origin/main`.
+
+---
+
+## 3. Bằng chứng kiểm chứng trực tiếp trên `main` (`0 USD`)
+
+- **Kiểm tra trực tiếp sau gộp Vòng 2 (`main @ 1f59ab97`):**
+  - `find deploy -name '*.sh' -print0 | xargs -0 -n1 bash -n` → `BASH_N_OK`
+  - `terraform fmt -check -recursive deploy/` → `TF_FMT_OK`
+  - `cd /home/minhhieu/hue_rag/backend && uv run --offline --no-sync python -m pytest tests/test_len_lich_dan_trang.py tests/test_dot9_lap_lich_tu_do.py tests/test_dot9_preflight.py tests/test_so_vet.py tests/test_noi_dong_tam_ngung.py tests/test_luoi_cuoi_bao.py -q` → **`151 passed, 1 warning in 17.13s`**
+- **Kiểm tra bổ sung của `@verifier` trên 3 nhánh Vòng 2 trước khi gộp (`v_review_deploy_vong1_vong2.md`):**
+  - Mô phỏng Bash trích đúng khối lệnh Guide 6 mục `3.6`: `khoá → mở → mở lại → khoá` giữ nguyên hash trong `auth.caddy.khoa` (`GUIDE6_3_6_SEQUENCE_OK`, thiếu backup thoát `1`).
+  - Mô phỏng cô lập `kiem_tra_sach_tai_nguyen.sh`: `sts-fail → 2`, `wrong-account → 1`, `mixed → 2`, `only-sot → 1`, `clean → 0` (5/5 PASS).
+  - Mô phỏng `day_ecr.sh --chi-s3` với `description` nhiều từ & tệp ngoài `SHA256SUMS`: parse đúng, bỏ qua `docker`, upload đúng manifest với `--no-follow-symlinks`.
+  - `test_cache_tra_loi.py` (offline `-k`, bỏ 5 ca Qdrant) → `21 passed, 5 deselected`; `test_b6_tra_web.py` (offline `-k`, bỏ 13 ca Qdrant) → `157 passed, 13 deselected`.
+- **Chưa kiểm (ranh giới máy/sandbox):** `docker build`, `caddy validate` trên container thật, `terraform validate`/`plan`/`apply`/`destroy`, `aws logs test-metric-filter` trên AWS thật, và 18 ca pytest phụ thuộc Qdrant `:6335`.
+
+---
+
+## 4. Việc đang mở tiếp & Bước kế
+
+- **Đang chạy trong `/swarm`:** `@deploy-docs` soạn hướng dẫn test End-to-End đầy đủ toàn dự án tại `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (nhánh `p27-e2e-test-guide`) và `@verifier` đối chiếu trực tiếp với mã nguồn `frontend/src/` & `backend/` trước khi gộp lên `main`.
+- **Bước kế của Hiếu:** tự test local qua `scripts/bat_he_thong.sh` → vá gọn lần cuối (nếu có) → chấm **Bộ B niêm phong** đúng `1` lần → bật Docker Desktop dựng/thử ảnh local (`02`) → chạy AWS `01 → 05` → cập nhật giáo trình cuối & dọn nhánh.
+
+---
+
+## 5. Danh sách báo cáo trong `report_agent/2026-11-30/`
+
+- `TONG_HOP.md` — Báo cáo tổng hợp ngày `30/11/2026`.
+- `v_review_deploy_vong1_vong2.md` — Biên bản kiểm chéo độc lập của `@verifier` cho cả Vòng 1 (`9dd1c863` + `9ad1c283`) và Vòng 2 (`24552ed8` + `1f59ab97`).
