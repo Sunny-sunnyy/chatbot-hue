@@ -120,7 +120,7 @@ def test_answer_citing_only_the_date_source_passes_citation_check(deps):
     def kich_ban(n, kw):
         if n == 1:
             return [ngay_call("am", 1, 1, 2027)]
-        so = re.findall(r"\[Nguồn (\d+)\]\nTiêu đề: Lịch hệ thống", json.dumps(kw, ensure_ascii=False, default=str).replace("\\n", "\n"))
+        so = re.findall(rf"\[Nguồn (\d+)\]\nTiêu đề: {re.escape(nl.TIEU_DE_NGUON)}", json.dumps(kw, ensure_ascii=False, default=str).replace("\\n", "\n"))
         return [answer(f"Mùng 1 Tết năm 2027 là thứ Bảy, 06/02/2027 dương lịch [{so[-1]}].")]
 
     trace, _ = chay(deps, "Mùng 1 Tết năm sau là thứ mấy?", generator(kich_ban), BAT)
@@ -240,7 +240,7 @@ def test_stream_turn_calling_date_tool_has_no_search_status_and_passes_citation(
     def kich_ban(n, kw):
         if n == 1:
             return [ngay_call("am", 1, 1, 2027)]
-        so = re.findall(r"\[Nguồn (\d+)\]\nTiêu đề: Lịch hệ thống", json.dumps(kw, ensure_ascii=False, default=str).replace("\\n", "\n"))
+        so = re.findall(rf"\[Nguồn (\d+)\]\nTiêu đề: {re.escape(nl.TIEU_DE_NGUON)}", json.dumps(kw, ensure_ascii=False, default=str).replace("\\n", "\n"))
         return [answer(f"Mùng 1 Tết năm 2027 là thứ Bảy, 06/02/2027 [{so[-1]}].")]
 
     trace, events = chay(deps, "Mùng 1 Tết năm sau là thứ mấy?", generator(kich_ban), BAT, stream=True)
@@ -339,7 +339,7 @@ def test_first_model_call_already_has_the_date_source(deps, cau, history, co_lic
 
     def kich_ban(n, kw):
         gui.append(_chu_gui(kw))
-        so = re.findall(r"\[Nguồn (\d+)\]\nTiêu đề: Lịch hệ thống", gui[-1])
+        so = re.findall(rf"\[Nguồn (\d+)\]\nTiêu đề: {re.escape(nl.TIEU_DE_NGUON)}", gui[-1])
         return [answer(f"Hôm nay là ngày âm như nguồn [{so[-1]}]." if so else "Mình chưa rõ.")]
 
     trace, _ = chay(deps, cau, generator(kich_ban), BAT, history, stream)

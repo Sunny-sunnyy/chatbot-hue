@@ -27,7 +27,7 @@ NHOM = {
     "ve": ("travel/tickets/", "vé"),
 }
 TAT_CA = "tat_ca"
-TIEU_DE_NGUON = "Mục lục kho tư liệu"
+TIEU_DE_NGUON = "Danh mục tổng hợp Huế"
 NGUON_SOURCE = "he-thong-muc-luc"  # `source` của nguồn — không phải một bài kho (không `bai_id`)
 TOI_DA_DONG = 40          # số bài tối đa trong một kết quả; nhiều hơn ⇒ dòng "còn k bài nữa"
 TOI_DA_CUM_TU = 3

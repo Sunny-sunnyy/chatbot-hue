@@ -279,6 +279,6 @@ def lich_san(cau: str, ngu_canh: str, now: dt.datetime | None = None) -> tuple[l
 
 
 # Nguồn trong sổ nguồn (review plan M-2): câu trả lời chỉ có ngày (không đoạn kho) vẫn phải có [n] để qua bộ kiểm citation — như nguồn thời tiết
-TIEU_DE_NGUON = "Lịch hệ thống — tính theo giờ Việt Nam"
+TIEU_DE_NGUON = "Lịch dương – âm (giờ Việt Nam)"
 MUC_NGUON = "Ngày và âm lịch Việt Nam"
 NGUON_SOURCE = "he-thong-lich"  # `source` của nguồn — không thuộc tiền tố H4c, không phải bài kho (không `bai_id`)

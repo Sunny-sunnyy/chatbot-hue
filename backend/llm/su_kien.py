@@ -15,7 +15,7 @@ from pathlib import Path
 
 from llm import ngay_lich as nl
 
-TIEU_DE_NGUON = "Lễ hội và hoạt động theo ngày — code tra từ các bài của kho"
+TIEU_DE_NGUON = "Lịch lễ hội & hoạt động theo ngày"
 MUC_NGUON = "Lễ hội có ngày hằng năm và hoạt động lặp theo tuần"
 NGUON_SOURCE = "he-thong-su-kien"  # `source` của nguồn — không phải bài kho (không `bai_id`)
 KHOANG_TOI_DA = 62  # ngày; khoảng hỏi dài hơn ⇒ không tra (danh sách sẽ thành "cả năm")

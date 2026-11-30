@@ -199,7 +199,7 @@ async def answer_v2(query: str, retrieval_service, context_builder, generator, t
         trace.lich_v2["loi_model"] = type(exc).__name__
     finally:
         trace.generation_ms = elapsed_ms(started)
-        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE)
+        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
     cau, loi = lt2.chon_cau(flags.bang_lich_v2, trace.lich_v2["lich"], tu_model)
     da_ghi: set[str] = set()
     for x in tu_model:  # `chon_cau` lấy phần tử ĐẦU của mỗi id ⇒ ghi đúng câu đó
@@ -269,7 +269,7 @@ async def stream_v2(query: str, retrieval_service, context_builder, generator, t
         trace.lich_v2["loi_model"] = type(exc).__name__
     finally:
         trace.generation_ms = elapsed_ms(started)
-        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE)
+        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
         if stream_live:  # rời vòng đọc khi luồng còn sống (hết giờ, ngắt, lỗi của code mình) ⇒ huỷ + đọc nốt trong vùng che có hạn giờ
             result.cancel()
             with anyio.CancelScope(shield=True):
@@ -324,7 +324,7 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         except GenerationError:
             ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = [], [], 0, 0, False, []
         finally:
-            record_llm_calls(trace, call_log.calls, "sua_lich")
+            record_llm_calls(trace, call_log.calls, "sua_lich", chi_tiet=getattr(call_log, "chi_tiet", None))
         # cờ `sua_lich_doi_cho_code`: model CHỈ trả "chưa hỗ trợ" ⇒ code đọc câu "dời hai điểm"; đọc được ⇒ áp hai lần dời thay cho câu cố định
         doc_cau = sl.doi_buoi_tu_cau(bang, luu, query) if flags.sua_lich_doi_cho_code and cht and not hanh_dong and not bi_chan else []
         if doc_cau:

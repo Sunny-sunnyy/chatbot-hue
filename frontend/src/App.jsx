@@ -260,7 +260,19 @@ export default function App() {
         {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} hoiAnh={!!route.hoiAnh} />}
       </main>
 
-      {!onTroLy && <footer className="ft"><div className="khung">{TEN_DAY_DU} — đồ án tốt nghiệp. Trả lời từ kho tư liệu về Huế, có thể sai. <a href="#/gioi-thieu">Giới thiệu</a></div></footer>}
+      {!onTroLy && (
+        <footer className="ft">
+          <div className="khung ft-in">
+            <span>{TEN_DAY_DU}</span>
+            <nav className="ft-nav" aria-label="Liên kết chân trang">
+              <a href="#/kham-pha">Khám phá</a>
+              <a href="#/ban-do">Bản đồ</a>
+              <a href="#/cho-o">Chỗ ở</a>
+              <a href="#/gioi-thieu">Giới thiệu</a>
+            </nav>
+          </div>
+        </footer>
+      )}
 
       {!onTroLy && !panelOpen && (
         <button ref={noiRef} type="button" className="noi" aria-expanded="false" aria-controls="khung-tro-ly" onClick={moKhungChat}>

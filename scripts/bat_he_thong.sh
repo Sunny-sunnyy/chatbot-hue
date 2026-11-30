@@ -19,7 +19,26 @@ CONG=8010
 QDRANT=http://127.0.0.1:6335
 BAN_GHI=data/full_corpus_builds/hue_full_corpus_7a2_e5_small_384.json   # bản ghi dựng chỉ mục: tên collection + số điểm phải có
 LOG=/tmp/hue_rag_server_$CONG.log
+PIPELINE_LOG=/tmp/hue_rag_pipeline_$CONG.log
+HUE_SO_VET="${HUE_SO_VET:-true}"
 TRO_KHOA=data/duong_dan_khoa_bedrock.txt   # file riêng tư chỉ ghi ĐƯỜNG DẪN tới file khoá Bedrock (dùng khi chưa đặt biến)
+PID=""
+TAIL_PID=""
+
+tat() {
+  if [ -n "${TAIL_PID:-}" ]; then
+    kill "$TAIL_PID" 2>/dev/null || true
+    wait "$TAIL_PID" 2>/dev/null || true
+    TAIL_PID=""
+  fi
+  if [ -n "${PID:-}" ]; then
+    pkill -INT -P "$PID" 2>/dev/null || true
+    kill -INT "$PID" 2>/dev/null || true
+    wait "$PID" 2>/dev/null || true
+    PID=""
+  fi
+}
+trap 'tat' EXIT
 
 dung() { echo "CHƯA BẬT ĐƯỢC — $1" >&2; exit 1; }
 
@@ -57,9 +76,14 @@ if H=$(curl -s -m 3 "http://127.0.0.1:$CONG/health"); then
     *) dung "cổng $CONG đang có một server chạy nhưng nó báo chưa sẵn sàng ⇒ tắt server đó (Ctrl+C ở cửa sổ của nó) rồi chạy lại lệnh này" ;;
   esac
 fi
-( cd backend && HF_HUB_OFFLINE=1 exec uv run --env-file "$GOC/.env" uvicorn api.app:app --port "$CONG" ) >"$LOG" 2>&1 &
+if [ "$HUE_SO_VET" = "true" ]; then
+  HUE_SO_VET_LOG="${HUE_SO_VET_LOG:-$PIPELINE_LOG}"
+  : > "$HUE_SO_VET_LOG"
+else
+  HUE_SO_VET_LOG=""
+fi
+( cd backend && HUE_SO_VET="$HUE_SO_VET" HUE_SO_VET_LOG="$HUE_SO_VET_LOG" HF_HUB_OFFLINE=1 exec uv run --env-file "$GOC/.env" uvicorn api.app:app --port "$CONG" ) >"$LOG" 2>&1 &
 PID=$!
-tat() { pkill -INT -P "$PID" 2>/dev/null; kill -INT "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; }
 trap 'tat; echo; echo "Đã tắt server. Qdrant vẫn chạy (tắt: docker compose stop qdrant)."; exit 0' INT TERM
 H=
 for _ in $(seq 1 90); do
@@ -72,4 +96,9 @@ case "$H" in
   "") tat; dung "server không trả lời sau 90 giây ⇒ xem: tail -20 $LOG" ;;
   *) tat; dung "server lên nhưng chưa sẵn sàng ($(echo "$H" | grep -o '"[a-z]*":"not_ready"' | tr -d '"' | tr '\n' ' ')) ⇒ xem: tail -20 $LOG" ;;
 esac
-wait "$PID"
+if [ "$HUE_SO_VET" = "true" ] && [ -n "$HUE_SO_VET_LOG" ]; then
+  echo "Đang hiện log pipeline chi tiết (tắt bằng HUE_SO_VET=false scripts/bat_he_thong.sh · file: $HUE_SO_VET_LOG)..."
+  tail -n 0 -f "$HUE_SO_VET_LOG" &
+  TAIL_PID=$!
+fi
+wait "$PID" || true

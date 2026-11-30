@@ -224,7 +224,10 @@ picture { display: contents; }
 .gioi-thieu li + li { margin-top: 4px; }
 
 .ft { background: var(--color-river); padding: 32px 0 96px; font-size: var(--text-phu); color: var(--color-river-muted); }
+.ft-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ft-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .ft a { color: var(--color-on-accent); text-decoration: underline; text-underline-offset: 3px; }
+.ft a:hover { color: var(--color-river-muted); }
 
 /* Trợ lý: nút nổi + khung nổi (laptop góc phải, không rời trang) + trang đầy đủ */
 .noi { position: fixed; right: 24px; bottom: 24px; z-index: 30; display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 22px 0 18px;

@@ -655,6 +655,21 @@ class AnswerTrace:
     vet: dict = field(default_factory=dict)
 
 
+def _vet_tool(trace: AnswerTrace, name: str, *, tham_so: dict | None = None, ket_qua: str | None = None, ms: float | None = None) -> None:
+    """Ghi vết công cụ có tham số + tóm tắt kết quả vào `trace.vet['tools']` (chỉ RAM / sổ vết local, không vào `chat_metrics`)."""
+    try:
+        item: dict = {"name": name}
+        if ms is not None:
+            item["ms"] = ms
+        if tham_so:
+            item["tham_so"] = tham_so
+        if ket_qua is not None:
+            item["ket_qua"] = " ".join(str(ket_qua).split())[:300]
+        trace.vet.setdefault("tools", []).append(item)
+    except Exception:
+        pass
+
+
 async def search_into_trace(queries: list[str], *, cau_hoi: str, retrieval_service, context_builder, trace: AnswerTrace,
                             today: str | None = None, instructions: str | None = None, by: str = "code",
                             ve_them: Sequence[str] = ()) -> PackedContext:
@@ -668,6 +683,7 @@ async def search_into_trace(queries: list[str], *, cau_hoi: str, retrieval_servi
     first = trace.packed is None
     packed = result = None
     n_them = None
+    search_ms = dense_ms = None
     try:
         started = time.perf_counter()
         if len(queries) == 1:
@@ -732,7 +748,24 @@ async def search_into_trace(queries: list[str], *, cau_hoi: str, retrieval_servi
         if ve_them:  # log chỉ số đếm: số vế tìm riêng, số đoạn nối thêm (None = lỗi trước khi tới bước đó)
             entry.update(n_ve=len(ve_them), n_them_ve=n_them)
         trace.tools.append(entry)
-        trace.vet.setdefault("tim", []).append(so_vet.vet_tim(queries, by, None if result is None else result.documents, packed))
+        trace.vet.setdefault("tim", []).append(
+            so_vet.vet_tim(
+                queries,
+                by,
+                None if result is None else result.documents,
+                packed,
+                retrieval_trace=None if result is None else getattr(result, "trace", None),
+                search_ms=search_ms,
+                dense_ms=dense_ms,
+            )
+        )
+        _vet_tool(
+            trace,
+            "tim_kho",
+            tham_so={"by": by, "queries": list(queries), **({"ve_them": list(ve_them)} if ve_them else {})},
+            ket_qua=f"{len(packed.sources)} đoạn mới" if packed is not None else "lỗi",
+            ms=entry["ms"],
+        )
 
 
 async def tim_kho(cau_tim: str, *, retrieval_service, context_builder, trace: AnswerTrace, today: str | None = None,
@@ -798,9 +831,11 @@ def tool_for_turn(query: str, retrieval_service, context_builder, trace: AnswerT
         trace.model_queries.append(cau_tim)  # chỉ RAM / file private của harness — không log (chữ do model viết từ câu người dùng)
         if trace.lich is not None:  # B5 vòng chỉnh 1 (a): đã có khung lịch + đoạn từng điểm ⇒ không tìm thật, bảo model viết ngay (chặn bằng code)
             trace.tools.append({"name": "tim_kho", "ms": 0.0, "by": "model", "n_queries": 0, "n_new": 0, "sau_lich": True})
+            _vet_tool(trace, "tim_kho", tham_so={"by": "model", "cau_tim": cau_tim}, ket_qua="sau_lich (bỏ qua)", ms=0.0)
             return TOOL_DA_DU_LICH
         if trace.model_searches > search_limit:
             trace.tools.append({"name": "tim_kho", "ms": 0.0, "by": "model", "n_queries": 0, "n_new": 0, "het_luot": True})
+            _vet_tool(trace, "tim_kho", tham_so={"by": "model", "cau_tim": cau_tim}, ket_qua="het_luot", ms=0.0)
             return TOOL_LIMIT_TEXT
         try:
             phan = cac_phan_cau_tim(cau_tim) if tach_cau_tim else ()
@@ -909,6 +944,13 @@ def lich_trinh_for_turn(query: str, retrieval_service, context_builder, trace: A
         finally:
             entry["ms"] = elapsed_ms(started)
             trace.tools.append(entry)
+            _vet_tool(
+                trace,
+                "lich_trinh",
+                tham_so={"so_ngay": so_ngay, "di_cung": di_cung, "kieu_di": kieu_di, "so_thich": so_thich, "them_diem": them_diem},
+                ket_qua="hoi_lai" if entry.get("hoi_lai") else ("het_luot" if entry.get("het_luot") else f"{entry.get('n_diem', 0)} điểm, {entry.get('n_new', 0)} đoạn mới"),
+                ms=entry["ms"],
+            )
 
     return lich_trinh
 
@@ -986,6 +1028,7 @@ def thoi_tiet_for_turn(trace: AnswerTrace, du_bao, chong_lap: bool = False):
         """
         if (trace.thoi_tiet_ctx or {}).get("dau_hieu_thoi_tiet") is False:
             trace.tools.append({"name": "thoi_tiet", "ms": 0.0, "chan_khong_thoi_tiet": True})
+            _vet_tool(trace, "thoi_tiet", tham_so={"tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua="chan_khong_thoi_tiet", ms=0.0)
             return (
                 "Trạng thái: câu hỏi hiện tại không liên quan đến thời tiết hay thiên tai/bão lũ. "
                 "Không dùng công cụ thời tiết cho câu này; hãy trả lời phần còn lại từ bằng chứng đã có."
@@ -993,6 +1036,7 @@ def thoi_tiet_for_turn(trace: AnswerTrace, du_bao, chong_lap: bool = False):
         khoa = ("du_bao", int(tu_ngay), int(den_ngay))
         if chong_lap and khoa in da_goi:
             trace.tools.append({"name": "thoi_tiet", "ms": 0.0, "lap": True})
+            _vet_tool(trace, "thoi_tiet", tham_so={"tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "dự báo thời tiết")
         entry = {"name": "thoi_tiet"}
         try:
@@ -1017,6 +1061,13 @@ def thoi_tiet_for_turn(trace: AnswerTrace, du_bao, chong_lap: bool = False):
         finally:
             entry.setdefault("ms", 0.0)
             trace.tools.append(entry)
+            _vet_tool(
+                trace,
+                "thoi_tiet",
+                tham_so={"tu_ngay": tu_ngay, "den_ngay": den_ngay},
+                ket_qua="het_luot" if entry.get("het_luot") else f"{entry.get('trang_thai', '-')} ({(trace.thoi_tiet or {}).get('n_ngay', 0)} ngày)",
+                ms=entry["ms"],
+            )
 
     if (trace.thoi_tiet_ctx or {}).get("bao_lu_cong_cu"):
         return _thoi_tiet_bao_lu(trace, du_bao, thoi_tiet, chong_lap=chong_lap)
@@ -1035,6 +1086,7 @@ def _thoi_tiet_bao_lu(trace: AnswerTrace, du_bao, cu, chong_lap: bool = False):
         ctx = trace.thoi_tiet_ctx
         if ctx is not None and ctx.get("dau_hieu_thoi_tiet") is False:
             trace.tools.append({"name": "thoi_tiet", "loai": loai, "ms": 0.0, "chan_khong_thoi_tiet": True})
+            _vet_tool(trace, "thoi_tiet", tham_so={"loai": loai, "tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua="chan_khong_thoi_tiet", ms=0.0)
             return (
                 "Trạng thái: câu hỏi hiện tại không liên quan đến thời tiết hay thiên tai/bão lũ. "
                 "Không dùng công cụ thời tiết cho câu này; hãy trả lời phần còn lại từ bằng chứng đã có."
@@ -1042,6 +1094,7 @@ def _thoi_tiet_bao_lu(trace: AnswerTrace, du_bao, cu, chong_lap: bool = False):
         khoa = (str(loai).strip().casefold(), int(tu_ngay), int(den_ngay))
         if chong_lap and khoa in da_goi:
             trace.tools.append({"name": "thoi_tiet", "loai": loai, "ms": 0.0, "lap": True})
+            _vet_tool(trace, "thoi_tiet", tham_so={"loai": loai, "tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "dự báo thời tiết")
         if loai == "bao_lu":
             ctx["bao_lu"] = ctx["bao_lu_model"] = True  # một lần bao_lu thì cả lượt là bao_lu (plan m-4)
@@ -1050,6 +1103,7 @@ def _thoi_tiet_bao_lu(trace: AnswerTrace, du_bao, cu, chong_lap: bool = False):
             # là lượt bão: khối nối dưới câu trả lời có nhãn "không phải tin bão", lần gọi này trả lời dặn không số thay cho câu "đã lấy"
             trace.thoi_tiet.update(bao_lu=True, khoi=f"{tt.CAU_KHONG_PHAI_TIN_BAO}\n\n{trace.thoi_tiet['khoi']}")
             trace.tools.append({"name": "thoi_tiet", "loai": "bao_lu", "ms": 0.0, "sau_du_bao": True})
+            _vet_tool(trace, "thoi_tiet", tham_so={"loai": "bao_lu", "tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua="sau_du_bao", ms=0.0)
             out = _nguon_thoi_tiet(trace, tt.TIEU_DE_NGUON_BAO_LU, (tt.KET_QUA_BAO_LU,))
             da_goi[khoa] = trace.thoi_tiet.get("nguon_id")
             return out
@@ -1074,6 +1128,7 @@ def _thoi_tiet_bao_lu(trace: AnswerTrace, du_bao, cu, chong_lap: bool = False):
         finally:
             entry.setdefault("ms", 0.0)
             trace.tools.append(entry)
+            _vet_tool(trace, "thoi_tiet", tham_so={"loai": "bao_lu", "tu_ngay": tu_ngay, "den_ngay": den_ngay}, ket_qua=entry.get("trang_thai", "-"), ms=entry["ms"])
 
     thoi_tiet.mo_ta = THOI_TIET_BAO_LU_MO_TA  # generator đọc mô tả này thay `THOI_TIET_MO_TA`
     return thoi_tiet
@@ -1102,9 +1157,11 @@ def ngay_lich_for_turn(trace: AnswerTrace, query: str = "", chong_lap: bool = Fa
         khoa = ("hom_nay",) if loai_chuan == "hom_nay" else (loai_chuan, int(ngay), int(thang), int(nam), bool(thang_nhuan))
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "ngay_lich", tham_so={"loai": loai, "ngay": ngay, "thang": thang, "nam": nam, "thang_nhuan": thang_nhuan}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "đổi ngày âm/dương")
         if lan >= 2:
             entry["het_luot"] = True
+            _vet_tool(trace, "ngay_lich", tham_so={"loai": loai, "ngay": ngay, "thang": thang, "nam": nam, "thang_nhuan": thang_nhuan}, ket_qua="het_luot", ms=0.0)
             return "Đã đổi ngày ở các lần gọi trước trong lượt này; hãy viết câu trả lời."
         # (i) A 08/11: khoảng "tuần này / tuần sau / tháng này" do code ghi — xét câu cuối + câu hỏi liền trước (như bộ dò)
         cau = " ".join([query] + ([trace.history[-1][0]] if trace.history else []))
@@ -1114,6 +1171,8 @@ def ngay_lich_for_turn(trace: AnswerTrace, query: str = "", chong_lap: bool = Fa
         da_goi[khoa] = src.id
         chu = FullCorpusContextBuilder._block(src)
         trace.context_parts.append(chu)
+        _vet_tool(trace, "ngay_lich", tham_so={"loai": loai, "ngay": ngay, "thang": thang, "nam": nam, "thang_nhuan": thang_nhuan},
+                  ket_qua=dong[0] if dong else "", ms=0.0)
         return chu
 
     return ngay_lich
@@ -1131,9 +1190,11 @@ def khoang_cach_for_turn(trace: AnswerTrace, bang: "kc.BangKhoangCach", trang_th
         khoa = (str(diem_a).strip().casefold(), str(diem_b).strip().casefold())
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "khoang_cach", tham_so={"diem_a": diem_a, "diem_b": diem_b}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "tra khoảng cách")
         if trace.khoang_cach is not None and len(trace.khoang_cach) >= 3:
             entry["het_luot"] = True
+            _vet_tool(trace, "khoang_cach", tham_so={"diem_a": diem_a, "diem_b": diem_b}, ket_qua="het_luot", ms=0.0)
             return "Đã tra khoảng cách ở các lần gọi trước trong lượt này; hãy viết câu trả lời."
         dong = kc.ket_qua(bang, diem_a, diem_b)
         trace.khoang_cach = (trace.khoang_cach or []) + [{"diem_a": diem_a, "diem_b": diem_b, "dong": dong}]
@@ -1142,6 +1203,7 @@ def khoang_cach_for_turn(trace: AnswerTrace, bang: "kc.BangKhoangCach", trang_th
         da_goi[khoa] = src.id
         chu = FullCorpusContextBuilder._block(src)
         trace.context_parts.append(chu)
+        _vet_tool(trace, "khoang_cach", tham_so={"diem_a": diem_a, "diem_b": diem_b}, ket_qua=dong[0] if dong else "", ms=0.0)
         if trang_thai and len(dong) == 1:  # `kc.ket_qua` trả đúng MỘT dòng khi không có số (nơi ngoài danh sách / cặp chưa có / hai mã trùng)
             entry["khong_co"] = True
             return f"{kc.TRANG_THAI_KHONG_CO}\n\n{chu}"
@@ -1166,9 +1228,11 @@ def gan_diem_for_turn(trace: AnswerTrace, bang: "kc.BangKhoangCach", quan_theo_c
         khoa = (str(diem).strip().casefold(), str(loai).strip().casefold())
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "gan_diem", tham_so={"diem": diem, "loai": loai}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "tìm điểm ở gần")
         if trace.gan_diem is not None and len(trace.gan_diem) >= 3:
             entry["het_luot"] = True
+            _vet_tool(trace, "gan_diem", tham_so={"diem": diem, "loai": loai}, ket_qua="het_luot", ms=0.0)
             return "Đã tra những gì ở gần ở các lần gọi trước trong lượt này; hãy viết câu trả lời."
         dong, n = gd.ket_qua(bang, quan_theo_cum, toa_do, diem, loai, in_gio=in_gio)
         entry["n"] = n
@@ -1183,6 +1247,7 @@ def gan_diem_for_turn(trace: AnswerTrace, bang: "kc.BangKhoangCach", quan_theo_c
                                               for ten, rel in gd.noi_co_bai(bang, quan_theo_cum, toa_do, bai_diem or {}, diem, loai) if rel in bai_theo_rel)
         chu = FullCorpusContextBuilder._block(src)
         trace.context_parts.append(chu)
+        _vet_tool(trace, "gan_diem", tham_so={"diem": diem, "loai": loai}, ket_qua=f"{n} điểm gần nhất", ms=0.0)
         return chu
 
     gan_diem.__doc__ = gd.mo_ta_cong_cu(bang)
@@ -1217,9 +1282,11 @@ def liet_ke_for_turn(trace: AnswerTrace, muc_luc: "tuple[lk.Bai, ...]", chong_la
             khoa_chuan = (str(nhom).strip().casefold(), cum_chuan)
             if khoa_chuan in da_goi:
                 entry["lap"] = True
+                _vet_tool(trace, "liet_ke_bai", tham_so={"nhom": nhom, "cum_tu": list(cum_tu)}, ket_qua="lap", ms=0.0)
                 return _phan_hoi_lap(da_goi[khoa_chuan], "liệt kê bài") + cuoi
         if lan >= lk.SO_LAN_MOI_LUOT:
             entry["het_luot"] = True
+            _vet_tool(trace, "liet_ke_bai", tham_so={"nhom": nhom, "cum_tu": list(cum_tu)}, ket_qua="het_luot", ms=0.0)
             return "Trạng thái: đã dùng hết lượt của công cụ này trong câu — viết câu trả lời từ Bằng chứng đã có."
         kq = lk.loc(muc_luc, nhom, cum_tu)
         entry.update(n_bai=kq.tong, n_o_ten=kq.o_ten)
@@ -1228,9 +1295,11 @@ def liet_ke_for_turn(trace: AnswerTrace, muc_luc: "tuple[lk.Bai, ...]", chong_la
         khoa = (str(nhom).strip().casefold(), tuple(sorted(kq.cum_tu))) if chong_lap else (nhom, kq.cum_tu)
         if khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "liet_ke_bai", tham_so={"nhom": nhom, "cum_tu": list(cum_tu)}, ket_qua="lap", ms=0.0)
             return (_phan_hoi_lap(da_goi[khoa], "liệt kê bài") if chong_lap else lk.trang_thai_lap(da_goi[khoa])) + cuoi
         if kq.tong == 0:
             da_goi[khoa] = None
+            _vet_tool(trace, "liet_ke_bai", tham_so={"nhom": nhom, "cum_tu": list(cum_tu)}, ket_qua="0 bài", ms=0.0)
             return lk.trang_thai(kq) + cuoi
         src = PackedSource(id=len(trace.so_nguon) + 1, title=lk.TIEU_DE_NGUON, heading_path=(lk.muc_nguon(nhom, kq),), excerpts=kq.dong, source=lk.NGUON_SOURCE)
         trace.so_nguon.append(src)
@@ -1238,6 +1307,7 @@ def liet_ke_for_turn(trace: AnswerTrace, muc_luc: "tuple[lk.Bai, ...]", chong_la
         da_goi[khoa] = src.id
         chu = FullCorpusContextBuilder._block(src)
         trace.context_parts.append(chu)
+        _vet_tool(trace, "liet_ke_bai", tham_so={"nhom": nhom, "cum_tu": list(cum_tu)}, ket_qua=f"{kq.tong} bài ({kq.o_ten} ở tên)", ms=0.0)
         return f"{lk.trang_thai(kq)}\n\n{chu}{cuoi}"
 
     # generator hỏi hàm này trước MỖI lần gọi model (như `con_luot_fn` của `tim_kho`): đã dùng đủ số lần ⇒ lần gọi đó không gửi công cụ nữa. Lượt thật
@@ -1266,14 +1336,17 @@ def mua_nang_for_turn(trace: AnswerTrace, query: str, bang: "lt2.BangV2", bang_k
         khoa = (str(tinh_huong).strip().casefold(), str(diem_goc).strip().casefold(), str(buoi).strip().casefold(), ngay_chuan)
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so={"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "gợi ý điểm tránh mưa/nắng")
         if lan >= mn.SO_LAN_MOI_LUOT:
             entry["het_luot"] = True
+            _vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so={"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}, ket_qua="het_luot", ms=0.0)
             return "Trạng thái: đã dùng hết lượt của công cụ gợi ý mưa/nắng trong câu — hãy viết câu trả lời từ Bằng chứng đã có."
         ctx = trace.thoi_tiet_ctx or {}
         if _la_luot_nguy_hiem_bao_lu(query, trace):
             trace.thoi_tiet_ctx = {**ctx, "bao_lu": True, "bao_lu_model": True}
             entry["bao_lu"] = True
+            _vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so={"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}, ket_qua="chan_bao_lu", ms=0.0)
             return mn.CAU_CHAN_BAO_LU
         kq_du_bao = None
         if du_bao is not None and (ngay_chuan is not None or tt.co_tu_khoa_luot_rong(query, trace.history)):
@@ -1284,14 +1357,18 @@ def mua_nang_for_turn(trace: AnswerTrace, query: str, bang: "lt2.BangV2", bang_k
         if nguy_hiem:
             trace.thoi_tiet_ctx = {**ctx, "bao_lu": True, "bao_lu_model": True}
             entry["bao_lu"] = True
+            _vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so={"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}, ket_qua="chan_bao_lu", ms=entry["ms"])
             return mn.CAU_CHAN_BAO_LU
         entry["n_ket_qua"] = len(chon)
+        _vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so={"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}, ket_qua=f"{len(chon)} điểm", ms=entry["ms"])
         if not chon:
             da_goi[khoa] = None
             return dong[0]
         src = PackedSource(id=len(trace.so_nguon) + 1, title=mn.TIEU_DE_NGUON, heading_path=(mn.MUC_NGUON,), excerpts=dong, source=mn.NGUON_SOURCE)
         trace.so_nguon.append(src)
         da_goi[khoa] = src.id
+        # K5 (soát khác hãng 22/11): bài kho của từng nơi vừa kể, mang TÊN NƠI như nguồn in ⇒ `set_notice` nối câu an toàn / dòng "có thể đã thay đổi"
+        # của bài khi câu trả lời nêu tên nơi đó — đúng cách của công cụ liệt kê (`muc_luc_bai`). Không có mục lục (cờ `liet_ke_bai` tắt) ⇒ như cũ.
         if bai_theo_rel:
             trace.muc_luc_bai[src.id] = tuple(
                 dataclasses.replace(bai_theo_rel[d["nguon"]], tieu_de=d["ten"])
@@ -1324,14 +1401,17 @@ def so_sanh_for_turn(trace: AnswerTrace, bang: "lt2.BangV2", bang_kc: "kc.BangKh
         khoa = tuple(sorted(ids_chuan))
         if chong_lap and khoa and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "so_sanh_diem_den", tham_so={"diem_1": diem_1, "diem_2": diem_2, "diem_3": diem_3}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "so sánh điểm đến")
         if lan >= ss.SO_LAN_MOI_LUOT:
             entry["het_luot"] = True
+            _vet_tool(trace, "so_sanh_diem_den", tham_so={"diem_1": diem_1, "diem_2": diem_2, "diem_3": diem_3}, ket_qua="het_luot", ms=0.0)
             return "Trạng thái: đã dùng hết lượt của công cụ so sánh trong câu — hãy viết câu trả lời từ Bằng chứng đã có."
         started = time.perf_counter()
         dong, chon = ss.ket_qua(bang, bang_kc, the_noi_bang, (diem_1, diem_2, diem_3), toi_uu=toi_uu)
         entry["ms"] = elapsed_ms(started)
         entry["n_ket_qua"] = len(chon)
+        _vet_tool(trace, "so_sanh_diem_den", tham_so={"diem_1": diem_1, "diem_2": diem_2, "diem_3": diem_3}, ket_qua=f"{len(chon)} điểm", ms=entry["ms"])
         if not chon:
             return ss.CAU_THIEU_DIEM
         src = PackedSource(id=len(trace.so_nguon) + 1, title=ss.TIEU_DE_NGUON, heading_path=(ss.MUC_NGUON,), excerpts=dong, source=ss.NGUON_SOURCE)
@@ -1401,9 +1481,11 @@ def tinh_ve_for_turn(trace: AnswerTrace, bang: "lt2.BangV2 | None" = None, the_n
         )
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "tinh_ve_va_gio_tham_quan", tham_so={"diem": diem_list, "ngay": ngay, "gio_bat_dau": gio_bat_dau}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "tính vé và giờ tham quan")
         if lan >= 3:
             entry["het_luot"] = True
+            _vet_tool(trace, "tinh_ve_va_gio_tham_quan", tham_so={"diem": diem_list, "ngay": ngay, "gio_bat_dau": gio_bat_dau}, ket_qua="het_luot", ms=0.0)
             return "Trạng thái: đã tính vé ở các lần gọi trước trong lượt này; hãy viết câu trả lời từ Bằng chứng đã có."
         started = time.perf_counter()
         text_out, sources = tv.ket_qua(
@@ -1420,6 +1502,8 @@ def tinh_ve_for_turn(trace: AnswerTrace, bang: "lt2.BangV2 | None" = None, the_n
             the_noi_bang=the_noi_bang,
         )
         entry["ms"] = elapsed_ms(started)
+        _vet_tool(trace, "tinh_ve_va_gio_tham_quan", tham_so={"diem": diem_list, "ngay": ngay, "gio_bat_dau": gio_bat_dau},
+                  ket_qua=text_out.splitlines()[0] if text_out else "", ms=entry["ms"])
         trace.tinh_ve = (trace.tinh_ve or []) + [{"diem": diem_list, "ngay": ngay, "gio_bat_dau": gio_bat_dau}]
         src_rel = sources[0]
         src = PackedSource(
@@ -1470,6 +1554,7 @@ def goi_y_luu_tru_for_turn(trace: AnswerTrace, bang_luu_tru: dict, bang: "lt2.Ba
         """
         if _la_luot_nguy_hiem_bao_lu(query, trace):
             trace.tools.append({"name": "goi_y_luu_tru", "ms": 0.0, "chan_bao_lu": True})
+            _vet_tool(trace, "goi_y_luu_tru", tham_so={"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao}, ket_qua="chan_bao_lu", ms=0.0)
             return (
                 "Trạng thái: lượt này đang hỏi về bão/lũ hoặc ngập lụt — không dùng gợi ý lưu trú lúc này; "
                 "hãy trả lời theo cảnh báo an toàn chính thức và số 112."
@@ -1487,9 +1572,11 @@ def goi_y_luu_tru_for_turn(trace: AnswerTrace, bang_luu_tru: dict, bang: "lt2.Ba
         )
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
+            _vet_tool(trace, "goi_y_luu_tru", tham_so={"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao}, ket_qua="lap", ms=0.0)
             return _phan_hoi_lap(da_goi[khoa], "gợi ý lưu trú")
         if lan >= 3:
             entry["het_luot"] = True
+            _vet_tool(trace, "goi_y_luu_tru", tham_so={"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao}, ket_qua="het_luot", ms=0.0)
             return "Trạng thái: đã tra gợi ý lưu trú ở các lần gọi trước trong lượt này; hãy viết câu trả lời từ Bằng chứng đã có."
         started = time.perf_counter()
         text_out, du_lieu = gylt.ket_qua_co_kieu(
@@ -1505,6 +1592,8 @@ def goi_y_luu_tru_for_turn(trace: AnswerTrace, bang_luu_tru: dict, bang: "lt2.Ba
         n = len(du_lieu["co_so"])
         entry["ms"] = elapsed_ms(started)
         entry["n_ket_qua"] = n
+        _vet_tool(trace, "goi_y_luu_tru", tham_so={"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao, "so_khach": so_khach},
+                  ket_qua=f"{n} cơ sở", ms=entry["ms"])
         trace.goi_y_luu_tru = (trace.goi_y_luu_tru or []) + [{"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao, "n": n, "du_lieu": du_lieu}]
         src = PackedSource(
             id=len(trace.so_nguon) + 1,
@@ -1534,6 +1623,7 @@ def _nguon_khoang_cach_san(trace: AnswerTrace, bang: "kc.BangKhoangCach", cap: t
     chu = FullCorpusContextBuilder._block(src)
     trace.context_parts.append(chu)
     trace.tools.append({"name": "khoang_cach_san", "ms": 0.0, "diem_a": cap[0], "diem_b": cap[1]})
+    _vet_tool(trace, "khoang_cach_san", tham_so={"diem_a": cap[0], "diem_b": cap[1]}, ket_qua=dong[0] if dong else "", ms=0.0)
     return chu
 
 
@@ -1544,6 +1634,7 @@ def _nguon_su_kien(trace: AnswerTrace, dong: list[str]) -> str:
     chu = FullCorpusContextBuilder._block(src)
     trace.context_parts.append(chu)
     trace.tools.append({"name": "su_kien_san", "ms": 0.0, "n_dong": len(dong)})
+    _vet_tool(trace, "su_kien_san", ket_qua=f"{len(dong)} dòng", ms=0.0)
     return chu
 
 
@@ -1558,7 +1649,9 @@ def _nguon_lich_san(trace: AnswerTrace, query: str) -> str:
     trace.so_nguon.append(src)
     chu = FullCorpusContextBuilder._block(src)
     trace.context_parts.append(chu)
-    trace.tools.append({"name": "lich_san", "ms": elapsed_ms(started), "n_dong": len(dong), "n_am": n_am})
+    ms = elapsed_ms(started)
+    trace.tools.append({"name": "lich_san", "ms": ms, "n_dong": len(dong), "n_am": n_am})
+    _vet_tool(trace, "lich_san", ket_qua=f"{len(dong)} dòng ({n_am} ngày âm)", ms=ms)
     return chu
 
 
@@ -1735,9 +1828,15 @@ async def _lay_nguon_lich(bang, khung: dict, query: str, retrieval_service, cont
     return packed, nguon, nguon_ve
 
 
-def record_llm_calls(trace: AnswerTrace, calls, call_route: str | None = None) -> None:
+def record_llm_calls(trace: AnswerTrace, calls, call_route: str | None = None, *, chi_tiet=None) -> None:
     """Nối các lần gọi model đã xong vào `trace.llm_calls`, mỗi mục gắn tuyến của **lần gọi** (`router` / `tro_chuyen` / `tro_ly_hue`)."""
-    trace.llm_calls.extend({"route": call_route or trace.route, **call} for call in calls)
+    tuyen = call_route or trace.route
+    trace.llm_calls.extend({"route": tuyen, **call} for call in calls)
+    if chi_tiet:
+        try:
+            trace.vet.setdefault("llm_calls", []).extend({"route": tuyen, **item} for item in chi_tiet)
+        except Exception:
+            pass
 
 
 def turn_usd(trace: AnswerTrace) -> float | None:
@@ -1853,7 +1952,7 @@ async def _goi_viet_lai(query: str, generator, trace: AnswerTrace, flags: Assist
         trace.generated = await generator.generate_answer(query, context, **kwargs, **_history_kwargs(trace))
     finally:
         if rieng is not None:
-            record_llm_calls(trace, rieng.calls, ROUTE_TRO_LY_HUE)
+            record_llm_calls(trace, rieng.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(rieng, "chi_tiet", None))
     _finish_generated(trace, flags, query)
 
 
@@ -2417,7 +2516,7 @@ async def answer_query(query: str, retrieval_service, context_builder, generator
             trace.generated = await generator.generate_answer(query, trace.packed.text, **kwargs, **_history_kwargs(trace))
     finally:
         trace.generation_ms = elapsed_ms(started)  # có cả khi model lỗi (route log `generation_failed` kèm thời gian)
-        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE)  # cả khi lượt lỗi sau phản hồi (review C128 m-1)
+        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))  # cả khi lượt lỗi sau phản hồi (review C128 m-1)
     if recorder:
         recorder.record_generation_result(trace.generated)
     _finish_generated(trace, flags, query)
@@ -2528,7 +2627,7 @@ async def answer_bieu_mau(query: str, retrieval_service, context_builder, genera
                                                           **_history_kwargs(trace))
     finally:
         trace.generation_ms = elapsed_ms(started)
-        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE)
+        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
     _finish_generated(trace, flags, query)
     set_notice(trace, flags)
 
@@ -2556,7 +2655,7 @@ async def _pick_route(query: str, generator, trace: AnswerTrace, flags: Assistan
             trace.route, trace.route_error = ROUTE_TRO_LY_HUE, "router_failed"  # lỗi ⇒ đường cũ (D3)
         finally:
             trace.routing_ms = elapsed_ms(started)
-            record_llm_calls(trace, call_log.calls, "router")
+            record_llm_calls(trace, call_log.calls, "router", chi_tiet=getattr(call_log, "chi_tiet", None))
     if trace.route == ROUTE_KHAN_CAP:  # phương án B G: không câu soạn sẵn — trả lời như câu về Huế; log giữ dấu định tuyến đã chọn khẩn cấp
         trace.route, trace.emergency_by = ROUTE_TRO_LY_HUE, "router"
     elif trace.route == ROUTE_NGOAI_PHAM_VI:
@@ -2732,6 +2831,7 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
     trace.vet["web"] = {"cau_gui_tra_web": cau_serper, "so_web": list(kq.so_web)}
     trace.tools.append({"name": "tra_web", "ms": kq.ms, "trang_thai": kq.trang_thai, "loi": kq.loi, "n_ket_qua": len(kq.so_web),
                         "usd": kq.usd, **({"cau_tu_model": True} if tu_model else {})})  # chỉ cờ, không chữ
+    _vet_tool(trace, "tra_web", tham_so={"cau": cau_serper}, ket_qua=f"{kq.trang_thai} ({len(kq.so_web)} kết quả)", ms=kq.ms)
     web = {"outcome": "web_loi", "text": tw.WEB_LOI_TEXT, "nguon": [], "n_ket_qua": len(kq.so_web), "n_ma": 0, "kiem": None,
            "usd_serper": kq.usd}
     trace.web = web
@@ -2757,7 +2857,7 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
         web["kiem"] = ["model_loi"]
         return
     finally:
-        record_llm_calls(trace, call_log.calls, "tra_web")
+        record_llm_calls(trace, call_log.calls, "tra_web", chi_tiet=getattr(call_log, "chi_tiet", None))
     trace.vet["web"]["chu_model"] = generated.text  # cả khi rào chặn (mục bị thay câu cố định) — để biết model đã viết gì
     if getattr(generator, "noi_dung_dai_gpt6", False):
         text, suc_khoe = generated.text, bool(getattr(generated, "suc_khoe", False))
@@ -2826,7 +2926,7 @@ async def _thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: 
         out = None
     finally:
         trace.routing_ms = elapsed_ms(started)
-        record_llm_calls(trace, call_log.calls, "lap_lich_tu_do")
+        record_llm_calls(trace, call_log.calls, "lap_lich_tu_do", chi_tiet=getattr(call_log, "chi_tiet", None))
     payload = chuan_hoa_nhap(
         out,
         so_thich_hien=flags.so_thich_hien,
@@ -2859,7 +2959,7 @@ async def answer_turn(query: str, retrieval_service, context_builder, generator,
             trace.generated = await generator.generate_chat(query, call_log, **_history_kwargs(trace))
         finally:
             trace.generation_ms = elapsed_ms(started)
-            record_llm_calls(trace, call_log.calls, ROUTE_TRO_CHUYEN)
+            record_llm_calls(trace, call_log.calls, ROUTE_TRO_CHUYEN, chi_tiet=getattr(call_log, "chi_tiet", None))
         trace.answer, trace.cited = trace.generated.text, ()  # trò chuyện không có sổ nguồn, không kiểm citation (D4)
         return
     await answer_query(query, retrieval_service, context_builder, generator, trace, recorder, _today(flags, trace), flags)
@@ -3084,7 +3184,7 @@ async def answer_turn_stream(query: str, retrieval_service, context_builder, gen
                 yield event
     finally:
         if call_log is not None:
-            record_llm_calls(trace, call_log.calls, call_route)
+            record_llm_calls(trace, call_log.calls, call_route, chi_tiet=getattr(call_log, "chi_tiet", None))
         if result is not None and stream_live:
             # dừng lần gọi model rồi đọc nốt bằng iterator mới, trong vùng che có hạn giờ (spec streaming §4.5). Không dựa `result.is_complete`.
             result.cancel()
@@ -3151,6 +3251,9 @@ async def answer_turn_stream_parallel(query: str, retrieval_service, context_bui
     ctx_lan_dau = trace.thoi_tiet_ctx if (trace.thoi_tiet_ctx or {}).get("bao_lu_model") else None  # lần đầu model đã tự gọi công cụ loại bão / lũ
     lai.bao_lu_lan_dau = ctx_lan_dau is not None  # dấu đi VÀO lần hai: lưới cuối và cổng web của lần hai coi đây là lượt bão / lũ dù model không gọi lại
     goi_lan_dau, loi_lan_dau = list(trace.llm_calls), str(trace.citation_error).split(":", 1)[0]
+    vet_llm_lan_dau = list(trace.vet.get("llm_calls") or ())
+    vet_tim_lan_dau = list(trace.vet.get("tim") or ())
+    vet_tools_lan_dau = list(trace.vet.get("tools") or ())
     yield "thay_chu", ""  # chữ chưa trích nguồn của lần đầu đã hiện ⇒ gỡ ngay, người dùng thấy lại các dòng tiến độ
     try:
         async for event in chay_lai(query, retrieval_service, context_builder, generator, lai, flags, recorder, tim_web):
@@ -3166,6 +3269,9 @@ async def answer_turn_stream_parallel(query: str, retrieval_service, context_bui
                 set_notice(trace, flags)
         if vet_sua is not None:  # sổ vết: giữ phần hiểu ý sửa lịch của lần đầu
             trace.vet = {**trace.vet, "sua": vet_sua}
+        for k, prev in (("llm_calls", vet_llm_lan_dau), ("tim", vet_tim_lan_dau), ("tools", vet_tools_lan_dau)):
+            if prev or trace.vet.get(k):
+                trace.vet[k] = prev + list(trace.vet.get(k) or ())
         if ctx_lan_dau is not None:
             # Soát khác hãng 22/11: tín hiệu an toàn model đã thấy ở lần đầu phải sống hết lượt — lần hai không gọi công cụ đó rồi cũng lỗi thì lời báo
             # lỗi (`loi_bao_luoi_cuoi`) vẫn phải có câu bản tin chính thức + 112. Khoá của lần hai thắng; chỉ `bao_lu_model` được giữ từ lần đầu.
@@ -3276,7 +3382,11 @@ async def _sua_song_song(query: str, retrieval_service, context_builder, generat
         for item in dataclasses.fields(AnswerTrace):  # trace chính nhận mọi thứ đường thường đã làm; giữ phần của lượt sửa
             if item.name not in ("llm_calls", "sua", "lich_luu", "sua_chon", "vet"):
                 setattr(trace, item.name, getattr(phu, item.name))
+        vet_truoc = dict(trace.vet)
         trace.vet = {**phu.vet, **trace.vet}  # sổ vết: giữ `vet["sua"]` của lần hiểu ý (ghi trên trace chính) — đúng lượt "câu sửa bị coi là câu thường"
+        for k in ("llm_calls", "tools"):
+            if k in vet_truoc and k in phu.vet:
+                trace.vet[k] = vet_truoc[k] + phu.vet[k]
         trace.llm_calls = goi_truoc + phu.llm_calls
         trace.sua = {**(sua or {}), "khan_cap": khan_cap} if sua is not None or khan_cap else None
 
@@ -3360,8 +3470,9 @@ def _merge_spec(trace: AnswerTrace, spec: AnswerTrace, recorder, flags: Assistan
         if flags is not None:
             set_notice(trace, flags)
     trace.vet = {**spec.vet, **vet_rieng}
-    if "tim" in spec.vet and "tim" in vet_rieng:  # hai nhánh đều có lần tìm ⇒ nối, không ghi đè (review B m-1)
-        trace.vet["tim"] = vet_rieng["tim"] + spec.vet["tim"]
+    for k in ("tim", "llm_calls", "tools"):
+        if k in spec.vet and k in vet_rieng:  # hai nhánh đều có lần tìm / gọi ⇒ nối, không ghi đè (review B m-1)
+            trace.vet[k] = vet_rieng[k] + spec.vet[k]
     trace.llm_calls = trace.llm_calls + spec.llm_calls
     if recorder and trace.packed is not None:  # như `prepare_answer` của đường cũ (recorder chỉ route truyền)
         recorder.record_packed_context(trace.packed)

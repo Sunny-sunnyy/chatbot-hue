@@ -338,15 +338,15 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
             <h2>Trợ lý làm được gì</h2>
             <ul className="tl-lam">
               {/* review E M-1: mỗi dòng theo đúng cờ server (`/api/tinh_nang`) — tính năng tắt thì không hứa */}
-              <li>Trả lời từ kho tư liệu, ghi nguồn để bạn xem lại.</li>
+              <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế kèm nguồn tham khảo.</li>
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
-              {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý đoán nơi / món trong ảnh (có thể sai) rồi trả lời.</li>}
+              {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý đoán nơi / món trong ảnh rồi trả lời.</li>}
               {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tìm thêm trên web.</li>}
             </ul>
           </section>
           <p className="tl-hop" style={{ fontSize: 14, color: "var(--color-muted)" }}>
-            Trợ lý có thể sai. Đừng gõ thông tin cá nhân (số điện thoại, địa chỉ nhà).
+            Đừng gõ thông tin cá nhân (số điện thoại, địa chỉ nhà).
           </p>
         </aside>
         <section className="tl-chat" aria-label="Khung trò chuyện">
@@ -354,7 +354,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
             <span className="tra-av" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 34 34"><path d="M6 19c3-3 6-3 9 0s6 3 9 0 4-2 4-2M6 24c3-3 6-3 9 0s6 3 9 0" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
             </span>
-            <span><b>Trợ lý Huế</b><small>Trả lời từ kho tư liệu về Huế, có nguồn</small></span>
+            <span><b>Trợ lý Huế</b><small>Hỏi đáp văn hoá, ẩm thực & lên lịch trình du lịch Huế</small></span>
           </div>
           <ChatView chat={chat} idPrefix="trang" suggestions={GOI_Y} onEditPlan={onEditPlan} anh={anh} nhacAnh={hoiAnh} />
         </section>
@@ -459,12 +459,11 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
             {draft.length >= MAX_QUERY ? `Đã đủ ${MAX_QUERY} ký tự — câu dài hơn sẽ không gõ thêm được.` : `${draft.length} / ${MAX_QUERY} ký tự`}
           </p>
         )}
-        <div className="chat-chan">
-          <p>Trợ lý AI trả lời từ kho tư liệu, có thể sai — xem nguồn trước khi dùng thông tin quan trọng.</p>
-          {turns.length > 0 && (
+        {turns.length > 0 && (
+          <div className="chat-chan">
             <button type="button" onClick={() => { hoiAnh.xoa(); startNewConversation(); }} disabled={pending || resetting} className="new-chat">Cuộc trò chuyện mới</button>
-          )}
-        </div>
+          </div>
+        )}
       </form>
     </div>
   );

@@ -11,15 +11,15 @@ import { HeroSong } from "./song/Song.jsx";
 
 // Lối vào nhanh: chỉ dẫn tới chỗ đã có trên trang (không câu hỏi soạn sẵn mới). `co` = cờ phải bật mới hiện.
 const NHANH = [
-  { href: "#/kham-pha/foods", ten: "Ăn gì ở Huế", mo: "Món sáng, món chiều, quán trong kho", mau: "cam",
+  { href: "#/kham-pha/foods", ten: "Ăn gì ở Huế", mo: "Món sáng, món chiều, đặc sản Huế", mau: "cam",
     d: "M3 11h18M5 11a7 7 0 0 0 14 0M12 4v3M9 5l1 2M15 5l-1 2" },
   { href: "#/kham-pha/heritages", ten: "Đi đâu hôm nay", mo: "Kinh thành, lăng tẩm, chùa", mau: "ngoc", d: "M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6" },
   { href: "#/kham-pha/festivals", ten: "Lễ hội", mo: "Hỏi lễ nào, ngày nào", mau: "sen",
     d: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" },
   { href: "#/len-ke-hoach", ten: "Lên kế hoạch", mo: "Lịch theo buổi, có giờ gợi ý", mau: "lam", co: "lich_trinh_bieu_mau",
     d: "M9 20l-6-3V4l6 3 6-3 6 3v13l-6-3-6 3zM9 7v13M15 4v13" },
-  { href: "#/hoi-bang-anh", ten: "Hỏi bằng ảnh", mo: "Gửi ảnh món ăn, công trình", mau: "tim", co: "anh",
-    d: "M3 7h3l2-3h8l2 3h3v13H3zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
+  { href: "#/cho-o", ten: "Chỗ ở Huế", mo: "Khách sạn, homestay theo khu", mau: "tim",
+    d: "M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9" },
   { href: "#/kham-pha/travel", ten: "Đi lại", mo: "Sân bay, ga, bến xe, trong phố", mau: "la", d: "M5 17h14M7 17l1.5-6h7l1.5 6M9 11l1-4h4l1 4" },
 ];
 
@@ -80,7 +80,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         )}
         <section className="khoi" aria-labelledby="kp-h">
           <h2 id="kp-h" className="khoi-h chu-hien">Khám phá theo lĩnh vực</h2>
-          <p className="khoi-p">Mỗi chủ đề là các bài trong kho mà trợ lý dùng để trả lời. Bấm để đọc cả bài.</p>
+          <p className="khoi-p">Khám phá ẩm thực, di tích, lễ hội, nghệ thuật và đi lại ở Huế.</p>
           <div className="tc-kham">
             {LINH_VUC.map((lv, i) => {
               const n = soBai(bai, lv.id);
@@ -103,7 +103,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         <div className="khung">
           <section className="khoi" aria-labelledby="dn-h">
             <h2 id="dn-h" className="khoi-h chu-hien">Điểm nên đến</h2>
-            <p className="khoi-p">Một vài điểm trong kho — mỗi điểm có bài để đọc và có thể hỏi trợ lý thêm.</p>
+            <p className="khoi-p">Những điểm dừng chân nổi bật ở cố đô — đọc nhanh hoặc hỏi thêm trợ lý.</p>
             <div className="tc-dai-the">
               {DIEM.map((d, i) => (
                 <article key={d.anh} className="tc-the nang hien" style={{ "--n": i }}>
@@ -131,24 +131,11 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
           <section className="tc-ke hien" aria-labelledby="lc-h">
             <div>
               <h2 id="lc-h" className="khoi-h">Lên kế hoạch đi Huế</h2>
-              <p className="khoi-p">Chọn số ngày, người đi cùng và điều bạn thích — trợ lý xếp lịch theo buổi từ các điểm trong kho, điểm nào không xếp được sẽ
-                ghi lý do.</p>
+              <p className="khoi-p">Chọn số ngày, người đi cùng và sở thích — trợ lý xếp lịch hợp lý theo từng buổi cho chuyến đi của bạn.</p>
               <a className="tc-ke-nut nhan-nut" href="#/len-ke-hoach">Bắt đầu lên kế hoạch</a>
             </div>
           </section>
         )}
-
-        <section className="khoi" aria-labelledby="tl-h">
-          <h2 id="tl-h" className="khoi-h chu-hien">Trợ lý trả lời thế nào</h2>
-          <p className="khoi-p">Mỗi câu trả lời đi qua ba bước, để bạn biết thông tin đến từ đâu.</p>
-          <ol className="tc-buoc hien">
-            <li><b>Bạn hỏi</b><p>Gõ câu hỏi bằng tiếng Việt{tinhNang.anh ? ", hoặc gửi ảnh một món ăn, một công trình" : ""}.</p></li>
-            <li><b>Tìm trong kho</b><p>Trợ lý tìm các đoạn liên quan trong kho tư liệu về Huế.</p></li>
-            <li><b>Trả lời có nguồn</b><p>Dưới câu trả lời có dòng Nguồn — bấm tên bài để xem đoạn gốc.</p></li>
-          </ol>
-        </section>
-
-        <p className="dai-bao">Trợ lý Huế trả lời từ kho tư liệu và ghi nguồn, nhưng vẫn có thể sai. <a href="#/gioi-thieu">Trợ lý làm được gì?</a></p>
       </div>
     </>
   );

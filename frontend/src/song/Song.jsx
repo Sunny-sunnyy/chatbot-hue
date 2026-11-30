@@ -21,7 +21,7 @@ function OHoi({ cau, setCau, submit, onAsk, soChip = 5 }) {
     <>
       <form className="hoi vao" style={{ "--n": 2 }} onSubmit={submit}>
         <label className="sr-only" htmlFor="hoi-lon">Câu hỏi cho Trợ lý Huế</label>
-        <input id="hoi-lon" className="hoi-o" value={cau} onChange={e => setCau(e.target.value)} placeholder="Ví dụ: chiều nay nên đi lăng nào?"
+        <input id="hoi-lon" className="hoi-o" value={cau} onChange={e => setCau(e.target.value)} placeholder="Bạn muốn hỏi gì về Huế?"
                autoComplete="off" maxLength={500} />
         <button className="nut nut-chinh nhan-nut" type="submit">Hỏi</button>
       </form>

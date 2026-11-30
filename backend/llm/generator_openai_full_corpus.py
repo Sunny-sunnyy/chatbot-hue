@@ -316,6 +316,60 @@ def parse_structured_output(
     return str(val).strip()
 
 
+def _cat_gon(text: Any, max_len: int = 240) -> str:
+    s = " ".join(str(text or "").split())
+    return s if len(s) <= max_len else s[: max_len - 1] + "…"
+
+
+def _tom_tat_dau_vao(system_prompt: Any, input_items: Any) -> dict:
+    try:
+        items = list(input_items or ())
+        tom_tat = []
+        for item in items[-3:]:
+            d = (
+                item
+                if isinstance(item, dict)
+                else (item.model_dump() if hasattr(item, "model_dump") else (vars(item) if hasattr(item, "__dict__") else {"text": str(item)}))
+            )
+            loai = d.get("type") or d.get("role") or "item"
+            if loai == "function_call_output":
+                tom_tat.append(f"[tool_out] {_cat_gon(d.get('output'), 180)}")
+            elif loai == "function_call":
+                tom_tat.append(f"[tool_call] {d.get('name', '?')}({_cat_gon(d.get('arguments'), 120)})")
+            else:
+                content = d.get("content")
+                if isinstance(content, list):
+                    content = " ".join(str(p.get("text") if isinstance(p, dict) else getattr(p, "text", p)) for p in content)
+                tom_tat.append(f"[{loai}] {_cat_gon(content if content is not None else d.get('text'), 220)}")
+        return {"system_chars": len(system_prompt or ""), "n_items": len(items), "tom_tat": tom_tat}
+    except Exception:
+        return {}
+
+
+def _tom_tat_dau_ra(response: Any) -> list[dict]:
+    try:
+        ra = []
+        for item in getattr(response, "output", None) or ():
+            loai = getattr(item, "type", None) or (item.get("type") if isinstance(item, dict) else None)
+            if loai == "function_call":
+                name = item.get("name") if isinstance(item, dict) else getattr(item, "name", None)
+                args = item.get("arguments") if isinstance(item, dict) else getattr(item, "arguments", None)
+                ra.append({"type": "function_call", "name": name, "arguments": _cat_gon(args, 240)})
+            elif loai == "message":
+                content = item.get("content") if isinstance(item, dict) else getattr(item, "content", None)
+                parts = []
+                for p in content or ():
+                    txt = p.get("text") if isinstance(p, dict) else getattr(p, "text", None)
+                    if txt:
+                        parts.append(str(txt))
+                ra.append({"type": "message", "text": _cat_gon(" ".join(parts), 360)})
+            elif loai:
+                ra.append({"type": loai})
+        return ra
+    except Exception:
+        return []
+
+
 class CallLog(RunHooks):
     """Ghi một mục cho **mỗi** lần gọi model của một lượt `Runner.run` / `Runner.run_streamed` (B123 §1: SDK gọi `on_llm_end` sau mỗi lần
     gọi, kể cả khi stream; `response.usage` là của riêng lần đó). Mỗi lượt một đối tượng mới — bộ đánh giá chạy song song.
@@ -323,15 +377,29 @@ class CallLog(RunHooks):
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
+        self.chi_tiet: list[dict] = []
         self._started: float | None = None
+        self._last_input: dict | None = None
 
     async def on_llm_start(self, context, agent, system_prompt, input_items) -> None:
         self._started = time.monotonic()
+        self._last_input = _tom_tat_dau_vao(system_prompt, input_items)
 
     async def on_llm_end(self, context, agent, response) -> None:
         ms = None if self._started is None else round((time.monotonic() - self._started) * 1000, 1)
         # bảng giá theo model THẬT của lần gọi: lớp dịch Bedrock có thuộc tính `provider`; `OpenAIResponsesModel` không có ⇒ giá luna như trước
-        self.calls.append(call_entry(response, ms, provider=getattr(getattr(agent, "model", None), "provider", "openai")))
+        entry = call_entry(response, ms, provider=getattr(getattr(agent, "model", None), "provider", "openai"))
+        self.calls.append(entry)
+        try:
+            self.chi_tiet.append({
+                **entry,
+                "agent": getattr(agent, "name", None),
+                "model": getattr(getattr(agent, "model", None), "model", None),
+                "dau_vao": self._last_input,
+                "dau_ra": _tom_tat_dau_ra(response),
+            })
+        except Exception:
+            pass
 
 
 def call_entry(response: Any, ms: float | None, provider: str = "openai") -> dict:
