@@ -65,7 +65,26 @@
 
 ---
 
-## 5. Danh sách báo cáo trong `report_agent/2026-11-30/`
+## 5. Đợt trưa `30/11` (`11:13 – 12:09`) — Nâng cấp Giao diện/Bản đồ, Tích hợp 40 Homestay & Giáo trình (`0 USD`)
+
+- **Đọc & đối chiếu kết quả GPT 6.2 Sol (`KET_QUA_6_2_SOL_KHAO_SAT_HUETRIPO_VA_NANG_CAP_HUE_RAG.md`):** xác nhận `apihuetripo.hue.gov.vn` tiếp tục lỗi `502` cả 2 lần kiểm; mã JS tab lưu trú không kiểm phòng trống theo ngày; nên nâng khung chat lên `512px`/`672px`, đổi câu Trang chủ, chuyển hiệu ứng cuộn mượt 1 lần, thêm tìm ghim bản đồ và giữ nguyên kho `269` bài Qdrant.
+- **Nhánh Giao diện & Bản đồ (`main @ 3221956f`, `13` file):**
+  - Mở rộng khung chat nổi (`512×595` / `512×660`) + nút Phóng to/Thu gọn (`672×602` / `672×760`) trên cùng `<ChatView />`, mobile khóa cuộn nền + giữ focus.
+  - Đổi tiêu đề Trang chủ sang PA A `"Khám phá Huế"` + câu dẫn mới (bỏ blur lúc tải để ô hỏi dùng ngay).
+  - Gỡ hết `@supports (animation-timeline: view())` ở cả 4 file CSS (`hieu_ung.css`, `gt.css`, `kp.css`, `lkh.css`), hợp nhất vào 1 `IntersectionObserver` (`once: true`) không đè `.nang:hover` và tôn trọng `giamChuyenDong()`.
+  - Nâng cấp `cong.py` (`dung_ban_do`) + `TrangBanDo.jsx` + `co.css`: tìm kiếm không dấu (`timBai.js`), bay tới zoom `16` rồi mới mở popup (`autoPanPaddingTopLeft: [16, 20]`) kèm ảnh tự host (`45/45`) và nút **"Đọc bài chi tiết"** (`45/45` bài kho), không lộ tác giả/giấy phép ảnh và giữ `attributionControl: false`.
+  - Bằng chứng: `verifier_review_p28_ui_bando.md` (`24 passed` cho `test_ban_do_lich.py` + `test_static_ui.py`; Playwright thật `1536×695`, `1440×900`, `390×844` và `prefers-reduced-motion: reduce`; `0 USD`).
+- **Nhánh Homestay Phương án 2 (`main @ 03de6b1e`, `7` file):**
+  - Script `data/cao_huetripo_homestay_2026-11-30/tools/cao_homestay_huetripo.py` tải `826/826` cơ sở từ `huetripo.hue.gov.vn` (`0` CAPTCHA), lọc `183` homestay → `155` đạt rào sạch (đạt cổng `>= 20`) → chọn `40` homestay (`28` trung tâm, `5` phía tây, `2` ven biển bắc, `5` phía nam; `0` giá phòng, `0` SĐT/email/review thô, `0` ảnh ngoài, `<= 25 km`) vào `bang_luu_tru_lich_v8_homestay.json` (`176` cơ sở, `md5 = 16e601bafe00`; giữ nguyên `v7` và `136` khách sạn cho Lên kế hoạch).
+  - Mở lọc `"Homestay"` trên `#/cho-o` và tham số `hang_sao="homestay"` trong `goi_y_luu_tru.py`.
+  - Bằng chứng: `verifier_review_p28_homestay.md` (`102 passed` trên 8 file pytest; `GET /api/cho_o` đủ `176` cơ sở; Playwright `#/cho-o` trên `1536×695` và `390×844`; `0 USD`).
+- **Giáo trình (`bai_hoc/giao_trinh/`):** đồng bộ 14 file (`0` từ `"cờ"`, qua `@verifier` duyệt).
+
+---
+
+## 6. Danh sách báo cáo trong `report_agent/2026-11-30/`
 
 - `TONG_HOP.md` — Báo cáo tổng hợp ngày `30/11/2026`.
-- `v_review_deploy_vong1_vong2.md` — Biên bản kiểm chéo độc lập của `@verifier` cho cả Vòng 1 (`9dd1c863` + `9ad1c283`) và Vòng 2 (`24552ed8` + `1f59ab97`).
+- `v_review_deploy_vong1_vong2.md` — Biên bản kiểm chéo độc lập của `@verifier` cho Vòng 1 & Vòng 2 deploy/backend.
+- `verifier_review_p28_ui_bando.md` — Biên bản review diff, pytest (`24 passed`) & Playwright live 3 màn hình cho đợt nâng cấp UI & Bản đồ.
+- `verifier_review_p28_homestay.md` — Biên bản review diff, kiểm dữ liệu `v8_homestay.json`, pytest (`102 passed`) & Playwright `#/cho-o` cho 40 Homestay.
