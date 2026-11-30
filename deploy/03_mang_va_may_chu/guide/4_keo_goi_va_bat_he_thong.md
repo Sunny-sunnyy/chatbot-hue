@@ -63,31 +63,41 @@ echo "THUNG=$HUE_THUNG | ECR=$HUE_ECR_REPO | REGION=$AWS_DEFAULT_REGION | PREFIX
 *(Lưu ý khi khôi phục nếu phiên Session Manager bị ngắt giữa chừng: mở lại bằng `aws ssm start-session --target "$ID"`, chạy lại 3 dòng nạp môi trường trên, kiểm tra trạng thái container `docker compose --env-file hue.env -f compose.yml ps`, đặt lại biến `SHA`, kiểm tra đã có `qdrant.snapshot` / `SHA256SUMS` chưa rồi tiếp tục đúng bước đang dở.)*
 
 ### Bước 2 — Tải gói cấu hình & snapshot vào thư mục stage theo SHA, kiểm bảng kê `SHA256SUMS` rồi mới đưa vào `/srv/hue`
-*(Tuyệt đối không tải đè trực tiếp vào `/srv/hue` trước khi kiểm tra checksum xong.)*
+*(Tuyệt đối không tải đè trực tiếp vào `/srv/hue` trước khi kiểm tra checksum xong. Cụm lệnh được bọc trong `( set -euo pipefail; ... )` để dừng ngay khi có lỗi, giữ nguyên trạng thái cũ nếu checksum sai.)*
 
 ```bash
-aws s3 ls "s3://$HUE_THUNG/"
-read -r -p "Nhap 7 ky tu SHA can trien khai: " SHA
-[ -n "$SHA" ] || { echo "Thieu SHA"; exit 1; }
+(
+  set -euo pipefail
+  aws s3 ls "s3://$HUE_THUNG/"
+  read -r -p "Nhap 7 ky tu SHA can trien khai: " SHA
+  case "$SHA" in
+    *[!0-9a-f]*|"") echo "LOI: SHA phai la chuoi hex khong rong"; exit 1 ;;
+  esac
+  [ "${#SHA}" -ge 7 ] || { echo "LOI: SHA toi thieu 7 ky tu"; exit 1; }
 
-STAGE="/srv/hue/stage/$SHA"
-rm -rf "$STAGE" && mkdir -p "$STAGE"
-aws s3 cp "s3://$HUE_THUNG/$SHA/" "$STAGE/" --recursive
-( cd "$STAGE" && sha256sum -c SHA256SUMS )
+  STAGE="/srv/hue/stage/$SHA"
+  rm -rf "$STAGE" && mkdir -p "$STAGE"
+  aws s3 cp "s3://$HUE_THUNG/$SHA/" "$STAGE/" --recursive
+  ( cd "$STAGE" && sha256sum -c SHA256SUMS )
+
+  mkdir -p /srv/hue/cau_hinh
+  cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
+  cp -a "$STAGE"/cau_hinh/. /srv/hue/cau_hinh/
+  [ -f "$STAGE/app_${SHA}.tar.gz" ] && cp -a "$STAGE/app_${SHA}.tar.gz" /srv/hue/ || true
+  ( cd /srv/hue && sha256sum -c SHA256SUMS )
+  rm -rf "$STAGE"
+  echo "OK: da kiem bam va chuan bi xong SHA=$SHA trong /srv/hue"
+)
 ```
 
-Chỉ khi **mọi dòng** trong `sha256sum -c SHA256SUMS` đều báo `OK`, mới chuyển sang thư mục chạy `/srv/hue` (và xoá thư mục stage sau khi kiểm khớp):
+Đặt lại biến `SHA` ở shell hiện tại để các bước kế sử dụng:
 
 ```bash
-mkdir -p /srv/hue/cau_hinh
-cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
-cp -a "$STAGE"/cau_hinh/. /srv/hue/cau_hinh/
-[ -f "$STAGE/app_${SHA}.tar.gz" ] && cp -a "$STAGE/app_${SHA}.tar.gz" /srv/hue/ || true
-( cd /srv/hue && sha256sum -c SHA256SUMS )
-rm -rf "$STAGE"
+read -r -p "Xac nhan lai 7 ky tu SHA vua chuan bi: " SHA
+case "$SHA" in *[!0-9a-f]*|"") echo "LOI: SHA khong hop le"; exit 1 ;; esac
 ```
 
-- *Vì sao:* staging theo `$SHA` rồi mới chép sang `/srv/hue` giúp tránh làm hỏng cấu hình đang chạy nếu mạng S3 đứt giữa chừng hoặc tệp tải về bị sai băm. Bảng kê `SHA256SUMS` khoá đủ `7` tệp (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, cộng `app_${SHA}.tar.gz` nếu dùng `--mode tar`).
+- *Vì sao:* staging theo `$SHA` rồi mới chép sang `/srv/hue` trong subshell `set -euo pipefail` giúp dừng ngay khi tải S3 hoặc `sha256sum -c` lỗi, không bao giờ ghi đè nửa vời vào thư mục chạy. Bảng kê `SHA256SUMS` khoá đủ `7` tệp (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, cộng `app_${SHA}.tar.gz` nếu dùng `--mode tar`).
 
 ### Bước 3 — Kéo bí mật từ SSM Parameter Store ra `/srv/hue/hue.khoa.env` (`chmod 600`)
 
@@ -98,36 +108,57 @@ ls -l /srv/hue/hue.khoa.env
 
 - *Vì sao:* script dùng quyền IAM của máy EC2 lấy `/hue-rag/prod/OPENAI_API_KEY` (bắt buộc) và `SERPER_API_KEY`, `HUE_KHOA_THEO_DOI` (nếu đã nạp ở Guide 1), ghi nguyên tử ra file quyền `-rw-------` (`600`) mà không in nội dung bí mật ra màn hình.
 
-### Bước 4 — Tạo mật khẩu cửa vào mặc định tại `/srv/hue/config/auth.caddy` (`chmod 600`)
+### Bước 4 — Tạo mật khẩu cửa vào mặc định tại `/srv/hue/config/auth.caddy` (`chmod 600`, fail-closed)
 Caddy đọc tệp `/srv/hue/config/auth.caddy` (nằm **ngoài** thư mục gói nâng cấp, gắn vào `/etc/caddy/auth.caddy:ro`) để bảo vệ toàn bộ trang web bằng 1 mật khẩu chung mặc định (chặn người lạ / bot tự động gọi tốn tiền OpenAI; sát ngày demo bạn có thể gỡ tạm trong ~1 phút theo Guide 6).
 
-Chạy lệnh dưới đây để **nhập mật khẩu qua prompt ẩn chữ** (tuyệt đối không truyền `--plaintext` lên dòng lệnh để tránh lưu vào shell history/`ps`), rồi dán chuỗi băm `$2a$14$...` vào `/srv/hue/config/auth.caddy`:
+Chạy lệnh dưới đây để **nhập mật khẩu qua prompt ẩn chữ** (tuyệt đối không truyền `--plaintext` lên dòng lệnh để tránh lưu vào shell history/`ps`), ghi vào tệp tạm `chmod 600`, kiểm tra chứa khối `basic_auth` hợp lệ rồi mới thay nguyên tử sang `/srv/hue/config/auth.caddy` (nếu huỷ giữa chừng sẽ không tạo tệp rỗng mở cửa):
 
 ```bash
+read -r -p "Chon ten dang nhap cua vao [mac dinh: demo]: " AUTH_USER
+AUTH_USER=${AUTH_USER:-demo}
+
 # 1. Tạo chuỗi băm bcrypt qua prompt (gõ mật khẩu 2 lần, chữ không hiện lên màn hình)
 docker run -it --rm caddy:2.11.7@sha256:36c24ad91a7ff7bc4c87fe22bfa8df3c4b18da0773d73fc12ee2c52b98c0bb7e caddy hash-password
 
-# 2. Ghi vào /srv/hue/config/auth.caddy với quyền 600 (tệp này BẮT BUỘC phải tồn tại trước khi chạy compose up)
-install -d -m 0750 /srv/hue/config
-install -m 0600 /dev/null /srv/hue/config/auth.caddy
-read -r -p "Dan chuoi bam \$2a\$... vua in o tren: " AUTH_HASH
-printf 'basic_auth {\n\tdemo %s\n}\n' "$AUTH_HASH" > /srv/hue/config/auth.caddy
-unset AUTH_HASH
-chmod 600 /srv/hue/config/auth.caddy
+# 2. Ghi nguyên tử qua tệp tạm chmod 600, kiểm tra hợp lệ rồi mới mv sang /srv/hue/config/auth.caddy
+(
+  set -euo pipefail
+  install -d -m 0750 /srv/hue/config
+  TMP_AUTH=$(mktemp /srv/hue/config/.auth.caddy.XXXXXX)
+  trap 'rm -f "$TMP_AUTH"' EXIT
+  chmod 600 "$TMP_AUTH"
+  read -r -p "Dan chuoi bam \$2a\$... vua in o tren: " AUTH_HASH
+  case "$AUTH_HASH" in
+    \$2*) ;;
+    *) echo "LOI: chuoi bam khong hop le (khong ghi de auth.caddy)"; exit 1 ;;
+  esac
+  printf 'basic_auth {\n\t%s %s\n}\n' "$AUTH_USER" "$AUTH_HASH" > "$TMP_AUTH"
+  unset AUTH_HASH
+  grep -q 'basic_auth' "$TMP_AUTH"
+  mv -f "$TMP_AUTH" /srv/hue/config/auth.caddy
+  chmod 600 /srv/hue/config/auth.caddy
+)
 ls -l /srv/hue/config/auth.caddy
 ```
 
-*(Tên đăng nhập mặc định ở đây là `demo` — bạn có thể đổi chữ `demo` thành tên tuỳ chọn.)*
+*(Ghi nhớ tên `$AUTH_USER` vừa đặt để dùng nhất quán ở Bước 11 và Guide 6.)*
 
-### Bước 5 — Đăng nhập ECR và kéo ảnh Docker `hue-rag-app:<sha>`
+### Bước 5 — Kéo ảnh Docker `hue-rag-app:<sha>` từ ECR (hoặc nạp từ tar ngoại tuyến)
 
 ```bash
-ECR_REGISTRY=${HUE_ECR_REPO%%/*}
-aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
-docker pull "${HUE_ECR_REPO}:${SHA}"
+if [ -f "/srv/hue/app_${SHA}.tar.gz" ]; then
+  gunzip -c "/srv/hue/app_${SHA}.tar.gz" | docker load
+  HUE_IMAGE="hue-rag-app:${SHA}"
+else
+  ECR_REGISTRY=${HUE_ECR_REPO%%/*}
+  aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+  docker pull "${HUE_ECR_REPO}:${SHA}"
+  HUE_IMAGE="${HUE_ECR_REPO}:${SHA}"
+fi
+echo "HUE_IMAGE=$HUE_IMAGE"
 ```
 
-- *Vì sao:* ảnh nằm sẵn trong Amazon ECR Private cùng vùng Singapore nên kéo về máy EC2 rất nhanh và miễn phí lưu lượng. *(Nếu dùng gói dự phòng `--mode tar`, thay 3 dòng trên bằng: `gunzip -c "/srv/hue/app_${SHA}.tar.gz" | docker load`.)*
+- *Vì sao:* mặc định ảnh nằm sẵn trong Amazon ECR Private cùng vùng Singapore nên kéo về máy EC2 rất nhanh và miễn phí lưu lượng; nhánh `if [ -f ...tar.gz ]` tự động phục vụ khi bạn dùng gói dự phòng `--mode tar`.
 
 ### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env`
 
@@ -136,7 +167,7 @@ read -r -p "Nhap ten mien SITE (vd 13-250-1-2.sslip.io): " HUE_SITE_IN
 [ -n "$HUE_SITE_IN" ] || { echo "Thieu SITE"; exit 1; }
 
 cat > /srv/hue/hue.env <<EOF
-HUE_IMAGE=${HUE_ECR_REPO}:${SHA}
+HUE_IMAGE=${HUE_IMAGE}
 HUE_SITE=${HUE_SITE_IN}
 HUE_GIT_SHA=${SHA}
 HUE_LUOT_MOI_NGAY=50
@@ -147,12 +178,13 @@ EOF
 cat /srv/hue/hue.env
 ```
 
-*(Nếu dùng gói dự phòng `--mode tar`, đặt `HUE_IMAGE=hue-rag-app:${SHA}`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
+*(Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 
 ```bash
-docker run --rm --network none -v /srv/hue/cau_hinh:/c:ro --entrypoint python "${HUE_ECR_REPO}:${SHA}" -c '
+HUE_IMAGE=$(grep '^HUE_IMAGE=' /srv/hue/hue.env | cut -d= -f2-)
+docker run --rm --network none -v /srv/hue/cau_hinh:/c:ro --entrypoint python "$HUE_IMAGE" -c '
 import pathlib, yaml
 cfg = yaml.safe_load(open("/c/settings.yaml", encoding="utf-8"))
 print("provider:", cfg["full_corpus_generation"]["provider"],
@@ -219,32 +251,33 @@ exit
 ```
 
 ### Bước 11 — BẮT BUỘC: Kiểm tra cửa khoá (`401`/`200`), HTTPS, HTTP/3, SSE trực tiếp & 1 câu hỏi thật (trên máy WSL)
+*(Dùng `curl -u "$AUTH_USER"` để `curl` tự hỏi mật khẩu tương tác trên terminal, không đưa mật khẩu vào danh sách tham số dòng lệnh.)*
 
 ```bash
 SITE=$(terraform -chdir=/home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform output -raw sslip_domain)
-read -rs -p "Nhap mat khau cua vao vua tao o Buoc 4: " AUTH_PASS; echo
+read -r -p "Nhap ten dang nhap cua vao da dat o Buoc 4 [mac dinh: demo]: " AUTH_USER
+AUTH_USER=${AUTH_USER:-demo}
 
 # 1. Kiểm tra cửa khoá Caddy: chưa đăng nhập BẮT BUỘC trả 401; đăng nhập đúng trả 200; /docs trả 404
 curl -s -o /dev/null -w 'Khong dang nhap /: %{http_code} (mong 401)\n' "https://$SITE/"
-curl -s -o /dev/null -w 'Co dang nhap /:    %{http_code} (mong 200)\n' -u "demo:$AUTH_PASS" "https://$SITE/"
-curl -s -u "demo:$AUTH_PASS" "https://$SITE/health"; echo
-curl -s -o /dev/null -w '/docs status: %{http_code} (mong 404)\n' -u "demo:$AUTH_PASS" "https://$SITE/docs"
+curl -s -o /dev/null -w 'Co dang nhap /:    %{http_code} (mong 200)\n' -u "$AUTH_USER" "https://$SITE/"
+curl -s -u "$AUTH_USER" "https://$SITE/health"; echo
+curl -s -o /dev/null -w '/docs status: %{http_code} (mong 404)\n' -u "$AUTH_USER" "https://$SITE/docs"
 
 # 2. Kiểm tra phản hồi HTTPS, HSTS, Alt-Svc (quảng bá HTTP/3) và nén/Cache-Control trên file tĩnh thật
-curl -sI -u "demo:$AUTH_PASS" -H 'Accept-Encoding: zstd, gzip' "https://$SITE/" | \
+curl -sI -u "$AUTH_USER" -H 'Accept-Encoding: zstd, gzip' "https://$SITE/" | \
   grep -iE '^(http/|content-encoding:|strict-transport-security:|alt-svc:)'
-ASSET=$(curl -s -u "demo:$AUTH_PASS" "https://$SITE/" | grep -oE '/static/assets/[^"]+' | head -n 1 || true)
-[ -n "$ASSET" ] && curl -sI -u "demo:$AUTH_PASS" -H 'Accept-Encoding: zstd, gzip' "https://$SITE$ASSET" | \
+ASSET=$(curl -s -u "$AUTH_USER" "https://$SITE/" | grep -oE '/static/assets/[^"]+' | head -n 1 || true)
+[ -n "$ASSET" ] && curl -sI -u "$AUTH_USER" -H 'Accept-Encoding: zstd, gzip' "https://$SITE$ASSET" | \
   grep -iE '^(http/|content-encoding:|cache-control:)'
 
 # 3. BẮT BUỘC: hỏi 1 câu thật qua luồng SSE TRỰC TIẾP (không dùng `tail` vì `tail` đợi EOF mới in)
-curl -s -N -u "demo:$AUTH_PASS" -X POST "https://$SITE/api/chat/stream" -H 'Content-Type: application/json' \
+curl -s -N -u "$AUTH_USER" -X POST "https://$SITE/api/chat/stream" -H 'Content-Type: application/json' \
   -d '{"query": "Vé tham quan Đại Nội bao nhiêu?"}'
 echo
-unset AUTH_PASS
 ```
 
-*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `demo` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.ics`/`.pptx`.)*
+*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `$AUTH_USER` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.ics`/`.pptx`.)*
 
 ---
 
@@ -269,21 +302,21 @@ export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=a
 SITE=$(terraform -chdir=/home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform output -raw sslip_domain)
 ID=$(terraform -chdir=/home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform output -raw instance_id)
 IP=$(terraform -chdir=/home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform output -raw elastic_ip)
-read -rs -p "Nhap mat khau cua vao: " AUTH_PASS; echo
+read -r -p "Nhap ten dang nhap cua vao [mac dinh: demo]: " AUTH_USER
+AUTH_USER=${AUTH_USER:-demo}
 
 # 1. Cửa khoá Caddy chặn chưa đăng nhập (401), cho qua khi đăng nhập (200) & /docs bị khoá 404
 [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$SITE/")" = "401" ] && echo "PASS: Chua dang nhap bi chan 401" || echo "FAIL: Khong chan 401"
-[ "$(curl -s -o /dev/null -w '%{http_code}' -u "demo:$AUTH_PASS" "https://$SITE/")" = "200" ] && echo "PASS: HTTPS 200 sau dang nhap" || echo "FAIL: HTTPS"
-[ "$(curl -s -o /dev/null -w '%{http_code}' -u "demo:$AUTH_PASS" "https://$SITE/docs")" = "404" ] && echo "PASS: /docs 404" || echo "FAIL: /docs"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH_USER" "https://$SITE/")" = "200" ] && echo "PASS: HTTPS 200 sau dang nhap" || echo "FAIL: HTTPS"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH_USER" "https://$SITE/docs")" = "404" ] && echo "PASS: /docs 404" || echo "FAIL: /docs"
 
 # 2. Cổng nội bộ 8000 của FastAPI KHÔNG lộ ra internet (PASS khi timeout/connection refused)
 curl -m 4 -s "http://$IP:8000/health" >/dev/null && echo "FAIL: port 8000 lo ra ngoai!" || echo "PASS: port 8000 duoc bao ve"
 
 # 3. Chặn thân yêu cầu quá 12 MB ở Caddy (PASS khi trả 413)
 CODE413=$( (printf '{"query": "'; head -c 13000000 /dev/zero | tr '\0' 'a'; printf '"}') | \
-  curl -s -o /dev/null -w '%{http_code}' -u "demo:$AUTH_PASS" -X POST -H 'Content-Type: application/json' --data-binary @- "https://$SITE/api/chat" )
+  curl -s -o /dev/null -w '%{http_code}' -u "$AUTH_USER" -X POST -H 'Content-Type: application/json' --data-binary @- "https://$SITE/api/chat" )
 [ "$CODE413" = "413" ] && echo "PASS: 413 payload limit" || echo "FAIL: got $CODE413"
-unset AUTH_PASS
 ```
 
 **4. Chạy `ops.preflight --live` trong container qua phiên SSM chuẩn** *(tốn 1 lượt model OpenAI; bắt buộc truyền `--base-url http://127.0.0.1:8000` vì từ trong container `app` lắng nghe ở cổng `8000`, mặc định profile `aws` gọi cổng `80` sẽ lỗi kết nối)*:

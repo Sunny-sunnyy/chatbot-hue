@@ -166,7 +166,7 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
    - Caddy nén `zstd`/`gzip` cho tài nguyên tĩnh (`Cache-Control: private, max-age=31536000, immutable` cho `/static/assets/*` có hash, `private, max-age=86400` cho `/static/anh/*`), mở HTTP/3 (UDP `443`), đặt `keepalive 60s` khớp với Uvicorn `--timeout-keep-alive 75`, và tắt đệm (`flush_interval -1`) + tắt nén cho SSE để giữ TTFT sát bản local.
    - Giới hạn song song giải mã ảnh / xuất PPTX bằng `PerLoopSemaphore(2)` trong code để không làm treo vòng lặp SSE khi nhiều người bấm cùng lúc.
 2. **Tối ưu chi phí trong trần `$100 USD`:**
-   - SSM Parameter Store Standard (`$0`), CloudWatch nằm gọn trong Free Tier (`3` dashboard, `< 5 GB` log, `< 10` custom metric/alarm), kéo ảnh ECR cùng vùng (`$0`).
+   - SSM Parameter Store Standard (`$0`), CloudWatch tận dụng Free Tier (`3` dashboard, `< 5 GB` log, `10` custom metric đầu — cần đếm series thực tế gồm raw disk/CPU sau khi chạy để kiểm soát phần vượt nếu có), kéo ảnh ECR cùng vùng (`$0`).
    - File `dong_goi.sh` tự động ép tắt các tính năng ngốn nhiều token dài (`so_tay: false`, `ho_so_chu_de: false` nếu không đặt `HUE_MO_SO_TAY_HO_SO=1`, và luôn ép `slide_designer_cfg.use_llm: false`) trên bản deploy.
    - Trần lượt theo IP (`HUE_LUOT_MOI_NGAY=50`) và toàn máy (`HUE_LUOT_TONG_MOI_NGAY=500`) đứng chặn trước API OpenAI; phía OpenAI đặt thêm **trần cứng tháng (`Enforce a hard limit`)** và tắt tự nạp tiền.
    - Hỗ trợ EventBridge Scheduler tự dừng máy lúc `23:30` giờ Việt Nam (`auto_stop_enabled = false` mặc định để phục vụ 24/7, bật `true` chỉ bằng 1 biến).

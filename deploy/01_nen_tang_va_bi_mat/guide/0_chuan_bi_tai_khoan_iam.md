@@ -21,7 +21,7 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 - **OpenAI:** tạo project và khoá API miễn phí; chỉ tính tiền theo số lượt hỏi thử sau này (khoảng `$0,0004–$0,002 USD/câu` trên `gpt-6-luna`).
 
 ### Điều kiện vào
-- Tài khoản AWS mới đã kích hoạt gói **`$100 USD` tín dụng** ở **gói trả phí (`Paid plan`)** — xác nhận không bị khoá ở `Free plan` (AWS cấp `$100` cho cả Free plan lẫn Paid plan, và Free plan có thể chặn khởi chạy `t3a.medium`/`t3a.large`).
+- Tài khoản AWS mới đã kích hoạt gói **`$100 USD` tín dụng** ở **gói trả phí (`Paid plan`)** và **dành riêng cho đồ án `hue_rag`** (không chứa máy chủ hay dữ liệu của dự án khác) — xác nhận không bị khoá ở `Free plan` (AWS cấp `$100` cho cả Free plan lẫn Paid plan, và Free plan có thể chặn khởi chạy `t3a.medium`/`t3a.large`).
   - **Cách kiểm tra trước khi làm (trên AWS Console bằng Root user):** mở **Billing and Cost Management → Credits** để xem số dư `$100` và **ngày hết hạn tín dụng** (đảm bảo phủ qua ngày bảo vệ `12/01/2027`); kiểm tra trạng thái tài khoản là **Paid plan**; và vào **EC2 (`ap-southeast-1` — Singapore) → Limits / Service Quotas** xác nhận hạn mức *Running On-Demand Standard instances* đủ chạy `2–4 vCPU` (`t3a.medium`/`t3a.large`).
 - Tài khoản OpenAI có sẵn số dư trả trước cho `gpt-6-luna`.
 - Máy WSL Ubuntu tại `/home/minhhieu/hue_rag`.
@@ -35,9 +35,9 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 - `deploy/01_nen_tang_va_bi_mat/iam/hue-rag-deploy-policy.json` (**vận hành thường xuyên `HueRagDeployAccess`**)
 - `deploy/01_nen_tang_va_bi_mat/iam/hue-rag-bootstrap-policy.json` (**bootstrap IAM ngắn hạn `HueRagBootstrapIAMAccess`**)
 
-Ý nghĩa ranh giới quyền của 2 file:
-- **`HueRagDeployAccess` (gắn thường xuyên):** cấp quyền hẹp cho đúng dự án `hue-rag` tại vùng Singapore `ap-southeast-1` gồm S3 `hue-rag-artifacts-*`, ECR `hue-rag*`, SSM `/hue-rag/*`, `iam:PassRole` **chỉ định danh chính xác** `role/hue-rag-instance-role` (cho `ec2.amazonaws.com`) và `role/hue-rag-scheduler-role` (cho `scheduler.amazonaws.com`), EventBridge Scheduler `hue-rag-*`, SNS `hue-rag-*`, Budgets `hue-rag-*`, quyền `ec2:Describe*`/`ec2:Get*` cùng các action dựng/dừng VPC/SG/EC2/EIP cụ thể tại `ap-southeast-1`, CloudWatch Logs `/hue-rag/*` (kèm `logs:TestMetricFilter`, `logs:StopQuery`), CloudWatch Alarms/Dashboards `hue-rag-*` (kèm `cloudwatch:GetMetricData`), và quyền đọc kiểm sạch `tag:GetResources`. Chính sách thường xuyên **không** có quyền tạo/sửa/xoá IAM user, role, trust policy hay gọi model AWS.
-- **`HueRagBootstrapIAMAccess` (chỉ gắn tạm lúc cần):** chỉ chứa quyền tạo/sửa/gắn/xoá đúng `role/hue-rag-instance-role`, `role/hue-rag-scheduler-role` và `instance-profile/hue-rag-instance-profile`. Bạn gắn tạm vào nhóm `HueRagDeploy` ngay trước khi `terraform apply`/`destroy` tầng `01` (hoặc khi bật `auto_stop_enabled = true` ở tầng `03`), rồi **gỡ ra ngay** sau khi chạy xong.
+Ý nghĩa ranh giới quyền của 2 file (áp dụng trên **tài khoản AWS riêng cho đồ án `hue_rag`**):
+- **`HueRagDeployAccess` (gắn thường xuyên):** cấp quyền hẹp cho đúng dự án `hue-rag` tại vùng Singapore `ap-southeast-1` gồm S3 `hue-rag-artifacts-*`, ECR `hue-rag*`, SSM `/hue-rag/*`, `iam:PassRole` **chỉ định danh chính xác** `role/hue-rag-instance-role` (cho `ec2.amazonaws.com`) và `role/hue-rag-scheduler-role` (cho `scheduler.amazonaws.com`), EventBridge Scheduler `hue-rag-*`, SNS `hue-rag-*`, Budgets `hue-rag-*`, quyền `ec2:Describe*`/`ec2:Get*` cùng các action dựng/dừng/gắn thẻ/xoá EC2 & EBS tại `ap-southeast-1` (phạm vi EC2 áp dụng cho tài khoản đồ án riêng này — không dùng chung với tài khoản có hạ tầng sản xuất khác), CloudWatch Logs `/hue-rag/*` (kèm `logs:TestMetricFilter`, `logs:StopQuery`), CloudWatch Alarms/Dashboards `hue-rag-*` (kèm `cloudwatch:GetMetricData`), và quyền đọc kiểm sạch `tag:GetResources`. Chính sách thường xuyên **không** có quyền tạo/sửa/xoá IAM user, role, trust policy hay gọi model AWS.
+- **`HueRagBootstrapIAMAccess` (chỉ gắn tạm đúng lúc tạo/sửa/phá IAM rồi gỡ ngay):** chỉ chứa quyền tạo/sửa/gắn/xoá đúng `role/hue-rag-instance-role`, `role/hue-rag-scheduler-role` và `instance-profile/hue-rag-instance-profile`. Bạn **chỉ gắn tạm** vào nhóm `HueRagDeploy` ngay trước khi chạy `terraform apply`/`destroy` động tới IAM (`apply`/`destroy` tầng `01`, hoặc khi bật/tắt `auto_stop_enabled` ở tầng `03`), rồi **gỡ ra ngay lập tức** sau khi xong (tuyệt đối không để gắn thường xuyên trên khoá CLI dài hạn).
 
 ---
 
@@ -85,17 +85,18 @@ Sau khi cấu hình xong, quay lại trình duyệt bấm đóng trang Access ke
 - *Vì sao:* lưu vào profile đặt tên riêng `hue-rag-deploy` trong `~/.aws/` để không ghi đè hồ sơ mặc định (nếu máy bạn từng có hồ sơ khác) và luôn trỏ cố định vùng `ap-southeast-1` (Singapore).
 
 ### Bước 6 — Xuất biến môi trường & kiểm tra bộ công cụ trên WSL
-Mỗi lần mở cửa sổ terminal mới để deploy, gõ 3 dòng xuất biến sau trước mọi lệnh `aws` / `terraform` (và kiểm tra xem có biến `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` cũ nào còn sót trong môi trường không):
+Mỗi lần mở cửa sổ terminal mới để deploy, xoá sạch các biến credential cũ (nếu còn từ phiên khác, **chỉ in tên biến — không bao giờ in giá trị bí mật**), đặt 3 biến hồ sơ/vùng và đối chiếu tài khoản kỳ vọng `aws_account_id`:
 
 ```bash
-env | grep '^AWS_' || true
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+compgen -v AWS_ || true
 export AWS_PROFILE=hue-rag-deploy
 export AWS_REGION=ap-southeast-1
 export AWS_DEFAULT_REGION=ap-southeast-1
 aws sts get-caller-identity --query '[Account,Arn]' --output text
 ```
 
-- *Vì sao:* phải đặt đồng thời cả `AWS_REGION` lẫn `AWS_DEFAULT_REGION` cùng `ap-southeast-1` vì Terraform và một số lệnh/script đọc thứ tự ưu tiên khác nhau; `sts get-caller-identity` xác nhận đúng mã tài khoản `12` chữ số (`aws_account_id`) và đúng người dùng `hue-rag-deploy` trước khi chạm hạ tầng. Nếu `env | grep '^AWS_'` thấy khoá `AWS_ACCESS_KEY_ID` cũ từ phiên khác, chạy `unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN` để không ghi đè `AWS_PROFILE`.
+- *Vì sao:* phải `unset` 3 biến khoá phiên trước để không ghi đè `AWS_PROFILE`; `compgen -v AWS_` chỉ liệt kê tên biến (tránh lộ khoá ra màn hình); đặt đồng thời cả `AWS_REGION` lẫn `AWS_DEFAULT_REGION` cùng `ap-southeast-1` vì Terraform và AWS CLI đọc thứ tự ưu tiên khác nhau; `sts get-caller-identity` xác nhận đúng mã tài khoản `12` chữ số (`aws_account_id`) và đúng người dùng `hue-rag-deploy` trước khi chạm hạ tầng.
 
 Kiểm tra 4 công cụ bắt buộc trên máy WSL (chạy cùng môi trường WSL — không trộn `aws.exe` của Windows với `session-manager-plugin` của WSL):
 

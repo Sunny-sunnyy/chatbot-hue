@@ -21,7 +21,7 @@ Gỡ bỏ triệt để **100%** tài nguyên đã tạo ở bộ `01 → 05` đ
   - Phải giữ nguyên profile `hue-rag-deploy` hoạt động cho tới khi `kiem_tra_sach_tai_nguyen.sh` chạy xong (`exit 0`).
 
 ### Chi phí
-- Phá sạch đưa mọi chi phí AWS về **`$0`**. (Lưu ý: nếu chỉ muốn tạm nghỉ dài ngày mà giữ lại gói ảnh/cấu hình, chỉ cần làm Bước 2 phá `04` + Bước 3 phá `03` rồi dừng lại — tầng `01` chỉ tốn vài xu lưu trữ S3/ECR mỗi tháng.)
+- Phá sạch đưa mọi chi phí AWS về **`$0`**. (Lưu ý: nếu chỉ muốn tạm nghỉ dài ngày mà giữ lại gói ảnh/cấu hình, chỉ cần làm **Bước 0 dừng agent + Bước 1 phá `04` + Bước 2 phá `03`** rồi dừng lại — tầng `01` chỉ tốn vài xu lưu trữ S3/ECR mỗi tháng.)
 
 ### Điều kiện vào
 - Đã hoàn tất việc bảo vệ/chấm điểm đồ án và **đã lưu lại toàn bộ ảnh chụp màn hình, số liệu Dashboard hoặc log cần cho báo cáo** (phá tầng `04` và `03` sẽ xoá mất log CloudWatch và dữ liệu trên đĩa EC2).
@@ -32,21 +32,28 @@ Gỡ bỏ triệt để **100%** tài nguyên đã tạo ở bộ `01 → 05` đ
 
 ## 2. Đầu vào cần chép từ bước trước
 
-Ghi lại `THUNG`, `ID`, `SITE`, `LOG_GROUP` và `ACCOUNT_ID` **trước khi phá** (vì sau khi `terraform destroy`, không còn output để hỏi nữa):
+Ghi lại `EXPECTED_ACCOUNT_ID`, `HUE_SSM_PREFIX`, `THUNG`, `ID`, `SITE` và `LOG_GROUP` từ output Terraform **trước khi phá** và đối chiếu khớp với `aws sts get-caller-identity` (vì sau khi `terraform destroy`, không còn output để hỏi nữa; truyền `EXPECTED_ACCOUNT_ID` và `HUE_SSM_PREFIX` vào script kiểm sạch để không bao giờ kiểm nhầm tài khoản hay prefix):
 
 ```bash
 export AWS_PROFILE=hue-rag-deploy
 export AWS_REGION=ap-southeast-1
 export AWS_DEFAULT_REGION=ap-southeast-1
-aws sts get-caller-identity --query '[Account,Arn]' --output text
 
 GOC=/home/minhhieu/hue_rag/deploy
-ACCOUNT_ID=$(aws sts get-caller-identity --query 'Account' --output text)
+EXPECTED_ACCOUNT_ID=$(terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" output -raw account_id)
+HUE_SSM_PREFIX=$(terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" output -raw ssm_parameter_prefix)
+CURRENT_ACCOUNT=$(aws sts get-caller-identity --query 'Account' --output text)
+[ "$CURRENT_ACCOUNT" = "$EXPECTED_ACCOUNT_ID" ] || {
+  echo "LOI: dang o nham tai khoan AWS ($CURRENT_ACCOUNT != $EXPECTED_ACCOUNT_ID)" >&2
+  exit 1
+}
+aws sts get-caller-identity --query '[Account,Arn]' --output text
+
 THUNG=$(terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" output -raw artifact_bucket_name)
 ID=$(terraform -chdir="$GOC/03_mang_va_may_chu/terraform" output -raw instance_id 2>/dev/null || true)
 SITE=$(terraform -chdir="$GOC/03_mang_va_may_chu/terraform" output -raw sslip_domain 2>/dev/null || true)
-LOG_GROUP=$(terraform -chdir="$GOC/04_giam_sat_va_quan_sat/terraform" output -raw log_group_name 2>/dev/null || echo "/hue-rag/prod/application")
-echo "ACCOUNT_ID=$ACCOUNT_ID | THUNG=$THUNG | ID=$ID | SITE=$SITE | LOG_GROUP=$LOG_GROUP"
+LOG_GROUP=$(terraform -chdir="$GOC/04_giam_sat_va_quan_sat/terraform" output -raw log_group_name 2>/dev/null || echo "${HUE_SSM_PREFIX%/}/application")
+echo "EXPECTED_ACCOUNT_ID=$EXPECTED_ACCOUNT_ID | HUE_SSM_PREFIX=$HUE_SSM_PREFIX | THUNG=$THUNG | ID=$ID | SITE=$SITE | LOG_GROUP=$LOG_GROUP"
 ```
 
 ---
@@ -55,20 +62,21 @@ echo "ACCOUNT_ID=$ACCOUNT_ID | THUNG=$THUNG | ID=$ID | SITE=$SITE | LOG_GROUP=$L
 
 *(Dùng `terraform -chdir=...` cho mọi lệnh để tránh rủi ro `cd` lỗi làm chạy nhầm ở thư mục trước. Đọc kỹ output của từng `plan -destroy` trước khi gõ `yes`, chắc chắn mọi tài nguyên đều mang tiền tố `hue-rag-` hoặc `/hue-rag/`.)*
 
-### Bước 0 — BẮT BUỘC: Dừng CloudWatch Agent trên EC2 trước khi phá Tầng `04`
-*(Nếu bỏ qua bước này, CloudWatch Agent đang chạy dưới quyền `root` sẽ tự tạo lại Log Group `/hue-rag/prod/application` sau khi Terraform xoá.)*
+### Bước 0 — BẮT BUỘC: Dừng & tắt tự khởi động CloudWatch Agent trên EC2 (`disable --now`) trước khi phá Tầng `04`
+*(Nếu chỉ `stop` mà không `disable`, hoặc bỏ qua bước này, dịch vụ agent vẫn được bật sẵn từ lúc `fetch-config -s` và có thể tự lên lại khi reboot hoặc tạo lại Log Group `/hue-rag/prod/application` sau khi Terraform xoá.)*
 
-Nếu EC2 `$ID` đang ở trạng thái `running` (kiểm tra bằng `aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].State.Name' --output text`), vào phiên SSM và dừng hẳn dịch vụ CloudWatch Agent:
+Nếu EC2 `$ID` đang ở trạng thái `running` (kiểm tra bằng `aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].State.Name' --output text`), vào phiên SSM và chạy `systemctl disable --now`:
 
 ```bash
 aws ssm start-session --target "$ID"
 # --- Bên trong phiên EC2, chạy tiếp: ---
-# sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a stop
-# sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a status
+# sudo systemctl disable --now amazon-cloudwatch-agent
+# sudo systemctl is-active amazon-cloudwatch-agent || true
+# sudo systemctl is-enabled amazon-cloudwatch-agent || true
 # exit
 ```
 
-*(Mong muốn thấy `"status": "stopped"` rồi mới thoát phiên về máy WSL.)*
+*(Bắt buộc thấy cả **`inactive`** lẫn **`disabled`** rồi mới thoát phiên về máy WSL.)*
 
 ### Bước 1 — Phá Tầng `04` (`04_giam_sat_va_quan_sat` — 14 tài nguyên)
 ```bash
@@ -87,17 +95,19 @@ terraform -chdir="$GOC/03_mang_va_may_chu/terraform" plan -destroy
 terraform -chdir="$GOC/03_mang_va_may_chu/terraform" destroy
 ```
 
-Kiểm tra ngay lập tức máy EC2, Elastic IP, EBS Volume và Log Group đã sạch (Elastic IP nếu còn treo dù không gắn máy vẫn tính `$0,005/giờ`):
+Kiểm tra ngay lập tức máy EC2, Elastic IP, **EBS Volume** và Log Group đã sạch (Elastic IP nếu còn treo dù không gắn máy vẫn tính `$0,005/giờ`; ổ EBS nếu sót sẽ vẫn tính phí lưu trữ):
 
 ```bash
 aws ec2 describe-instances --filters "Name=tag:Project,Values=hue-rag" \
   --query 'Reservations[].Instances[].[InstanceId,State.Name]' --output text
 aws ec2 describe-addresses --filters "Name=tag:Project,Values=hue-rag" \
   --query 'Addresses[].[PublicIp,AllocationId]' --output text
+aws ec2 describe-volumes --filters "Name=tag:Project,Values=hue-rag" \
+  --query 'Volumes[].[VolumeId,State]' --output text
 aws logs describe-log-groups --log-group-name-prefix "${LOG_GROUP%/*}" \
   --query 'logGroups[].logGroupName' --output text
 ```
-*(Mong: `describe-instances` rỗng hoặc chỉ hiện `terminated`; `describe-addresses` và `describe-log-groups` **bắt buộc rỗng hoàn toàn**.)*
+*(Mong: `describe-instances` rỗng hoặc chỉ hiện `terminated`; `describe-addresses`, `describe-volumes` và `describe-log-groups` **bắt buộc rỗng hoàn toàn**.)*
 
 ### Bước 3 — Làm rỗng thùng S3 & kho ECR Private (bắt buộc trước Bước 4, kiểm lỗi thật)
 ```bash
@@ -128,9 +138,11 @@ terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" plan -destroy
 terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" destroy
 ```
 
-### Bước 5 — Xoá 3 tham số bí mật SSM (chỉ bỏ qua `ParameterNotFound`, không nuốt lỗi mạng/quyền)
+### Bước 5 — Xoá 3 tham số bí mật SSM theo đúng `$HUE_SSM_PREFIX` (chỉ bỏ qua `ParameterNotFound`, không nuốt lỗi mạng/quyền)
 ```bash
-for P in /hue-rag/prod/OPENAI_API_KEY /hue-rag/prod/SERPER_API_KEY /hue-rag/prod/HUE_KHOA_THEO_DOI; do
+SSM_BASE=${HUE_SSM_PREFIX%/}
+for KEY in OPENAI_API_KEY SERPER_API_KEY HUE_KHOA_THEO_DOI; do
+  P="${SSM_BASE}/${KEY}"
   if ERR=$(aws ssm delete-parameter --name "$P" 2>&1); then
     echo "Da xoa: $P"
   elif printf '%s' "$ERR" | grep -q 'ParameterNotFound'; then
@@ -143,17 +155,18 @@ done
 ```
 
 ### Bước 6 — Chạy script kiểm chứng sạch 100% ở `ap-southeast-1`
-*(Nếu bạn từng đổi `ssm_parameter_prefix` khác `/hue-rag/prod`, truyền thêm `HUE_SSM_PREFIX=<prefix>` khi gọi script.)*
+*(Truyền đủ `EXPECTED_ACCOUNT_ID` và `HUE_SSM_PREFIX` đã lấy từ output Tầng `01` ở Mục 2 để đối chiếu đúng tài khoản và đúng nhánh SSM/Log Group; nếu từng đổi prefix từ nhánh cũ sang nhánh mới, chạy thêm 1 lần với nhánh cũ để kiểm không sót tham số cũ.)*
 
 ```bash
 cd /home/minhhieu/hue_rag
-bash deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh
+EXPECTED_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" HUE_SSM_PREFIX="$HUE_SSM_PREFIX" \
+  bash deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh
 ```
 
-- *Vì sao:* `"Destroy complete!"` chỉ nói Terraform đã xoá những gì ghi trong state. Script này hỏi trực tiếp AWS API trên tất cả `16` nhóm dịch vụ (`Tag Project=hue-rag`, EC2, EIP, EBS, VPC, SG, ECR, S3, SSM theo `$HUE_SSM_PREFIX`, CW Logs theo `$HUE_SSM_PREFIX`, CW Alarms, CW Dashboards, Budgets, SNS, Scheduler, IAM Roles & Profiles):
+- *Vì sao:* `"Destroy complete!"` chỉ nói Terraform đã xoá những gì ghi trong state. Script này hỏi trực tiếp AWS API trên tất cả **`17` mục kiểm** (`Tag Project=hue-rag`, EC2, EIP, EBS, VPC, SG, ECR, S3, SSM theo `$HUE_SSM_PREFIX`, CW Logs theo `$HUE_SSM_PREFIX`, CW Alarms, CW Dashboards, Budgets, SNS, Scheduler, IAM Roles & IAM Instance Profiles):
   - Thoát **`0`**: `SẠCH 100%` (mọi mục đều `[OK] ... 0`).
-  - Thoát **`1`**: còn tài nguyên thật (`[CON SOT]`) → xử lý nốt theo mục 6.
-  - Thoát **`2`**: có lệnh kiểm tra bị lỗi API/quyền/mạng (`[UNKNOWN]`) → **không được coi là sạch**, phải sửa lỗi truy vấn và chạy lại trước khi dọn IAM user!
+  - Thoát **`1`**: tài khoản sai (`EXPECTED_ACCOUNT_ID` lệch) hoặc còn tài nguyên thật (`[CON SOT]`) và không có lỗi probe → xử lý nốt theo mục 6.
+  - Thoát **`2`**: lỗi `sts get-caller-identity` hoặc có bất kỳ lệnh kiểm tra nào lỗi API/quyền/mạng (`[UNKNOWN]`) — **`UNKNOWN` luôn ưu tiên thoát `2` trước `1`**, tuyệt đối **không được coi là sạch**, phải sửa lỗi truy vấn và chạy lại trước khi dọn IAM user!
 
 ### Bước 7 — Dọn thứ ngoài AWS CLI & Đối chiếu Billing sau 24 giờ
 *(Lưu ý: xoá AWS Budgets chỉ là xoá cảnh báo ngân sách, không xoá chi phí đã phát sinh trước đó; đối chiếu Cost Explorer sau cửa sổ cập nhật 24 giờ là phép kiểm độc lập cuối cùng.)*
@@ -196,8 +209,9 @@ bash deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh
 ```bash
 export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 
-# 1. Chạy script kiểm sạch tổng quát (PASS chỉ khi exit code = 0; 1 = còn sót; 2 = UNKNOWN)
-bash /home/minhhieu/hue_rag/deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh && echo "PASS: SACH 100%" || echo "FAIL: xem ma thoat va cac dong [CON SOT]/[UNKNOWN]"
+# 1. Chạy script kiểm sạch tổng quát (PASS chỉ khi exit code = 0; 1 = còn sót/lệch account; 2 = UNKNOWN ưu tiên trước 1)
+EXPECTED_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" HUE_SSM_PREFIX="$HUE_SSM_PREFIX" \
+  bash /home/minhhieu/hue_rag/deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh && echo "PASS: SACH 100%" || echo "FAIL: xem ma thoat (1=CON SOT, 2=UNKNOWN)"
 
 # 2. Kiểm tra địa chỉ web cũ đã tắt hẳn (PASS khi trả về 000)
 [ -n "$SITE" ] && curl -m 5 -s -o /dev/null -w 'HTTPS status: %{http_code} (PASS neu 000)\n' "https://$SITE/health" || true

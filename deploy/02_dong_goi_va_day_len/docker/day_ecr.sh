@@ -1,13 +1,37 @@
 #!/usr/bin/env bash
 # Đẩy ảnh Docker lên Amazon ECR Private và đẩy gói nhẹ theo danh sách SHA256SUMS lên S3:
-#   day_ecr.sh <sha> [ecr_repo_url] [s3_bucket]
+#   day_ecr.sh <sha> [ecr_repo_url] [s3_bucket] [--chi-s3]
+#   --chi-s3: bỏ qua docker tag/push (dùng khi ảnh <sha> đã có trên ECR IMMUTABLE, chỉ kiểm findings digest và đẩy S3 theo SHA256SUMS).
 # Biến môi trường dự phòng (nếu không truyền tham số): ECR_REPO_URL (hoặc HUE_ECR_REPO), BUCKET (hoặc HUE_THUNG),
 # HUE_GOI_RA (mặc định ~/hue_goi_<sha>), AWS_REGION / AWS_DEFAULT_REGION (mặc định lấy từ ECR URL hoặc ap-southeast-1).
 set -euo pipefail
 
-SHA=${1:?dùng: day_ecr.sh <sha> <ecr_repo_url> <s3_bucket>}
-ECR_REPO_URL=${2:-${ECR_REPO_URL:-${HUE_ECR_REPO:-}}}
-BUCKET=${3:-${BUCKET:-${HUE_THUNG:-}}}
+CHI_S3=0
+POSITIONAL=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --chi-s3)
+      CHI_S3=1
+      shift
+      ;;
+    -h|--help)
+      echo "dùng: day_ecr.sh <sha> [ecr_repo_url] [s3_bucket] [--chi-s3]"
+      exit 0
+      ;;
+    -*)
+      echo "DỪNG: tham số không hợp lệ: $1" >&2
+      exit 2
+      ;;
+    *)
+      POSITIONAL+=("$1")
+      shift
+      ;;
+  esac
+done
+
+SHA=${POSITIONAL[0]:?dùng: day_ecr.sh <sha> <ecr_repo_url> <s3_bucket> [--chi-s3]}
+ECR_REPO_URL=${POSITIONAL[1]:-${ECR_REPO_URL:-${HUE_ECR_REPO:-}}}
+BUCKET=${POSITIONAL[2]:-${BUCKET:-${HUE_THUNG:-}}}
 [ -n "$ECR_REPO_URL" ] || { echo "DỪNG: thiếu ecr_repo_url (truyền tham số 2 hoặc đặt ECR_REPO_URL)" >&2; exit 2; }
 [ -n "$BUCKET" ] || { echo "DỪNG: thiếu s3_bucket (truyền tham số 3 hoặc đặt BUCKET)" >&2; exit 2; }
 
@@ -19,18 +43,24 @@ REGION=${AWS_DEFAULT_REGION:-${AWS_REGION:-$(echo "$ECR_REGISTRY" | cut -d. -f4)
 export AWS_REGION="$REGION"
 export AWS_DEFAULT_REGION="$REGION"
 
-docker image inspect "hue-rag-app:$SHA" >/dev/null 2>&1 || { echo "DỪNG: chưa có ảnh hue-rag-app:$SHA — chạy dung_anh.sh trước" >&2; exit 1; }
+if [ "$CHI_S3" -eq 0 ]; then
+  docker image inspect "hue-rag-app:$SHA" >/dev/null 2>&1 || { echo "DỪNG: chưa có ảnh hue-rag-app:$SHA — chạy dung_anh.sh trước" >&2; exit 1; }
+fi
 [ -f "$GOI_DIR/SHA256SUMS" ] && [ ! -L "$GOI_DIR/SHA256SUMS" ] || { echo "DỪNG: thiếu hoặc không hợp lệ $GOI_DIR/SHA256SUMS — chạy dong_goi.sh $SHA trước" >&2; exit 1; }
 ( cd "$GOI_DIR" && sha256sum -c SHA256SUMS )
 
 aws sts get-caller-identity >/dev/null
 
-echo "==> Đăng nhập ECR: $ECR_REGISTRY ($REGION)"
-aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+if [ "$CHI_S3" -eq 0 ]; then
+  echo "==> Đăng nhập ECR: $ECR_REGISTRY ($REGION)"
+  aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
-echo "==> Gắn tag và đẩy ảnh: ${ECR_REPO_URL}:${SHA}"
-docker tag "hue-rag-app:$SHA" "${ECR_REPO_URL}:${SHA}"
-docker push "${ECR_REPO_URL}:${SHA}"
+  echo "==> Gắn tag và đẩy ảnh: ${ECR_REPO_URL}:${SHA}"
+  docker tag "hue-rag-app:$SHA" "${ECR_REPO_URL}:${SHA}"
+  docker push "${ECR_REPO_URL}:${SHA}"
+else
+  echo "==> Bỏ qua docker push (--chi-s3): lấy digest sẵn có trên ECR cho ${ECR_REPO_URL}:${SHA}"
+fi
 
 DIGEST=$(aws ecr describe-images \
   --region "$REGION" \
@@ -57,13 +87,15 @@ SCAN_JSON=$(aws ecr describe-image-scan-findings \
   --image-id "imageDigest=$DIGEST" \
   --output json) || { echo "DỪNG: describe-image-scan-findings thất bại cho $DIGEST" >&2; exit 1; }
 
-read -r SCAN_STATUS SCAN_DESC SCAN_SUMMARY < <(python3 -c '
+IFS=$'\t' read -r SCAN_STATUS SCAN_DESC SCAN_SUMMARY < <(python3 -c '
 import json, sys
 d = json.loads(sys.stdin.read())
 st = d.get("imageScanStatus", {})
 counts = d.get("imageScanFindings", {}).get("findingSeverityCounts", {})
-desc = (st.get("description") or "-").replace("\n", " ")
-print(st.get("status", "UNKNOWN"), repr(desc), json.dumps(counts, separators=(",", ":"), sort_keys=True))
+desc = " ".join((st.get("description") or "-").split())
+status = st.get("status", "UNKNOWN")
+counts_json = json.dumps(counts, separators=(",", ":"), sort_keys=True)
+print(f"{status}\t{desc}\t{counts_json}")
 ' <<< "$SCAN_JSON")
 echo "==> Scan status: $SCAN_STATUS (wait_ok=$WAIT_OK) · Detail: $SCAN_DESC · Severity summary: $SCAN_SUMMARY"
 if [ "$SCAN_STATUS" != "COMPLETE" ]; then

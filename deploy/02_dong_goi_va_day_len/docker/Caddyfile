@@ -15,24 +15,31 @@ header {
 @https protocol https
 header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
-# Cache-Control cho tài nguyên tĩnh sau lớp xác thực (private, không cho shared cache/proxy trung gian lưu):
 @static_assets path /static/assets/*
-header @static_assets Cache-Control "private, max-age=31536000, immutable"
 @static_media path /static/anh/* /static/hoa_tiet/* /static/favicon.svg
-header @static_media Cache-Control "private, max-age=86400"
-
-# Mật khẩu bảo vệ toàn bộ trang web: tệp cấu hình nằm ngoài gói nâng cấp (/srv/hue/config/auth.caddy -> /etc/caddy/auth.caddy:ro).
-# Gỡ tạm sát ngày demo hoặc bật lại trong ~1 phút: sửa /srv/hue/config/auth.caddy rồi `docker compose --env-file hue.env -f compose.yml up -d --force-recreate caddy`.
-import /etc/caddy/auth.caddy
-
-# Nén trang / JS / CSS bằng zstd + gzip; KHÔNG nén các luồng SSE (/api/chat/stream, /api/so_tay, /api/ho_so) để chữ đi ra ngay.
 @nen not path /api/chat/stream /api/so_tay /api/ho_so
-encode @nen zstd gzip
-reverse_proxy app:8000 {
-	flush_interval -1
-	transport http {
-		dial_timeout 3s
-		keepalive 60s
-		keepalive_idle_conns 64
+
+# Đảm bảo phản hồi 401 giữ WWW-Authenticate và không dính Cache-Control dài hạn.
+handle_errors 401 {
+	header WWW-Authenticate `Basic realm="restricted"`
+	header Cache-Control "no-store"
+	respond 401
+}
+
+# Chạy theo đúng thứ tự trong route: xác thực trước khi gắn Cache-Control cho static assets để 401 dừng ngay tại basic_auth.
+# Mật khẩu bảo vệ toàn bộ trang web: tệp cấu hình nằm ngoài gói nâng cấp (/srv/hue/config/auth.caddy -> /etc/caddy/auth.caddy:ro).
+# Gỡ tạm sát ngày demo hoặc bật lại trong ~1 phút: sửa /srv/hue/config/auth.caddy rồi `docker compose --env-file hue.env -f compose.yml up -d --no-deps --force-recreate caddy`.
+route {
+	import /etc/caddy/auth.caddy
+	header @static_assets Cache-Control "private, max-age=31536000, immutable"
+	header @static_media Cache-Control "private, max-age=86400"
+	encode @nen zstd gzip
+	reverse_proxy app:8000 {
+		flush_interval -1
+		transport http {
+			dial_timeout 3s
+			keepalive 60s
+			keepalive_idle_conns 64
+		}
 	}
 }

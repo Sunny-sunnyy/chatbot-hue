@@ -28,7 +28,7 @@ Dựng toàn bộ lớp quan sát Production cho máy chủ `hue_rag` gồm **14
 5. **1 CloudWatch Dashboard:** `hue-rag-overview` tổng hợp cả chỉ số hạ tầng (CPU, **`EC2 CPUCreditBalance (Standard)`**, RAM, Swap, Disk) lẫn LLMOps & Logs Insights trên 1 màn hình AWS Console.
 
 ### Chi phí
-- Nằm hoàn toàn trong **AWS Always-Free Tier** ở quy mô đồ án (`3` dashboard đầu miễn phí, `10` custom metric miễn phí, `10` alarm chuẩn miễn phí, `5 GB` log nạp + lưu + quét Logs Insights miễn phí mỗi tháng). Nếu dùng vượt Free Tier nhẹ: vài xu USD/tháng.
+- Có thể nằm trong **AWS Always-Free Tier** (`3` dashboard đầu, `10` custom metrics, `10` alarm chuẩn, `5 GB` log nạp + lưu + quét Logs Insights mỗi tháng), **nhưng cần đếm lại số custom metric series thực tế sau khi bật**: `6` metric `HueRag/LLMOps` + `4` series roll-up `CWAgent` (`InstanceId`) đã là `10`, cộng thêm các series gốc của `disk` (`path`/`device`/`fstype` hiện chưa drop) có thể vượt `10` series (`~$0,30/metric/tháng` cho phần vượt, rất nhỏ trong gói `$100` nhưng không mặc định miễn phí tuyệt đối trước khi đếm).
 
 ### Điều kiện vào
 - Đã hoàn tất **Guide 1** (đã có `alert_topic_arn` và **đã bấm Confirm subscription trong email SNS**), **Guide 3** (đã có `instance_id`), và **Guide 4** (ứng dụng đang chạy và ghi log ra `/srv/hue/logs/application.log`).
@@ -77,47 +77,54 @@ grep -n 'DIEN-' terraform.tfvars || echo "OK: khong con chu mau"
 chmod 600 terraform.tfvars
 ```
 
-### Bước 2 — BẮT BUỘC: Kiểm chứng 6 Metric Filters trên bộ phân tích AWS (`test-metric-filter`) TRƯỚC khi dựng tầng `04`
-*(Các pattern trong `04/terraform/main.tf` có dấu nháy lồng ghép trên dòng log có tiền tố `[YYYY-MM-DD HH:MM:SS] INFO - chat - chat_metrics {...}`. Phải kiểm chứng bằng chính API `aws logs test-metric-filter` với cả mẫu dương lẫn mẫu âm trước khi chạy `terraform apply`.)*
+### Bước 2 — BẮT BUỘC: Cổng kiểm 6 Metric Filters trên bộ phân tích AWS (`test-metric-filter`) TRƯỚC khi dựng tầng `04`
+*(Các pattern trong `04/terraform/main.tf` có dấu nháy lồng ghép trên dòng log có tiền tố `[YYYY-MM-DD HH:MM:SS] INFO - chat - chat_metrics {...}`. Phải kiểm chứng bằng chính API `aws logs test-metric-filter` với đủ 3 mã lỗi thật, mẫu enum âm và mẫu khác logger có cùng các trường JSON — nếu lệch bất kỳ chỉ mục 0-based nào thì khối lệnh tự thoát `1` để chặn không cho sang Bước 3.)*
 
 ```bash
-# Mẫu log giả lập đúng định dạng application.log:
-# [0] success, cache=trung, has_web_section=false, refusal=false  -> khớp ChatRequests + ChatCacheHits
-# [1] internal_error, refusal=false                               -> khớp ChatRequests + ChatSystemErrors
-# [2] retracted, has_web_section=true, refusal=true               -> khớp ChatRequests + ChatRetracted + ChatRefusals + ChatWebFallbacks
-# [3] dòng log khác không phải chat_metrics                        -> KHÔNG được khớp filter nào
+(
+  set -euo pipefail
+  # 7 mẫu log (chỉ mục 0-based: 0..6):
+  # [0] success + cache=trung                              -> ChatRequests, ChatCacheHits
+  # [1] outcome=internal_error                             -> ChatRequests, ChatSystemErrors
+  # [2] outcome=generation_failed                          -> ChatRequests, ChatSystemErrors
+  # [3] outcome=stream_error_after_text                    -> ChatRequests, ChatSystemErrors
+  # [4] outcome=retracted + refusal=true + has_web=true    -> ChatRequests, ChatRetracted, ChatRefusals, ChatWebFallbacks
+  # [5] outcome=hoi_lai + cache=truot + false (hợp lệ)     -> chỉ ChatRequests
+  # [6] logger khác (anh_metrics) có cùng tên trường JSON  -> KHÔNG khớp filter nào
 
-MSG_OK='[2026-11-30 08:30:00] INFO - chat - chat_metrics {"outcome": "success", "cache": "trung", "refusal": false, "has_web_section": false}'
-MSG_ERR='[2026-11-30 08:30:01] INFO - chat - chat_metrics {"outcome": "internal_error", "cache": "truot", "refusal": false, "has_web_section": false}'
-MSG_RET='[2026-11-30 08:30:02] INFO - chat - chat_metrics {"outcome": "retracted", "cache": "truot", "refusal": true, "has_web_section": true}'
-MSG_OTHER='[2026-11-30 08:30:03] INFO - api.app - Rate limited: ip=1.2.3.4 outcome=internal_error'
+  M0='[2026-11-30 08:30:00] INFO - chat - chat_metrics {"outcome": "success", "cache": "trung", "refusal": false, "has_web_section": false}'
+  M1='[2026-11-30 08:30:01] INFO - chat - chat_metrics {"outcome": "internal_error", "cache": "truot", "refusal": false, "has_web_section": false}'
+  M2='[2026-11-30 08:30:02] INFO - chat - chat_metrics {"outcome": "generation_failed", "cache": "truot", "refusal": false, "has_web_section": false}'
+  M3='[2026-11-30 08:30:03] INFO - chat - chat_metrics {"outcome": "stream_error_after_text", "cache": "truot", "refusal": false, "has_web_section": false}'
+  M4='[2026-11-30 08:30:04] INFO - chat - chat_metrics {"outcome": "retracted", "cache": "truot", "refusal": true, "has_web_section": true}'
+  M5='[2026-11-30 08:30:05] INFO - chat - chat_metrics {"outcome": "hoi_lai", "cache": "truot", "refusal": false, "has_web_section": false}'
+  M6='[2026-11-30 08:30:06] INFO - anh - anh_metrics {"outcome": "ok", "cache": "truot", "refusal": false, "has_web_section": false}'
 
-# Kiểm 6 pattern chính thức từ 04/terraform/main.tf:
-for PAIR in \
-  'ChatRequests|"chat_metrics"' \
-  'ChatSystemErrors|?"\"outcome\": \"internal_error\"" ?"\"outcome\": \"generation_failed\"" ?"\"outcome\": \"stream_error_after_text\""' \
-  'ChatRetracted|"\"outcome\": \"retracted\""' \
-  'ChatRefusals|"\"refusal\": true"' \
-  'ChatCacheHits|"\"cache\": \"trung\""' \
-  'ChatWebFallbacks|"\"has_web_section\": true"'
-do
-  NAME=${PAIR%%|*}
-  PAT=${PAIR#*|}
-  echo "=== $NAME ==="
-  aws logs test-metric-filter \
-    --filter-pattern "$PAT" \
-    --log-event-messages "$MSG_OK" "$MSG_ERR" "$MSG_RET" "$MSG_OTHER" \
-    --query 'matches[].eventNumber' --output text
-done
+  for SPEC in \
+    'ChatRequests|0 1 2 3 4 5|"chat_metrics"' \
+    'ChatSystemErrors|1 2 3|?"\"outcome\": \"internal_error\"" ?"\"outcome\": \"generation_failed\"" ?"\"outcome\": \"stream_error_after_text\""' \
+    'ChatRetracted|4|"\"outcome\": \"retracted\""' \
+    'ChatRefusals|4|"\"refusal\": true"' \
+    'ChatCacheHits|0|"\"cache\": \"trung\""' \
+    'ChatWebFallbacks|4|"\"has_web_section\": true"'
+  do
+    NAME=${SPEC%%|*}
+    REST=${SPEC#*|}
+    EXP=${REST%%|*}
+    PAT=${REST#*|}
+    GOT=$(aws logs test-metric-filter \
+      --filter-pattern "$PAT" \
+      --log-event-messages "$M0" "$M1" "$M2" "$M3" "$M4" "$M5" "$M6" \
+      --query 'matches[].eventNumber' --output text | tr '\t ' '\n' | grep -E '^[0-9]+$' | sort -n | xargs)
+    if [ "$GOT" != "$EXP" ]; then
+      echo "FAIL $NAME: got=[$GOT] expected=[$EXP]" >&2
+      exit 1
+    fi
+    echo "PASS $NAME: [$GOT]"
+  done
+  echo "OK: 6/6 Metric Filters khop dung 100%"
+)
 ```
-
-- **Kỳ vọng BẮT BUỘC trước khi qua Bước 3:**
-  - `ChatRequests`: khớp `0  1  2` (KHÔNG khớp `3`)
-  - `ChatSystemErrors`: chỉ khớp `1`
-  - `ChatRetracted`: chỉ khớp `2`
-  - `ChatRefusals`: chỉ khớp `2`
-  - `ChatCacheHits`: chỉ khớp `0`
-  - `ChatWebFallbacks`: chỉ khớp `2`
 
 ### Bước 3 — Kiểm tra và dựng Tầng `04` (`fmt` → `init` → `validate` → `plan` → `apply`)
 
@@ -167,7 +174,7 @@ Lấy đường dẫn trực tiếp từ Terraform output (trên máy WSL):
 terraform -chdir=/home/minhhieu/hue_rag/deploy/04_giam_sat_va_quan_sat/terraform output -raw dashboard_url; echo
 ```
 
-Mở link vừa in ra (bằng tài khoản Root hoặc tài khoản Console có quyền xem CloudWatch) → sau `2–3 phút` sẽ thấy đủ **6 ô biểu đồ**:
+Mở link vừa in ra (bằng tài khoản Root hoặc tài khoản Console có quyền xem CloudWatch) → chờ **ít nhất `5 phút`** (một chu kỳ 300 giây của `CPUCreditBalance`) sẽ thấy đủ **6 ô biểu đồ**:
 1. `EC2 CPU & Active CPU (%)`
 2. `EC2 CPUCreditBalance (Standard)` *(theo dõi điểm CPU credit để phát hiện sớm nếu `t3a.medium` bị bóp CPU do hỏi liên tục)*
 3. `RAM, Swap & Disk Usage (%)`
@@ -193,6 +200,10 @@ aws cloudwatch get-metric-statistics \
   --dimensions "Name=InstanceId,Value=$ID" \
   --start-time "$START_UTC" --end-time "$END_UTC" --period 300 --statistics Average \
   --query 'Datapoints[-2:].[Timestamp,Average]' --output text
+
+# Đếm tổng số custom metric series thật để đối chiếu với ngưỡng 10 series của Free Tier
+echo "Series CWAgent:"; aws cloudwatch list-metrics --namespace CWAgent --query 'length(Metrics)'
+echo "Series HueRag/LLMOps:"; aws cloudwatch list-metrics --namespace HueRag/LLMOps --query 'length(Metrics)'
 ```
 
 ### Bước 6 — 5 câu truy vấn CloudWatch Logs Insights sẵn dùng (copy-paste)
@@ -263,11 +274,12 @@ filter @message like /chat_metrics /
 ```
 
 #### Truy vấn 5 — Theo dõi lỗi hệ thống, từ chối ngoài kho & lượt bị rút câu (`loi_kiem`)
+*(Lọc đúng các mã lỗi thực sự và lượt bị rút/từ chối — loại bỏ các kết thúc hợp lệ như `lap_lich_nhap`, `hoi_lai`.)*
 ```text
 filter @message like /chat_metrics /
 | parse @message /chat_metrics\s+(?<json_str>\{.*\})/
 | fields jsonParse(json_str) as js
-| filter js.outcome != "success" or js.refusal = true or (ispresent(js.loi_kiem) and js.loi_kiem != "")
+| filter js.outcome in ["internal_error", "generation_failed", "stream_error_after_text", "retracted"] or js.refusal = true or (ispresent(js.loi_kiem) and js.loi_kiem != "")
 | fields js.outcome, js.refusal, coalesce(js.loi_kiem, "(khong)") as ma_loi_kiem, coalesce(js.status_code, 0) as http_status
 | stats count(*) as so_luot by js.outcome, ma_loi_kiem, js.refusal, http_status
 | sort so_luot desc
@@ -341,9 +353,18 @@ aws cloudwatch list-dashboards --dashboard-name-prefix "hue-rag-" \
 | Logs Insights báo lỗi cú pháp khi dùng `js.field` | Gõ `jsonParse()` trực tiếp trong `stats` thay vì tách bước `fields jsonParse(json_str) as js`, hoặc cộng giá trị Boolean | Copy nguyên văn 5 mẫu query ở Bước 6 (đã dùng regex `/chat_metrics\s+(?<json_str>\{.*\})/` và `sum(if(..., 1, 0))`). |
 
 ### Lệnh huỷ riêng tầng `04`
-*(Tầng `04` hoàn toàn độc lập: huỷ tầng `04` KHÔNG làm tắt máy chủ hay gián đoạn trang web ở tầng `03`, nhưng **bắt buộc dừng CloudWatch Agent trên EC2 trước khi `destroy`** để agent không tự tạo lại Log Group! Xem chi tiết ở Guide 7 Bước 1.)*
+*(Tầng `04` hoàn toàn độc lập: huỷ tầng `04` KHÔNG làm tắt máy chủ hay gián đoạn trang web ở tầng `03`, nhưng **bắt buộc dừng và tắt tự bật lại (`disable --now`) CloudWatch Agent trên EC2 trước khi `destroy`** để agent không tự tạo lại Log Group!)*
 
 ```bash
+# 1. Vào EC2 tắt hẳn service CloudWatch Agent (nếu máy đang chạy)
+aws ssm start-session --target "$ID"
+# --- Bên trong phiên EC2, chạy tiếp: ---
+# sudo systemctl disable --now amazon-cloudwatch-agent
+# sudo systemctl is-active amazon-cloudwatch-agent || true
+# sudo systemctl is-enabled amazon-cloudwatch-agent || true
+# exit
+
+# 2. Huỷ tầng 04 từ WSL
 export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 terraform -chdir=/home/minhhieu/hue_rag/deploy/04_giam_sat_va_quan_sat/terraform plan -destroy
 terraform -chdir=/home/minhhieu/hue_rag/deploy/04_giam_sat_va_quan_sat/terraform destroy

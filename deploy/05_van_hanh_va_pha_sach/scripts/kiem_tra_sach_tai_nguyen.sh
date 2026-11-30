@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Script CHỈ ĐỌC kiểm tra đã phá sạch 100% tài nguyên AWS của dự án hue-rag hay chưa.
-# Thoát 0 khi sạch 100%; thoát 1 nếu còn tài nguyên ([CON SOT]); thoát 2 nếu có truy vấn lỗi ([UNKNOWN]).
+# Thoát 0 khi sạch 100%; thoát 1 nếu còn tài nguyên ([CON SOT]) hoặc sai EXPECTED_ACCOUNT_ID; thoát 2 nếu có truy vấn lỗi ([UNKNOWN]).
 set -euo pipefail
 
 PROJECT=${HUE_PROJECT_NAME:-hue-rag}
@@ -11,7 +11,24 @@ SSM_PREFIX=${HUE_SSM_PREFIX:-/$PROJECT/prod}
 SSM_PREFIX="/${SSM_PREFIX#/}"
 SSM_PREFIX=${SSM_PREFIX%/}
 
-ACCOUNT_ID=$(aws sts get-caller-identity --query 'Account' --output text)
+if ! ACCOUNT_ID=$(aws sts get-caller-identity --query 'Account' --output text 2>&1); then
+  printf '[UNKNOWN] %-38s lỗi truy vấn STS: %s\n' "AWS Caller Identity" "$(echo "$ACCOUNT_ID" | tr '\n' ' ' | head -c 200)"
+  echo "CHƯA XÁC ĐỊNH (UNKNOWN): không gọi được aws sts get-caller-identity — kiểm tra profile/mạng và chạy lại."
+  exit 2
+fi
+ACCOUNT_ID=$(echo "$ACCOUNT_ID" | xargs)
+if [ -z "$ACCOUNT_ID" ] || [ "$ACCOUNT_ID" = "None" ]; then
+  printf '[UNKNOWN] %-38s kết quả STS rỗng\n' "AWS Caller Identity"
+  echo "CHƯA XÁC ĐỊNH (UNKNOWN): aws sts get-caller-identity trả rỗng — không thể xác nhận tài khoản."
+  exit 2
+fi
+
+EXPECTED_ID=${EXPECTED_ACCOUNT_ID:-}
+if [ -n "$EXPECTED_ID" ] && [ "$ACCOUNT_ID" != "$EXPECTED_ID" ]; then
+  printf '[SAI TAI KHOAN] đang dùng Account=%s, kỳ vọng EXPECTED_ACCOUNT_ID=%s — DỪNG (không kiểm trên nhầm tài khoản)\n' "$ACCOUNT_ID" "$EXPECTED_ID" >&2
+  exit 1
+fi
+
 echo "==> Kiểm tra sạch tài nguyên: Account=$ACCOUNT_ID · Region=$REGION · Project=$PROJECT · SSM_PREFIX=$SSM_PREFIX"
 
 CON_SOT=0
@@ -155,13 +172,13 @@ kiem_muc_cmd "IAM Instance Profiles" \
     --output text
 
 echo "----------------------------------------------------------------"
-if [ "$CON_SOT" -eq 0 ] && [ "$LOI_KIEM" -eq 0 ]; then
-  echo "SẠCH 100%: không còn tài nguyên $PROJECT nào sót lại ở $REGION (lưu ý kiểm thêm EC2 ở vùng khác và IAM user/OpenAI key theo guide 7)."
-  exit 0
+if [ "$LOI_KIEM" -gt 0 ]; then
+  echo "CHƯA XÁC ĐỊNH (UNKNOWN): $LOI_KIEM mục truy vấn lỗi (và $CON_SOT mục [CON SOT]) — không thể kết luận sạch; kiểm tra quyền/mạng và chạy lại."
+  exit 2
 elif [ "$CON_SOT" -gt 0 ]; then
-  echo "CẢNH BÁO: còn $CON_SOT nhóm tài nguyên chưa dọn sạch (và $LOI_KIEM mục UNKNOWN) — kiểm tra các dòng [CON SOT]/[UNKNOWN] ở trên."
+  echo "CẢNH BÁO: còn $CON_SOT nhóm tài nguyên chưa dọn sạch — kiểm tra các dòng [CON SOT] ở trên."
   exit 1
 else
-  echo "CHƯA XÁC ĐỊNH (UNKNOWN): $LOI_KIEM mục truy vấn lỗi — không thể kết luận sạch; kiểm tra quyền/mạng và chạy lại."
-  exit 2
+  echo "SẠCH 100%: không còn tài nguyên $PROJECT nào sót lại ở $REGION (lưu ý kiểm thêm EC2 ở vùng khác và IAM user/OpenAI key theo guide 7)."
+  exit 0
 fi

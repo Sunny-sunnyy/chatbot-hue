@@ -62,18 +62,16 @@ aws ec2 wait instance-stopped --instance-ids "$ID"
 aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].State.Name' --output text
 ```
 
-**Bật lại & làm ấm** (khuyến nghị bật **trước giờ bảo vệ ít nhất 30 phút**; Docker tự khởi động cả 3 hộp khi máy lên; thay `-u "demo:$AUTH_PASS"` hoặc bỏ nếu bạn vừa mở cửa tự do theo mục 3.6):
+**Bật lại & làm ấm** (khuyến nghị bật **trước giờ bảo vệ ít nhất 30 phút**; Docker tự khởi động cả 3 hộp khi máy lên; dùng `-u "$AUTH_USER"` để `curl` hỏi mật khẩu tương tác nếu đang khoá cửa vào, hoặc bỏ `-u "$AUTH_USER"` nếu vừa mở cửa tự do ở mục 3.6):
 ```bash
 aws ec2 start-instances --instance-ids "$ID"
 aws ec2 wait instance-status-ok --instance-ids "$ID"
-read -rs -p "Nhap mat khau cua vao (Enter neu dang mo tu do): " AUTH_PASS; echo
-AUTH_ARGS=()
-[ -n "$AUTH_PASS" ] && AUTH_ARGS=(-u "demo:$AUTH_PASS")
-curl -s "${AUTH_ARGS[@]}" "https://$SITE/health"; echo
-curl -s -N "${AUTH_ARGS[@]}" -X POST "https://$SITE/api/chat/stream" -H 'Content-Type: application/json' \
+read -r -p "Nhap ten dang nhap cua vao [mac dinh: demo]: " AUTH_USER
+AUTH_USER=${AUTH_USER:-demo}
+curl -s -u "$AUTH_USER" "https://$SITE/health"; echo
+curl -s -N -u "$AUTH_USER" -X POST "https://$SITE/api/chat/stream" -H 'Content-Type: application/json' \
   -d '{"query": "Vé tham quan Đại Nội bao nhiêu?"}'
 echo
-unset AUTH_PASS AUTH_ARGS
 ```
 - *Vì sao:* IP tĩnh không đổi nên `sslip_domain` và chứng chỉ HTTPS trong volume `caddy_data` được giữ nguyên. Tuy nhiên `/health` không gọi model nên luôn phải thử kèm 1 câu hỏi thật và mở trình duyệt xếp thử 1 lịch 2 ngày.
 
@@ -105,26 +103,35 @@ unset AUTH_PASS AUTH_ARGS
 ### 3.3 Nâng cấp phiên bản mới qua Amazon ECR Private & S3 (stage theo SHA trước khi chuyển)
 *(Trước đó: chạy Guide 2 với commit mới để có `<sha_moi>` trên ECR và gói nhẹ trên S3. Tệp mật khẩu `/srv/hue/config/auth.caddy` nằm ngoài thư mục gói nên được giữ nguyên 100% qua mọi lần nâng cấp.)*
 
-Vào EC2 (`aws ssm start-session --target "$ID"` + 3 dòng ở mục 2) rồi chạy từng nhóm lệnh:
+Vào EC2 (`aws ssm start-session --target "$ID"` + 3 dòng ở mục 2) rồi chạy từng nhóm lệnh (mỗi nhóm bọc trong `( set -euo pipefail; ... )` — nếu tải S3 hoặc kiểm băm lỗi sẽ dừng ngay trước khi dừng bản cũ và giữ nguyên thư mục stage để kiểm tra):
 
-**Nhóm (1) — Nhập SHA mới, tải gói vào thư mục stage `/srv/hue/stage/$MOI`, kiểm bảng kê `SHA256SUMS` & kéo ảnh mới (web vẫn đang phục vụ bản cũ):**
+**Nhóm (1) — Nhập và kiểm định dạng SHA hex, tải gói vào `/srv/hue/stage/$MOI`, kiểm bảng kê `SHA256SUMS` & kéo ảnh mới (web vẫn đang phục vụ bản cũ):**
 ```bash
 read -r -p "Nhap 7 ky tu SHA moi: " MOI
-[ -n "$MOI" ] || { echo "Thieu SHA moi"; exit 1; }
-
+case "$MOI" in
+  *[!0-9a-f]*|"") echo "LOI: MOI phai la chuoi hex khong rong"; exit 1 ;;
+esac
+[ "${#MOI}" -ge 7 ] || { echo "LOI: MOI toi thieu 7 ky tu"; exit 1; }
 STAGE="/srv/hue/stage/$MOI"
-rm -rf "$STAGE" && mkdir -p "$STAGE"
-aws s3 cp "s3://$HUE_THUNG/$MOI/" "$STAGE/" --recursive
-( cd "$STAGE" && sha256sum -c SHA256SUMS )
 
-ECR_REGISTRY=${HUE_ECR_REPO%%/*}
-aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
-docker pull "${HUE_ECR_REPO}:${MOI}"
+(
+  set -euo pipefail
+  rm -rf "$STAGE" && mkdir -p "$STAGE"
+  aws s3 cp "s3://$HUE_THUNG/$MOI/" "$STAGE/" --recursive
+  ( cd "$STAGE" && sha256sum -c SHA256SUMS )
+
+  ECR_REGISTRY=${HUE_ECR_REPO%%/*}
+  aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+  docker pull "${HUE_ECR_REPO}:${MOI}"
+  echo "OK Nhom (1): da stage va pull xong ${MOI}"
+)
 ```
 
 **Nhóm (2) — Kiểm tra cấu hình + đủ `11` file dữ liệu trong ảnh mới (vẫn chưa chạm bản đang chạy):**
 ```bash
-docker run --rm --network none -v "$STAGE/cau_hinh:/c:ro" --entrypoint python "${HUE_ECR_REPO}:${MOI}" -c '
+(
+  set -euo pipefail
+  docker run --rm --network none -v "$STAGE/cau_hinh:/c:ro" --entrypoint python "${HUE_ECR_REPO}:${MOI}" -c '
 import pathlib, yaml
 cfg = yaml.safe_load(open("/c/settings.yaml", encoding="utf-8"))
 print("provider:", cfg["full_corpus_generation"]["provider"],
@@ -146,78 +153,89 @@ missing = [p for p in sorted(set(paths)) if not pathlib.Path(p).is_file()]
 if missing: raise SystemExit(f"THIEU: {missing}")
 print(f"DU: {len(set(paths))} tep rieng tu")
 '
+)
 ```
 
-**Nhóm (3) — Sao lưu bản đang chạy vào `/srv/hue/truoc/` để lùi an toàn, chuyển bản mới sang `/srv/hue` (giữ nguyên `/srv/hue/config/auth.caddy`) & bật lại:**
+**Nhóm (3) — Kiểm lại stage trước khi dừng bản cũ, sao lưu `/srv/hue/truoc/`, chuyển bản mới sang `/srv/hue` (giữ nguyên `/srv/hue/config/auth.caddy`) & bật lại:**
 ```bash
-HASH_CU=$(sha256sum /srv/hue/qdrant.snapshot | cut -d' ' -f1)
-HASH_MOI=$(sha256sum "$STAGE/qdrant.snapshot" | cut -d' ' -f1)
+(
+  set -euo pipefail
+  [ -d "$STAGE" ] && ( cd "$STAGE" && sha256sum -c SHA256SUMS )
+  HASH_CU=$(sha256sum /srv/hue/qdrant.snapshot | cut -d' ' -f1)
+  HASH_MOI=$(sha256sum "$STAGE/qdrant.snapshot" | cut -d' ' -f1)
 
-rm -rf truoc && mkdir -p truoc
-cp -a compose.yml Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh hue.env qdrant.snapshot SHA256SUMS cau_hinh truoc/
+  rm -rf truoc && mkdir -p truoc
+  cp -a compose.yml Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh hue.env qdrant.snapshot SHA256SUMS cau_hinh truoc/
 
-dc stop caddy app
-cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
-rm -rf /srv/hue/cau_hinh && cp -a "$STAGE/cau_hinh" /srv/hue/cau_hinh
-( cd /srv/hue && sha256sum -c SHA256SUMS )
-rm -rf "$STAGE"
+  dc stop caddy app
+  cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
+  rm -rf /srv/hue/cau_hinh && cp -a "$STAGE/cau_hinh" /srv/hue/cau_hinh
+  ( cd /srv/hue && sha256sum -c SHA256SUMS )
+  rm -rf "$STAGE"
 
-sed -i "s|^HUE_IMAGE=.*|HUE_IMAGE=${HUE_ECR_REPO}:${MOI}|; s|^HUE_GIT_SHA=.*|HUE_GIT_SHA=${MOI}|" hue.env
-bash keo_bi_mat_ssm.sh
-if [ "$HASH_CU" != "$HASH_MOI" ]; then
-  echo "Chi muc da doi -> nap lai Qdrant snapshot"
-  bash nap_chi_muc.sh
-else
-  echo "Chi muc khong doi -> giu nguyen qdrant_storage"
-fi
-dc up -d --wait
-dc exec -T app python -m ops.preflight --profile aws --strict-demo --json
+  sed -i "s|^HUE_IMAGE=.*|HUE_IMAGE=${HUE_ECR_REPO}:${MOI}|; s|^HUE_GIT_SHA=.*|HUE_GIT_SHA=${MOI}|" hue.env
+  bash keo_bi_mat_ssm.sh
+  if [ "$HASH_CU" != "$HASH_MOI" ]; then
+    echo "Chi muc da doi -> nap lai Qdrant snapshot"
+    bash nap_chi_muc.sh
+  else
+    echo "Chi muc khong doi -> giu nguyen qdrant_storage"
+  fi
+  dc up -d --wait
+  dc exec -T app python -m ops.preflight --profile aws --strict-demo --json
+)
 ```
+*(Sau khi preflight đạt `7/7 OK`, quay ra WSL kiểm lại HTTP `401`/`200` và gửi 1 câu SSE thật qua `https://$SITE/api/chat/stream` để xác nhận không bị lỗi "xanh giả" sau nâng cấp.)*
 
 ---
 
 ### 3.4 Lùi bản hỏng về bản trước (chỉ restore Qdrant khi hash chỉ mục đổi)
-*(Ảnh cũ vẫn còn trong Docker cache của EC2 và tệp `/srv/hue/config/auth.caddy` nằm ngoài gói nên không bị ảnh hưởng. Nếu chỉ mục chưa đổi băm so với bản trước, chỉ tráo lại cấu hình và bật lại container trong ~15–30 giây; chỉ chạy `nap_chi_muc.sh` khi hash `qdrant.snapshot` khác nhau.)*
+*(Ảnh cũ vẫn còn trong Docker cache của EC2 và tệp `/srv/hue/config/auth.caddy` nằm ngoài gói nên không bị ảnh hưởng. Toàn bộ khối lùi bản bọc trong `( set -euo pipefail; ... )`, kiểm băm bản sao lưu `truoc/` TRƯỚC khi dừng bản đang chạy; chỉ chạy `nap_chi_muc.sh` khi hash `qdrant.snapshot` khác nhau.)*
 
 Trong phiên root tại `/srv/hue` (đã có `dc` và `may.env`):
 
 ```bash
-# 1. Kiểm tra bản sao lưu /srv/hue/truoc/ nguyên vẹn trước khi lùi
-( cd /srv/hue/truoc && sha256sum -c SHA256SUMS )
+(
+  set -euo pipefail
+  # 1. Kiểm tra bản sao lưu /srv/hue/truoc/ nguyên vẹn TRƯỚC khi dừng container
+  ( cd /srv/hue/truoc && sha256sum -c SHA256SUMS )
 
-HASH_DANG_CHAY=$(sha256sum /srv/hue/qdrant.snapshot | cut -d' ' -f1)
-HASH_TRUOC=$(sha256sum /srv/hue/truoc/qdrant.snapshot | cut -d' ' -f1)
+  HASH_DANG_CHAY=$(sha256sum /srv/hue/qdrant.snapshot | cut -d' ' -f1)
+  HASH_TRUOC=$(sha256sum /srv/hue/truoc/qdrant.snapshot | cut -d' ' -f1)
 
-dc stop caddy app
-cp -a truoc/compose.yml truoc/Caddyfile truoc/nap_chi_muc.sh truoc/keo_bi_mat_ssm.sh truoc/hue.env truoc/qdrant.snapshot truoc/SHA256SUMS .
-rm -rf cau_hinh && cp -a truoc/cau_hinh .
-CU=$(grep '^HUE_GIT_SHA=' hue.env | cut -d= -f2)
-echo "Dang lui ve ban: $CU"
+  dc stop caddy app
+  cp -a truoc/compose.yml truoc/Caddyfile truoc/nap_chi_muc.sh truoc/keo_bi_mat_ssm.sh truoc/hue.env truoc/qdrant.snapshot truoc/SHA256SUMS .
+  rm -rf cau_hinh && cp -a truoc/cau_hinh .
+  ( cd /srv/hue && sha256sum -c SHA256SUMS )
+  CU=$(grep '^HUE_GIT_SHA=' hue.env | cut -d= -f2)
+  echo "Dang lui ve ban: $CU"
 
-# 2. Nếu ảnh cũ lỡ bị xoá thì kéo lại ngay từ ECR:
-docker image inspect "${HUE_ECR_REPO}:${CU}" >/dev/null 2>&1 || {
-  ECR_REGISTRY=${HUE_ECR_REPO%%/*}
-  aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
-  docker pull "${HUE_ECR_REPO}:${CU}"
-}
+  # 2. Nếu ảnh cũ lỡ bị xoá thì kéo lại ngay từ ECR:
+  docker image inspect "${HUE_ECR_REPO}:${CU}" >/dev/null 2>&1 || {
+    ECR_REGISTRY=${HUE_ECR_REPO%%/*}
+    aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+    docker pull "${HUE_ECR_REPO}:${CU}"
+  }
 
-# 3. CHỈ restore Qdrant khi hash chỉ mục đã đổi (tiết kiệm thời gian, tránh nạp thừa)
-if [ "$HASH_DANG_CHAY" != "$HASH_TRUOC" ]; then
-  echo "Hash chi muc thay doi -> dang nap lai Qdrant cho ban $CU..."
-  bash nap_chi_muc.sh
-else
-  echo "Hash chi muc khong doi -> giu nguyen qdrant_storage hien co"
-fi
+  # 3. CHỈ restore Qdrant khi hash chỉ mục đã đổi (tiết kiệm thời gian, tránh nạp thừa)
+  if [ "$HASH_DANG_CHAY" != "$HASH_TRUOC" ]; then
+    echo "Hash chi muc thay doi -> dang nap lai Qdrant cho ban $CU..."
+    bash nap_chi_muc.sh
+  else
+    echo "Hash chi muc khong doi -> giu nguyen qdrant_storage hien co"
+  fi
 
-dc up -d --wait
-dc exec -T app python -m ops.preflight --profile aws --strict-demo --json
+  dc up -d --wait
+  dc exec -T app python -m ops.preflight --profile aws --strict-demo --json
+)
 ```
+*(Sau khi lùi bản xong, quay ra WSL kiểm thêm 1 câu SSE thật qua `https://$SITE/api/chat/stream` để chắc chắn bản lùi trả lời bình thường.)*
 
 ---
 
 ### 3.5 Bật / tắt tự dừng máy lúc `23:30` giờ Việt Nam (`EventBridge Scheduler`)
 Mặc định `auto_stop_enabled = false` để web mở 24/7. Nếu bạn muốn máy tự tắt mỗi đêm lúc `23:30` (nhằm tiết kiệm khi ít dùng):
-*(Lưu ý: chuyển sang `true` cần tạo thêm IAM role cho Scheduler, nên gắn tạm `HueRagBootstrapIAMAccess` vào nhóm `HueRagDeploy` trước khi `apply`, rồi gỡ ra sau khi xong.)*
+*(Lưu ý: cả khi **bật (`false → true`) lẫn tắt (`true → false`)** lịch tự dừng đều tạo hoặc xoá IAM role `hue-rag-scheduler-role`, nên hãy gắn tạm `HueRagBootstrapIAMAccess` vào nhóm `HueRagDeploy` trước khi `apply`, rồi gỡ ra ngay sau khi xong.)*
 
 ```bash
 cd /home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform
@@ -233,17 +251,29 @@ rm -f lich_dung.tfplan
 ### 3.6 Tắt mật khẩu mở cửa tự do sát ngày demo (~1 phút) và Bật khoá lại (~1 phút)
 Mặc định ở Guide 4, toàn bộ trang web luôn được khoá bằng tệp `/srv/hue/config/auth.caddy` (nằm ngoài gói nâng cấp). Tệp này phải luôn tồn tại trên máy vì Docker gắn trực tiếp nó vào `/etc/caddy/auth.caddy:ro`.
 
+- **Nguyên tắc an toàn chạy lặp lại (`khoá → mở → mở lại → khoá` cho `401 → 200 → 200 → 401`):**
+  - Nhánh mở cửa tự do **CHỈ** sao lưu sang `/srv/hue/config/auth.caddy.khoa` khi `/srv/hue/config/auth.caddy` đang thật sự có `basic_auth` (nếu vô tình chạy lại thao tác mở lần thứ hai, bản khoá gốc trong `auth.caddy.khoa` vẫn còn nguyên, không bị ghi đè mất).
+  - Nhánh bật khoá lại **từ chối chạy** nếu `/srv/hue/config/auth.caddy.khoa` thiếu hoặc không chứa `basic_auth`.
+
 #### A. Tắt mật khẩu để mở cửa tự do sát ngày demo (~1 phút)
 Trong phiên root trên EC2 tại `/srv/hue`:
 
 ```bash
-# 1. Cất lại bản đang có mật khẩu để lát bật lại nhanh (không xoá auth.caddy!)
-cp -a /srv/hue/config/auth.caddy /srv/hue/config/auth.caddy.khoa
-printf '# Tam mo cua tu do ngay demo\n' > /srv/hue/config/auth.caddy
-chmod 600 /srv/hue/config/auth.caddy
+(
+  set -euo pipefail
+  # 1. CHỈ sao lưu khi auth.caddy hiện đang có basic_auth (chạy mở lần 2 sẽ giữ nguyên bản khoá cũ!)
+  if grep -q 'basic_auth' /srv/hue/config/auth.caddy; then
+    cp -a /srv/hue/config/auth.caddy /srv/hue/config/auth.caddy.khoa
+    chmod 600 /srv/hue/config/auth.caddy.khoa
+  fi
+  [ -s /srv/hue/config/auth.caddy.khoa ] && grep -q 'basic_auth' /srv/hue/config/auth.caddy.khoa \
+    || { echo "LOI: khong co ban sao luu auth.caddy.khoa hop le, dung lai de khong mat mat khau"; exit 1; }
 
-# 2. Buộc Caddy nạp lại cấu hình không mật khẩu
-dc up -d --force-recreate caddy
+  # 2. Mở cửa tự do (giữ nguyên file tồn tại, quyền 600) và recreate riêng container caddy
+  printf '# Tam mo cua tu do ngay demo\n' > /srv/hue/config/auth.caddy
+  chmod 600 /srv/hue/config/auth.caddy
+  dc up -d --no-deps --force-recreate caddy
+)
 ```
 
 Kiểm tra nhanh từ máy WSL (mong trả về **`200`** ngay cả khi không nhập mật khẩu):
@@ -256,21 +286,32 @@ curl -s -o /dev/null -w 'Trang chu (mo tu do): %{http_code} (mong 200)\n' "https
 Trong phiên root trên EC2 tại `/srv/hue`:
 
 ```bash
-# 1. Khôi phục tệp mật khẩu đã sao lưu (hoặc tạo băm mới theo Guide 4 Bước 4 nếu muốn đổi mật khẩu)
-cat /srv/hue/config/auth.caddy.khoa > /srv/hue/config/auth.caddy
-chmod 600 /srv/hue/config/auth.caddy
+(
+  set -euo pipefail
+  # 1. Kiểm tra bắt buộc phải có bản sao lưu hợp lệ chứa basic_auth mới cho khôi phục
+  [ -s /srv/hue/config/auth.caddy.khoa ] && grep -q 'basic_auth' /srv/hue/config/auth.caddy.khoa \
+    || { echo "LOI: thieu /srv/hue/config/auth.caddy.khoa hoac thieu basic_auth — hay tao lai bang Guide 4 Buoc 4"; exit 1; }
 
-# 2. Buộc Caddy nạp lại khoá cửa vào
-dc up -d --force-recreate caddy
+  TMP_AUTH=$(mktemp /srv/hue/config/.auth.caddy.XXXXXX)
+  trap 'rm -f "$TMP_AUTH"' EXIT
+  chmod 600 "$TMP_AUTH"
+  cat /srv/hue/config/auth.caddy.khoa > "$TMP_AUTH"
+  grep -q 'basic_auth' "$TMP_AUTH"
+  mv -f "$TMP_AUTH" /srv/hue/config/auth.caddy
+  chmod 600 /srv/hue/config/auth.caddy
+
+  # 2. Buộc riêng container caddy nạp lại khoá cửa vào
+  dc up -d --no-deps --force-recreate caddy
+)
 ```
 
-Kiểm tra nhanh từ máy WSL (chưa đăng nhập BẮT BUỘC trả **`401`**, đăng nhập đúng trả **`200`**):
+Kiểm tra nhanh từ máy WSL (chưa đăng nhập BẮT BUỘC trả **`401`**, đăng nhập đúng bằng `curl -u "$AUTH_USER"` trả **`200`**):
 
 ```bash
-read -rs -p "Nhap mat khau cua vao: " AUTH_PASS; echo
-curl -s -o /dev/null -w 'Chua dang nhap: %{http_code} (mong 401)\n' "https://$SITE/"
-curl -s -o /dev/null -w 'Da dang nhap:   %{http_code} (mong 200)\n' -u "demo:$AUTH_PASS" "https://$SITE/"
-unset AUTH_PASS
+read -r -p "Nhap ten dang nhap cua vao [mac dinh: demo]: " AUTH_USER
+AUTH_USER=${AUTH_USER:-demo}
+[ "$(curl -s -o /dev/null -w '%{http_code}' "https://$SITE/")" = "401" ] && echo "PASS: Chua dang nhap bi chan 401" || { echo "FAIL: Khong chan 401"; exit 1; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH_USER" "https://$SITE/")" = "200" ] && echo "PASS: Da dang nhap tra 200" || { echo "FAIL: Dang nhap khong tra 200"; exit 1; }
 ```
 
 ---
@@ -304,16 +345,16 @@ aws ec2 describe-instances --instance-ids "$ID" \
 aws scheduler list-schedules --name-prefix "hue-rag-" \
   --query 'Schedules[].[Name,State]' --output text
 
-# 3. Kiểm tra trang sống từ WSL (thêm -u "demo:$AUTH_PASS" nếu đang bật khoá cửa vào)
+# 3. Kiểm tra trang sống từ WSL (thêm -u "$AUTH_USER" nếu đang bật khoá cửa vào)
 curl -s -o /dev/null -w 'Trang chu status: %{http_code}\n' "https://$SITE/"
 ```
 
-**4. Kiểm tra `ops.preflight` trong container sau mỗi lần nâng cấp / lùi bản / đổi máy** *(vào phiên SSM chuẩn, chạy với `--base-url http://127.0.0.1:8000`)*:
+**4. Kiểm tra `ops.preflight` trong container sau mỗi lần nâng cấp / lùi bản / đổi máy** *(vào phiên SSM chuẩn)*:
 
 ```bash
 aws ssm start-session --target "$ID"
-# --- Bên trong phiên EC2, chạy tiếp: ---
-# sudo bash -lc 'cd /srv/hue && docker compose --env-file hue.env -f compose.yml exec -T app python -m ops.preflight --profile aws --strict-demo --json --base-url http://127.0.0.1:8000'
+# --- Bên trong phiên EC2, chạy tiếp (nếu thêm --live có phí, gắn thêm --base-url http://127.0.0.1:8000): ---
+# sudo bash -lc 'cd /srv/hue && docker compose --env-file hue.env -f compose.yml exec -T app python -m ops.preflight --profile aws --strict-demo --json'
 ```
 
 ---
