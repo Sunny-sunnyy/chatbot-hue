@@ -1,6 +1,6 @@
 """Công cụ `goi_y_luu_tru` — Đợt 6 (6.3b, mặc định tắt).
 
-Tái sử dụng trực tiếp `llm.luu_tru_lich` (bảng 136 cơ sở lưu trú, deep link 3 sàn Booking/Agoda/Traveloka,
+Tái sử dụng trực tiếp `llm.luu_tru_lich` (bảng cơ sở lưu trú, deep link 3 sàn Booking/Agoda/Traveloka,
 danh sách tên miền cho phép `ALLOWED_OTA_HOSTS`).
 Bất biến cứng:
 - Luôn kèm đúng `ltl.NHAN`: "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -19,7 +19,7 @@ NGUON_SOURCE = "he_thong://goi_y_luu_tru"
 NHAN = ltl.NHAN
 
 KHU_LUA_CHON = ("trung_tam", "phia_tay", "ven_bien_bac", "ven_bien_nam", "bat_ky")
-HANG_LUA_CHON = ("cao", "vua", "binh_dan", "tat_ca")
+HANG_LUA_CHON = ("cao", "vua", "binh_dan", "homestay", "tat_ca")
 
 _KHU_LOC = {
     "trung_tam": (ltl.KHU_LOI, None),
@@ -35,11 +35,12 @@ _TEN_KHU_LUA_CHON = {
     "ven_bien_nam": f"{ltl.TEN_KHU[ltl.KHU_BIEN]} (bờ Nam: Lăng Cô, Phú Lộc)",
     "bat_ky": "Toàn thành phố Huế",
 }
-_HANG_RANK = {"5 sao": 5, "4 sao": 4, "3 sao": 3, "2 sao": 2, "1 sao": 1, "Đạt chuẩn phục vụ khách du lịch": 0}
+_HANG_RANK = {"5 sao": 5, "4 sao": 4, "3 sao": 3, "2 sao": 2, "1 sao": 1, "Đạt chuẩn phục vụ khách du lịch": 0, "Homestay": -1}
 _HANG_TAP = {
     "cao": frozenset({"5 sao", "4 sao"}),
     "vua": frozenset({"3 sao", "2 sao"}),
     "binh_dan": frozenset({"1 sao", "Đạt chuẩn phục vụ khách du lịch"}),
+    "homestay": frozenset({ltl.HANG_HOMESTAY}),
     "tat_ca": None,
 }
 _DIEM_VEN_BIEN_NAM = frozenset({"dam_lap_an", "bach_ma", "thac_nhi_ho", "deo_hai_van"})
@@ -109,6 +110,15 @@ def _loc_co_so_chi_tiet(
             pool = pool_hang
         elif pool:
             da_noi_hang = True
+            if hang_chuan != "homestay":
+                pool_co_sao = [c for c in pool if c.get("xep_hang") != ltl.HANG_HOMESTAY]
+                if pool_co_sao:
+                    pool = pool_co_sao
+    else:
+        # Khi hang_sao == "tat_ca", ưu tiên nhóm khách sạn có sao trước (trừ khi khu không có khách sạn)
+        pool_co_sao = [c for c in pool if c.get("xep_hang") != ltl.HANG_HOMESTAY]
+        if pool_co_sao:
+            pool = pool_co_sao
 
     if cum_muc_tieu:
         pool.sort(key=lambda c: (_km_den(c, cum_muc_tieu), -_HANG_RANK.get(c.get("xep_hang", ""), 0), c["ten"]))
@@ -164,7 +174,7 @@ def ket_qua_co_kieu(
         else None
     )
 
-    _HANG_NHAN = {"binh_dan": "bình dân", "vua": "vừa", "cao": "cao"}
+    _HANG_NHAN = {"binh_dan": "bình dân", "vua": "vừa", "cao": "cao", "homestay": "homestay"}
     hang_nhan = _HANG_NHAN.get(hang_chuan, hang_chuan)
     ghi_chu_noi_hang = f"Đã nới hạng vì khu vực chưa có hạng {hang_nhan}." if da_noi_hang else None
     hang_mo_ta = (
@@ -188,7 +198,7 @@ def ket_qua_co_kieu(
         "co_so": [],
     }
     if not chon:
-        dong.append("Chưa có cơ sở lưu trú phù hợp bộ lọc này trong bảng 136 cơ sở.")
+        dong.append(f"Chưa có cơ sở lưu trú phù hợp bộ lọc này trong bảng {len(bang_luu_tru.get('co_so') or [])} cơ sở.")
         return "\n".join(dong), du_lieu
 
     so_dem = (d_tra - d_nhan).days if (d_nhan is not None and d_tra is not None) else 1
@@ -261,11 +271,11 @@ def _bang_diem(bang_v2: lt2.BangV2 | None) -> str:
 _MO_TA_CACH_DUNG = (
     "Khi khách hỏi gợi ý khách sạn, nhà nghỉ, homestay, resort hoặc chỗ ở ở Huế theo khu vực, hạng sao hoặc gần điểm tham quan "
     "(như trung tâm / hai bờ sông Hương, gần Đại Nội, phía tây Kim Long/Thủy Xuân, Thuận An, Lăng Cô), HÃY GỌI công cụ này "
-    "thay vì chỉ tự liệt kê từ bài kho để trả đủ danh sách từ bảng 136 cơ sở, 3 link Booking/Agoda/Traveloka và nhãn chuẩn "
+    "thay vì chỉ tự liệt kê từ bài kho để trả đủ danh sách từ bảng cơ sở lưu trú, 3 link Booking/Agoda/Traveloka và nhãn chuẩn "
     "(không gọi cho câu ngoài Huế như Đà Nẵng, hoặc câu chỉ hỏi giá/phòng trống của 1 khách sạn cụ thể).\n"
     "- khu: trung_tam (hai bờ sông Hương, Bờ Nam, Kinh thành, gần Đại Nội/Đông Ba), phia_tay (Kim Long, Thủy Xuân, yên tĩnh), "
     "ven_bien_bac (Thuận An, Phá Tam Giang, Đầm Chuồn), ven_bien_nam (Lăng Cô, Chân Mây, Đầm Lập An, Phú Lộc), bat_ky.\n"
-    "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), tat_ca.\n"
+    "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), homestay (khi khách hỏi riêng homestay), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
     "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (mặc định 2); luôn giữ nhãn gợi ý theo vị trí và hạng sao (`ltl.NHAN`), không nêu giá phòng và không khẳng định còn phòng.\n"
     'Ví dụ: khu="ven_bien_nam", hang_sao="tat_ca", so_khach=4 | khu="trung_tam", hang_sao="binh_dan", so_khach=2.'

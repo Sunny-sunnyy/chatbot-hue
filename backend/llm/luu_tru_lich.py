@@ -25,6 +25,9 @@ NGUONG_BIEN = 0.6  # ven biển chỉ khi ≥ 60 % điểm ban ngày ở ven bi�
 # Trải theo hạng để khách tự chọn: tối đa 2 cơ sở 4–5 sao · 2 cơ sở 2–3 sao · 1 cơ sở 1 sao / đạt chuẩn
 MUC_HANG = {"5 sao": 0, "4 sao": 0, "3 sao": 1, "2 sao": 1, "1 sao": 2, "Đạt chuẩn phục vụ khách du lịch": 2}
 SO_THEO_MUC = (2, 2, 1)
+HANG_HOMESTAY = "Homestay"
+TEN_MUC_HOMESTAY = "Homestay"
+XEP_HANG_HOP_LE = set(MUC_HANG) | {HANG_HOMESTAY}
 # Người dùng chọn mức chỗ ở (biểu mẫu, nhãn kèm hạng sao — hạng ≠ giá) ⇒ ≤ 5 cơ sở của riêng mức đó; khu không có mức đó ⇒ im lặng về SO_THEO_MUC
 MUC_NGAN_SACH = {"cao": 0, "vua": 1, "binh_dan": 2}
 # Khu ven biển gộp hai phía cách nhau ~40 km (Thuận An / Tam Giang ↔ Lăng Cô) ⇒ chỉ gợi ý cơ sở cùng phía (`phia_bien` của bảng v3, cùng trường trang
@@ -247,7 +250,7 @@ def nap_bang_luu_tru(path: str | Path, cum_diem) -> dict:
     if not set(bang["cum_ve_khu"].values()) <= set(TEN_KHU):
         raise ValueError("bảng lưu trú: cum_ve_khu có khu lạ")
     for c in bang["co_so"]:
-        if not (c.get("ten") and c.get("xep_hang") in MUC_HANG and c.get("nguon") and c.get("khu")):
+        if not (c.get("ten") and c.get("xep_hang") in XEP_HANG_HOP_LE and c.get("nguon") and c.get("khu")):
             raise ValueError(f"bảng lưu trú: cơ sở thiếu tên / hạng / nguồn / khu: {c.get('ten')!r}")
         if c.get("phia_bien") not in (None, "bac", "nam") or (c["khu"] == KHU_BIEN) != (c.get("phia_bien") is not None):
             raise ValueError(f"bảng lưu trú: phia_bien sai (chỉ bac / nam, đúng cho cơ sở ven biển): {c.get('ten')!r}")
@@ -345,6 +348,18 @@ TEN_MUC = ("4–5 sao", "2–3 sao", "1 sao, đạt chuẩn")
 HANG = list(MUC_HANG)
 
 
+def _item_cho_o(c: dict, *, xuat_nang_cao: bool = False) -> dict:
+    item = {
+        "ten": c["ten"], "xep_hang": c["xep_hang"], "dia_chi": c.get("dia_chi"), "anh": c.get("anh"),
+        "map_url": MAP_BASE + quote(", ".join(x for x in (c["ten"], c.get("dia_chi"), "Huế") if x)),
+        "link": LINK_TIM + quote(f"{c['ten']}, Huế"),
+    }
+    if xuat_nang_cao:
+        item["deep_links"] = tao_deep_links_co_so(c["ten"], anh_trang=c.get("anh_trang"))
+        item["mau_hoi_phong"] = tao_mau_hoi_phong(c["ten"], dia_chi=c.get("dia_chi"))
+    return item
+
+
 def trang_cho_o(bang_luu_tru: dict, *, xuat_nang_cao: bool = False) -> dict:
     """`{nhom: [{khu, ten, muc: [{ten, co_so: [...]}]}], nhan, nguon}`. Trong mức: có ảnh trước ⇒ hạng cao ⇒ tên (review E: ảnh trước như lịch)."""
     nhom = []
@@ -352,17 +367,22 @@ def trang_cho_o(bang_luu_tru: dict, *, xuat_nang_cao: bool = False) -> dict:
         ds = [c for c in bang_luu_tru["co_so"] if c["khu"] == khu and c.get("phia_bien") == phia]
         muc_items = []
         for m in range(3):
-            ds_m = []
-            for c in sorted((c for c in ds if MUC_HANG[c["xep_hang"]] == m), key=lambda c: (not c.get("anh"), HANG.index(c["xep_hang"]), c["ten"])):
-                item = {
-                    "ten": c["ten"], "xep_hang": c["xep_hang"], "dia_chi": c.get("dia_chi"), "anh": c.get("anh"),
-                    "map_url": MAP_BASE + quote(", ".join(x for x in (c["ten"], c.get("dia_chi"), "Huế") if x)),
-                    "link": LINK_TIM + quote(f"{c['ten']}, Huế"),
-                }
-                if xuat_nang_cao:
-                    item["deep_links"] = tao_deep_links_co_so(c["ten"], anh_trang=c.get("anh_trang"))
-                    item["mau_hoi_phong"] = tao_mau_hoi_phong(c["ten"], dia_chi=c.get("dia_chi"))
-                ds_m.append(item)
+            ds_m = [
+                _item_cho_o(c, xuat_nang_cao=xuat_nang_cao)
+                for c in sorted(
+                    (c for c in ds if MUC_HANG.get(c["xep_hang"]) == m),
+                    key=lambda c: (not c.get("anh"), HANG.index(c["xep_hang"]), c["ten"]),
+                )
+            ]
             muc_items.append({"ten": TEN_MUC[m], "co_so": ds_m})
+        ds_hs = [
+            _item_cho_o(c, xuat_nang_cao=xuat_nang_cao)
+            for c in sorted(
+                (c for c in ds if c["xep_hang"] == HANG_HOMESTAY),
+                key=lambda c: (not c.get("anh"), c["ten"]),
+            )
+        ]
+        if ds_hs:
+            muc_items.append({"ten": TEN_MUC_HOMESTAY, "co_so": ds_hs})
         nhom.append({"khu": f"{khu}:{phia}" if phia else khu, "ten": ten, "muc": [x for x in muc_items if x["co_so"]]})
     return {"nhom": nhom, "nhan": NHAN, "nguon": " · ".join(dict.fromkeys(c["nguon"] for c in bang_luu_tru["co_so"]))}

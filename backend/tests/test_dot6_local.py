@@ -424,3 +424,44 @@ def test_vl01_non_weather_guard_and_two_sided_boundaries():
     assert {"tinh_ve_va_gio_tham_quan", "goi_y_luu_tru"} <= MODEL_TOOL_NAMES
     assert la_goi_cong_cu_model({"name": "tinh_ve_va_gio_tham_quan"})
     assert la_goi_cong_cu_model({"name": "goi_y_luu_tru"})
+
+
+def test_goi_y_luu_tru_homestay_mode_and_hotel_preservation():
+    """Homestay trả đúng khi hang_sao='homestay' (+ 3 OTA links + NHAN), không lọt vào cao/vua/binh_dan/tat_ca khi khu có khách sạn."""
+    settings = load_settings(validate_private_paths=False)
+    bang_v2 = lt2.nap_bang_v2(BACKEND_DIR / settings["assistant"]["lich_trinh_bang_v2"])
+    bang_lt = ltl.nap_bang_luu_tru(BACKEND_DIR / settings["assistant"]["lich_trinh_bang_luu_tru"], bang_v2.cum)
+
+    assert "homestay" in gylt.HANG_LUA_CHON
+    assert "136 cơ sở" not in gylt._MO_TA_CACH_DUNG
+    assert "homestay" in gylt._MO_TA_CACH_DUNG
+
+    # 1. hang_sao="homestay" trả đúng Homestay ở các khu đều có dữ liệu, kèm 3 OTA links & ltl.NHAN
+    for khu in ("trung_tam", "phia_tay", "ven_bien_bac", "ven_bien_nam", "bat_ky"):
+        txt, du_lieu = gylt.ket_qua_co_kieu(bang_lt, bang_v2, khu=khu, hang_sao="homestay", so_khach=2)
+        assert du_lieu["da_noi_hang"] is False
+        assert du_lieu["co_so"] and all(c["xep_hang"] == ltl.HANG_HOMESTAY for c in du_lieu["co_so"])
+        assert ltl.NHAN in txt
+        for c in du_lieu["co_so"]:
+            assert set(c["links"]) == {"booking", "agoda", "traveloka"}
+            assert all(ltl.kiem_tra_ota_url(u) == u for u in c["links"].values())
+        assert "150k" not in txt and "200k" not in txt and "@" not in txt
+
+    # 2. Khi khu không có homestay nào thì mới nới sang khách sạn + da_noi_hang=True
+    only_hotels = {**bang_lt, "co_so": [c for c in bang_lt["co_so"] if c["xep_hang"] != ltl.HANG_HOMESTAY]}
+    _, du_noi = gylt.ket_qua_co_kieu(only_hotels, bang_v2, khu="trung_tam", hang_sao="homestay")
+    assert du_noi["da_noi_hang"] is True
+    assert du_noi["co_so"] and all(c["xep_hang"] != ltl.HANG_HOMESTAY for c in du_noi["co_so"])
+
+    # 3. hang_sao="cao"|"vua"|"binh_dan"|"tat_ca" (kể cả khi truyền gan_diem) giữ nguyên khách sạn, không lọt Homestay
+    for hs in ("cao", "vua", "binh_dan", "tat_ca"):
+        for khu, gd in (("trung_tam", "dai_noi"), ("phia_tay", "chua_thien_mu"), ("ven_bien_bac", "bien_thuan_an"), ("ven_bien_nam", "dam_lap_an")):
+            _, du_ks = gylt.ket_qua_co_kieu(bang_lt, bang_v2, khu=khu, gan_diem=gd, hang_sao=hs)
+            _, du_old = gylt.ket_qua_co_kieu(only_hotels, bang_v2, khu=khu, gan_diem=gd, hang_sao=hs)
+            assert du_ks["co_so"] == du_old["co_so"], (hs, khu, gd)
+            assert all(c["xep_hang"] != ltl.HANG_HOMESTAY for c in du_ks["co_so"])
+
+    # 4. Bảng rỗng không nhắc "136 cơ sở"
+    empty_tbl = {**bang_lt, "co_so": []}
+    empty_txt, empty_du = gylt.ket_qua_co_kieu(empty_tbl, bang_v2, khu="trung_tam", hang_sao="homestay")
+    assert empty_du["co_so"] == [] and "136 cơ sở" not in empty_txt and "0 cơ sở" in empty_txt

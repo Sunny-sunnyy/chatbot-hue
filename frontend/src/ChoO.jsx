@@ -27,12 +27,12 @@ export function ChoO({ khu }) {
     <div className="khung co-than">
       <p className="vet"><a href="#/len-ke-hoach">Lên kế hoạch</a> / Chỗ ở</p>
       <h1 className="co-h">Chỗ ở theo khu</h1>
-      <p className="co-p">Cơ sở lưu trú đã xếp hạng trong danh mục công khai, nhóm theo khu và hạng sao. {du.nhan}</p>
+      <p className="co-p">Cơ sở lưu trú (khách sạn, homestay) trong danh mục công khai, nhóm theo khu và hạng sao hoặc loại hình. {du.nhan}</p>
       <div className="co-loc" role="group" aria-label="Khu">
         <button type="button" aria-pressed={!coKhop} onClick={() => setChon(null)}>Mọi khu</button>
         {du.nhom.map(n => <button key={n.khu} type="button" aria-pressed={khop(n)} onClick={() => setChon(n.khu)}>{n.ten}</button>)}
       </div>
-      <div className="co-loc" role="group" aria-label="Hạng sao">
+      <div className="co-loc" role="group" aria-label="Hạng sao hoặc loại hình">
         <button type="button" aria-pressed={!muc} onClick={() => setMuc(null)}>Mọi hạng</button>
         {tenMuc.map(t => <button key={t} type="button" aria-pressed={muc === t} onClick={() => setMuc(t)}>{t}</button>)}
       </div>

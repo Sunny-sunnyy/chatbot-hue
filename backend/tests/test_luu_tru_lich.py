@@ -240,7 +240,8 @@ def test_lodging_page_lists_every_listing_once_with_safe_fields():
     for n, m, c in ds:
         assert set(c) == {"ten", "xep_hang", "dia_chi", "anh", "map_url", "link"}
         g = goc[(c["ten"], c["dia_chi"])]
-        assert n["khu"].split(":")[0] == g["khu"] and m["ten"] == ltl.TEN_MUC[ltl.MUC_HANG[g["xep_hang"]]]
+        expected_muc = ltl.TEN_MUC_HOMESTAY if g["xep_hang"] == ltl.HANG_HOMESTAY else ltl.TEN_MUC[ltl.MUC_HANG[g["xep_hang"]]]
+        assert n["khu"].split(":")[0] == g["khu"] and m["ten"] == expected_muc
         assert c["anh"] is None or (c["anh"].startswith(ltl.ANH_GOC) and c["anh"].endswith(".jpg"))
         assert c["map_url"].startswith(ltl.MAP_BASE) and c["link"].startswith(ltl.LINK_TIM)
     for n in t["nhom"]:
@@ -301,7 +302,7 @@ def test_lodging_tier_reasons_are_stated_not_silent():
     mot_ngay = sl.luu_tu_lich(v2.xep_v2(BANG_V2, v2.tu_truong({"so_ngay": "1"})), None, None)
     assert ma(sl.HanhDong(loai="doi_hang_o", ngan_sach="cao"), luu=mot_ngay)[0][0] == "khong_muc_o"
     # bảng nhỏ tự đặt: bỏ mọi cơ sở 4–5 sao ⇒ `chon_co_so` sẽ lùi về mọi hạng; lượt sửa phải nói "chưa có hạng đó", không báo "Đã đổi"
-    thieu = {**BANG_LT, "co_so": [c for c in BANG_LT["co_so"] if ltl.MUC_HANG[c["xep_hang"]] != 0]}
+    thieu = {**BANG_LT, "co_so": [c for c in BANG_LT["co_so"] if ltl.MUC_HANG.get(c["xep_hang"]) != 0]}
     assert ma(sl.HanhDong(loai="doi_hang_o", ngan_sach="cao"), bang_lt=thieu)[0][:2] == ("hang_khong_co", sl.CAU_KHONG_DOI["hang_khong_co"].format(diem="4–5 sao"))
     kq = sl.ap(BANG_V2, luu, [sl.HanhDong(loai="doi_hang_o", ngan_sach="cao")], luu_tru=BANG_LT)
     assert [d for d in sl.thay_doi(BANG_V2, kq)] == [{"cau": "Đã đổi hạng chỗ ở: 2–3 sao → 4–5 sao.", "duoc": True}]
@@ -361,3 +362,38 @@ def test_tier_put_in_wrong_action_still_applies_and_tier_is_judged_on_the_final_
         ket.append(([d["cau"] for d in sl.thay_doi(BANG_V2, kq)], len(kq["khung"]["ngay"]), kq["khung"]["tham_so"].get("ngan_sach")))
     assert ket[0] == ket[1] and ket[0][1:] == (1, None) and sl.CAU_KHONG_DOI["khong_muc_o"] in ket[0][0]
     assert not any("chỗ ở hạng" in c for c in ket[0][0])
+
+
+def test_homestay_excluded_from_o_dau_and_included_in_trang_cho_o(mo_phong, tmp_path):
+    """Homestay không lọt vào o_dau() (kết quả lịch khách sạn giữ nguyên), nhưng hiện ở mục Homestay của trang_cho_o() và vẫn bị kiểm chặt khi nạp."""
+    homestay_names = {c["ten"] for c in BANG_LT["co_so"] if c["xep_hang"] == ltl.HANG_HOMESTAY}
+    assert len(homestay_names) >= 20
+    for khung in mo_phong.values():
+        o = _o_dau(khung)
+        if o is not None:
+            assert all(c["xep_hang"] != ltl.HANG_HOMESTAY and c["ten"] not in homestay_names for c in o["co_so"])
+
+    t = ltl.trang_cho_o(BANG_LT, xuat_nang_cao=True)
+    hs_items = [c for n in t["nhom"] for m in n["muc"] if m["ten"] == ltl.TEN_MUC_HOMESTAY for c in m["co_so"]]
+    assert len(hs_items) == len(homestay_names)
+    for c in hs_items:
+        assert c["xep_hang"] == ltl.HANG_HOMESTAY
+        assert c["anh"] is None
+        assert c["map_url"].startswith(ltl.MAP_BASE) and c["link"].startswith(ltl.LINK_TIM)
+        assert set(c["deep_links"]) == {"booking", "agoda", "traveloka"}
+        assert "tổng giá" in c["mau_hoi_phong"] and "đ/đêm" not in c["mau_hoi_phong"]
+
+    # nap_bang_luu_tru() vẫn chặn xếp hạng lạ và ảnh ngoài /anh/khach_san/
+    bad_rank = _bang()
+    bad_rank["co_so"][0]["xep_hang"] = "Nhà trọ"
+    p = tmp_path / "bad_rank.json"
+    p.write_text(json.dumps(bad_rank), encoding="utf-8")
+    with pytest.raises(ValueError, match="thiếu tên / hạng"):
+        ltl.nap_bang_luu_tru(p, ["kinh_thanh"])
+
+    bad_img = _bang()
+    bad_img["co_so"][0].update({"xep_hang": ltl.HANG_HOMESTAY, "anh": "https://huetripo.hue.gov.vn/uploads/x.jpg"})
+    p_img = tmp_path / "bad_img.json"
+    p_img.write_text(json.dumps(bad_img), encoding="utf-8")
+    with pytest.raises(ValueError, match="ảnh ngoài"):
+        ltl.nap_bang_luu_tru(p_img, ["kinh_thanh"])
