@@ -1,8 +1,8 @@
 # Tổng hợp đợt `30/11/2026` — Vá 2 vòng `deploy/ 01–05` & `A-12` sau soát GPT 6.2 Sol
 
-**Thời gian:** `08:12 – 09:45 30/11/2026` (giờ `date`)
+**Thời gian:** `08:12 – 09:53 30/11/2026` (giờ `date`)
 **Điều phối:** Session A (`agy` CLI + `/swarm` gồm `deploy-infra`, `deploy-docs`, `backend`, `verifier`, `monitor`)
-**Phạm vi:** Chốt 2 câu còn treo từ tối `29/11`, vá trọn bộ `P0-1..P0-5` + `P1` cho `deploy/ 01–05` và lỗi `A-12` trong `backend/llm/assistant.py` (Vòng 1), soạn đề bài & tiếp nhận soát vòng 2 từ GPT 6.2 Sol, vá tiếp các điểm thực tế vòng 2 (Vòng 2), và mở việc soạn tài liệu hướng dẫn test End-to-End toàn dự án (`guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`). Bộ B niêm phong (`35` ca / `60` lượt) vẫn giữ nguyên chưa mở.
+**Phạm vi:** Chốt 2 câu còn treo từ tối `29/11`, vá trọn bộ `P0-1..P0-5` + `P1` cho `deploy/ 01–05` và lỗi `A-12` trong `backend/llm/assistant.py` (Vòng 1), soạn đề bài & tiếp nhận soát vòng 2 từ GPT 6.2 Sol, vá tiếp các điểm thực tế vòng 2 (Vòng 2), và hoàn tất tài liệu hướng dẫn test End-to-End toàn dự án (`guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`). Bộ B niêm phong (`35` ca / `60` lượt) vẫn giữ nguyên chưa mở.
 
 ---
 
@@ -54,10 +54,10 @@
 
 ---
 
-## 4. Việc đang mở tiếp & Bước kế
+## 4. Hướng dẫn test E2E đã gộp & Bước kế
 
-- **Đang chạy trong `/swarm`:** `@deploy-docs` soạn hướng dẫn test End-to-End đầy đủ toàn dự án tại `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (nhánh `p27-e2e-test-guide`) và `@verifier` đối chiếu trực tiếp với mã nguồn `frontend/src/` & `backend/` trước khi gộp lên `main`.
-- **Bước kế của Hiếu:** tự test local qua `scripts/bat_he_thong.sh` → vá gọn lần cuối (nếu có) → chấm **Bộ B niêm phong** đúng `1` lần → bật Docker Desktop dựng/thử ảnh local (`02`) → chạy AWS `01 → 05` → cập nhật giáo trình cuối & dọn nhánh.
+- **Đã hoàn tất & gộp `main @ be350e4b` (`p27-e2e-test-guide` @ `d91aafe6`):** `@deploy-docs` đã tạo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (`331` dòng, `11` phần `0 → 10`, `36` ca tick gồm `20` ca `[Lõi]` chạy nhanh ~10–15 phút); `@verifier` đã đối chiếu khớp 100% route hash, nhãn nút, thông báo, hành vi sản phẩm (`3.1` khẩn cấp/A-12, `3.4` bão lũ, `2.7` nhiều ý nửa thiếu, `6` không ghi nguồn OSM, `5.4/7.1` không ghi công ảnh, `8.4` không có mục "vì sao"), `0` từ `"cờ"`, `3/3` khối bash qua `bash -n`.
+- **Bước kế của Hiếu:** tự test local qua `scripts/bat_he_thong.sh` theo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` → vá gọn lần cuối (nếu có) → chấm **Bộ B niêm phong** đúng `1` lần → bật Docker Desktop dựng/thử ảnh local (`02`) → chạy AWS `01 → 05` → cập nhật giáo trình cuối & dọn nhánh.
 
 ---
 

@@ -1,8 +1,8 @@
-# Trạng thái Session A (`Điều phối`, `09:33 30/11/2026` — Đã gộp vá vòng 2 deploy và backend)
+# Trạng thái Session A (`Điều phối`, `09:53 30/11/2026` — Đã gộp vá vòng 2 + hướng dẫn test E2E)
 
 ## 1. Đang ở đâu
 - Đã đọc `KET_QUA_6_2_SOL_SOAT_VONG_2_DEPLOY.md`, điều phối `/swarm` vá xong cả 3 nhánh vòng 2 (`p27-fix2-deploy-infra` @ `94cb9747`, `p27-fix2-deploy-docs` @ `f7f65057`, `p27-fix2-bo-a` @ `f9f2a2e2`) và kiểm chéo độc lập đạt 100%.
-- Đã gộp `--squash` lên `main`: `24552ed8` (12 file `deploy/`) và `1f59ab97` (6 file `backend/`).
+- Đã gộp `--squash` lên `main`: `24552ed8` (12 file `deploy/`), `1f59ab97` (6 file `backend/`), `b7d8733b` (thư mục `report_agent/2026-11-30/`), và `be350e4b` (`guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` từ `p27-e2e-test-guide` @ `d91aafe6`).
 - Đã chạy kiểm trực tiếp trên `main` (`0 USD`): `BASH_N_OK`, `TF_FMT_OK`, `151 passed, 1 warning in 17.13s`.
 
 ## 2. Thứ đang chạy & Vệ sinh máy (`WORKFLOW.md §8`)
