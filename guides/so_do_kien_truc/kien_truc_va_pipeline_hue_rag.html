@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>hue_rag — Sơ đồ Kiến trúc &amp; Pipeline Tương tác</title>
+<style>
+  :root {
+    --paper: #F7F4EE;
+    --surface: #FFFDF9;
+    --surface-muted: #F2EDE3;
+    --ink: #1C1917;
+    --ink-soft: #57534E;
+    --ink-faint: #78716C;
+    --rule: #DDD6C8;
+    --rule-strong: #C6BCAA;
+
+    --accent-burgundy: #6B2737;
+    --accent-burgundy-bg: #FBF3F4;
+    --accent-teal: #1E5B5A;
+    --accent-teal-bg: #EFF6F5;
+    --accent-amber: #9A5B13;
+    --accent-amber-bg: #FDF7EC;
+    --accent-navy: #26466D;
+    --accent-navy-bg: #EFF3F8;
+    --accent-danger: #A62B21;
+    --accent-danger-bg: #FCF1F0;
+    --accent-stone: #5C5346;
+    --accent-stone-bg: #F4F0E8;
+
+    --font-serif: Georgia, "Times New Roman", "Liberation Serif", serif;
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+    --radius: 8px;
+    --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04);
+    --shadow-md: 0 6px 20px rgba(28, 25, 23, 0.07);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Masthead */
+  .masthead {
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+    padding: 18px 28px 14px;
+  }
+  .masthead-inner {
+    max-width: 1620px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 24px;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-burgundy);
+    margin: 0 0 4px;
+  }
+  h1 {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: clamp(20px, 2.2vw, 27px);
+    line-height: 1.2;
+    margin: 0 0 6px;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 13px;
+    max-width: 780px;
+  }
+  .masthead-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .meta-strip {
+    max-width: 1620px;
+    margin: 12px auto 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .meta-pill code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    background: var(--surface-muted);
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--rule);
+    color: var(--ink);
+  }
+
+  /* Buttons */
+  .btn {
+    appearance: none;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover { background: var(--surface-muted); border-color: var(--ink-faint); }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--accent-burgundy);
+    border-color: var(--accent-burgundy);
+    color: #FFFFFF;
+  }
+  .btn-primary:hover { background: #561D2B; border-color: #561D2B; }
+  .btn-sm { padding: 4px 9px; font-size: 12px; }
+
+  /* Tabs */
+  .tab-bar-wrap {
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .tab-bar {
+    max-width: 1620px;
+    margin: 0 auto;
+    padding: 0 28px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 12px 16px 10px;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+  .tab-btn:hover { color: var(--ink); }
+  .tab-btn[aria-selected="true"] {
+    color: var(--accent-burgundy);
+    border-bottom-color: var(--accent-burgundy);
+  }
+  .tab-num {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    color: var(--ink-soft);
+    border: 1px solid var(--rule);
+  }
+  .tab-btn[aria-selected="true"] .tab-num {
+    background: var(--accent-burgundy-bg);
+    color: var(--accent-burgundy);
+    border-color: #DFC7CB;
+  }
+
+  /* Main layout */
+  .workspace {
+    max-width: 1620px;
+    margin: 0 auto;
+    padding: 18px 28px 36px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 18px;
+    align-items: start;
+  }
+
+  /* Left: Diagram card */
+  .diagram-panel {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .toolbar {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--rule);
+    background: #FCFBF8;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+  }
+  .trace-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .trace-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-right: 4px;
+  }
+  .trace-pill {
+    appearance: none;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    color: var(--ink-soft);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .trace-pill:hover { border-color: var(--ink-faint); color: var(--ink); background: var(--surface-muted); }
+  .trace-pill.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #FFFFFF;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .zoom-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .zoom-readout {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    min-width: 44px;
+    text-align: center;
+  }
+
+  .trace-summary {
+    padding: 9px 16px;
+    background: var(--accent-amber-bg);
+    border-bottom: 1px solid #E5D3A8;
+    font-size: 12.5px;
+    color: var(--ink);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .trace-summary[hidden] { display: none; }
+  .trace-steps-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .step-chip {
+    background: #FFFDF9;
+    border: 1px solid #D9C38F;
+    padding: 1px 7px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .step-chip:hover { background: #F5E8C8; }
+
+  .canvas-viewport {
+    position: relative;
+    overflow: auto;
+    background:
+      radial-gradient(#E5DEC9 0.75px, transparent 0.75px) 0 0 / 18px 18px,
+      #FFFDF9;
+    padding: 14px;
+    max-height: 78vh;
+  }
+  .canvas-stage {
+    transform-origin: top left;
+    transition: transform 0.15s ease;
+  }
+  .canvas-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+  }
+
+  .legend-bar {
+    padding: 10px 16px;
+    border-top: 1px solid var(--rule);
+    background: #FCFBF8;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+  }
+  .legend-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    border: 1px solid;
+    display: inline-block;
+  }
+
+  /* SVG Interactive States */
+  .svg-node {
+    cursor: pointer;
+    transition: opacity 0.18s ease;
+  }
+  .svg-node .node-box {
+    transition: stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease;
+  }
+  .svg-node:hover .node-box {
+    stroke: var(--ink);
+    stroke-width: 1.6;
+  }
+  .svg-node.selected .node-box {
+    stroke: var(--accent-burgundy);
+    stroke-width: 2.2;
+    filter: drop-shadow(0 3px 8px rgba(107, 39, 55, 0.18));
+  }
+  .svg-edge {
+    transition: opacity 0.18s ease, stroke 0.18s ease, stroke-width 0.18s ease;
+  }
+  .tracing-active .svg-node.dimmed { opacity: 0.22; }
+  .tracing-active .svg-edge.dimmed { opacity: 0.14; }
+  .tracing-active .svg-edge.lit {
+    opacity: 1;
+    stroke-width: 2.3;
+    stroke-dasharray: 7 4;
+    animation: flowDash 1.1s linear infinite;
+  }
+  @keyframes flowDash {
+    to { stroke-dashoffset: -22; }
+  }
+
+  /* Right: Detail Inspector */
+  .inspector {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-sm);
+    position: sticky;
+    top: 62px;
+    max-height: calc(100vh - 82px);
+    overflow-y: auto;
+  }
+  .inspector-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--rule);
+    background: #FCFBF8;
+  }
+  .inspector-kicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .badge-teal { background: var(--accent-teal-bg); color: var(--accent-teal); border-color: #B9D4D1; }
+  .badge-burgundy { background: var(--accent-burgundy-bg); color: var(--accent-burgundy); border-color: #E0C0C6; }
+  .badge-amber { background: var(--accent-amber-bg); color: var(--accent-amber); border-color: #E5CE9E; }
+  .badge-navy { background: var(--accent-navy-bg); color: var(--accent-navy); border-color: #BFCFE2; }
+  .badge-danger { background: var(--accent-danger-bg); color: var(--accent-danger); border-color: #E5B9B4; }
+  .badge-stone { background: var(--accent-stone-bg); color: var(--accent-stone); border-color: #D2C8B6; }
+
+  .inspector-title {
+    font-family: var(--font-serif);
+    font-size: 18px;
+    line-height: 1.28;
+    margin: 0;
+    color: var(--ink);
+  }
+  .inspector-body {
+    padding: 16px 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+  .sec-label {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--ink-faint);
+    margin: 0 0 6px;
+  }
+  .inspector-desc {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .file-chip {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--surface-muted);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 5px 8px;
+    color: var(--ink);
+    word-break: break-all;
+  }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .kv-row {
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 7px 10px;
+    background: #FCFBF8;
+  }
+  .kv-k {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin-bottom: 2px;
+  }
+  .kv-v {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink);
+    word-break: break-word;
+  }
+  .bullet-list {
+    margin: 0;
+    padding-left: 17px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  .bullet-list li { margin-bottom: 5px; }
+  .neighbor-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .neighbor-btn {
+    appearance: none;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .neighbor-btn:hover { background: var(--surface-muted); border-color: var(--ink-faint); }
+
+  /* Print summary table (hidden on screen, shown in print) */
+  .print-ref { display: none; }
+
+  @media (max-width: 1120px) {
+    .workspace {
+      grid-template-columns: 1fr;
+      padding: 14px 16px 28px;
+    }
+    .inspector {
+      position: static;
+      max-height: none;
+    }
+    .masthead { padding: 14px 16px; }
+    .tab-bar { padding: 0 16px; }
+  }
+
+  @media print {
+    body { background: #FFFFFF; }
+    .tab-bar-wrap, .masthead-actions, .toolbar, .legend-bar, .zoom-group { display: none !important; }
+    .workspace {
+      display: block;
+      padding: 0;
+      max-width: none;
+    }
+    .diagram-panel {
+      border: 1px solid #CCC;
+      box-shadow: none;
+      margin-bottom: 16px;
+    }
+    .canvas-viewport {
+      max-height: none;
+      overflow: visible;
+      background: #FFFFFF;
+      padding: 8px;
+    }
+    .canvas-stage { transform: none !important; }
+    .inspector {
+      position: static;
+      max-height: none;
+      page-break-inside: avoid;
+      border: 1px solid #CCC;
+      box-shadow: none;
+      margin-bottom: 16px;
+    }
+    .print-ref {
+      display: block;
+      margin-top: 16px;
+      page-break-before: auto;
+    }
+    .print-ref h2 {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      margin: 0 0 8px;
+    }
+    .print-ref table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .print-ref th, .print-ref td {
+      border: 1px solid #D4CEC2;
+      padding: 5px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .print-ref th { background: #F5F2EB; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div>
+      <p class="eyebrow">hue_rag · Tài liệu kiến trúc kỹ thuật tương tác</p>
+      <h1>Kiến trúc Hệ thống, Luồng RAG &amp; Lập lịch Huế</h1>
+      <p class="subtitle">
+        Bấm vào từng khối để xem file code thật, tham số cấu hình, ngưỡng thời gian/token và cơ chế an toàn.
+        Dùng thanh <strong>Dò đường dẫn</strong> để theo dõi luồng chạy thực tế theo từng loại yêu cầu.
+      </p>
+    </div>
+    <div class="masthead-actions">
+      <button type="button" class="btn" id="btn-reset" title="Đặt lại lựa chọn và đường dẫn">Đặt lại</button>
+      <button type="button" class="btn" id="btn-print" title="In hoặc lưu PDF">In / Lưu PDF</button>
+      <button type="button" class="btn btn-primary" id="btn-export-svg" title="Xuất sơ đồ tab hiện tại ra tệp SVG">Tải SVG</button>
+    </div>
+  </div>
+  <div class="meta-strip">
+    <span class="meta-pill">Kho tri thức: <code>269 bài → 9.540 đoạn</code></span>
+    <span class="meta-pill">Chỉ mục: <code>multilingual-e5-small (384d) + BM25 (k1=1.5, b=0.75) + RRF (k=60)</code></span>
+    <span class="meta-pill">Model chính: <code>gpt-6-luna</code> (OpenAI Responses API)</span>
+    <span class="meta-pill">Cấu hình <code>settings.yaml</code>: <code>76 MỞ / 9 TẮT</code></span>
+    <span class="meta-pill">Cập nhật theo code: <code>30/11/2026</code></span>
+  </div>
+</header>
+
+<nav class="tab-bar-wrap" aria-label="Chuyển đổi góc nhìn kiến trúc">
+  <div class="tab-bar" role="tablist">
+    <button type="button" class="tab-btn" role="tab" id="tab-arch" aria-selected="true" data-tab="arch">
+      <span class="tab-num">01</span> Kiến trúc tổng thể hệ thống
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-rag" aria-selected="false" data-tab="rag">
+      <span class="tab-num">02</span> Luồng xử lý 1 câu hỏi (RAG &amp; Agent)
+    </button>
+    <button type="button" class="tab-btn" role="tab" id="tab-plan" aria-selected="false" data-tab="plan">
+      <span class="tab-num">03</span> Luồng Lập lịch &amp; Xuất tài liệu
+    </button>
+  </div>
+</nav>
+
+<main class="workspace">
+  <section class="diagram-panel" aria-label="Sơ đồ tương tác">
+    <div class="toolbar">
+      <div class="trace-group" id="trace-buttons" aria-label="Bộ lọc dò đường dẫn"></div>
+      <div class="zoom-group" aria-label="Thu phóng sơ đồ">
+        <button type="button" class="btn btn-sm" id="zoom-out" title="Thu nhỏ">−</button>
+        <span class="zoom-readout" id="zoom-readout">100%</span>
+        <button type="button" class="btn btn-sm" id="zoom-in" title="Phóng to">+</button>
+        <button type="button" class="btn btn-sm" id="zoom-fit" title="Đặt về 100%">Vừa khung</button>
+      </div>
+    </div>
+
+    <div class="trace-summary" id="trace-summary" hidden>
+      <div id="trace-summary-text"></div>
+      <div class="trace-steps-chips" id="trace-steps-chips"></div>
+    </div>
+
+    <div class="canvas-viewport" id="canvas-viewport">
+      <div class="canvas-stage" id="canvas-stage"></div>
+    </div>
+
+    <div class="legend-bar">
+      <div class="legend-items">
+        <span class="legend-item"><span class="swatch" style="background:#F4F0E8;border-color:#9C8F7A"></span>Dữ liệu / Ingestion</span>
+        <span class="legend-item"><span class="swatch" style="background:#EFF6F5;border-color:#1E5B5A"></span>Frontend / Giao diện</span>
+        <span class="legend-item"><span class="swatch" style="background:#FBF3F4;border-color:#6B2737"></span>Backend FastAPI / Code tất định</span>
+        <span class="legend-item"><span class="swatch" style="background:#FDF7EC;border-color:#9A5B13"></span>LLM / Agent / Công cụ</span>
+        <span class="legend-item"><span class="swatch" style="background:#FCF1F0;border-color:#A62B21"></span>Rào an toàn / Hậu kiểm</span>
+        <span class="legend-item"><span class="swatch" style="background:#EFF3F8;border-color:#26466D"></span>Dịch vụ ngoài / AWS</span>
+      </div>
+      <span>Mẹo: Bấm vào bất kỳ khối nào để xem chi tiết code thật · Kéo/cuộn để xem toàn cảnh</span>
+    </div>
+  </section>
+
+  <aside class="inspector" id="inspector" aria-live="polite" aria-label="Chi tiết thành phần">
+    <div class="inspector-head">
+      <div class="inspector-kicker">
+        <span class="badge" id="ins-badge">Thành phần</span>
+        <span style="font-family:var(--font-mono);font-size:11px;color:var(--ink-faint);" id="ins-id"></span>
+      </div>
+      <h2 class="inspector-title" id="ins-title">Chọn một khối trên sơ đồ</h2>
+    </div>
+    <div class="inspector-body" id="ins-body"></div>
+  </aside>
+
+  <section class="print-ref" id="print-ref"></section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const THEMES = {
+    stone:    { fill: "#FAF7F1", stroke: "#8D7F6A", text: "#1C1917", sub: "#57534E", pill: "#EFE9DC", badge: "badge-stone",    label: "Dữ liệu / Chỉ mục" },
+    teal:     { fill: "#F1F8F7", stroke: "#1E5B5A", text: "#1C1917", sub: "#3F5E5D", pill: "#DCECEB", badge: "badge-teal",     label: "Frontend / Giao diện" },
+    burgundy: { fill: "#FCF5F6", stroke: "#6B2737", text: "#1C1917", sub: "#5E3A43", pill: "#F4E2E6", badge: "badge-burgundy", label: "Backend / Code tất định" },
+    amber:    { fill: "#FEF9EE", stroke: "#9A5B13", text: "#1C1917", sub: "#6E4B1F", pill: "#F7E8CC", badge: "badge-amber",    label: "LLM / Agent / Công cụ" },
+    danger:   { fill: "#FDF3F2", stroke: "#A62B21", text: "#1C1917", sub: "#6E2E29", pill: "#F9DEDC", badge: "badge-danger",   label: "An toàn / Hậu kiểm" },
+    navy:     { fill: "#F2F6FA", stroke: "#26466D", text: "#1C1917", sub: "#3D516B", pill: "#DEE7F2", badge: "badge-navy",     label: "Dịch vụ ngoài / AWS" }
+  };
+
+  /* ==========================================================================
+   * DATA MODEL FOR ALL 3 TABS (100% verified from codebase & HIEN_TRANG.md)
+   * ========================================================================== */
+  const TABS = {
+    /* ------------------------------------------------------------------------
+     * TAB 1: KIẾN TRÚC TỔNG THỂ HỆ THỐNG
+     * ------------------------------------------------------------------------ */
+    arch: {
+      viewBox: "0 0 1320 900",
+      exportName: "hue_rag_01_kien_truc_tong_the.svg",
+      defaultNode: "t1_be_core",
+      bands: [
+        { x: 20, y: 18, w: 1280, h: 156, title: "LỚP 1 · KHO TRI THỨC, INGESTION & CHỈ MỤC TÌM KIẾM", fill: "#FAF7F2", stroke: "#D8CFC0" },
+        { x: 20, y: 194, w: 300, h: 432, title: "LỚP 2 · FRONTEND REACT / VITE", fill: "#F3F8F7", stroke: "#C3D8D5" },
+        { x: 340, y: 194, w: 620, h: 432, title: "LỚP 3 · BACKEND FASTAPI & LÕI RAG / AGENT", fill: "#FCF6F7", stroke: "#DFC8CD" },
+        { x: 980, y: 194, w: 320, h: 432, title: "LỚP 4 · DỊCH VỤ NGOÀI & CỔNG AN TOÀN", fill: "#F3F6FA", stroke: "#C5D2E0" },
+        { x: 20, y: 646, w: 1280, h: 234, title: "LỚP 5 · HẠ TẦNG TRIỂN KHAI AWS (deploy/01 → 05 · ĐÓNG GÓI SẴN, CHƯA APPLY)", fill: "#F4F6FA", stroke: "#C5D0DF" }
+      ],
+      traces: [
+        { id: "all", label: "Toàn hệ thống", color: "#1C1917", nodes: null, edges: null, summary: "" },
+        {
+          id: "ingestion", label: "Kho & Chỉ mục", color: "#8D7F6A",
+          nodes: ["t1_kb", "t1_chunk", "t1_embed", "t1_qdrant", "t1_ops", "t1_be_core", "t1_be_cong"],
+          edges: ["e1_kb_chunk", "e1_chunk_embed", "e1_embed_qd", "e1_ops_kb", "e1_qd_core", "e1_kb_cong"],
+          summary: "269 bài Markdown → 9.540 đoạn Representation A → Dense e5-small (384d) + BM25 (k1=1.5, b=0.75) → Qdrant (:6335) & trang Khám phá."
+        },
+        {
+          id: "runtime", label: "Luồng Web & API", color: "#6B2737",
+          nodes: ["t1_fe_app", "t1_fe_chat", "t1_fe_plan", "t1_be_gate", "t1_be_chat", "t1_be_xuat", "t1_be_core", "t1_qdrant", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo"],
+          edges: ["e1_fe_gate", "e1_gate_chat", "e1_gate_xuat", "e1_chat_core", "e1_xuat_core", "e1_qd_core", "e1_core_oai", "e1_core_serp", "e1_core_met"],
+          summary: "React/Vite SPA gửi SSE tới FastAPI → qua ChanLuot & CacheTraLoi → lõi assistant/len_ke_hoach → gọi Qdrant, OpenAI gpt-6-luna, Serper & Open-Meteo."
+        },
+        {
+          id: "ext", label: "Dịch vụ ngoài & Theo dõi", color: "#26466D",
+          nodes: ["t1_be_core", "t1_be_anh", "t1_be_obs", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo", "t1_ext_nchmf", "t1_aws_04"],
+          edges: ["e1_core_oai", "e1_anh_oai", "e1_core_serp", "e1_core_met", "e1_core_nchmf", "e1_obs_cw"],
+          summary: "ops/preflight.py kiểm 6 nhóm dịch vụ ngoài (timeout 4.5s/đích, 15s tổng); api/theo_doi.py tổng hợp chat_metrics không chữ người dùng."
+        },
+        {
+          id: "aws", label: "Triển khai AWS 01 → 05", color: "#26466D",
+          nodes: ["t1_aws_01", "t1_aws_02", "t1_aws_03", "t1_aws_04", "t1_aws_05", "t1_qdrant", "t1_be_obs"],
+          edges: ["e1_aws_12", "e1_aws_23", "e1_aws_34", "e1_aws_45", "e1_obs_cw"],
+          summary: "Luồng dựng hạ tầng tuần tự 01 → 05: IAM/SSM/ECR/S3 → Docker (qdrant+app+caddy+auth.caddy) → EC2 t3a.medium Singapore → CloudWatch → Nâng cấp & Phá ngược."
+        }
+      ],
+      nodes: [
+        // Band 1: Ingestion & Data (y = 54..152)
+        {
+          id: "t1_kb", x: 38, y: 54, w: 222, h: 98, theme: "stone",
+          title: "Kho Markdown (269 bài)", sub: "7 thư mục · knowledge-base-hue/", meta: "exclude: evaluation, meta, _source-dumps",
+          files: ["backend/core/settings_loader.py", "backend/ingestion/source_state.py", "backend/config/settings.yaml"],
+          desc: "Kho tri thức văn hoá, ẩm thực, di tích, lễ hội, nghệ thuật và dịch vụ du lịch Huế dạng Markdown chuẩn hoá LF. Mỗi lần server khởi động, discover_full_corpus_files() đối chiếu danh sách file và mã băm SHA-256 với build record để đảm bảo chỉ mục khớp tuyệt đối.",
+          params: [
+            { k: "Phạm vi glob (7)", v: "foods, heritages, festivals, performing_arts, travel/places, travel/services, travel/tickets" },
+            { k: "Số lượng thực tế", v: "269 bài Markdown" },
+            { k: "Lệch hash lúc boot", v: "Trả HTTP 409 corpus_reingest_required (fail-closed)" }
+          ],
+          safety: [
+            "Luật cứng: tìm kiếm trong kho từ CLI chỉ dùng scripts/grep_kb.sh; không quét qua bộ câu kín.",
+            "Chặn path traversal và tệp ngoài danh sách trong api/routes/cong.py (_bi_chan)."
+          ],
+          links: ["t1_chunk", "t1_ops", "t1_be_cong"]
+        },
+        {
+          id: "t1_chunk", x: 292, y: 54, w: 230, h: 98, theme: "stone",
+          title: "Chunker & Rep A (9.540)", sub: "full_corpus_chunker.py", meta: "title + heading_path + evidence_parts",
+          files: ["backend/ingestion/chunking/full_corpus_chunker.py", "backend/ingestion/chunking/markdown_blocks.py"],
+          desc: "Tách bài Markdown theo khối ngữ nghĩa và ranh giới câu giữ nguyên offset ký tự gốc [start, end) trên LF. Gắn kèm điều kiện ngoài đoạn (condition) để tạo search_text dạng Representation A và mã định danh tất định chunk_id / UUID5 point_id.",
+          params: [
+            { k: "Tổng số đoạn", v: "9.540 đoạn (chunk)" },
+            { k: "Kiểm giới hạn token", v: "e5-small/base (512 tok), dek21 (256 tok)" },
+            { k: "7 trường payload bắt buộc", v: "search_text, source, title, heading_path, evidence_parts, chunk_id, domain" }
+          ],
+          safety: [
+            "validate_point_payload() kiểm đủ 7 trường và khớp point_id_for_chunk_id(); sai lệch dừng với RetrievalDependencyError."
+          ],
+          links: ["t1_kb", "t1_embed"]
+        },
+        {
+          id: "t1_embed", x: 554, y: 54, w: 230, h: 98, theme: "stone",
+          title: "Dense e5-small + BM25", sub: "384 chiều CPU + Sparse IDF", meta: "k1=1.5 · b=0.75 · batch=8",
+          files: ["backend/embedding/full_corpus.py", "backend/embedding/sparse.py", "backend/scoring/bm25.py"],
+          desc: "Nhánh Dense dùng intfloat/multilingual-e5-small (revision ghim cố định, float32 trên CPU, prefix 'passage: ' / 'query: '). Nhánh Sparse dựng từ điển và trọng số BM25 toàn kho lưu ở full_corpus_sparse_state.json, kiểm SHA-256 byte-identical.",
+          params: [
+            { k: "Dense model", v: "intfloat/multilingual-e5-small (384d, max_tokens=512)" },
+            { k: "BM25", v: "K1 = 1.5, B = 0.75, tokenizer regex \\w+ UNICODE" },
+            { k: "Warm-up khi khởi động", v: "1 truy vấn mẫu 'ấm trà cung đình Huế' kiểm đủ 384d" }
+          ],
+          safety: [
+            "Chạy offline an toàn với HF_HUB_OFFLINE=1 từ snapshot cục bộ; thiếu model trả 503 retrieval_unavailable."
+          ],
+          links: ["t1_chunk", "t1_qdrant"]
+        },
+        {
+          id: "t1_qdrant", x: 816, y: 54, w: 226, h: 98, theme: "stone",
+          title: "Qdrant Vector Store", sub: "hue_full_corpus_7a2_e5_small_384", meta: "Local :6335 · Docker :6333",
+          files: ["backend/ingestion/full_corpus_pipeline.py", "backend/retrieval/full_corpus.py"],
+          desc: "Cơ sở dữ liệu vector lưu 9.540 điểm cùng dense vector 384 chiều và payload chuẩn hoá. Ngoài tìm kiếm gần nhất, hỗ trợ cuộn lọc chính xác theo chunk_id (lay_doan) và theo bài source (doan_cua_bai cho Sổ tay chuyến đi).",
+          params: [
+            { k: "Cổng kết nối", v: "http://localhost:6335 (local) / http://qdrant:6333 (Docker)" },
+            { k: "Timeout & Pool", v: "timeout=30s · candidate_pool=30 · rrf_k=60" },
+            { k: "Giới hạn RAM Docker", v: "mem_limit: 768m (compose.yml)" }
+          ],
+          safety: [
+            "Khởi động đối chiếu info.points_count == 9.540 và schema payload v2; sai khác lập tức báo 409."
+          ],
+          links: ["t1_embed", "t1_be_core", "t1_aws_02"]
+        },
+        {
+          id: "t1_ops", x: 1072, y: 54, w: 210, h: 98, theme: "stone",
+          title: "Sửa kho & Bảng Lịch", sub: "cap_nhat_rieng · diem_v16", meta: "quan_v5 (467) · luu_tru_v8 (176)",
+          files: ["backend/ops/de_xuat_sua_kho.py", "backend/ops/duyet_sua_kho.py", "backend/ingestion/cap_nhat_rieng.py", "backend/config/settings.yaml"],
+          desc: "Quy trình cập nhật từng bài kho qua đề xuất → duyệt → upsert riêng lẻ không dựng lại toàn bộ. Đồng thời nạp các bảng cấu trúc cho Lên kế hoạch (điểm v16, toạ độ v11, ảnh v10 47/47 điểm, khoảng cách v1, quán v5 467 quán, lưu trú v8_homestay 176 cơ sở gồm 40 homestay, sự kiện v2).",
+          params: [
+            { k: "Bảng lưu trú v8_homestay", v: "176 cơ sở (136 KS cũ + 40 homestay huetripo, 70 có ảnh)" },
+            { k: "Bảng quán v5", v: "467 quán (41 kho + 4 dữ liệu mở + 422 OSM)" },
+            { k: "Bảng khoảng cách v1", v: "40 điểm × 39 chiều (dựng sẵn từ OSRM, runtime 0 mạng)" }
+          ],
+          safety: [
+            "40 homestay hoàn toàn không lưu giá phòng/SĐT (anh=None); ảnh chỉ dùng đường dẫn tự host."
+          ],
+          links: ["t1_kb", "t1_be_core"]
+        },
+
+        // Band 2: Frontend (x = 36..304, y = 230..610)
+        {
+          id: "t1_fe_app", x: 36, y: 230, w: 268, h: 82, theme: "teal",
+          title: "App Shell & Hash Router", sub: "App.jsx · route.js · index.css", meta: "0 gói router · View Transitions",
+          files: ["frontend/src/App.jsx", "frontend/src/route.js", "frontend/src/hieuUng.js"],
+          desc: "Ứng dụng React/Vite đóng gói tĩnh vào frontend/dist/ và phục vụ tại '/' qua FastAPI. Điều hướng bằng hash (#/, #/kham-pha, #/len-ke-hoach, #/tro-ly, #/ban-do, #/cho-o, #/so-tay, #/theo-doi) kết hợp View Transitions API khi thiết bị không bật giảm chuyển động.",
+          params: [
+            { k: "Lúc tải trang", v: "Gọi 1 lần GET /api/tinh_nang để ẩn/hiện tính năng theo cờ" },
+            { k: "CSP mặc định", v: "default-src 'self'; script-src 'self'; img-src 'self' blob: data: TILE_HOST" }
+          ],
+          safety: [
+            "Không script nội dòng, không eval; markdown câu trả lời qua DOMPurify allowlist không cho thẻ <img> hay <a> tuỳ tiện."
+          ],
+          links: ["t1_be_gate", "t1_fe_chat", "t1_fe_pages", "t1_fe_plan"]
+        },
+        {
+          id: "t1_fe_chat", x: 36, y: 332, w: 268, h: 84, theme: "teal",
+          title: "Khung Chat & Trợ lý Huế", sub: "chat.jsx · stream.js · SourceLine.jsx", meta: "Nổi 512↔672px · LapLichTuDoCard",
+          files: ["frontend/src/chat.jsx", "frontend/src/stream.js", "frontend/src/SourceLine.jsx", "frontend/src/markdown.js"],
+          desc: "Quản lý 1 cuộc trò chuyện xuyên suốt các trang (useChat). Đọc luồng SSE (/api/chat/stream), hiển thị trạng thái tiến độ từng công cụ, tách riêng cảnh báo an toàn (an_toan), thẻ hỏi lại (clarify), thẻ chọn sửa lịch (sua_the), thẻ nháp LapLichTuDoCard và nút 👍/👎.",
+          params: [
+            { k: "Khung nổi ↔ Mở rộng", v: "512×595/660px ↔ 672×602/760px + trang #/tro-ly" },
+            { k: "Xoá mã trích dẫn", v: "boMaTrichDan() ẩn [n] khỏi chữ hiển thị, gom vào SourceLine" }
+          ],
+          safety: [
+            "Nếu SSE lỗi/rút lại sau khi đã phát chữ (after_text: true), UI xoá sạch chữ tạm và giữ câu báo lỗi an toàn."
+          ],
+          links: ["t1_fe_app", "t1_be_chat"]
+        },
+        {
+          id: "t1_fe_pages", x: 36, y: 436, w: 268, h: 82, theme: "teal",
+          title: "Trang Chủ, Khám phá & Chỗ ở", sub: "TrangChu · KhamPha · ChoO · HoiBangAnh", meta: "Song.jsx · TheoDoi.jsx",
+          files: ["frontend/src/TrangChu.jsx", "frontend/src/KhamPha.jsx", "frontend/src/ChoO.jsx", "frontend/src/HoiBangAnh.jsx", "frontend/src/song/Song.jsx"],
+          desc: "Trang chủ dòng sông Hương với 5 lĩnh vực, dải Hồ sơ chủ đề, thời tiết hôm nay và 6 bến nhanh. Trang Khám phá đọc toàn bộ 269 bài kho; trang Chỗ ở lọc 176 cơ sở theo khu/hạng (gồm 40 Homestay); HoiBangAnh gửi ảnh nhận diện 55 địa danh.",
+          params: [
+            { k: "Hiệu ứng cuộn", v: "IntersectionObserver 1 lần (hieuUng.js)" },
+            { k: "Chỗ ở (#/cho-o)", v: "Deep link 3 sàn OTA + mẫu hỏi phòng (không giá phòng)" }
+          ],
+          safety: [
+            "Không hiển thị thông tin tác giả/giấy phép ảnh ở bất kỳ thành phần giao diện nào."
+          ],
+          links: ["t1_fe_app", "t1_be_cong", "t1_be_anh"]
+        },
+        {
+          id: "t1_fe_plan", x: 36, y: 536, w: 268, h: 78, theme: "teal",
+          title: "Lên kế hoạch, Bản đồ & Xuất", sub: "LenKeHoach · LichV2 · BanDoLich · SoTay", meta: "In PDF · .ics · .pptx · Hoàn tác",
+          files: ["frontend/src/LenKeHoach.jsx", "frontend/src/LichV2.jsx", "frontend/src/BanDoLich.jsx", "frontend/src/TrangBanDo.jsx", "frontend/src/SoTay.jsx"],
+          desc: "Biểu mẫu Lên kế hoạch v2 (8 ô cấu hình theo /api/tinh_nang), thẻ lịch từng ngày kèm sông dẫn đường SVG, bản đồ Leaflet (tìm không dấu + popup ảnh/bài ở TrangBanDo, attributionControl: false), nút Hoàn tác 1 bước và xuất .ics / .pptx (Nhanh + AI) / PDF / Sổ tay.",
+          params: [
+            { k: "Lịch trên trình duyệt", v: "Không lưu qua F5/reload; đồng bộ bằng lich_rev" },
+            { k: "Bản đồ Leaflet", v: "Lazy-load chunk riêng, tile OSM Đức (FOSSGIS)" }
+          ],
+          safety: [
+            "Link Google Maps phía client kiểm chặt tiền tố MAP_PREFIX; ảnh lịch chỉ nhận dưới /anh/lich/."
+          ],
+          links: ["t1_fe_app", "t1_be_xuat"]
+        },
+
+        // Band 3: Backend FastAPI (x = 358..942, y = 230..610)
+        {
+          id: "t1_be_gate", x: 358, y: 230, w: 584, h: 66, theme: "burgundy",
+          title: "Lớp Cửa vào, Giới hạn lượt & Trạng thái RAM", sub: "api/app.py · ChanLuot · CacheTraLoi · ConversationStore", meta: "TTL 30p · Cache 24h · 500 cuộc",
+          files: ["backend/api/app.py", "backend/api/gioi_han.py", "backend/api/cache_tra_loi.py", "backend/api/conversations.py"],
+          desc: "Tiếp nhận request từ Caddy/trình duyệt. Khi bật HUE_LUOT_MOI_NGAY / HUE_LUOT_TONG_MOI_NGAY, ChanLuot tính trọng số chi phí (chat=1, pptx_ai=3, ho_so=8, so_tay=10; tải file .pptx=30/ngày). Lưu hội thoại, lịch đang sửa và undo 1 bước trong RAM của đúng 1 tiến trình FastAPI.",
+          params: [
+            { k: "ConversationStore", v: "TTL 1.800s (30p) · tối đa 500 cuộc · 3 lượt / ≤ 1.500 token" },
+            { k: "CacheTraLoi", v: "TTL 24h · tối đa 500 mục · khớp NFC chính xác ở lượt đầu" },
+            { k: "Cookie", v: "conversation_id HttpOnly, SameSite=Strict, path=/api" }
+          ],
+          safety: [
+            "CacheTraLoi không lưu lượt có công cụ đổi theo giờ, lượt lịch, web, bão/lũ hoặc cảnh báo an toàn.",
+            "HUE_TAT_DOCS=1 tắt /docs, /redoc, /openapi.json trên môi trường công khai."
+          ],
+          links: ["t1_fe_app", "t1_be_chat", "t1_be_cong", "t1_be_anh", "t1_be_xuat"]
+        },
+        {
+          id: "t1_be_chat", x: 358, y: 314, w: 282, h: 86, theme: "burgundy",
+          title: "Route Chat & SSE Stream", sub: "api/routes/chat.py", meta: "POST /api/chat · /api/chat/stream",
+          files: ["backend/api/routes/chat.py", "backend/api/feedback.py"],
+          desc: "Xác thực ChatRequest (query 1–500 ký tự, bieu_mau, sua_chon, truong v2). Mở StreamingResponse SSE (Cache-Control: no-cache, X-Accel-Buffering: no), lấy conv_lock cho lượt biểu mẫu/sửa lịch, quản lý ngắt kết nối (anyio.CancelScope(shield=True)) và gọi luoi_cuoi_bao() trước sự kiện done.",
+          params: [
+            { k: "Sự kiện SSE", v: "status · delta · thay_chu · sources · web · notice · lich_* · lap_lich_nhap · clarify · sua_the · done" },
+            { k: "Feedback", v: "POST /api/feedback & /api/bao_sai nối theo turn_id ngẫu nhiên" }
+          ],
+          safety: [
+            "Lỗi trước model trả JSON nhất quán giữa /chat và /chat/stream; ngắt giữa chừng vẫn ghi đủ metrics trong finally."
+          ],
+          links: ["t1_be_gate", "t1_be_core", "t1_be_obs"]
+        },
+        {
+          id: "t1_be_cong", x: 660, y: 314, w: 282, h: 86, theme: "burgundy",
+          title: "Route Cổng, Khám phá & Thời tiết", sub: "api/routes/cong.py", meta: "GET /api/kham_pha · /tinh_nang · /cho_o",
+          files: ["backend/api/routes/cong.py", "backend/api/health.py"],
+          desc: "Nhóm endpoint chỉ đọc, 0 USD model: trả 269 bài kho cho Khám phá, dự báo thời tiết hôm nay (dùng chung cache 30 phút với công cụ chat), danh sách 76+ cờ tính năng cho UI, lịch mẫu 2 ngày (/api/lich_mau), 45+ điểm trên bản đồ (/api/ban_do) và 176 cơ sở lưu trú (/api/cho_o).",
+          params: [
+            { k: "Nạp lúc boot", v: "nap_kham_pha() giữ Markdown trong RAM sau khi kiểm hash kho" },
+            { k: "Health check", v: "GET /health kiểm trạng thái retrieval, tokenizer, generator" }
+          ],
+          safety: [
+            "id bài ở /api/kham_pha/bai phải khớp nguyên chuỗi với tập bài hợp lệ; chặn '..' và tệp niêm phong."
+          ],
+          links: ["t1_be_gate", "t1_kb", "t1_fe_pages"]
+        },
+        {
+          id: "t1_be_anh", x: 358, y: 418, w: 282, h: 84, theme: "burgundy",
+          title: "Route Hỏi bằng ảnh (A0)", sub: "api/routes/anh.py · llm/nhan_anh.py", meta: "POST /api/anh/ung_vien · 55 tên",
+          files: ["backend/api/routes/anh.py", "backend/llm/nhan_anh.py"],
+          desc: "Nhận raw image bytes (JPEG/PNG/WEBP), không dùng multipart để chặn CSRF qua preflight. Kiểm tra bom giải nén (max_pixels=40MP), thu nhỏ cạnh dài ≤ 1024px bằng Pillow trong thread được giới hạn bởi PerLoopSemaphore(2), rồi gọi gpt-6-luna đoán ứng viên trong 55 tên địa danh.",
+          params: [
+            { k: "Giới hạn đầu vào", v: "max_bytes = 10 MB · max_pixels = 40.000.000 · canh_dai = 1024px" },
+            { k: "Timeout & Chế độ", v: "timeout = 20s · che_do_tu_choi: mac_dinh (A0, 50/55)" }
+          ],
+          safety: [
+            "Kiểm Sec-Fetch-Site == 'same-origin' và Origin khớp server; log anh_metrics không ghi tên file hay ảnh."
+          ],
+          links: ["t1_be_gate", "t1_fe_pages", "t1_ext_openai"]
+        },
+        {
+          id: "t1_be_xuat", x: 660, y: 418, w: 282, h: 84, theme: "burgundy",
+          title: "Route Xuất, Hoàn tác, Sổ tay, Hồ sơ", sub: "xuat.py · hoan_tac.py · so_tay.py · ho_so.py", meta: ".ics · .pptx (AI/Code) · Undo · SSE",
+          files: ["backend/api/routes/xuat.py", "backend/api/routes/hoan_tac.py", "backend/api/routes/so_tay.py", "backend/api/routes/ho_so.py", "backend/api/lich_ics.py", "backend/api/lich_pptx.py"],
+          desc: "Phục vụ tải lịch .ics v2 (RFC 5545), .pptx nhanh (GET) và .pptx AI (POST, Slide Designer Agent) kiểm soát đồng bộ theo lich_rev (lệch → 409) và PerLoopSemaphore(2). Route hoan_tac khôi phục lịch trước lần sửa cuối. Route so_tay và ho_so stream các mục song song tối đa 4 mục.",
+          params: [
+            { k: "Slide Designer", v: "3 theme · 9 layout · timeout=30s · max_retries=1" },
+            { k: "Sổ tay / Hồ sơ", v: "SONG_SONG = 4 · tắt sẵn trong gói deploy (dong_goi.sh)" }
+          ],
+          safety: [
+            "Server dựng lại lịch từ ConversationStore theo cookie, không nhận JSON lịch thô từ trình duyệt."
+          ],
+          links: ["t1_be_gate", "t1_fe_plan", "t1_be_core"]
+        },
+        {
+          id: "t1_be_core", x: 358, y: 520, w: 368, h: 90, theme: "amber",
+          title: "Lõi Trợ lý & Lập lịch (RAG + Agent)", sub: "llm/assistant.py · retrieval/full_corpus.py · len_ke_hoach.py", meta: "Song song · 8 công cụ · Hậu kiểm đa lớp",
+          files: ["backend/llm/assistant.py", "backend/retrieval/full_corpus.py", "backend/retrieval/full_corpus_context.py", "backend/llm/len_ke_hoach.py", "backend/api/hanh_trinh_chuan.py"],
+          desc: "Điều phối toàn bộ vòng đời câu hỏi và lập lịch: định tuyến song song, tìm kiếm Hybrid RRF, đóng gói 10 đoạn + thẻ nơi, vòng lặp Agent với công cụ, hậu kiểm trích dẫn & số liệu, cổng tra web, xếp khung tất định và chuẩn hoá CanonicalItinerary.",
+          params: [
+            { k: "Số lần tìm / Vòng", v: "so_lan_tim_kho = 3 · MAX_VONG_CONG_CU_TOI_DA = 6" },
+            { k: "Ngữ cảnh", v: "max_context_documents = 10 (+2 đoạn/vế khi nhiều ý)" }
+          ],
+          safety: [
+            "Ranh giới sạch (test_assistant_boundary.py): assistant.py không import trực tiếp SDK OpenAI hay httpx."
+          ],
+          links: ["t1_be_chat", "t1_be_xuat", "t1_qdrant", "t1_ops", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo", "t1_ext_nchmf"]
+        },
+        {
+          id: "t1_be_obs", x: 744, y: 520, w: 198, h: 90, theme: "danger",
+          title: "Metrics & Sổ vết", sub: "api/theo_doi.py · so_vet.py", meta: "chat_metrics · HUE_SO_VET=false",
+          files: ["backend/api/theo_doi.py", "backend/core/so_vet.py", "backend/core/logging_setup.py"],
+          desc: "Mỗi lượt ghi 1 dòng JSON chat_metrics vào logs/application.log (chỉ số đếm, thời gian ms, token, USD, git_sha). GET /api/theo_doi yêu cầu X-Khoa-Theo-Doi ≥ 16 ký tự (hmac.compare_digest) để xem tổng hợp 14 ngày. core/so_vet.py chỉ bật local bằng HUE_SO_VET=true.",
+          params: [
+            { k: "METRIC_FIELDS", v: "Khoá cứng tập trường log bởi unit test, 0 nội dung chat" },
+            { k: "Xoay vòng log", v: "3 bản xoay vòng (application.log.1..3)" }
+          ],
+          safety: [
+            "Bản deploy luôn tắt so_vet (false) để không ghi chữ người dùng xuống đĩa."
+          ],
+          links: ["t1_be_chat", "t1_aws_04"]
+        },
+
+        // Band 4: External Services (x = 996..1284, y = 230..610)
+        {
+          id: "t1_ext_openai", x: 996, y: 230, w: 288, h: 86, theme: "navy",
+          title: "OpenAI API (gpt-6-luna)", sub: "llm/generator_openai_full_corpus.py", meta: "Responses API · o200k_base · 45s",
+          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/slide_designer.py", "backend/llm/pricing.py"],
+          desc: "Thực thi mọi lời gọi LLM (router, trợ lý có công cụ, viết lại khi trượt kiểm, lập lịch v2, sửa lịch, lập lịch tự do, mục web, Slide Designer AI, nhận diện ảnh). Tận dụng prompt_cache_key cố định theo biến thể để tối ưu cached_tokens và giảm chi phí.",
+          params: [
+            { k: "Timeout", v: "Router 10s · Sinh/Agent 45s · Slide AI 30s · Ảnh 20s" },
+            { k: "Reasoning effort", v: "low cho biểu mẫu/lịch v2/hồ sơ/sửa lịch/lập lịch tự do/web" },
+            { k: "Thử lại SSE", v: "Thử lại 1 lần nếu 5xx trước khi phát sự kiện đầu" }
+          ],
+          safety: [
+            "Đặt store=False trên mọi Agent; không truyền biến môi trường khoá qua CLI."
+          ],
+          links: ["t1_be_core", "t1_be_anh"]
+        },
+        {
+          id: "t1_ext_serper", x: 996, y: 336, w: 288, h: 82, theme: "navy",
+          title: "Serper Web Search", sub: "llm/tra_web.py · google.serper.dev", meta: "Timeout 5s · Tối đa 5 nguồn [w1..w5]",
+          files: ["backend/llm/tra_web.py"],
+          desc: "Chỉ mở khi kho trả câu từ chối hoàn toàn (web_chi_khi_tu_choi: true) ở tuyến tro_ly_hue. Gọi Serper đúng 1 lần không thử lại, biến chữ kết quả thành dữ liệu không tin cậy gắn mã [w1..w5] để web_agent tóm tắt và kiểm chặt trước khi gửi UI.",
+          params: [
+            { k: "Truy vấn", v: "Bỏ email/SĐT, cắt ≤ 120 ký tự, tự nối ' Huế'" },
+            { k: "Tham số API", v: "tra_web_timeout_seconds=5 · MAX_RESULTS=5 · ~$0.001/call" }
+          ],
+          safety: [
+            "Cấm URL, cấm giá phòng lưu trú, cấm số thời gian thực; thiên tai chặn bằng câu cố định."
+          ],
+          links: ["t1_be_core"]
+        },
+        {
+          id: "t1_ext_meteo", x: 996, y: 438, w: 288, h: 80, theme: "navy",
+          title: "Open-Meteo Weather API", sub: "llm/thoi_tiet.py · open-meteo.com", meta: "16.4637, 107.5909 · Cache 30p · 3s",
+          files: ["backend/llm/thoi_tiet.py"],
+          desc: "Lấy dự báo 7 ngày cho đúng 1 toạ độ trung tâm TP Huế (không gửi chữ người dùng ra ngoài). Kết quả kiểm miền giá trị hợp lệ (tmax/tmin -10..50°C, xác suất mưa 0..100%) và cache RAM 30 phút dùng chung cho Trang chủ, Lên kế hoạch và Chat.",
+          params: [
+            { k: "Timeout & Cache", v: "TIMEOUT_S = 3.0s · CACHE_S = 1.800s (30 phút)" },
+            { k: "Ngưỡng mưa lịch", v: "xs >= 60% & lượng mưa >= ngưỡng xếp lịch" }
+          ],
+          safety: [
+            "Mọi con số thời tiết do code định dạng; model không được tự bịa số ngoài tập code/kho."
+          ],
+          links: ["t1_be_core", "t1_be_cong"]
+        },
+        {
+          id: "t1_ext_nchmf", x: 996, y: 538, w: 288, h: 72, theme: "danger",
+          title: "NCHMF & Kênh Khẩn cấp 112", sub: "nchmf.gov.vn · luquetsatlo.nchmf.gov.vn", meta: "Cố định trong code · 0 gọi mạng",
+          files: ["backend/llm/thoi_tiet.py", "backend/llm/tra_web.py", "backend/ops/preflight.py"],
+          desc: "Địa chỉ bản tin chính thức và cổng cảnh báo lũ quét/sạt lở được gắn cố định khi câu hỏi hoặc ngữ cảnh chạm lưới bão/lũ/thiên tai, kèm số cứu nạn 112. ops/preflight.py kiểm tra khả năng kết nối tới các dịch vụ ngoài trước khi demo.",
+          params: [
+            { k: "Pre-flight", v: "TARGET_TIMEOUT_S = 4.5s · TOTAL_DEADLINE_S = 15.0s (6 nhóm)" }
+          ],
+          safety: [
+            "Khi là lượt bão/lũ, chặn tuyệt đối dự báo số liệu và chặn cổng tóm tắt web."
+          ],
+          links: ["t1_be_core"]
+        },
+
+        // Band 5: AWS Deploy 01 -> 05 (y = 686..852)
+        {
+          id: "t1_aws_01", x: 38, y: 686, w: 224, h: 162, theme: "navy",
+          title: "01 · Nền tảng & Bí mật", sub: "deploy/01_nen_tang_va_bi_mat/", meta: "IAM · S3 · ECR · SNS · SSM",
+          files: ["deploy/01_nen_tang_va_bi_mat/terraform/main.tf", "deploy/01_nen_tang_va_bi_mat/guide/1_tao_nen_tang_va_bi_mat.md"],
+          desc: "Khởi tạo tầng nền tảng tách biệt state Terraform (khoá allowed_account_ids). Tạo S3 bucket chứa gói release, ECR Private lưu ảnh Docker, SNS email cảnh báo, AWS Budgets ($50/tháng) và nạp 3 bí mật qua SSM Parameter Store (SecureString, $0).",
+          params: [
+            { k: "3 bí mật SSM", v: "OPENAI_API_KEY, SERPER_API_KEY, HUE_KHOA_THEO_DOI" },
+            { k: "Ngân sách dự án", v: "Paid plan $100 tín dụng · dự toán 45 ngày ~$64–68" }
+          ],
+          safety: [
+            "Nạp bí mật bằng file/stdin không lộ qua argv; không lưu secret vào terraform.tfstate."
+          ],
+          links: ["t1_aws_02"]
+        },
+        {
+          id: "t1_aws_02", x: 292, y: 686, w: 232, h: 162, theme: "navy",
+          title: "02 · Đóng gói & Đẩy lên", sub: "deploy/02_dong_goi_va_day_len/", meta: "Docker linux/amd64 · Caddy",
+          files: ["deploy/02_dong_goi_va_day_len/docker/compose.yml", "deploy/02_dong_goi_va_day_len/docker/Caddyfile", "deploy/02_dong_goi_va_day_len/docker/dong_goi.sh"],
+          desc: "Build ảnh app từ 1 commit cố định (tắt sẵn so_tay, ho_so_chu_de, slide_designer_cfg.use_llm=false trong dong_goi.sh), test local qua thu_o_may.sh, quét bảo mật ECR findings và đẩy gói snapshot Qdrant + compose lên S3 (--chi-s3 hỗ trợ resume).",
+          params: [
+            { k: "3 container", v: "qdrant (768m) + app (uvicorn --timeout-keep-alive 75) + caddy" },
+            { k: "Caddy cửa vào", v: "HTTPS/HTTP3 UDP 443 · zstd/gzip trừ SSE · basic_auth 401 no-store" }
+          ],
+          safety: [
+            "Ảnh Docker mang 11 file dữ liệu riêng vào /app, không đẩy lên public registry; chỉ ECR Private."
+          ],
+          links: ["t1_aws_01", "t1_aws_03", "t1_qdrant"]
+        },
+        {
+          id: "t1_aws_03", x: 554, y: 686, w: 228, h: 162, theme: "navy",
+          title: "03 · Mạng & Máy chủ EC2", sub: "deploy/03_mang_va_may_chu/", meta: "t3a.medium · ap-southeast-1",
+          files: ["deploy/03_mang_va_may_chu/terraform/main.tf", "deploy/03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md"],
+          desc: "Dựng VPC, Security Group mở TCP 80/443 và UDP 443 (HTTP/3), cấm cổng SSH 22 (truy cập qua SSM Session Manager), gắn Elastic IP và EC2 t3a.medium (2 vCPU, 4GB RAM + 4GB swap, 40GB EBS gp3). Kéo bí mật từ SSM, tạo /srv/hue/config/auth.caddy và nạp 9.540 điểm Qdrant.",
+          params: [
+            { k: "Kiểm tra bật hệ thống", v: "7/7 OK ops.preflight (--base-url http://127.0.0.1:8000)" },
+            { k: "Chi phí chạy", v: "~$0.0472/h + EBS + EIP" }
+          ],
+          safety: [
+            "Cổng auth.caddy fail-closed: thiếu tệp cấu hình Caddy không khởi động; không tự kéo bí mật lúc cloud-init."
+          ],
+          links: ["t1_aws_02", "t1_aws_04"]
+        },
+        {
+          id: "t1_aws_04", x: 812, y: 686, w: 228, h: 162, theme: "navy",
+          title: "04 · Giám sát CloudWatch", sub: "deploy/04_giam_sat_va_quan_sat/", meta: "6 Filters · 5 Alarms · Dashboard",
+          files: ["deploy/04_giam_sat_va_quan_sat/terraform/main.tf", "deploy/04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md"],
+          desc: "Bật CloudWatch Agent thu thập CPU, RAM, Swap, Disk '/' và đẩy log ứng dụng về /hue-rag/prod/application (lưu 14 ngày). Cấu hình 6 Metric Filters (kiểm qua aws logs test-metric-filter), 5 Alarms báo SNS email và Dashboard hue-rag-overview theo dõi CPUCreditBalance.",
+          params: [
+            { k: "Logs Insights", v: "5 truy vấn mẫu theo dõi lỗi 5xx, độ trễ và lượng gọi" },
+            { k: "Giám sát RAM", v: "Cảnh báo sớm khi RAM/Swap tiệm cận ngưỡng EC2" }
+          ],
+          safety: [
+            "Dòng log không bao giờ chứa câu hỏi/câu trả lời người dùng hay thông tin bí mật."
+          ],
+          links: ["t1_aws_03", "t1_aws_05", "t1_be_obs"]
+        },
+        {
+          id: "t1_aws_05", x: 1070, y: 686, w: 212, h: 162, theme: "navy",
+          title: "05 · Vận hành & Phá sạch", sub: "deploy/05_van_hanh_va_pha_sach/", meta: "Nâng cấp · Mở demo · Về $0",
+          files: ["deploy/05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md", "deploy/05_van_hanh_va_pha_sach/guide/7_pha_sach_ha_tang.md", "deploy/05_van_hanh_va_pha_sach/scripts/kiem_tra_sach_tai_nguyen.sh"],
+          desc: "Quy trình vận hành thường nhật: nâng/lùi phiên bản theo SHA giữ nguyên /srv/hue/config/auth.caddy, tạm gỡ/bật mật khẩu cửa vào trong ~1 phút sát ngày bảo vệ đồ án, đổi cỡ t3a.medium ↔ t3a.large và quy trình phá ngược bắt buộc 04 → 03 → rỗng S3/ECR → 01 đưa chi phí về $0.",
+          params: [
+            { k: "Thứ tự phá bắt buộc", v: "disable CW Agent → 04 → 03 → rỗng S3 & ECR → 01" },
+            { k: "Kiểm tra cuối", v: "kiem_tra_sach_tai_nguyen.sh (exit 2 nếu UNKNOWN)" }
+          ],
+          safety: [
+            "Tránh restart app giữa lúc demo vì ConversationStore & lịch đang sửa nằm trong RAM."
+          ],
+          links: ["t1_aws_04"]
+        }
+      ],
+      edges: [
+        { id: "e1_kb_chunk", from: "t1_kb", to: "t1_chunk", label: "269 bài", path: "M260 103 L292 103" },
+        { id: "e1_chunk_embed", from: "t1_chunk", to: "t1_embed", label: "9.540 đoạn", path: "M522 103 L554 103" },
+        { id: "e1_embed_qd", from: "t1_embed", to: "t1_qdrant", label: "384d + IDF", path: "M784 103 L816 103" },
+        { id: "e1_ops_kb", from: "t1_ops", to: "t1_kb", label: "duyệt & cập nhật", path: "M1177 54 L1177 32 L149 32 L149 54", dashed: true },
+        { id: "e1_qd_core", from: "t1_qdrant", to: "t1_be_core", label: "RRF top-10", path: "M890 152 L890 182 L542 182 L542 520", dashed: false },
+        { id: "e1_kb_cong", from: "t1_kb", to: "t1_be_cong", label: "Khám phá", path: "M149 152 L149 182 L801 182 L801 314", dashed: true },
+
+        { id: "e1_fe_gate", from: "t1_fe_app", to: "t1_be_gate", label: "HTTPS / JSON", path: "M304 263 L358 263" },
+        { id: "e1_gate_chat", from: "t1_be_gate", to: "t1_be_chat", label: "chat + stream", path: "M499 296 L499 314" },
+        { id: "e1_gate_xuat", from: "t1_be_gate", to: "t1_be_xuat", label: "rev + cookie", path: "M801 296 L801 418", dashed: true },
+        { id: "e1_chat_core", from: "t1_be_chat", to: "t1_be_core", label: "answer_turn", path: "M499 400 L499 520" },
+        { id: "e1_xuat_core", from: "t1_be_xuat", to: "t1_be_core", label: "Canonical", path: "M744 502 L744 511 L690 511 L690 520", dashed: true },
+
+        { id: "e1_core_oai", from: "t1_be_core", to: "t1_ext_openai", label: "gpt-6-luna", path: "M726 544 L962 544 L962 273 L996 273" },
+        { id: "e1_anh_oai", from: "t1_be_anh", to: "t1_ext_openai", label: "1024px JPEG", path: "M640 460 L962 460 L962 290 L996 290", dashed: true },
+        { id: "e1_core_serp", from: "t1_be_core", to: "t1_ext_serper", label: "cổng web", path: "M726 558 L968 558 L968 377 L996 377" },
+        { id: "e1_core_met", from: "t1_be_core", to: "t1_ext_meteo", label: "dự báo 7d", path: "M726 572 L974 572 L974 478 L996 478" },
+        { id: "e1_core_nchmf", from: "t1_be_core", to: "t1_ext_nchmf", label: "bão/lũ + 112", path: "M726 586 L996 586", dashed: true },
+        { id: "e1_obs_cw", from: "t1_be_obs", to: "t1_aws_04", label: "metrics log", path: "M843 610 L843 662 L926 662 L926 686", dashed: true },
+
+        { id: "e1_aws_12", from: "t1_aws_01", to: "t1_aws_02", label: "ECR + S3", path: "M262 767 L292 767" },
+        { id: "e1_aws_23", from: "t1_aws_02", to: "t1_aws_03", label: "pull + stage", path: "M524 767 L554 767" },
+        { id: "e1_aws_34", from: "t1_aws_03", to: "t1_aws_04", label: "CW Agent", path: "M782 767 L812 767" },
+        { id: "e1_aws_45", from: "t1_aws_04", to: "t1_aws_05", label: "phá ngược", path: "M1040 767 L1070 767" }
+      ]
+    },
+
+    /* ------------------------------------------------------------------------
+     * TAB 2: LUỒNG XỬ LÝ 1 CÂU HỎI (RAG & AGENT PIPELINE — DRILL-DOWN)
+     * ------------------------------------------------------------------------ */
+    rag: {
+      viewBox: "0 0 1320 960",
+      exportName: "hue_rag_02_luong_xu_ly_cau_hoi.svg",
+      defaultNode: "t2_agent",
+      bands: [
+        { x: 20, y: 18, w: 1280, h: 252, title: "GIAI ĐOẠN A · TIẾP NHẬN, CỔNG 0 USD & ĐỊNH TUYẾN SONG SONG", fill: "#FCF6F7", stroke: "#DFC8CD" },
+        { x: 20, y: 292, w: 1280, h: 312, title: "GIAI ĐOẠN B · HYBRID RETRIEVAL, CONTEXT PACKING & VÒNG LẶP AGENT", fill: "#FEF9EE", stroke: "#E5D3A8" },
+        { x: 20, y: 626, w: 1280, h: 312, title: "GIAI ĐOẠN C · HẬU KIỂM AN TOÀN, CỔNG TRA WEB & TRẢ SSE / METRICS", fill: "#FDF3F2", stroke: "#E2B9B4" }
+      ],
+      traces: [
+        { id: "all", label: "Toàn bộ pipeline", color: "#1C1917", nodes: null, edges: null, summary: "" },
+        {
+          id: "kho", label: "Hỏi kho chuẩn", color: "#1E5B5A",
+          nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_post", "t2_sse"],
+          edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_post", "e2_post_sse"],
+          summary: "Hỏi kho chuẩn: CacheTraLoi (nếu lượt đầu trùng NFC) hoặc Router song song (_answer_core) → Hybrid RRF 10 đoạn (+ thẻ nơi nếu nhiều ý hẹp) → Agent trả lời có [n] → Hậu kiểm trích dẫn → SSE + lưu cache 24h."
+        },
+        {
+          id: "cong_cu", label: "Hỏi công cụ", color: "#9A5B13",
+          nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_tools", "t2_post", "t2_sse"],
+          edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_tools", "e2_tools_agent", "e2_agent_post", "e2_post_sse"],
+          summary: "Hỏi công cụ: Vòng lặp gpt-6-luna (max_turns_for <= 6, parallel_tool_calls=False) gọi tim_kho, thoi_tiet, ngay_lich, su_kien, goi_y_luu_tru, khoang_cach, so_sanh, liet_ke_bai → Hậu kiểm số liệu (kiem_so_sau_khi_viet) & lưu trú → SSE."
+        },
+        {
+          id: "web", label: "Hỏi ngoài kho tra web", color: "#26466D",
+          nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_post", "t2_web", "t2_sse"],
+          edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_post", "e2_post_web", "e2_web_sse"],
+          summary: "Hỏi ngoài kho tra web: Sau khi ngữ cảnh rỗng hoặc model trả INSUFFICIENT_ANSWER, web_gate_open mở (khi web_chi_khi_tu_choi=true) → Serper 1 lần (5s) → web_agent (WebSectionOutput) → kiem_muc_web → sự kiện SSE 'web'."
+        },
+        {
+          id: "lap_lich", label: "Lập lịch tự do", color: "#6B2737",
+          nodes: ["t2_recv", "t2_gate", "t2_lltd", "t2_sse"],
+          edges: ["e2_recv_gate", "e2_gate_lltd", "e2_lltd_sse"],
+          summary: "Lập lịch tự do: _co_the_thu_lap_lich (0 USD, 3 rào âm) khớp → lap_lich_tu_do_agent (Structured Output reasoning='low', ~1.4s) trích tham số hoặc hỏi thiếu ngày → phát SSE lap_lich_nhap vẽ LapLichTuDoCard."
+        },
+        {
+          id: "khan_cap", label: "Khẩn cấp / Bão lũ", color: "#A62B21",
+          nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_tools", "t2_post", "t2_sse"],
+          edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_tools", "e2_tools_agent", "e2_agent_post", "e2_post_sse"],
+          summary: "Khẩn cấp / Bão lũ: Router gán emergency_by='router' hoặc lưới _luot_bao_lu khớp → chặn lập lịch tự do & chặn cổng web → thoi_tiet(bao_lu) không trả số liệu → luoi_cuoi_bao gắn CAU_BAO_LU + NCHMF + 112 vào an_toan."
+        }
+      ],
+      nodes: [
+        // Row 1 (y = 56..244)
+        {
+          id: "t2_recv", x: 38, y: 56, w: 236, h: 98, theme: "burgundy",
+          title: "1. Nhận câu hỏi & Cache", sub: "POST /api/chat/stream", meta: "ChatRequest · Cache 24h · 3 lượt",
+          files: ["backend/api/routes/chat.py", "backend/api/conversations.py", "backend/api/cache_tra_loi.py"],
+          desc: "Xác thực ChatRequest (query 1–500 ký tự), nạp lịch sử từ ConversationStore (tối đa 3 lượt gần nhất, ≤ 1.500 token; câu trả lời liền trước cắt 4.000 ký tự kèm nhãn 'không phải nguồn'). Nếu là lượt đầu không có lịch/nút và khớp chính xác NFC trong 24h, _tra_cache trả ngay bản lưu (0 USD, bỏ qua mọi bước LLM).",
+          params: [
+            { k: "Giới hạn đầu vào", v: "query: 1..500 ký tự · extra='forbid'" },
+            { k: "CacheTraLoi", v: "TTL 86.400s · 500 mục · khoá dau_phien_ban(kho, lời dặn, model, cờ, git_sha)" },
+            { k: "Cuộc có lịch", v: "Lấy conv_lock khi biểu mẫu hoặc sửa lịch" }
+          ],
+          safety: [
+            "Lượt có công cụ theo giờ (thời tiết, khoảng cách, ngày, lưu trú) không bao giờ được lưu cache.",
+            "Lượt đã từng lỗi trích dẫn hoặc rút lại không ghi vào ConversationStore."
+          ],
+          links: ["t2_gate"]
+        },
+        {
+          id: "t2_gate", x: 312, y: 56, w: 256, h: 98, theme: "danger",
+          title: "2. Chặn khẩn cấp & Cổng tự do", sub: "_co_the_thu_lap_lich · _luot_bao_lu", meta: "0 USD trước model · 3 rào âm",
+          files: ["backend/llm/assistant.py", "backend/llm/lap_lich_tu_do.py", "backend/llm/thoi_tiet.py", "backend/llm/lam_thay.py"],
+          desc: "Kiểm tra nhanh 0 USD trước khi gọi bất kỳ model nào: (1) Nếu có dấu hiệu khẩn cấp/bão lũ (_luot_bao_lu, _KHAN_CAP_TU_DO) hoặc nhờ làm thay (nho_lam_thay), chặn hẳn nhánh lập lịch tự do; (2) Kiểm 3 rào âm của lập lịch tự do (chặn hỏi dữ kiện nhiều ý so_y_gpt6 >= 2, chặn ngoài Huế, chặn hỏi giá/ổn không).",
+          params: [
+            { k: "Tập lưới bão/lũ", v: "_BAO_LU_RONG + _BAO_LU_THEM (sấm, sét, nước sông dâng…)" },
+            { k: "Lưới sửa lịch", v: "Nếu cuộc đã có lịch lưu → ưu tiên _sua_song_song (trừ khi xin tạo mới)" }
+          ],
+          safety: [
+            "Chống tiêm lệnh gián tiếp: lọc ký tự vô hình Unicode và thẻ user_query trước khi đưa model."
+          ],
+          links: ["t2_recv", "t2_lltd", "t2_route"]
+        },
+        {
+          id: "t2_lltd", x: 312, y: 176, w: 256, h: 80, theme: "amber",
+          title: "2b. Trích Lập lịch tự do", sub: "lap_lich_tu_do_agent (low)", meta: "SSE lap_lich_nhap · p50 1.41s",
+          files: ["backend/llm/lap_lich_tu_do.py", "backend/llm/generator_openai_full_corpus.py", "frontend/src/chat.jsx"],
+          desc: "Nếu cổng 0 USD cho phép, gọi 1 lần Structured Output (LapLichTuDoOutput, reasoning='low', prompt_cache_key='hue_lap_lich_tu_do_v1'). Nếu câu không phải tạo lịch (ngoai_nhanh) → rẽ về đường định tuyến thường; nếu tạo lịch → phát SSE lap_lich_nhap dựng LapLichTuDoCard (nếu thiếu ngày hỏi 1 lượt rồi ghép 0 USD ở lượt sau).",
+          params: [
+            { k: "Model & Cache key", v: "gpt-6-luna (low) · hue_lap_lich_tu_do_v1" },
+            { k: "Hậu kiểm", v: "TruongInput + loi_v2; tuyệt đối không tự bịa so_ngay khi null" }
+          ],
+          safety: [
+            "Chỉ dựng thẻ nháp xác nhận, chưa ghi vào ConversationStore cho tới khi người dùng bấm 'Xếp lịch' (bieu_mau: true)."
+          ],
+          links: ["t2_gate", "t2_sse"]
+        },
+        {
+          id: "t2_route", x: 610, y: 56, w: 300, h: 98, theme: "amber",
+          title: "3. Định tuyến + Chạy song song", sub: "_pick_route · _answer_core", meta: "4 tuyến · router 10s · song_song_tra_loi",
+          files: ["backend/llm/assistant.py", "backend/llm/generator_openai_full_corpus.py", "backend/llm/full_corpus_prompt.py"],
+          desc: "Khi song_song_tra_loi=true và lan_tim_dau='v0', chạy song song router (timeout 10s, ROUTER_INSTRUCTIONS_GPT6) cùng lúc với nhánh suy đoán tro_ly_hue (_answer_core). Nếu tuyến ra tro_ly_hue hoặc khan_cap (đặt emergency_by='router' rồi vẫn đi agent Huế), xả hàng đợi và gộp trace; tuyến khác lập tức huỷ nhánh suy đoán.",
+          params: [
+            { k: "4 tuyến đầu ra", v: "tro_ly_hue · tro_chuyen · ngoai_pham_vi · khan_cap" },
+            { k: "Tốc độ đo", v: "Chạy song song giảm chữ đầu câu về Huế -1.37s" },
+            { k: "Dự phòng lỗi router", v: "route_error='router_failed' → mặc định đi tro_ly_hue" }
+          ],
+          safety: [
+            "Nhánh chạy song song tắt sẵn tra_web (tra_web=False) để câu trò chuyện không bao giờ rò ra Serper.",
+            "Nếu huỷ nhánh suy đoán, ghi usd_bo & bo_huy_giua vào chat_metrics."
+          ],
+          links: ["t2_gate", "t2_tro_chuyen", "t2_ret"]
+        },
+        {
+          id: "t2_tro_chuyen", x: 954, y: 56, w: 294, h: 98, theme: "burgundy",
+          title: "3b. Tuyến Trò chuyện / Ngoài PV", sub: "generate_chat · OUT_OF_SCOPE", meta: "0 tìm kho · 0 tra web",
+          files: ["backend/llm/assistant.py", "backend/llm/full_corpus_prompt.py"],
+          desc: "Tuyến ngoai_pham_vi trả ngay câu từ chối cố định OUT_OF_SCOPE_ANSWER (0 gọi model thêm, không qua kiểm trích dẫn). Tuyến tro_chuyen (chào hỏi, cảm ơn) gọi start_chat_stream với CHAT_INSTRUCTIONS không ngữ cảnh kho và không mở cổng web.",
+          params: [
+            { k: "Outcomes", v: "fixed_outcome='out_of_scope' hoặc route='tro_chuyen'" }
+          ],
+          safety: [
+            "Nhờ Mũi 8.1a (dinh_tuyen_gpt6), tỷ lệ bắt câu ngoài phạm vi đạt 12/12 dev và 6/6 test."
+          ],
+          links: ["t2_route", "t2_sse"]
+        },
+
+        // Row 2 (y = 332..576)
+        {
+          id: "t2_ret", x: 38, y: 336, w: 278, h: 118, theme: "stone",
+          title: "4. Hybrid Retrieval (RRF)", sub: "Dense e5-small + BM25 + RRF", meta: "e5-small 384d + BM25 → RRF k=60 → 10",
+          files: ["backend/retrieval/full_corpus.py", "backend/llm/assistant.py"],
+          desc: "Chuẩn hoá NFC câu hỏi (tránh lỗi NFD tụt MRR -0.204). Chạy song song tìm vector dense e5-small và chấm điểm BM25 sparse trên Qdrant/bộ nhớ, gộp hạng bằng Reciprocal Rank Fusion (k=60, pool=30), lấy top 10 đoạn (reranker=none). Với câu nhiều ý (so_y_gpt6 >= 2), tim_theo_ve tách tối đa 6 vế (bỏ vế cụt) lấy thêm 2 đoạn/vế xoay vòng.",
+          params: [
+            { k: "Công thức RRF", v: "sum(1 / (60 + rank)), phá hoà theo point_id tăng dần" },
+            { k: "tim_theo_ve", v: "SO_DOAN_MOI_VE = 2 · TRAN_SO_VE_TIM = 6 vế (+≤12 đoạn)" },
+            { k: "Phân tích tiền xử lý", v: "_before_model kiểm nho_lam_thay, xin_danh_sach, nho_len_lich" }
+          ],
+          safety: [
+            "Nếu ngữ cảnh lần tìm đầu rỗng (packed.sources == 0), trả thẳng INSUFFICIENT_ANSWER (refusal_no_sources) và mở cổng web (nếu hợp lệ)."
+          ],
+          links: ["t2_route", "t2_pack"]
+        },
+        {
+          id: "t2_pack", x: 356, y: 336, w: 286, h: 118, theme: "stone",
+          title: "5. Context Packing & Thẻ nơi", sub: "FullCorpusContextBuilder · the_noi.py", meta: "10 đoạn + nguồn code + thẻ địa chỉ/giờ",
+          files: ["backend/retrieval/full_corpus_context.py", "backend/llm/the_noi.py", "backend/llm/ngay_lich.py", "backend/llm/su_kien.py", "backend/llm/khoang_cach.py"],
+          desc: "Định dạng từng đoạn thành [Nguồn n] Tiêu đề / Mục / Bằng chứng, loại trùng theo chunk_id (skip_ids). Trước lần gọi model đầu, code nối thêm nguồn tất định nếu khớp từ khoá: ngay_lich (âm-dương VN), su_kien_theo_ngay (27 sự kiện), khoang_cach_tinh_san (2 điểm bảng OSRM), lich_dang_co (lịch hiện tại) và the_noi_sau_tim (chép địa chỉ/giờ/vé từ bài gốc cho tin nhiều ý hỏi hẹp).",
+          params: [
+            { k: "Số đoạn nền", v: "max_context_documents = 10 (tắt trần 16k token, đếm thực input_tokens)" },
+            { k: "the_noi", v: "0 USD · kích hoạt khi nhieu_y && HOI_HEP (giờ, địa chỉ, vé...)" }
+          ],
+          safety: [
+            "Lịch sử hội thoại chỉ đưa các lượt cũ; mọi nhận định bắt buộc phải trích [n] từ sổ nguồn lượt hiện tại."
+          ],
+          links: ["t2_ret", "t2_agent"]
+        },
+        {
+          id: "t2_agent", x: 682, y: 336, w: 288, h: 118, theme: "amber",
+          title: "6. Vòng lặp Agent (gpt-6-luna)", sub: "start_tools_stream · max_turns_for", meta: "max_turns ≤ 6 · tim_kho ≤ 3 · linh_hoat",
+          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/assistant.py", "backend/llm/full_corpus_prompt.py"],
+          desc: "Chạy Agents SDK Runner.run_streamed với parallel_tool_calls=False và timeout 45s. Chế độ cong_cong_cu='linh_hoat' giữ cố định mảng tools và prompt_cache_key theo biến thể (tăng cached_tokens lên ~76.9%). StepBudgetReminderHook chèn <nhac_vong> khi còn ≤ 2 lượt; chong_lap_cong_cu chặn gọi trùng tham số; giu_chu_toi_kiem giữ chữ chờ hậu kiểm nếu về 1 cục.",
+          params: [
+            { k: "Trần vòng & Tìm", v: "MAX_VONG_CONG_CU_TOI_DA = 6 · so_lan_tim_kho = 3 · het_luot_bo_cong_cu = true" },
+            { k: "Prompt Đợt 8", v: "8.1a (NOI_KHAC_GPT6) + 8.1b (DeFT/DER cầu nối thực thể)" },
+            { k: "Khuôn đầu ra", v: "AnswerOutput { answer: str }" }
+          ],
+          safety: [
+            "Nếu chạm max_turns mà đã có bằng chứng, _cuu_max_turns gọi viết lại 1 lần tắt toàn bộ tool.",
+            "Nếu model xin tim_kho sau khi đã ẩn công cụ, xin_cong_cu_da_an xử lý êm về từ chối chuẩn."
+          ],
+          links: ["t2_pack", "t2_tools", "t2_post"]
+        },
+        {
+          id: "t2_tools", x: 682, y: 484, w: 566, h: 100, theme: "amber",
+          title: "6b. Bộ công cụ Agent (Code tất định gắn mã [n])", sub: "tim_kho · thoi_tiet · ngay_lich · su_kien · luu_tru · khoang_cach · so_sanh · liet_ke", meta: "Mọi kết quả công cụ đều vào so_nguon",
+          files: ["backend/llm/thoi_tiet.py", "backend/llm/ngay_lich.py", "backend/llm/su_kien.py", "backend/llm/goi_y_luu_tru.py", "backend/llm/khoang_cach.py", "backend/llm/so_sanh.py", "backend/llm/liet_ke.py", "backend/llm/gan_diem.py", "backend/llm/mua_nang.py"],
+          desc: "Model không tự tính toán hay bịa dữ liệu thời gian/địa lý mà gọi các công cụ Python tất định: tim_kho (tách vế ';' / 'và' / '+' tối đa 3 phần × 2 đoạn), thoi_tiet (Open-Meteo 7 ngày, tách chế độ bao_lu), ngay_lich (đổi dương ↔ âm VN), su_kien_theo_ngay (27 lễ hội/hoạt động), goi_y_luu_tru (176 cơ sở + 3 link OTA), khoang_cach (40 điểm OSRM), gan_diem (quán 2km kèm giờ mở cửa), so_sanh_diem_den, liet_ke_bai (mục lục 269 bài), goi_y_phuong_an_mua_nang (chặn mưa ≥ 100mm/bão). Công cụ tinh_ve_va_gio_tham_quan hiện để TẮT.",
+          params: [
+            { k: "Chống lặp (5 tools)", v: "ngay_lich, liet_ke_bai, khoang_cach, gan_diem, thoi_tiet (trả lap: true)" },
+            { k: "Cờ tắt", v: "tinh_ve_tham_quan: false · vong_cuoi_chi_viet: false" }
+          ],
+          safety: [
+            "Lượt bão/lũ (bao_lu=true): công cụ thoi_tiet KHÔNG trả số liệu, chỉ trả lời dặn trỏ NCHMF + 112."
+          ],
+          links: ["t2_agent"]
+        },
+
+        // Row 3 (y = 666..910)
+        {
+          id: "t2_post", x: 38, y: 668, w: 394, h: 132, theme: "danger",
+          title: "7. Hậu kiểm Trích dẫn, Số liệu & An toàn", sub: "_finish_generated · check_citations · kiem_so · set_notice", meta: "Đa tầng tự phục hồi trước khi phát người dùng",
+          files: ["backend/llm/citations.py", "backend/llm/assistant.py", "backend/llm/luu_y_nguon.py"],
+          desc: "Chuỗi kiểm soát chất lượng sau khi model viết xong: (1) check_citations kiểm mọi [n] ∈ sổ nguồn, cấm câu từ chối kèm [n]; (2) _cuu_max_turns / _viet_lai_het_luot (Actionable Feedback) / _viet_lai_trich_dan_cau (sửa câu thiếu [n]); (3) kiem_so_sau_khi_viet đối chiếu mọi số thời tiết/km/phút, nếu trượt ở lượt thường gọi _go_so_la gỡ câu (nấc 1) hoặc về từ chối chuẩn (nấc 2); (4) _kiem_tra_luu_tru chặn bịa giá phòng/tình trạng còn phòng; (5) set_notice & luoi_cuoi_bao nối dòng tạm ngừng, kẹt xe, danh sách, dẫn trang và câu 112.",
+          params: [
+            { k: "kiem_trich_dan_cau", v: "cit_cau_flag giảm về 0 trên dev/safety/test; lỗi giữ nguyên bản gốc có trích dẫn" },
+            { k: "Hậu kiểm lưu trú", v: "Chặn regex 'còn phòng/hết phòng' & số tiền ngoài KB" }
+          ],
+          safety: [
+            "Nếu mọi tầng phục hồi vẫn hỏng trích dẫn, phát SSE error 'citation_integrity_error' (retracted) để UI rút lại chữ."
+          ],
+          links: ["t2_agent", "t2_web", "t2_sse"]
+        },
+        {
+          id: "t2_web", x: 472, y: 668, w: 386, h: 132, theme: "navy",
+          title: "8. Cổng Tra Web (Serper + WebSection)", sub: "web_gate_open · cong_web · tra_web.py", meta: "web_chi_khi_tu_choi: true · Timeout 5s",
+          files: ["backend/llm/assistant.py", "backend/llm/tra_web.py", "backend/llm/generator_openai_full_corpus.py"],
+          desc: "Chỉ mở khi route=='tro_ly_hue', không khẩn cấp/lịch/nút, và toàn bộ câu trả lời là câu từ chối kho INSUFFICIENT_ANSWER (cờ web_chi_khi_tu_choi: lượt nhiều ý đã trả lời được phần nào thì KHÔNG gọi web). Dựng truy vấn sạch (bỏ SĐT/email, ≤120 ký tự + ' Huế'), gọi Serper 1 lần (5s) lấy w1..w5. Câu thiên tai trả câu cố định + NCHMF; ngược lại gọi web_agent (WebSectionOutput tách cờ suc_khoe) và chạy kiem_muc_web.",
+          params: [
+            { k: "kiem_muc_web", v: "Cấm URL/thẻ <a>, cấm [n] kho, bắt buộc [w n], cấm số tiền câu lưu trú, cấm số thời gian thực" },
+            { k: "Ghi nhớ câu nối tiếp", v: "web_cau_noi_tiep dùng model_queries[-1] nếu câu hỏi tiếp cụt chủ ngữ" }
+          ],
+          safety: [
+            "Chữ web KHÔNG bao giờ vào ConversationStore hay CacheTraLoi."
+          ],
+          links: ["t2_post", "t2_sse"]
+        },
+        {
+          id: "t2_sse", x: 898, y: 668, w: 350, h: 132, theme: "burgundy",
+          title: "9. Trả SSE & Ghi chat_metrics / so_vet", sub: "StreamEvents · _remember · so_vet", meta: "0 chữ người dùng trong log production",
+          files: ["backend/api/routes/chat.py", "backend/core/so_vet.py", "backend/api/theo_doi.py"],
+          desc: "Phát tuần tự các sự kiện cuối: delta/thay_chu → sources (kèm bai_id mở trang Khám phá) → web (nếu có) → notice (tách riêng an_toan mang câu 112 lên nổi) → luu_tru (thẻ 3 link OTA) → done (kèm turn_id). Ghi lượt vào ConversationStore & CacheTraLoi (nếu thuần kho), rồi trong finally ghi 1 dòng JSON chat_metrics và (chỉ khi local bật HUE_SO_VET=true) 1 dòng vào data/debug_trace/YYYY-MM-DD.jsonl.",
+          params: [
+            { k: "STREAM_METRIC_FIELDS", v: "outcome, status_code, refusal, tokens, *_ms, usd, llm_calls, tools, kiem_so_go, loi_kiem, web_*, git_sha..." },
+            { k: "Sổ vết debug", v: "so_vet: false mặc định (chỉ bật local bằng HUE_SO_VET=true)" }
+          ],
+          safety: [
+            "StreamEvents.finish kiểm delta_matches_final; bất kỳ lỗi sinh sau khi đã phát delta gửi after_text=true."
+          ],
+          links: ["t2_post", "t2_web", "t2_lltd", "t2_tro_chuyen"]
+        }
+      ],
+      edges: [
+        { id: "e2_recv_gate", from: "t2_recv", to: "t2_gate", label: "chưa trúng cache", path: "M274 105 L312 105" },
+        { id: "e2_gate_lltd", from: "t2_gate", to: "t2_lltd", label: "khớp 0 USD", path: "M440 154 L440 176" },
+        { id: "e2_gate_route", from: "t2_gate", to: "t2_route", label: "hỏi đáp", path: "M568 105 L610 105" },
+        { id: "e2_route_tro_chuyen", from: "t2_route", to: "t2_tro_chuyen", label: "ngoài PV / chào", path: "M910 105 L954 105", dashed: true },
+        { id: "e2_route_ret", from: "t2_route", to: "t2_ret", label: "tro_ly_hue / khan_cap", path: "M760 154 L760 280 L177 280 L177 336" },
+        { id: "e2_ret_pack", from: "t2_ret", to: "t2_pack", label: "10+ đoạn", path: "M316 395 L356 395" },
+        { id: "e2_pack_agent", from: "t2_pack", to: "t2_agent", label: "[Nguồn]+thẻ", path: "M642 395 L682 395" },
+        { id: "e2_agent_tools", from: "t2_agent", to: "t2_tools", label: "gọi công cụ", path: "M780 454 L780 484" },
+        { id: "e2_tools_agent", from: "t2_tools", to: "t2_agent", label: "kết quả [n]", path: "M875 484 L875 454" },
+        { id: "e2_agent_post", from: "t2_agent", to: "t2_post", label: "chữ model", path: "M970 395 L1030 395 L1030 616 L235 616 L235 668" },
+        { id: "e2_post_web", from: "t2_post", to: "t2_web", label: "từ chối kho", path: "M432 734 L472 734" },
+        { id: "e2_post_sse", from: "t2_post", to: "t2_sse", label: "đã có đáp án", path: "M235 800 L235 848 L1073 848 L1073 800" },
+        { id: "e2_web_sse", from: "t2_web", to: "t2_sse", label: "mục web", path: "M858 734 L898 734" },
+        { id: "e2_lltd_sse", from: "t2_lltd", to: "t2_sse", label: "lap_lich_nhap", path: "M568 216 L1272 216 L1272 734 L1248 734", dashed: true }
+      ]
+    },
+
+    /* ------------------------------------------------------------------------
+     * TAB 3: LUỒNG LẬP LỊCH & XUẤT TÀI LIỆU
+     * ------------------------------------------------------------------------ */
+    plan: {
+      viewBox: "0 0 1320 840",
+      exportName: "hue_rag_03_lap_lich_va_xuat_tai_lieu.svg",
+      defaultNode: "t3_canon",
+      bands: [
+        { x: 20, y: 18, w: 278, h: 800, title: "BƯỚC 1 · ĐẦU VÀO LẬP LỊCH", fill: "#F3F8F7", stroke: "#C3D8D5" },
+        { x: 318, y: 18, w: 342, h: 800, title: "BƯỚC 2 · XẾP TẤT ĐỊNH & CANONICAL", fill: "#FCF6F7", stroke: "#DFC8CD" },
+        { x: 680, y: 18, w: 300, h: 800, title: "BƯỚC 3 · SỬA LỊCH & HOÀN TÁC", fill: "#FEF9EE", stroke: "#E5D3A8" },
+        { x: 1000, y: 18, w: 300, h: 800, title: "BƯỚC 4 · XUẤT TÀI LIỆU (4 KÊNH)", fill: "#F3F6FA", stroke: "#C5D2E0" }
+      ],
+      traces: [
+        { id: "all", label: "Toàn luồng lịch", color: "#1C1917", nodes: null, edges: null, summary: "" },
+        {
+          id: "create", label: "Tạo mới (Biểu mẫu / Tự do)", color: "#1E5B5A",
+          nodes: ["t3_form", "t3_free", "t3_xep", "t3_stream", "t3_canon"],
+          edges: ["e3_form_xep", "e3_free_xep", "e3_xep_stream", "e3_stream_canon"],
+          summary: "Biểu mẫu LenKeHoachV2 hoặc LapLichTuDoCard gửi bieu_mau=true → xep_v2 xếp điểm/quán/lưu trú/dự báo → phát khung lich_khung trước → sinh câu tả theo mục → lưu RAM & chuẩn hoá CanonicalItinerary."
+        },
+        {
+          id: "edit", label: "Sửa lịch & Hoàn tác", color: "#9A5B13",
+          nodes: ["t3_stream", "t3_edit", "t3_undo", "t3_canon"],
+          edges: ["e3_stream_edit", "e3_edit_undo", "e3_edit_stream", "e3_undo_canon", "e3_stream_canon"],
+          summary: "_sua_song_song hiểu hành động sửa bằng lời (hoặc bấm thẻ chọn sua_the) → sua_lich_v2.ap áp trên khung → cập nhật lich_rev + giữ 1 bản trước để POST /api/lich/hoan_tac khôi phục 0 USD."
+        },
+        {
+          id: "ics_pdf", label: "Xuất .ics & PDF", color: "#26466D",
+          nodes: ["t3_canon", "t3_ics", "t3_pdf"],
+          edges: ["e3_canon_ics", "e3_canon_pdf"],
+          summary: "CanonicalItinerary (itinerary_hash + VTIMEZONE Asia/Ho_Chi_Minh) xuất trực tiếp ra .ics RFC 5545; giao diện LichV2 ép tải ảnh eager để In / Lưu PDF."
+        },
+        {
+          id: "pptx", label: "Xuất .pptx (Nhanh + AI)", color: "#6B2737",
+          nodes: ["t3_canon", "t3_pptx_fast", "t3_pptx_ai"],
+          edges: ["e3_canon_fast", "e3_canon_ai"],
+          summary: "Cùng kiểm rev (409 nếu lịch cũ) và PerLoopSemaphore(2): GET /api/lich/pptx dựng thuần code (~0.36s, 0 USD); POST /api/lich/pptx gọi Slide Designer Agent gpt-6-luna (low, 30s, cache theo hash+theme, fallback code)."
+        },
+        {
+          id: "sotay", label: "Sổ tay chuyến đi", color: "#8D7F6A",
+          nodes: ["t3_stream", "t3_sotay"],
+          edges: ["e3_stream_sotay"],
+          summary: "POST /api/so_tay lấy lịch từ ConversationStore, chép địa chỉ/giờ/vé từ the_noi, stream song song tối đa 4 mục qua gpt-6-luna (tắt ở gói deploy)."
+        }
+      ],
+      nodes: [
+        // Column 1: Input (x = 36, w = 246)
+        {
+          id: "t3_form", x: 36, y: 110, w: 246, h: 164, theme: "teal",
+          title: "Biểu mẫu LenKeHoachV2", sub: "frontend/src/LenKeHoach.jsx", meta: "len_ke_hoach_o_hien (8 trường)",
+          files: ["frontend/src/LenKeHoach.jsx", "backend/llm/hoi_lai.py", "backend/api/routes/chat.py"],
+          desc: "Biểu mẫu 4 nhóm theo cấu hình /api/tinh_nang: số ngày (1–5), thành phần đoàn (người lớn, trẻ em, lớn tuổi), kiểu đi (nhẹ nhàng / cân bằng / khám phá nhiều), sở thích (tối đa SO_THICH_TOI_DA), ngày khởi hành và hạng chỗ ở (1 sao, 2–3 sao, 4–5 sao). Khi bấm gửi, gửi bieu_mau: true và bỏ qua chữ tự do bằng CAU_BIEU_MAU.",
+          params: [
+            { k: "Ví dụ mẫu", v: "GET /api/lich_mau (2 ngày · 2 người lớn · cân bằng · di tích · 2–3 sao)" },
+            { k: "Xác thực", v: "_kiem_truong_v2 kiểm ngày đi hợp lệ theo giờ Việt Nam (422 nếu sai)" }
+          ],
+          safety: [
+            "Nhãn hạng chỗ ở ghi rõ theo sao, không dùng chữ 'rẻ/đắt' và không cam kết giá phòng."
+          ],
+          links: ["t3_xep"]
+        },
+        {
+          id: "t3_free", x: 36, y: 390, w: 246, h: 176, theme: "amber",
+          title: "Câu tự do (LapLichTuDoCard)", sub: "llm/lap_lich_tu_do.py · chat.jsx", meta: "SSE lap_lich_nhap · Hỏi thiếu ngày",
+          files: ["backend/llm/lap_lich_tu_do.py", "frontend/src/chat.jsx", "backend/api/routes/chat.py"],
+          desc: "Người dùng gõ tự nhiên trong ô chat (vd 'lên lịch đi Huế 3 ngày cho gia đình có trẻ nhỏ'). Cổng 0 USD lọc câu hỏi dữ kiện/ngoài Huế, rồi 1 lần gọi Structured Output trích tham số. Nếu thiếu so_ngay (thieu_ngay), lưu nháp 1 lượt để người dùng gõ '3 ngày' hoặc bấm chip 1–5 ngày, sau đó bấm 'Xếp lịch' để chạy đúng luồng biểu mẫu.",
+          params: [
+            { k: "Trạng thái nháp", v: "san_sang | thieu_ngay (chỉ giữ nháp ở RAM 1 lượt kế)" },
+            { k: "Đo kiểm (Đợt 9)", v: "16/16 live đạt · 0/6 kích nhầm · p50=1.41s, p95=1.86s" }
+          ],
+          safety: [
+            "Lọc invisible Unicode và tag user_query; không tự bịa số ngày khi người dùng không nói."
+          ],
+          links: ["t3_xep"]
+        },
+
+        // Column 2: Deterministic & Canonical (x = 336, w = 306)
+        {
+          id: "t3_xep", x: 336, y: 66, w: 306, h: 196, theme: "burgundy",
+          title: "Bộ xếp Tất định xep_v2", sub: "lich_trinh_v2 · quan_lich · luu_tru_lich", meta: "diem_v16 · quan_v5 · luu_tru_v8 (176)",
+          files: ["backend/llm/lich_trinh_v2.py", "backend/llm/quan_lich.py", "backend/llm/luu_tru_lich.py", "backend/llm/len_ke_hoach.py"],
+          desc: "Code tự xếp toàn bộ khung lịch trình theo luật cứng (giờ mở cửa, cụm địa lý, nhịp đoàn có trẻ em/người lớn tuổi, hoạt động tối nhẹ toi_nhe), ghép quán ăn từ bang_quan_lich_v5.json (467 quán; ưu tiên quán có bài kho cho bữa trưa qua quan_trua_kho_truoc), gợi ý khu ở & ≤ 5 cơ sở từ bang_luu_tru_lich_v8_homestay.json (176 cơ sở = 136 khách sạn + 40 homestay sạch + 3 link OTA) và gắn dự báo Open-Meteo + dòng 'Nếu mưa'.",
+          params: [
+            { k: "Bảng dữ liệu", v: "diem_v16 · toa_do_v11 · anh_v10 (47/47 điểm) · quan_v5 · luu_tru_v8" },
+            { k: "Lưu ý homestay", v: "40 homestay mở lọc ở #/cho-o & goi_y_luu_tru; Lên kế hoạch giữ 136 KS" }
+          ],
+          safety: [
+            "Model không bao giờ tự chọn điểm, tự tính giờ hay tự viết tên quán ăn/khách sạn."
+          ],
+          links: ["t3_form", "t3_free", "t3_stream"]
+        },
+        {
+          id: "t3_stream", x: 336, y: 292, w: 306, h: 196, theme: "amber",
+          title: "Sinh câu tả & Lưu RAM (lich_rev)", sub: "len_ke_hoach.stream_v2 · ConversationStore", meta: "lich_khung → lich_cau → lich_xong",
+          files: ["backend/llm/len_ke_hoach.py", "backend/llm/lich_trinh_v2.py", "backend/api/routes/chat.py"],
+          desc: "Phát sự kiện lich_khung ra giao diện ngay trước khi gọi model, sau đó gọi 1 lần lich_v2_agent (gpt-6-luna, reasoning='low', prompt_cache_key='hue_lich_v2_gpt6_v1') viết câu mô tả 1–2 câu cho từng id_muc dựa trên đúng đoạn kho của điểm đó (MAX_DOAN=35). Kiểm từng câu qua lt2.kiem_cau (trượt → dùng câu dự phòng, không rút cả lịch). Xong lượt lưu khung, ngày đi, câu tả đã kiểm, lich_id và lich_rev vào ConversationStore.",
+          params: [
+            { k: "Đầu ra model", v: "CauLichOutput { cau: [{id_muc, cau}] }" },
+            { k: "Khả năng chịu lỗi", v: "Model lỗi/timeout → toàn bộ lịch vẫn hiện bằng câu dự phòng" }
+          ],
+          safety: [
+            "Số câu dự phòng và lỗi câu được ghi đếm vào chat_metrics (lich_v2.so_cau_du_phong)."
+          ],
+          links: ["t3_xep", "t3_canon", "t3_edit", "t3_sotay"]
+        },
+        {
+          id: "t3_canon", x: 336, y: 520, w: 306, h: 256, theme: "burgundy",
+          title: "CanonicalItinerary (Bất biến)", sub: "api/hanh_trinh_chuan.py", meta: "schema v1.0 · itinerary_hash SHA-256",
+          files: ["backend/api/hanh_trinh_chuan.py"],
+          desc: "Ranh giới chuẩn hoá dùng chung cho mọi kênh xuất (.ics v2 và .pptx v2): chuyển đổi từ lịch lưu trong RAM qua lich_tu_luu() → chuan_hoa_lich(). Gỡ sạch mã trích dẫn [n] khỏi câu tả, xác thực map_url đúng tiền tố Google Maps, xác thực ảnh tự host chỉ nằm ngay dưới /anh/lich/ và /anh/khach_san/ (cấm '..'), giữ an_toan và băm SHA-256 (16 hex) phần cốt lõi làm itinerary_hash ổn định.",
+          params: [
+            { k: "Định danh duy nhất", v: "itinerary_hash = sha256(cot_loi)[:16]" },
+            { k: "Dùng chung", v: "Làm UID ổn định cho .ics và khoá cache (hash, theme_id) cho Slide AI" },
+            { k: "Kiểm phiên bản", v: "kiem_tra_rev() so rev từ UI với lich_rev trong RAM (lệch → 409)" }
+          ],
+          safety: [
+            "Tuyệt đối không chứa trường ghi công tác giả/giấy phép ảnh và không đọc thông tin từ trình duyệt."
+          ],
+          links: ["t3_stream", "t3_ics", "t3_pptx_fast", "t3_pptx_ai", "t3_pdf"]
+        },
+
+        // Column 3: Edit & Undo (x = 700, w = 260)
+        {
+          id: "t3_edit", x: 700, y: 120, w: 260, h: 280, theme: "amber",
+          title: "Sửa lịch bằng lời & Thẻ chọn", sub: "assistant._sua_song_song · sua_lich_v2.py", meta: "15+ cờ chỉnh sửa · 0 bịa điểm",
+          files: ["backend/llm/sua_lich_v2.py", "backend/llm/len_ke_hoach.py", "backend/llm/assistant.py"],
+          desc: "Khi cuộc đã có lịch lưu, _sua_song_song chạy sua_lich_agent song song với đường hỏi đáp thường (tuyến khẩn cấp luôn thắng). Model hiểu ý xuất danh sách hành động có cấu trúc (tối đa MAX_HANH_DONG), rồi sua_lich_v2.ap() thực thi tất định: thêm/bỏ/thay điểm, dời buổi (sua_lich_doi_cho_code), đổi ngày (sua_lich_doi_cho_ngay), nới nhịp ngày dày (sua_lich_them_day), qua khu ≤ 60 phút (sua_lich_them_khu), hỏi lại nếu thiếu ngày/buổi (sua_lich_hoi_truoc), chọn hoạt động tối (toi_goi_ten, bo_toi_hoi_lai) hoặc bật thẻ chọn sua_the.",
+          params: [
+            { k: "Rào an toàn sửa", v: "loc_bo_thay chặn bỏ/thay nếu câu không neo đúng tên điểm" },
+            { k: "Sửa kèm hỏi", v: "sua_lich_kem_hoi báo rõ phần câu hỏi gửi riêng, không trả lời lẫn" }
+          ],
+          safety: [
+            "Lượt sửa không đổi được gì giữ nguyên bản lưu cũ + giữ nguyên an_toan (bão/lũ + 112)."
+          ],
+          links: ["t3_stream", "t3_undo"]
+        },
+        {
+          id: "t3_undo", x: 700, y: 456, w: 260, h: 220, theme: "burgundy",
+          title: "Hoàn tác 1 bước (Undo)", sub: "POST /api/lich/hoan_tac", meta: "sua_lich_hoan_tac: true · 0 USD",
+          files: ["backend/api/routes/hoan_tac.py", "backend/api/conversations.py"],
+          desc: "Mỗi lượt sửa lịch thành công lưu kèm bản lịch trước đó (truoc) và các dòng đã sửa (dong) trong ConversationStore. Người dùng bấm nút 'Hoàn tác lần sửa này' gửi mã ma (chính là lich_rev của lịch sau khi sửa). Nếu khớp lịch hiện hành, server phục hồi ngay bản truoc mà không gọi model, sinh lại thẻ lịch bằng lich_tu_luu() và ghi chú vào lịch sử cuộc để các câu hỏi sau hiểu lịch đã quay lại.",
+          params: [
+            { k: "Phạm vi", v: "Đúng 1 bước gần nhất, chỉ khi lịch chưa bị sửa thêm" },
+            { k: "Lệch / Hết hạn", v: "Trả 409 khong_hoan_tac_duoc, lịch hiện tại giữ nguyên" }
+          ],
+          safety: [
+            "Không nhận dữ liệu lịch từ client; chỉ dựa trên cookie HttpOnly và trạng thái RAM."
+          ],
+          links: ["t3_edit", "t3_canon"]
+        },
+
+        // Column 4: Export 4 channels (x = 1020, w = 260)
+        {
+          id: "t3_ics", x: 1020, y: 66, w: 260, h: 132, theme: "navy",
+          title: "Xuất .ics v2 (RFC 5545)", sub: "GET /api/lich/ics?rev=...", meta: "VTIMEZONE Asia/Ho_Chi_Minh · 0 USD",
+          files: ["backend/api/lich_ics.py", "backend/api/routes/xuat.py"],
+          desc: "Xuất tệp lịch chuẩn RFC 5545 nhập trực tiếp vào Google/Apple Calendar. Có khối VTIMEZONE Asia/Ho_Chi_Minh (+0700), gấp dòng ≤ 75 byte UTF-8, tự thêm sự kiện nhận phòng (14:00–15:00 ngày 1) & trả phòng (11:00–12:00 ngày cuối) kèm disclaimer lưu trú.",
+          params: [
+            { k: "Điều kiện bắt buộc", v: "Phải có ngay_di (thiếu → 400 thieu_ngay_di, không tự đoán)" },
+            { k: "An toàn", v: "Chèn an_toan vào đầu DESCRIPTION; UID gắn theo itinerary_hash" }
+          ],
+          safety: [
+            "Kiểm rev trước khi dựng file; Cache-Control: no-store."
+          ],
+          links: ["t3_canon"]
+        },
+        {
+          id: "t3_pptx_fast", x: 1020, y: 218, w: 260, h: 126, theme: "navy",
+          title: "Xuất .pptx v2 Nhanh", sub: "GET /api/lich/pptx", meta: "Thuần code · p95 ~0.36s · 0 USD",
+          files: ["backend/api/lich_pptx.py", "backend/api/pptx_catalog.py", "backend/api/pptx_fit.py", "backend/api/routes/xuat.py"],
+          desc: "Dựng bộ slide 16:9 bằng python-pptx từ các bố cục tất định (3 bảng màu: Di sản trầm, Sông Hương xanh, Cố đô hiện đại; 9 layout; tự center-crop ảnh bằng Pillow, đo tràn chữ bằng pptx_fit). Có PerLoopSemaphore(2) bảo vệ RAM/CPU khi nhiều người tải cùng lúc.",
+          params: [
+            { k: "Giới hạn tải (ChanLuot)", v: "30 lượt tải GET /api/lich/pptx / IP / ngày (khi bật giới hạn)" },
+            { k: "Header phản hồi", v: "X-Slide-Source: code" }
+          ],
+          safety: [
+            "Tuyệt đối không in tên tác giả/giấy phép ảnh lên slide."
+          ],
+          links: ["t3_canon"]
+        },
+        {
+          id: "t3_pptx_ai", x: 1020, y: 364, w: 260, h: 136, theme: "amber",
+          title: "Xuất .pptx v2 AI (Slide Designer)", sub: "POST /api/lich/pptx · slide_designer.py", meta: "gpt-6-luna (low) · ~15–20s · Cache",
+          files: ["backend/llm/slide_designer.py", "backend/api/routes/xuat.py", "backend/api/pptx_fit.py"],
+          desc: "Agent độc lập hoàn toàn với lõi RAG: nhận CanonicalItinerary → sinh SlideDeckPlan (chọn cover_hero/split, chọn layout ngày đa dạng, viết highlights & short_copy ≤ 85/115 ký tự). Chạy kiểm tràn chữ và hậu kiểm regex (cấm URL lạ, giờ lạ, giá tiền, ghi công ảnh); nếu lỗi tự sửa 1 lần (max_retries=1) hoặc fallback êm về bộ dựng code (0 USD).",
+          params: [
+            { k: "Cấu hình", v: "model=gpt-6-luna · low · timeout=30s · ~$0.0017/deck" },
+            { k: "Trạng thái deploy", v: "dong_goi.sh ép use_llm: false (local bật true)" }
+          ],
+          safety: [
+            "Cache kết quả deck theo (itinerary_hash, theme_id); trọng số 3 lượt ở ChanLuot."
+          ],
+          links: ["t3_canon"]
+        },
+        {
+          id: "t3_pdf", x: 1020, y: 520, w: 260, h: 118, theme: "teal",
+          title: "In / Lưu PDF (Trình duyệt)", sub: "inTheLich() · LichV2.jsx · lkh.css", meta: "Client-side · Ép tải ảnh eager",
+          files: ["frontend/src/LichV2.jsx", "frontend/src/lkh.css"],
+          desc: "Nút 'In / Lưu PDF' gắn class lkh-dang-in lên thẻ lịch hiện tại, chuyển toàn bộ ảnh lazy sang loading='eager' và chờ img.decode() (tối đa 4 giây) để mọi ảnh điểm tham quan và lưu trú hiện đủ trên bản in, sau đó mở hộp thoại window.print() với bố cục @media print sạch sẽ.",
+          params: [
+            { k: "Sao chép chữ", v: "Nút 'Sao chép lịch' dùng vanBanLich() kèm an_toan và link bản đồ" }
+          ],
+          safety: [
+            "Không gửi dữ liệu ra ngoài; chỉ in phần thẻ lịch được chọn."
+          ],
+          links: ["t3_canon"]
+        },
+        {
+          id: "t3_sotay", x: 1020, y: 658, w: 260, h: 134, theme: "stone",
+          title: "Sổ tay chuyến đi (#/so-tay)", sub: "POST /api/so_tay · llm/so_tay.py", meta: "SSE song song 4 mục · Tắt ở deploy",
+          files: ["backend/api/routes/so_tay.py", "backend/llm/so_tay.py", "frontend/src/SoTay.jsx"],
+          desc: "Dựng cẩm nang chi tiết từ lịch đang lưu trong ConversationStore (kiểm rev). Code tự chép địa chỉ, giờ mở cửa, giá vé từ bảng the_noi và quán ăn từ lịch; gọi gpt-6-luna song song tối đa 4 mục một lúc (SONG_SONG=4) chỉ để viết các gạch đầu dòng 'Nên xem', 'Lưu ý', 'Đi lại' có trích nguồn từ đúng bài kho của điểm đó.",
+          params: [
+            { k: "Chi phí & Cache", v: "9–10 call/sổ tay · prompt_cache_key cố định · trọng số 10 ở ChanLuot" },
+            { k: "Gói deploy", v: "dong_goi.sh tắt sẵn so_tay: false tới khi có trần riêng" }
+          ],
+          safety: [
+            "loc_y() lọc bỏ mọi ý model tự viết về giờ mở cửa hay giá vé hoặc ý không có mã nguồn."
+          ],
+          links: ["t3_stream"]
+        }
+      ],
+      edges: [
+        { id: "e3_form_xep", from: "t3_form", to: "t3_xep", label: "bieu_mau=true", path: "M282 192 L308 192 L308 164 L336 164" },
+        { id: "e3_free_xep", from: "t3_free", to: "t3_xep", label: "xác nhận chip", path: "M282 478 L314 478 L314 210 L336 210" },
+        { id: "e3_xep_stream", from: "t3_xep", to: "t3_stream", label: "khung + nguồn", path: "M489 262 L489 292" },
+        { id: "e3_stream_canon", from: "t3_stream", to: "t3_canon", label: "lich_tu_luu()", path: "M489 488 L489 520" },
+
+        { id: "e3_stream_edit", from: "t3_stream", to: "t3_edit", label: "lich_luu RAM", path: "M642 350 L670 350 L670 250 L700 250" },
+        { id: "e3_edit_stream", from: "t3_edit", to: "t3_stream", label: "cập nhật khung", path: "M700 315 L678 315 L678 380 L642 380", dashed: true },
+        { id: "e3_edit_undo", from: "t3_edit", to: "t3_undo", label: "lưu bản trước", path: "M830 400 L830 456" },
+        { id: "e3_undo_canon", from: "t3_undo", to: "t3_canon", label: "khôi phục rev", path: "M700 566 L642 566", dashed: true },
+
+        { id: "e3_canon_ics", from: "t3_canon", to: "t3_ics", label: "GET /ics", path: "M642 600 L990 600 L990 132 L1020 132" },
+        { id: "e3_canon_fast", from: "t3_canon", to: "t3_pptx_fast", label: "GET /pptx", path: "M642 620 L994 620 L994 281 L1020 281" },
+        { id: "e3_canon_ai", from: "t3_canon", to: "t3_pptx_ai", label: "POST /pptx", path: "M642 640 L998 640 L998 432 L1020 432" },
+        { id: "e3_canon_pdf", from: "t3_canon", to: "t3_pdf", label: "window.print", path: "M642 660 L1002 660 L1002 579 L1020 579" },
+        { id: "e3_stream_sotay", from: "t3_stream", to: "t3_sotay", label: "POST /so_tay", path: "M642 430 L668 430 L668 725 L1020 725", dashed: true }
+      ]
+    }
+  };
+
+  /* ==========================================================================
+   * SVG RENDERER & EXPORT
+   * ========================================================================== */
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const state = {
+    tab: "arch",
+    selectedByTab: {
+      arch: TABS.arch.defaultNode,
+      rag: TABS.rag.defaultNode,
+      plan: TABS.plan.defaultNode
+    },
+    traceByTab: { arch: "all", rag: "all", plan: "all" },
+    zoom: 1
+  };
+
+  function el(tag, attrs, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+      }
+    }
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function truncate(str, maxLen) {
+    if (!str) return "";
+    return str.length > maxLen ? str.slice(0, maxLen - 1) + "…" : str;
+  }
+
+  function renderSvg(tabKey) {
+    const spec = TABS[tabKey];
+    const traceId = state.traceByTab[tabKey];
+    const trace = spec.traces.find(t => t.id === traceId) || spec.traces[0];
+    const tracing = !!(trace && trace.nodes);
+    const activeNodes = tracing ? new Set(trace.nodes) : null;
+    const activeEdges = tracing ? new Set(trace.edges) : null;
+    const selectedId = state.selectedByTab[tabKey];
+
+    const svg = el("svg", {
+      id: "diagram-svg",
+      viewBox: spec.viewBox,
+      role: "img",
+      "aria-label": "Sơ đồ " + tabKey,
+      class: tracing ? "tracing-active" : ""
+    });
+
+    const defs = el("defs");
+    const marker = el("marker", {
+      id: "arrow-default", viewBox: "0 0 10 10", refX: "8.5", refY: "5",
+      markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse"
+    });
+    marker.appendChild(el("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: "#78716C" }));
+    defs.appendChild(marker);
+
+    const markerLit = el("marker", {
+      id: "arrow-lit", viewBox: "0 0 10 10", refX: "8.5", refY: "5",
+      markerWidth: "7.5", markerHeight: "7.5", orient: "auto-start-reverse"
+    });
+    markerLit.appendChild(el("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: trace.color || "#6B2737" }));
+    defs.appendChild(markerLit);
+    svg.appendChild(defs);
+
+    // 1. Background layer bands
+    const bandsG = el("g", { class: "layer-bands" });
+    for (const b of spec.bands) {
+      bandsG.appendChild(el("rect", {
+        x: b.x, y: b.y, width: b.w, height: b.h, rx: 10,
+        fill: b.fill, stroke: b.stroke, "stroke-width": "1"
+      }));
+      bandsG.appendChild(el("text", {
+        x: b.x + 14, y: b.y + 20,
+        "font-family": "ui-monospace, Menlo, Consolas, monospace",
+        "font-size": "10.5", "font-weight": "700", "letter-spacing": "0.06em",
+        fill: "#78716C"
+      }, b.title));
+    }
+    svg.appendChild(bandsG);
+
+    // 2. Edges
+    const edgesG = el("g", { class: "layer-edges" });
+    for (const edge of spec.edges) {
+      const isLit = tracing && activeEdges.has(edge.id);
+      const isDim = tracing && !isLit;
+      const g = el("g", {
+        class: "svg-edge" + (isLit ? " lit" : "") + (isDim ? " dimmed" : ""),
+        "data-edge": edge.id
+      });
+      const strokeColor = isLit ? (trace.color || "#6B2737") : "#8C8377";
+      const pathAttrs = {
+        d: edge.path,
+        fill: "none",
+        stroke: strokeColor,
+        "stroke-width": isLit ? "2.3" : "1.25",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+        "marker-end": isLit ? "url(#arrow-lit)" : "url(#arrow-default)"
+      };
+      if (edge.dashed && !isLit) {
+        pathAttrs["stroke-dasharray"] = "5 4";
+      }
+      g.appendChild(el("path", pathAttrs));
+
+      if (edge.label) {
+        // Place pill label cleanly near path midpoint
+        const coords = edge.path.match(/-?\d+(?:\.\d+)?/g).map(Number);
+        let lx = coords[0], ly = coords[1];
+        if (coords.length >= 4) {
+          const midIdx = Math.floor((coords.length / 2) / 2) * 2;
+          if (coords.length === 4) {
+            lx = (coords[0] + coords[2]) / 2;
+            ly = (coords[1] + coords[3]) / 2;
+          } else {
+            lx = (coords[midIdx] + coords[midIdx + 2 >= coords.length ? midIdx : midIdx + 2]) / 2;
+            ly = (coords[midIdx + 1] + coords[midIdx + 3 >= coords.length ? midIdx + 1 : midIdx + 3]) / 2;
+          }
+        }
+        const txt = edge.label;
+        const pw = Math.max(46, txt.length * 6.2 + 12);
+        g.appendChild(el("rect", {
+          x: lx - pw / 2, y: ly - 9, width: pw, height: 17, rx: 4,
+          fill: isLit ? "#FFFDF9" : "#F7F4EE",
+          stroke: isLit ? strokeColor : "#DCD5C7",
+          "stroke-width": "0.9"
+        }));
+        g.appendChild(el("text", {
+          x: lx, y: ly + 3,
+          "text-anchor": "middle",
+          "font-family": "ui-monospace, Menlo, Consolas, monospace",
+          "font-size": "9.5",
+          "font-weight": isLit ? "700" : "500",
+          fill: isLit ? strokeColor : "#57534E"
+        }, txt));
+      }
+      edgesG.appendChild(g);
+    }
+    svg.appendChild(edgesG);
+
+    // 3. Nodes
+    const nodesG = el("g", { class: "layer-nodes" });
+    for (const node of spec.nodes) {
+      const th = THEMES[node.theme] || THEMES.stone;
+      const isSelected = node.id === selectedId;
+      const isLit = tracing && activeNodes.has(node.id);
+      const isDim = tracing && !isLit;
+      const g = el("g", {
+        class: "svg-node" + (isSelected ? " selected" : "") + (isLit ? " lit" : "") + (isDim ? " dimmed" : ""),
+        "data-node": node.id,
+        tabindex: "0",
+        role: "button",
+        "aria-label": node.title
+      });
+
+      // Card base
+      g.appendChild(el("rect", {
+        class: "node-box",
+        x: node.x, y: node.y, width: node.w, height: node.h, rx: 7,
+        fill: "#FFFFFF",
+        stroke: isSelected ? "#6B2737" : (isLit ? trace.color : "#C8BFAE"),
+        "stroke-width": isSelected ? "2.2" : (isLit ? "1.8" : "1")
+      }));
+
+      // Left accent stripe
+      g.appendChild(el("rect", {
+        x: node.x, y: node.y, width: 5, height: node.h, rx: 2,
+        fill: th.stroke
+      }));
+
+      const maxTitleChars = Math.floor((node.w - 30) / 8.0);
+      const maxSubChars = Math.floor((node.w - 30) / 6.3);
+
+      // Title
+      g.appendChild(el("text", {
+        x: node.x + 14, y: node.y + 23,
+        "font-family": "system-ui, -apple-system, 'Segoe UI', sans-serif",
+        "font-size": "13", "font-weight": "700",
+        fill: th.text
+      }, truncate(node.title, maxTitleChars)));
+
+      // Subtitle (file / symbol)
+      g.appendChild(el("text", {
+        x: node.x + 14, y: node.y + 41,
+        "font-family": "ui-monospace, Menlo, Consolas, monospace",
+        "font-size": "10.2",
+        fill: th.sub
+      }, truncate(node.sub, maxSubChars)));
+
+      // Meta pill at bottom
+      if (node.meta) {
+        const pillY = node.y + node.h - 28;
+        const pillW = node.w - 26;
+        g.appendChild(el("rect", {
+          x: node.x + 14, y: pillY, width: pillW, height: 19, rx: 4,
+          fill: th.pill
+        }));
+        g.appendChild(el("text", {
+          x: node.x + 20, y: pillY + 13,
+          "font-family": "ui-monospace, Menlo, Consolas, monospace",
+          "font-size": "9.6", "font-weight": "600",
+          fill: th.stroke
+        }, truncate(node.meta, Math.floor((pillW - 10) / 5.7))));
+      }
+
+      // Click & Enter/Space handler
+      g.addEventListener("click", () => selectNode(node.id));
+      g.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectNode(node.id);
+        }
+      });
+
+      nodesG.appendChild(g);
+    }
+    svg.appendChild(nodesG);
+
+    return svg;
+  }
+
+  /* ==========================================================================
+   * UI RENDERING
+   * ========================================================================== */
+  function renderTraceButtons() {
+    const spec = TABS[state.tab];
+    const wrap = document.getElementById("trace-buttons");
+    wrap.replaceChildren();
+
+    const lbl = document.createElement("span");
+    lbl.className = "trace-label";
+    lbl.textContent = "Dò đường dẫn:";
+    wrap.appendChild(lbl);
+
+    const activeTrace = state.traceByTab[state.tab];
+    for (const tr of spec.traces) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "trace-pill" + (tr.id === activeTrace ? " active" : "");
+      btn.setAttribute("aria-pressed", String(tr.id === activeTrace));
+      if (tr.id !== "all") {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        dot.style.background = tr.color;
+        btn.appendChild(dot);
+      }
+      btn.appendChild(document.createTextNode(tr.label));
+      btn.addEventListener("click", () => {
+        state.traceByTab[state.tab] = tr.id;
+        if (tr.nodes && tr.nodes.length && !tr.nodes.includes(state.selectedByTab[state.tab])) {
+          state.selectedByTab[state.tab] = tr.nodes[0];
+        }
+        renderAll();
+      });
+      wrap.appendChild(btn);
+    }
+  }
+
+  function renderTraceSummary() {
+    const spec = TABS[state.tab];
+    const trace = spec.traces.find(t => t.id === state.traceByTab[state.tab]);
+    const box = document.getElementById("trace-summary");
+    const textEl = document.getElementById("trace-summary-text");
+    const chipsEl = document.getElementById("trace-steps-chips");
+
+    if (!trace || !trace.nodes) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    textEl.textContent = trace.summary;
+    chipsEl.replaceChildren();
+    trace.nodes.forEach((nid, idx) => {
+      const node = spec.nodes.find(n => n.id === nid);
+      if (!node) return;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "step-chip";
+      chip.textContent = node.title;
+      chip.addEventListener("click", () => selectNode(nid));
+      chipsEl.appendChild(chip);
+      if (idx < trace.nodes.length - 1) {
+        const arrow = document.createElement("span");
+        arrow.textContent = "→";
+        chipsEl.appendChild(arrow);
+      }
+    });
+  }
+
+  function renderInspector() {
+    const spec = TABS[state.tab];
+    const node = spec.nodes.find(n => n.id === state.selectedByTab[state.tab]) || spec.nodes[0];
+    const th = THEMES[node.theme] || THEMES.stone;
+
+    const badge = document.getElementById("ins-badge");
+    badge.className = "badge " + th.badge;
+    badge.textContent = th.label;
+    document.getElementById("ins-id").textContent = node.id;
+    document.getElementById("ins-title").textContent = node.title;
+
+    const body = document.getElementById("ins-body");
+    body.replaceChildren();
+
+    // Description
+    const desc = document.createElement("p");
+    desc.className = "inspector-desc";
+    desc.textContent = node.desc;
+    body.appendChild(desc);
+
+    // Real files
+    if (node.files && node.files.length) {
+      const sec = document.createElement("div");
+      const h = document.createElement("p");
+      h.className = "sec-label";
+      h.textContent = "File code & cấu hình thật";
+      sec.appendChild(h);
+      const fl = document.createElement("div");
+      fl.className = "file-list";
+      for (const f of node.files) {
+        const c = document.createElement("div");
+        c.className = "file-chip";
+        c.textContent = f;
+        fl.appendChild(c);
+      }
+      sec.appendChild(fl);
+      body.appendChild(sec);
+    }
+
+    // Parameters & thresholds
+    if (node.params && node.params.length) {
+      const sec = document.createElement("div");
+      const h = document.createElement("p");
+      h.className = "sec-label";
+      h.textContent = "Tham số · Ngưỡng · Độ trễ / Token";
+      sec.appendChild(h);
+      const grid = document.createElement("div");
+      grid.className = "kv-grid";
+      for (const p of node.params) {
+        const row = document.createElement("div");
+        row.className = "kv-row";
+        const k = document.createElement("div");
+        k.className = "kv-k";
+        k.textContent = p.k;
+        const v = document.createElement("div");
+        v.className = "kv-v";
+        v.textContent = p.v;
+        row.appendChild(k);
+        row.appendChild(v);
+        grid.appendChild(row);
+      }
+      sec.appendChild(grid);
+      body.appendChild(sec);
+    }
+
+    // Safety mechanisms
+    if (node.safety && node.safety.length) {
+      const sec = document.createElement("div");
+      const h = document.createElement("p");
+      h.className = "sec-label";
+      h.textContent = "Cơ chế an toàn & rào kiểm";
+      sec.appendChild(h);
+      const ul = document.createElement("ul");
+      ul.className = "bullet-list";
+      for (const s of node.safety) {
+        const li = document.createElement("li");
+        li.textContent = s;
+        ul.appendChild(li);
+      }
+      sec.appendChild(ul);
+      body.appendChild(sec);
+    }
+
+    // Connected nodes
+    if (node.links && node.links.length) {
+      const sec = document.createElement("div");
+      const h = document.createElement("p");
+      h.className = "sec-label";
+      h.textContent = "Khối liên kết trực tiếp";
+      sec.appendChild(h);
+      const linksWrap = document.createElement("div");
+      linksWrap.className = "neighbor-links";
+      for (const nid of node.links) {
+        const target = spec.nodes.find(n => n.id === nid);
+        if (!target) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "neighbor-btn";
+        btn.textContent = target.title + " →";
+        btn.addEventListener("click", () => selectNode(nid));
+        linksWrap.appendChild(btn);
+      }
+      sec.appendChild(linksWrap);
+      body.appendChild(sec);
+    }
+  }
+
+  function renderPrintReference() {
+    const spec = TABS[state.tab];
+    const container = document.getElementById("print-ref");
+    container.replaceChildren();
+
+    const h2 = document.createElement("h2");
+    h2.textContent = "Bảng tham chiếu các thành phần (Tab đang mở)";
+    container.appendChild(h2);
+
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    ["Thành phần", "File chính", "Thông số / Cơ chế"].forEach(col => {
+      const th = document.createElement("th");
+      th.textContent = col;
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const n of spec.nodes) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td");
+      td1.textContent = n.title;
+      const td2 = document.createElement("td");
+      td2.textContent = (n.files || []).join(", ");
+      const td3 = document.createElement("td");
+      td3.textContent = n.desc;
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tr.appendChild(td3);
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    container.appendChild(table);
+  }
+
+  function applyZoom() {
+    const stage = document.getElementById("canvas-stage");
+    stage.style.transform = `scale(${state.zoom})`;
+    stage.style.width = `${100 / state.zoom}%`;
+    document.getElementById("zoom-readout").textContent = Math.round(state.zoom * 100) + "%";
+  }
+
+  function renderCanvas() {
+    const stage = document.getElementById("canvas-stage");
+    stage.replaceChildren(renderSvg(state.tab));
+    applyZoom();
+  }
+
+  function renderAll() {
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      const active = btn.dataset.tab === state.tab;
+      btn.setAttribute("aria-selected", String(active));
+    });
+    renderTraceButtons();
+    renderTraceSummary();
+    renderCanvas();
+    renderInspector();
+    renderPrintReference();
+  }
+
+  function selectNode(nodeId) {
+    state.selectedByTab[state.tab] = nodeId;
+    renderCanvas();
+    renderInspector();
+  }
+
+  function exportCurrentSvg() {
+    const svgEl = document.getElementById("diagram-svg");
+    if (!svgEl) return;
+    const clone = svgEl.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    clone.removeAttribute("id");
+
+    // Embed clean white/paper backdrop & rules so SVG is standalone in any editor
+    const style = document.createElementNS(SVG_NS, "style");
+    style.textContent = `
+      text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      .dimmed { opacity: 0.25; }
+      .lit path { stroke-width: 2.3; }
+    `;
+    clone.insertBefore(style, clone.firstChild);
+
+    const vb = (clone.getAttribute("viewBox") || "0 0 1320 900").split(/\s+/);
+    const bg = el("rect", { x: 0, y: 0, width: vb[2], height: vb[3], fill: "#FFFDF9" });
+    clone.insertBefore(bg, style.nextSibling);
+
+    const serializer = new XMLSerializer();
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' + serializer.serializeToString(clone);
+    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = TABS[state.tab].exportName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+
+  /* ==========================================================================
+   * EVENTS
+   * ========================================================================== */
+  const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener("click", () => {
+      state.tab = btn.dataset.tab;
+      renderAll();
+    });
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const next = tabBtns[(idx + 1) % tabBtns.length];
+        next.focus();
+        state.tab = next.dataset.tab;
+        renderAll();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const prev = tabBtns[(idx - 1 + tabBtns.length) % tabBtns.length];
+        prev.focus();
+        state.tab = prev.dataset.tab;
+        renderAll();
+      }
+    });
+  });
+
+  document.getElementById("zoom-in").addEventListener("click", () => {
+    state.zoom = Math.min(1.6, Math.round((state.zoom + 0.1) * 10) / 10);
+    applyZoom();
+  });
+  document.getElementById("zoom-out").addEventListener("click", () => {
+    state.zoom = Math.max(0.6, Math.round((state.zoom - 0.1) * 10) / 10);
+    applyZoom();
+  });
+  document.getElementById("zoom-fit").addEventListener("click", () => {
+    state.zoom = 1;
+    applyZoom();
+  });
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    state.traceByTab[state.tab] = "all";
+    state.selectedByTab[state.tab] = TABS[state.tab].defaultNode;
+    state.zoom = 1;
+    renderAll();
+  });
+  document.getElementById("btn-export-svg").addEventListener("click", exportCurrentSvg);
+  document.getElementById("btn-print").addEventListener("click", () => window.print());
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
