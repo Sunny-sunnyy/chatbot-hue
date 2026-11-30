@@ -1,7 +1,22 @@
+variable "aws_account_id" {
+  description = "Mã tài khoản AWS 12 chữ số (`aws sts get-caller-identity --query Account --output text`) để khoá đúng tài khoản."
+  type        = string
+
+  validation {
+    condition     = can(regex("^\\d{12}$", var.aws_account_id))
+    error_message = "aws_account_id phải gồm đúng 12 chữ số."
+  }
+}
+
 variable "aws_region" {
   description = "Vùng AWS của hạ tầng (trùng tầng 01 và 03)."
   type        = string
   default     = "ap-southeast-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.aws_region))
+    error_message = "aws_region phải là mã vùng AWS hợp lệ (ví dụ ap-southeast-1)."
+  }
 }
 
 variable "project_name" {
@@ -20,8 +35,8 @@ variable "instance_id" {
   type        = string
 
   validation {
-    condition     = !startswith(var.instance_id, "DIEN-")
-    error_message = "Thay giá trị mẫu DIEN-… bằng output instance_id của tầng 03."
+    condition     = !startswith(var.instance_id, "DIEN-") && can(regex("^i-[0-9a-f]{8,17}$", var.instance_id))
+    error_message = "instance_id phải là mã EC2 hợp lệ từ tầng 03 (dạng i-xxxxxxxx)."
   }
 }
 
@@ -30,8 +45,8 @@ variable "alert_topic_arn" {
   type        = string
 
   validation {
-    condition     = !startswith(var.alert_topic_arn, "DIEN-")
-    error_message = "Thay giá trị mẫu DIEN-… bằng output alert_topic_arn của tầng 01."
+    condition     = !startswith(var.alert_topic_arn, "DIEN-") && can(regex("^arn:aws:sns:[a-z0-9-]+:[0-9]{12}:[A-Za-z0-9_-]+$", var.alert_topic_arn))
+    error_message = "alert_topic_arn phải là ARN chủ đề SNS hợp lệ từ tầng 01."
   }
 }
 
@@ -41,13 +56,13 @@ variable "ssm_parameter_prefix" {
   default     = "/hue-rag/prod"
 
   validation {
-    condition     = startswith(var.ssm_parameter_prefix, "/") && !endswith(var.ssm_parameter_prefix, "/")
-    error_message = "ssm_parameter_prefix phải bắt đầu bằng '/' và không kết thúc bằng '/'."
+    condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.ssm_parameter_prefix))
+    error_message = "ssm_parameter_prefix phải bắt đầu bằng '/', không kết thúc bằng '/' và không chứa khoảng trắng."
   }
 }
 
 variable "log_retention_days" {
-  description = "Số ngày lưu CloudWatch Logs cho /hue-rag/prod/application."
+  description = "Số ngày lưu CloudWatch Logs cho <ssm_parameter_prefix>/application."
   type        = number
   default     = 14
 

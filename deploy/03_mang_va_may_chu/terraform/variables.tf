@@ -1,7 +1,22 @@
+variable "aws_account_id" {
+  description = "Mã tài khoản AWS 12 chữ số (`aws sts get-caller-identity --query Account --output text`) để khoá đúng tài khoản."
+  type        = string
+
+  validation {
+    condition     = can(regex("^\\d{12}$", var.aws_account_id))
+    error_message = "aws_account_id phải gồm đúng 12 chữ số."
+  }
+}
+
 variable "aws_region" {
   description = "Vùng AWS dựng máy chủ. Phải trùng vùng với tầng 01 và tầng 04."
   type        = string
   default     = "ap-southeast-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.aws_region))
+    error_message = "aws_region phải là mã vùng AWS hợp lệ (ví dụ ap-southeast-1)."
+  }
 }
 
 variable "project_name" {
@@ -21,8 +36,8 @@ variable "instance_type" {
   default     = "t3a.medium"
 
   validation {
-    condition     = !can(regex("^[a-z]+[0-9]+g", var.instance_type))
-    error_message = "Không dùng họ ARM (t4g…): ảnh Docker dựng cho linux/amd64."
+    condition     = !can(regex("^[a-z]+[0-9]+g", var.instance_type)) && can(regex("^[a-z0-9]+\\.[a-z0-9]+$", var.instance_type))
+    error_message = "instance_type phải là loại EC2 x86_64 hợp lệ (không dùng họ ARM t4g…)."
   }
 }
 
@@ -53,8 +68,8 @@ variable "instance_profile_name" {
   type        = string
 
   validation {
-    condition     = !startswith(var.instance_profile_name, "DIEN-")
-    error_message = "Thay giá trị mẫu DIEN-… bằng output instance_profile_name của tầng 01."
+    condition     = !startswith(var.instance_profile_name, "DIEN-") && can(regex("^[A-Za-z0-9+=,.@_-]{1,128}$", var.instance_profile_name))
+    error_message = "instance_profile_name phải là tên IAM Instance Profile hợp lệ từ tầng 01 (không chứa ký tự shell)."
   }
 }
 
@@ -63,8 +78,8 @@ variable "artifact_bucket_name" {
   type        = string
 
   validation {
-    condition     = !startswith(var.artifact_bucket_name, "DIEN-")
-    error_message = "Thay giá trị mẫu DIEN-… bằng output artifact_bucket_name của tầng 01."
+    condition     = !startswith(var.artifact_bucket_name, "DIEN-") && can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.artifact_bucket_name))
+    error_message = "artifact_bucket_name phải là tên bucket S3 hợp lệ từ tầng 01 (chữ thường, số, dấu chấm, gạch ngang)."
   }
 }
 
@@ -73,8 +88,8 @@ variable "ecr_repository_url" {
   type        = string
 
   validation {
-    condition     = !startswith(var.ecr_repository_url, "DIEN-")
-    error_message = "Thay giá trị mẫu DIEN-… bằng output ecr_repository_url của tầng 01."
+    condition     = !startswith(var.ecr_repository_url, "DIEN-") && can(regex("^[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/[a-z0-9._/-]+$", var.ecr_repository_url))
+    error_message = "ecr_repository_url phải đúng dạng <account>.dkr.ecr.<region>.amazonaws.com/<repo> từ tầng 01."
   }
 }
 
@@ -84,8 +99,8 @@ variable "ssm_parameter_prefix" {
   default     = "/hue-rag/prod"
 
   validation {
-    condition     = startswith(var.ssm_parameter_prefix, "/") && !endswith(var.ssm_parameter_prefix, "/")
-    error_message = "ssm_parameter_prefix phải bắt đầu bằng '/' và không kết thúc bằng '/'."
+    condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.ssm_parameter_prefix))
+    error_message = "ssm_parameter_prefix phải bắt đầu bằng '/', không kết thúc bằng '/' và không chứa khoảng trắng hay ký tự shell."
   }
 }
 
@@ -101,7 +116,7 @@ variable "auto_stop_schedule" {
   default     = "cron(30 23 * * ? *)"
 
   validation {
-    condition     = can(regex("^(cron|rate)\\(.+\\)$", var.auto_stop_schedule))
-    error_message = "auto_stop_schedule phải theo dạng cron(...) hoặc rate(...)."
+    condition     = can(regex("^(cron|rate)\\([A-Za-z0-9 *,/?#_-]+\\)$", var.auto_stop_schedule))
+    error_message = "auto_stop_schedule phải theo dạng cron(...) hoặc rate(...), không chứa ký tự shell."
   }
 }

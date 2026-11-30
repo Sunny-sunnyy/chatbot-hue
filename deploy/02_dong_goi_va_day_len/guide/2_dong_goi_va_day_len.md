@@ -11,7 +11,7 @@
 1. Đối chiếu đủ `11` file dữ liệu riêng tư trong `data/` khớp với `settings.yaml` của commit phát hành (`origin/main`).
 2. Dựng ảnh Docker chuẩn `linux/amd64` mang tên `hue-rag-app:<sha>` từ **đúng 1 commit** sạch, tích hợp sẵn mô hình nhúng `intfloat/multilingual-e5-small` offline và giao diện `frontend/dist`.
 3. Chạy thử trọn gói 3 hộp (`qdrant` + `app` + `caddy`) ngay trên máy local cổng `8880` (`thu_o_may.sh`) bằng khoá OpenAI riêng để chắc chắn ứng dụng trả lời thật được trước khi đưa lên AWS.
-4. Đóng gói bộ vật tư nhẹ (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/`, `SHA256SUMS`) bằng `dong_goi.sh` (chế độ `--mode ecr`), rồi đẩy ảnh lên **Amazon ECR Private** và đẩy gói nhẹ lên **Amazon S3** bằng `day_ecr.sh`.
+4. Đóng gói bộ vật tư sạch (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, và `SHA256SUMS`) vào thư mục rỗng bằng `dong_goi.sh` (chế độ `--mode ecr`), rồi đẩy ảnh lên **Amazon ECR Private** và tải đúng các file trong bảng kê `SHA256SUMS` lên **Amazon S3** bằng `day_ecr.sh`.
 
 ### Chi phí
 - **AWS:** lưu ảnh trên ECR (`$0,10/GB-tháng`, ảnh `~3,6 GB` ≈ `$0,36/tháng`) và lưu `qdrant.snapshot` trên S3 (`$0,025/GB-tháng`, `~80 MB` ≈ vài xu/tháng). Đẩy/kéo cùng vùng `ap-southeast-1` không mất phí băng thông vào.
@@ -28,14 +28,19 @@
 
 ## 2. Đầu vào cần chép từ bước trước
 
-Lấy từ `deploy/01_nen_tang_va_bi_mat/terraform/` (Guide 1):
+Nạp lại từ `~/.hue_rag_01_outputs.env` (hoặc lấy trực tiếp từ `deploy/01_nen_tang_va_bi_mat/terraform/` ở Guide 1):
 
 ```bash
 export AWS_PROFILE=hue-rag-deploy
 export AWS_REGION=ap-southeast-1
-cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
-THUNG=$(terraform output -raw artifact_bucket_name)
-ECR_URL=$(terraform output -raw ecr_repository_url)
+export AWS_DEFAULT_REGION=ap-southeast-1
+if [ -f "$HOME/.hue_rag_01_outputs.env" ]; then
+  set -a; . "$HOME/.hue_rag_01_outputs.env"; set +a
+else
+  cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
+  THUNG=$(terraform output -raw artifact_bucket_name)
+  ECR_URL=$(terraform output -raw ecr_repository_url)
+fi
 echo "THUNG=$THUNG"
 echo "ECR_URL=$ECR_URL"
 ```
@@ -56,7 +61,7 @@ uv run --project backend --no-sync python deploy/02_dong_goi_va_day_len/docker/d
   --ref origin/main --du-lieu /home/minhhieu/hue_rag/data --chi-kiem
 ```
 
-- *Vì sao:* ảnh Docker của `hue_rag` phải mang theo các file bảng dữ liệu riêng từ `data/` (`9` file bảng cấu hình trong `settings.yaml` + `2` file bản ghi chỉ mục). Lệnh `--chi-kiem` kiểm tra đủ `11/11` file tồn tại và khớp mã băm trước khi mất vài phút build Docker.
+- *Vì sao:* ảnh Docker của `hue_rag` phải mang theo các file bảng dữ liệu riêng từ `data/` (`9` file bảng cấu hình trong `settings.yaml` + `2` file bản ghi chỉ mục). Lệnh `--chi-kiem` chỉ đọc nhanh `settings.yaml` của `origin/main` để kiểm tra đủ file bảng trên máy và đếm số file `.json` ứng viên trong `data/full_corpus_builds/`; phần đối chiếu mã băm `sha256` từng bài kho và `full_corpus_sparse_state.json` với chỉ mục sẽ chạy thực sự ở Bước 2 (`dung_anh.sh`).
 - **Kỳ vọng:** mọi dòng đều kết thúc bằng `có`, dòng cuối ghi `thiếu 0`. Nếu có dòng `THIẾU` → dừng ngay.
 
 ### Bước 2 — Dựng ảnh Docker `linux/amd64` từ commit `origin/main`
@@ -66,11 +71,11 @@ cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/dung_anh.sh origin/main
 ```
 
-- *Vì sao:* script tạo thư mục ngữ cảnh tạm `/tmp/hue_ngu_canh.*`, build ảnh nền `x86_64` (`linux/amd64`, khớp máy EC2 `t3a`), kiểm tra `0` file cấm (`*sealed*`, `.env`, `/rieng/`, `_source-dumps`, `/evaluation/`), kiểm tra đủ `269` bài kho, kiểm tra `e5-small` và `tiktoken` nạp offline được khi ngắt mạng (`--network none`), rồi tự xoá thư mục tạm.
-- **Ghi lại mã `<sha>` 7 ký tự** in ở dòng cuối (ví dụ `f62cd51`). Đặt thành biến để các bước sau không gõ nhầm:
+- *Vì sao:* script tạo thư mục ngữ cảnh tạm `/tmp/hue_ngu_canh.*`, đối chiếu băm `269` bài kho với bản ghi dựng, build ảnh nền `x86_64` (`linux/amd64`, khớp máy EC2 `t3a`), kiểm tra `0` file cấm (`*sealed*`, `.env`, `/rieng/`, `_source-dumps`, `/evaluation/`), kiểm tra trong container không mạng (`--network none`) import được các thư viện native (`PIL`, `tiktoken`, `pptx`, `torch`), nạp và encode thử 1 câu bằng `e5-small` và tạo file `.pptx` tối thiểu trong `/tmp`, rồi tự xoá thư mục tạm.
+- **Lấy đúng mã `<sha>` 7 ký tự** vừa build (khớp dòng cuối `dung_anh.sh` in ra) vào biến `SHA`:
 
 ```bash
-SHA=<7-ky-tu-sha-vua-in>
+SHA=$(git -C /home/minhhieu/hue_rag rev-parse --short=7 origin/main)
 echo "SHA=$SHA"
 ```
 
@@ -106,23 +111,23 @@ deploy/02_dong_goi_va_day_len/docker/thu_o_may.sh don
 rm -f ~/hue_khoa_thu.env
 ```
 
-### Bước 5 — Đóng gói bộ vật tư nhẹ cho chế độ ECR (`--mode ecr`)
+### Bước 5 — Đóng gói bộ vật tư nhẹ vào thư mục rỗng cho chế độ ECR (`--mode ecr`)
 
 ```bash
 cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr
 ```
 
-- *Vì sao:* xuất ra thư mục `~/hue_goi_<sha>/` gồm `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, thư mục `cau_hinh/` (đã ghi sẵn `provider: openai`, ép tắt `so_tay: false`, `ho_so_chu_de: false`, `slide_designer_cfg.use_llm: false` để bảo vệ RAM `2 GiB` và chi phí OpenAI), và `SHA256SUMS`. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
+- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, `assistant.so_tay: false`, `assistant.ho_so_chu_de: false`, `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
 
-### Bước 6 — Đẩy ảnh Docker lên ECR Private & đẩy gói nhẹ lên S3
+### Bước 6 — Đẩy ảnh Docker lên ECR Private & đẩy đúng bảng kê lên S3
 
 ```bash
 cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/day_ecr.sh "$SHA" "$ECR_URL" "$THUNG"
 ```
 
-- *Vì sao:* script kiểm lại `sha256sum -c SHA256SUMS`, đăng nhập ECR bằng profile `hue-rag-deploy`, đẩy `${ECR_URL}:${SHA}`, chờ đọc kết quả quét lỗ hổng `scan_on_push`, và đồng bộ thư mục `~/hue_goi_<sha>/` lên `s3://${THUNG}/${SHA}/`.
+- *Vì sao:* script kiểm lại `sha256sum -c SHA256SUMS`, đăng nhập ECR bằng profile `hue-rag-deploy`, đẩy `${ECR_URL}:${SHA}`, lấy đúng `imageDigest` và đọc kết quả quét lỗ hổng qua `aws ecr describe-image-scan-findings` (không nuốt lỗi chờ quét), rồi tải đúng từng file có trong `SHA256SUMS` (cộng `SHA256SUMS`, dùng `--no-follow-symlinks`) lên `s3://${THUNG}/${SHA}/`.
 
 ---
 
@@ -138,7 +143,7 @@ deploy/02_dong_goi_va_day_len/docker/day_ecr.sh "$SHA" "$ECR_URL" "$THUNG"
   `chế độ: ecr · model viết của gói: openai — máy đích kéo bí mật từ SSM bằng keo_bi_mat_ssm.sh`
   `XONG: /home/<user>/hue_goi_<sha> ...`
 - Cuối Bước 6 (`day_ecr.sh`):
-  In ra `==> ECR Digest: sha256:...`, `==> Scan status: COMPLETE ...`, danh sách `7` mục trên S3 (`Caddyfile`, `SHA256SUMS`, `cau_hinh/`, `compose.yml`, `keo_bi_mat_ssm.sh`, `nap_chi_muc.sh`, `qdrant.snapshot`), và dòng cuối:
+  In ra `==> ECR Digest: sha256:...`, trạng thái quét từ `describe-image-scan-findings` (`COMPLETE` + bảng đếm mức độ lỗ hổng), danh sách đủ `8` tệp trên S3 (`Caddyfile`, `SHA256SUMS`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, `compose.yml`, `keo_bi_mat_ssm.sh`, `nap_chi_muc.sh`, `qdrant.snapshot`), và dòng cuối:
   `XONG: ảnh <ECR_URL>:<sha> (sha256:...) và gói nhẹ s3://<THUNG>/<sha>/ đã sẵn sàng.`
 
 ---
@@ -146,19 +151,29 @@ deploy/02_dong_goi_va_day_len/docker/day_ecr.sh "$SHA" "$ECR_URL" "$THUNG"
 ## 5. Lệnh tự kiểm tra PASS / FAIL
 
 ```bash
-export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1
+export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 
 # 1. Xác nhận mã băm gói ở máy khớp 100% (PASS khi mọi dòng đều OK)
 ( cd "$HOME/hue_goi_$SHA" && sha256sum -c SHA256SUMS )
 
-# 2. Xác nhận cấu hình gói đã đặt provider: openai và tắt tính năng tốn RAM/chi phí
-grep -nE '^\s*(provider|so_tay|ho_so_chu_de|use_llm):' "$HOME/hue_goi_$SHA/cau_hinh/settings.yaml"
+# 2. Xác nhận cấu hình gói đặt đúng provider: openai và tắt tính năng tốn RAM/chi phí
+uv run --project /home/minhhieu/hue_rag/backend --no-sync python -c '
+import yaml
+d = yaml.safe_load(open("'"$HOME/hue_goi_$SHA/cau_hinh/settings.yaml"'", encoding="utf-8"))
+print("provider:", d["full_corpus_generation"]["provider"],
+      "| so_tay:", d["assistant"]["so_tay"],
+      "| ho_so_chu_de:", d["assistant"]["ho_so_chu_de"],
+      "| slide_use_llm:", d["slide_designer_cfg"]["use_llm"])
+'
 
-# 3. Xác nhận ảnh có mặt trên Amazon ECR Private (PASS khi in ra tag đúng $SHA)
-aws ecr describe-images --repository-name hue-rag-app --image-ids "imageTag=$SHA" \
-  --query 'imageDetails[0].[imageTags[0],imageSizeInBytes,imageScanStatus.status]' --output text
+# 3. Lấy digest ảnh trên ECR và kiểm tra kết quả quét lỗ hổng theo describe-image-scan-findings
+DIGEST=$(aws ecr describe-images --repository-name hue-rag-app --image-ids "imageTag=$SHA" \
+  --query 'imageDetails[0].imageDigest' --output text)
+echo "DIGEST=$DIGEST"
+aws ecr describe-image-scan-findings --repository-name hue-rag-app --image-id "imageDigest=$DIGEST" \
+  --query '[imageScanStatus.status,imageScanFindings.findingSeverityCounts]' --output json
 
-# 4. Xác nhận gói nhẹ đủ file trên S3 (PASS khi liệt kê đủ các file trong s3://$THUNG/$SHA/)
+# 4. Xác nhận gói nhẹ đủ 8 tệp khớp bảng kê trên S3
 aws s3 ls "s3://$THUNG/$SHA/" --recursive --human-readable
 ```
 
@@ -174,8 +189,9 @@ aws s3 ls "s3://$THUNG/$SHA/" --recursive --human-readable
 | `dung_anh.sh` dừng vì *"kho lệch băm với chỉ mục"* | Kho ở commit mới hơn bản chụp chỉ mục Qdrant `6335` đang chạy | Cập nhật lại chỉ mục Qdrant local rồi mới chạy `dung_anh.sh`. |
 | `thu_o_may.sh len` báo `RAM khả dụng dưới 4 GB` | Máy WSL đang mở quá nhiều tiến trình nặng | Tắt bớt ứng dụng / container khác rồi chạy lại. |
 | `thu_o_may.sh len` xanh nhưng hỏi câu thật ra `"Không thể tạo câu trả lời vào lúc này."` | Sai khoá OpenAI trong `~/hue_khoa_thu.env`, khoá bị thu hồi, hoặc hết số dư ("xanh giả") | Kiểm tra lại project `hue-rag-deploy` trên trang OpenAI → sửa `~/hue_khoa_thu.env` → `thu_o_may.sh don` rồi `len` lại. |
-| `day_ecr.sh` báo `ImageTagAlreadyExistsException` khi đẩy cùng `<sha>` | Repo ECR cấu hình `IMMUTABLE` không cho ghi đè cùng tag | Đây là cơ chế an toàn chống ghi đè nhầm; nếu đã sửa code thì commit mới sẽ có `<sha>` mới, hoặc giữ nguyên nếu ảnh `<sha>` đó đã đẩy thành công trước đó. |
-| Cần chuyển gói ngoại tuyến không qua ECR *(tuỳ chọn)* | Mạng máy chủ không kéo được ECR hoặc muốn lưu file nén dự phòng | Chạy `dong_goi.sh "$SHA" openai --mode tar` để tạo thêm `app_<sha>.tar.gz` rồi đẩy lên S3. |
+| `day_ecr.sh` báo `ImageTagAlreadyExistsException` khi đẩy cùng `<sha>` | Repo ECR cấu hình `IMMUTABLE` không cho ghi đè cùng tag | Đây là cơ chế an toàn chống ghi đè nhầm; nếu đã sửa code thì commit mới sẽ có `<sha>` mới, hoặc nếu ảnh `<sha>` đó vừa đẩy xong thì tiếp tục phần tải S3 bên dưới. |
+| Đẩy ảnh ECR xong nhưng tải gói lên S3 bị lỗi mạng / ngắt giữa chừng | Mạng gián đoạn sau bước `docker push` | **Không cần build lại** và không đổi tag: kiểm tra digest ảnh trên ECR bằng `aws ecr describe-images --repository-name hue-rag-app --image-ids "imageTag=$SHA" --query 'imageDetails[0].imageDigest'`, chạy lại `( cd "$HOME/hue_goi_$SHA" && sha256sum -c SHA256SUMS )`, rồi tải lại đúng các file trong bảng kê lên `s3://$THUNG/$SHA/` (chạy lại `day_ecr.sh` hoặc vòng `aws s3 cp --no-follow-symlinks` từng file trong `SHA256SUMS` + `SHA256SUMS`) và chạy mục 5 kiểm đủ 8 tệp. |
+| Cần chuyển gói ngoại tuyến không qua ECR *(tuỳ chọn dự phòng)* | Mạng máy chủ không kéo được ECR hoặc muốn lưu file nén dự phòng | Chạy `rm -rf "$HOME/hue_goi_$SHA"` rồi `dong_goi.sh "$SHA" openai --mode tar` để tạo thêm `app_${SHA}.tar.gz` trong `SHA256SUMS` và tải lên `s3://$THUNG/$SHA/`. Khi nạp trên EC2 (Guide 4): chạy `sha256sum -c SHA256SUMS`, nạp ảnh bằng `gunzip -c app_${SHA}.tar.gz \| docker load`, và đặt `HUE_IMAGE=hue-rag-app:${SHA}` trong `/srv/hue/hue.env` thay vì URL ECR (các bước `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `compose.yml` giữ nguyên). |
 
 ### Lệnh dọn dẹp / Huỷ riêng khâu này
 *(Giữ lại gói hiện tại và gói liền trước để dùng cho bước 4 và tính năng lùi bản trong 30 giây ở Guide 6. Chỉ xoá các bản cũ hơn hoặc file khoá thử.)*

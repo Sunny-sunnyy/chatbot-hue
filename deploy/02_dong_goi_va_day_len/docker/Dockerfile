@@ -21,8 +21,11 @@ ENV UV_LINK_MODE=copy HF_HOME=/app/hf TIKTOKEN_CACHE_DIR=/app/tiktoken PYTHONUNB
 # Phụ thuộc theo uv.lock, riêng torch lấy bản CPU: uv.lock khoá torch nguồn PyPI (bản Linux kéo theo gói CUDA vài GB) ⇒ bỏ dòng nvidia-* / cuda-* /
 # triton rồi cài với `--torch-backend cpu`. `--no-cache`: cache uv ~1,9 GB trùng .venv sẽ nằm lại trong ảnh (đo 10/11: 6,12 ⇒ 3,57 GB).
 COPY pyproject.toml uv.lock ./
-RUN uv export --frozen --no-dev --no-hashes --no-emit-project | grep -vE '^(nvidia-|cuda-|triton)' > /tmp/req.txt \
- && uv venv /app/.venv && uv pip install --no-cache --python /app/.venv --torch-backend cpu -r /tmp/req.txt
+RUN uv export --frozen --no-dev --no-hashes --no-emit-project -o /tmp/req.all.txt \
+ && grep -vE '^(nvidia-|cuda-|triton)' /tmp/req.all.txt > /tmp/req.txt \
+ && rm -f /tmp/req.all.txt \
+ && uv venv /app/.venv && uv pip install --no-cache --python /app/.venv --torch-backend cpu -r /tmp/req.txt \
+ && rm -f /tmp/req.txt
 ENV PATH=/app/.venv/bin:$PATH
 
 # Model nhúng e5-small đúng revision runtime kiểm (`backend/embedding/full_corpus.py`) + bảng mã đếm token, tải LÚC BUILD ⇒ lúc chạy không cần mạng
@@ -57,4 +60,4 @@ EXPOSE 8000
 # `--forwarded-allow-ips '*'`: app không mở cổng ra máy, chỉ Caddy (hộp khác cùng mạng compose) gọi tới; cần để giới hạn lượt đếm theo địa chỉ thật.
 # `--no-access-log`: nhật ký truy cập của uvicorn in địa chỉ IP người gọi ra log Docker; số đo từng lượt đã có ở log của app, không có IP.
 # compose.yml chạy cùng lệnh này sau khi chờ Qdrant — sửa ở đây thì sửa cả ở đó.
-CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--timeout-graceful-shutdown", "15"]
+CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--timeout-graceful-shutdown", "15", "--timeout-keep-alive", "75"]

@@ -1,6 +1,6 @@
 # Kiến trúc Deploy AWS `01 → 05`, Chọn Công nghệ & Dự toán Chi phí (`hue_rag`)
 
-- **Cập nhật:** `29/11/2026` (mốc tra cứu giá & đặc tính dịch vụ: `11/2026`, vùng Singapore `ap-southeast-1`)
+- **Cập nhật:** `30/11/2026` (mốc tra cứu giá & đặc tính dịch vụ: `11/2026`, vùng Singapore `ap-southeast-1`)
 - **Trạng thái:** tài liệu thiết kế & giải thích kiến trúc cho bộ `deploy/` mới (`01 → 05`). Nhóm agent chưa tạo tài nguyên AWS nào; người triển khai tự chạy lệnh theo từng guide từ `01` đến `05`.
 - **Đối tượng đọc:** chủ dự án (mới làm quen DevOps/MLOps/LLMOps/AIOps) và giảng viên chấm đồ án tốt nghiệp.
 
@@ -48,8 +48,8 @@ Mọi lựa chọn hạ tầng AWS trong bộ `deploy/` đều xuất phát từ
    - **Phát chữ liên tục qua SSE:** một lượt chat nhiều ý hoặc lập lịch có thể giữ kết nối mở vài chục giây; proxy phía trước không được cắt sớm ở ngưỡng 30s/120s và không được gom bộ đệm nén.
    - **Trạng thái phiên nằm trong RAM của đúng `1` tiến trình FastAPI (`--workers = 1`):** lịch sử hội thoại (`30` phút), `CanonicalItinerary` đang chỉnh sửa, phiên bản lịch `lich_rev`, và bộ đếm giới hạn lượt nằm trong bộ nhớ tiến trình. Nếu chạy nhiều worker hoặc tách serverless không trạng thái (Lambda) mà chưa chuyển toàn bộ trạng thái ra Redis/DynamoDB, tính năng hỏi nối tiếp và sửa lịch sẽ hỏng ngay.
 6. **Bối cảnh ngân sách & lịch trình của chủ dự án:**
-   - Tài khoản AWS mới có **`$100 USD` tín dụng** (dự phòng nâng được `140–160 USD` nếu cần, nhưng cấu hình này chỉ tiêu hết **khoảng 2/3 gói `$100`**).
-   - Thời gian mở liên tục 24/7 dự kiến **tối đa ~45 ngày (`01/12/2026 → bảo vệ 12/01/2027`)**, ưu tiên trang luôn sẵn sàng cho giảng viên chấm điểm, dễ thao tác từng bước, và phá sạch 100% sau khi bảo vệ xong.
+   - Tài khoản AWS mới thuộc **gói trả phí (`Paid plan`)** với **`$100 USD` tín dụng** (dự phòng nâng được `140–160 USD` nếu cần, nhưng cấu hình này chỉ tiêu hết **khoảng 2/3 gói `$100`**).
+   - Thời gian mở liên tục 24/7 dự kiến **tối đa ~45 ngày (`01/12/2026 → bảo vệ 12/01/2027`)**, ưu tiên trang luôn sẵn sàng cho giảng viên chấm điểm, mặc định bật 1 mật khẩu chung bảo vệ toàn bộ cửa vào web (kèm hướng dẫn ~1 phút mở tự do sát ngày demo), dễ thao tác từng bước, và phá sạch 100% sau khi bảo vệ xong.
 
 ---
 
@@ -86,11 +86,11 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
 
 | Khối | Thư mục | Loại | Vai trò & Trạng thái chi phí |
 |---|---|---|---|
-| **01** | `01_nen_tang_va_bi_mat/` | Terraform (State 1) + IAM | Dựng 1 lần gần `$0`: IAM policy hẹp, S3 bucket snapshot, ECR Private repo, SNS topic + AWS Budgets, và nơi người dùng tự nạp 3 tham số SSM (`SecureString`). |
-| **02** | `02_dong_goi_va_day_len/` | Docker + Script local | Build ảnh `linux/amd64` sạch từ đúng 1 commit trên máy local, test trọn gói (`thu_o_may.sh`), đẩy ảnh lên ECR Private, chụp `qdrant.snapshot` + kiểm băm đẩy lên S3. |
+| **01** | `01_nen_tang_va_bi_mat/` | Terraform (State 1) + IAM | Dựng 1 lần gần `$0`: tách quyền bootstrap & vận hành IAM, khoá đúng `aws_account_id`, S3 bucket snapshot, ECR Private repo, SNS topic + AWS Budgets, và nơi người dùng tự nạp 3 tham số SSM (`SecureString`). |
+| **02** | `02_dong_goi_va_day_len/` | Docker + Script local | Build ảnh `linux/amd64` sạch từ đúng 1 commit trên máy local, test trọn gói (`thu_o_may.sh`), đóng gói vào thư mục sạch kèm manifest, đẩy ảnh lên ECR Private (kiểm quét `describe-image-scan-findings`), chụp `qdrant.snapshot` + kiểm băm đẩy lên S3. |
 | **03** | `03_mang_va_may_chu/` | Terraform (State 2) | **Bắt đầu tính tiền giờ EC2 + IP tĩnh + EBS:** VPC, Subnet, Security Group, Elastic IP, EC2 `t3a.medium`/`t3a.large`, SSM Session Manager, và lịch tự dừng ban đêm EventBridge Scheduler (tắt/bật qua công tắc). |
-| **04** | `04_giam_sat_va_quan_sat/` | Terraform (State 3) | Lớp quan sát Production: CloudWatch Log Group (`/hue-rag/prod/application`), Metric Filters rút số đo từ `chat_metrics`, CloudWatch Dashboard (`hue-rag-overview`), Alarms (EC2 status, RAM, Disk, lỗi app) nối tới SNS của tầng `01`. |
-| **05** | `05_van_hanh_va_pha_sach/` | Hướng dẫn + Script kiểm sạch | Dừng/bật máy, đổi `t3a.medium` ↔ `t3a.large`, nâng cấp/lùi bản qua ECR trong 30 giây, khoá mật khẩu Caddy, và **phá sạch theo thứ tự ngược bắt buộc `04 → 03 → rỗng S3 & ECR → 01`**. |
+| **04** | `04_giam_sat_va_quan_sat/` | Terraform (State 3) | Lớp quan sát Production: CloudWatch Log Group (`/hue-rag/prod/application`), 6 Metric Filters rút số đo từ `chat_metrics` (kiểm trước bằng `aws logs test-metric-filter`), CloudWatch Dashboard (`hue-rag-overview` gồm cả `CPUCreditBalance`), 5 Alarms nối tới SNS của tầng `01`. |
+| **05** | `05_van_hanh_va_pha_sach/` | Hướng dẫn + Script kiểm sạch | Dừng/bật máy, đổi `t3a.medium` ↔ `t3a.large`, stage & nâng cấp/lùi bản qua ECR giữ nguyên `/srv/hue/config/auth.caddy`, tắt/bật mật khẩu cửa vào ~1 phút sát ngày demo, và **phá sạch theo thứ tự ngược bắt buộc `04 → 03 → rỗng S3 & ECR → 01`**. |
 
 > **Lý do tách 3 state thay vì dùng `-target` hay Terraform workspaces:**
 > - Tầng `01` giữ thứ bền vững (ECR repo, S3 snapshot, email cảnh báo đã bấm xác nhận).
@@ -138,16 +138,17 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
 - **Lý do nâng cấp:** Ảnh Docker của `hue_rag` chứa 11 file bảng dữ liệu riêng tư nên không được đẩy lên Docker Hub công khai; dùng ECR Private vừa bảo mật vừa chuyên nghiệp chuẩn Production (`docker pull` nhanh, đổi bản/lùi bản bằng tag SHA trong ~30 giây, không phải giữ file `.tar.gz` cồng kềnh).
 
 ### Khâu 6 — Quản lý bí mật & Khoá API
-- **Chọn:** **AWS Systems Manager (SSM) Parameter Store (`SecureString`, cấp Standard — MIỄN PHÍ `$0`)** lưu `/hue-rag/prod/OPENAI_API_KEY`, `/hue-rag/prod/SERPER_API_KEY`, `/hue-rag/prod/HUE_KHOA_THEO_DOI`. Người triển khai nạp tay qua AWS CLI sau khi chạy tầng `01`; máy EC2 tự tải về file `hue.khoa.env` (quyền `600`) lúc bật nhờ IAM Role — **không lưu bí mật trong code, trong ảnh Docker, hay trong `terraform.tfstate`**.
+- **Chọn:** **AWS Systems Manager (SSM) Parameter Store (`SecureString`, cấp Standard — MIỄN PHÍ `$0`)** lưu `/hue-rag/prod/OPENAI_API_KEY`, `/hue-rag/prod/SERPER_API_KEY`, `/hue-rag/prod/HUE_KHOA_THEO_DOI`. Người triển khai nạp tay qua AWS CLI sau khi chạy tầng `01`; ở Guide 4 bạn chạy `keo_bi_mat_ssm.sh` trên máy EC2 để kéo về `/srv/hue/hue.khoa.env` (quyền `600`) bằng IAM Role của EC2 — **không lưu bí mật trong code, trong ảnh Docker, trong `user_data`, hay trong `terraform.tfstate`**.
 - **Đối chiếu & loại:** **AWS Secrets Manager** (`$0,40/bí mật/tháng` + phí API; thế mạnh là tự động xoay mật khẩu cơ sở dữ liệu RDS — tính năng mà khoá API OpenAI không dùng được). Với `3` bí mật, SSM Parameter Store tiết kiệm `~$1,20/tháng` và giữ chi phí tầng `01` ở mức `$0`.
 
 ### Khâu 7 — Mạng, HTTPS, Proxy cửa vào & Tài nguyên tĩnh
 - **Chọn:** VPC + 1 Public Subnet + Security Group (chỉ mở `80/443`, cấm `22`) + Elastic IP + SSM Session Manager + **Caddy `2.11.7`**.
 - **Vì sao dùng Caddy thay Nginx + Certbot hay S3 + CloudFront:**
-  1. **Tự động xin & gia hạn chứng chỉ HTTPS (Let's Encrypt)** mà không cần cài thêm cronjob Certbot; tên trang dùng `<ip-gach-ngang>.sslip.io` khi chưa mua tên miền riêng (lưu ý giới hạn 5 chứng chỉ/tuần cùng tên miền nếu dựng/phá liên tục với tên miền riêng).
+  1. **Tự động xin & gia hạn chứng chỉ HTTPS (Let's Encrypt / ACME)** mà không cần cài thêm cronjob Certbot; tên trang dùng `<ip-gach-ngang>.sslip.io` khi chưa mua tên miền riêng (lưu ý giới hạn 5 chứng chỉ/tuần cùng tên miền nếu dựng/phá liên tục với tên miền riêng hoặc giới hạn dùng chung của `sslip.io`).
   2. **Hỗ trợ sẵn HTTP/3 (QUIC) qua UDP `443`**, giảm nghẽn khi trình duyệt tải đồng thời CSS/JS/ảnh bản đồ và giữ kết nối SSE chat.
-  3. **Nén thông minh + không đệm SSE:** Caddy bật `encode zstd gzip` cho trang/JS/CSS nhưng loại trừ `@nen not path /api/chat/stream /api/so_tay /api/ho_so` và đặt `flush_interval -1` ở `reverse_proxy` — đảm bảo chữ stream ra trình duyệt từng nhịp ngay lập tức.
-  4. **Không tách S3 + CloudFront** cho `17 MB` giao diện lúc này để tránh phát sinh lỗi CORS, cấu hình 2 tên miền và bước xoá cache CloudFront mỗi lần cập nhật giao diện trước ngày bảo vệ.
+  3. **Nén thông minh + không đệm SSE + đồng bộ keepalive:** Caddy bật `encode zstd gzip` cho trang/JS/CSS nhưng loại trừ `@nen not path /api/chat/stream /api/so_tay /api/ho_so`, đặt `flush_interval -1` ở `reverse_proxy`, và giữ kết nối tới upstream `keepalive 60s` (thấp hơn `--timeout-keep-alive 75` của Uvicorn để tránh lỗi `502` khi tái dùng kết nối).
+  4. **Mặc định bật mật khẩu cửa vào ngoài gói nâng cấp:** Caddy đọc tệp `/etc/caddy/auth.caddy` gắn từ `/srv/hue/config/auth.caddy` (`chmod 600`) trên host EC2 để bảo vệ toàn bộ trang web bằng 1 mật khẩu chung (`basic_auth`), kèm `Cache-Control: private` cho tài nguyên tĩnh sau cửa khoá. Vì tệp nằm tách riêng khỏi thư mục gói, nâng cấp/lùi bản không làm mất mật khẩu, và sát ngày demo bạn chỉ mất ~1 phút để gỡ khoá mở tự do hoặc bật lại.
+  5. **Không tách S3 + CloudFront** cho `17 MB` giao diện lúc này để tránh phát sinh lỗi CORS, cấu hình 2 tên miền và bước xoá cache CloudFront mỗi lần cập nhật giao diện trước ngày bảo vệ.
 
 ### Khâu 8 — Giám sát, Quan sát (`Observability`) & An toàn chi phí
 | Công cụ | Chi phí (`ap-southeast-1`, 11/2026) | Lý do chọn / loại |
@@ -162,7 +163,7 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
 
 1. **Tối ưu tốc độ cảm nhận của người dùng:**
    - Giữ Qdrant ngay trên cùng máy EC2 (`< 10 ms`) vì mỗi tin nhiều ý gọi tìm kiếm `3–6` vòng.
-   - Caddy nén `zstd`/`gzip` cho tài nguyên tĩnh (`Cache-Control: immutable` 1 năm cho `/static/assets/*` có hash, 1 ngày cho `/static/anh/*`), mở HTTP/3 (UDP `443`), và tắt đệm (`flush_interval -1`) + tắt nén cho SSE để giữ TTFT sát bản local.
+   - Caddy nén `zstd`/`gzip` cho tài nguyên tĩnh (`Cache-Control: private, max-age=31536000, immutable` cho `/static/assets/*` có hash, `private, max-age=86400` cho `/static/anh/*`), mở HTTP/3 (UDP `443`), đặt `keepalive 60s` khớp với Uvicorn `--timeout-keep-alive 75`, và tắt đệm (`flush_interval -1`) + tắt nén cho SSE để giữ TTFT sát bản local.
    - Giới hạn song song giải mã ảnh / xuất PPTX bằng `PerLoopSemaphore(2)` trong code để không làm treo vòng lặp SSE khi nhiều người bấm cùng lúc.
 2. **Tối ưu chi phí trong trần `$100 USD`:**
    - SSM Parameter Store Standard (`$0`), CloudWatch nằm gọn trong Free Tier (`3` dashboard, `< 5 GB` log, `< 10` custom metric/alarm), kéo ảnh ECR cùng vùng (`$0`).
@@ -170,8 +171,8 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
    - Trần lượt theo IP (`HUE_LUOT_MOI_NGAY=50`) và toàn máy (`HUE_LUOT_TONG_MOI_NGAY=500`) đứng chặn trước API OpenAI; phía OpenAI đặt thêm **trần cứng tháng (`Enforce a hard limit`)** và tắt tự nạp tiền.
    - Hỗ trợ EventBridge Scheduler tự dừng máy lúc `23:30` giờ Việt Nam (`auto_stop_enabled = false` mặc định để phục vụ 24/7, bật `true` chỉ bằng 1 biến).
 3. **Tối ưu quan sát mà giữ riêng tư:**
-   - Chỉ đẩy lên CloudWatch các dòng log `/srv/hue/logs/application.log` (chứa `chat_metrics` JSON không chữ người dùng, không IP) vào Log Group `/hue-rag/prod/application` cùng thông số OS (CPU, RAM, Swap, Disk `/`) từ CloudWatch Agent (`cw_agent_config.json` nạp qua `/hue-rag/prod/cloudwatch-agent-config`).
-   - Lưu giữ log `14` ngày (`log_retention_days = 14`), tổng hợp trực tiếp qua `6` Metric Filters (`HueRag/LLMOps`), `5` Alarms nối SNS và Dashboard `hue-rag-overview`.
+   - Chỉ đẩy lên CloudWatch các dòng log `/srv/hue/logs/application.log` (chứa `chat_metrics` JSON không chữ người dùng, không IP) vào Log Group đồng bộ theo biến Terraform (`/hue-rag/prod/application`) cùng thông số OS (CPU, RAM, Swap, Disk `/`) từ CloudWatch Agent (render cấu hình từ `cw_agent_config.json.tftpl` có `timestamp_format` nạp qua `/hue-rag/prod/cloudwatch-agent-config`).
+   - Lưu giữ log `14` ngày (`log_retention_days = 14`), tổng hợp trực tiếp qua `6` Metric Filters (`HueRag/LLMOps`), `5` Alarms nối SNS và Dashboard `hue-rag-overview` (gồm cả `CPUCreditBalance`).
 
 ---
 
@@ -203,5 +204,5 @@ export const TUY_CHON_BAN_DO = { scrollWheelZoom: false, dragging: !L.Browser.mo
 
 và không hiển thị dòng chữ ghi công tác giả/giấy phép trên ảnh bài viết/lịch.
 
-- **Lý do giữ nguyên trên bản deploy AWS này:** theo xác nhận trực tiếp của chủ dự án lúc `20:19 29/11/2026`, bản deploy lên AWS chỉ phục vụ **trình bày đồ án tốt nghiệp với giảng viên**, tuyệt đối **không thương mại hoá và không phát triển công khai đại chúng** (cũng có thể khoá mật khẩu `basic_auth` trên Caddy chỉ cấp cho giảng viên khi chấm).
+- **Lý do giữ nguyên trên bản deploy AWS này:** theo xác nhận trực tiếp của chủ dự án lúc `20:19 29/11/2026`, bản deploy lên AWS chỉ phục vụ **trình bày đồ án tốt nghiệp với giảng viên**, tuyệt đối **không thương mại hoá và không phát triển công khai đại chúng** (mặc định bật mật khẩu cửa vào `/srv/hue/config/auth.caddy` trên Caddy chỉ cấp cho giảng viên khi chấm, và chỉ mở cửa tự do tạm thời sát ngày demo).
 - **Lưu ý khi chuyển sang mở công khai thật sau này:** theo điều khoản sử dụng ô bản đồ của OpenStreetMap, nếu sản phẩm được mở rộng phục vụ công chúng hoặc thương mại, cần bật lại `attributionControl: true` trước khi phát hành công khai.

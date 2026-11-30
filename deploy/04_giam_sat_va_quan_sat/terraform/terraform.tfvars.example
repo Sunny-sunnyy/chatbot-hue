@@ -2,6 +2,7 @@
 #   terraform -chdir=../../03_mang_va_may_chu/terraform output -raw instance_id; echo
 #   terraform -chdir=../../01_nen_tang_va_bi_mat/terraform output -raw alert_topic_arn; echo
 
+aws_account_id  = "DIEN-12-CHU-SO-TAI-KHOAN"
 instance_id     = "DIEN-INSTANCE-ID-TANG-03"
 alert_topic_arn = "DIEN-ARN-CHU-DE-SNS-TANG-01"
 

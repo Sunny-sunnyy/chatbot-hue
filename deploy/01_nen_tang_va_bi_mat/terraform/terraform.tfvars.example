@@ -1,5 +1,6 @@
 # Chép thành `terraform.tfvars` rồi sửa giá trị (KHÔNG commit `terraform.tfvars`).
 
+aws_account_id       = "DIEN-12-CHU-SO-TAI-KHOAN"
 aws_region           = "ap-southeast-1"
 project_name         = "hue-rag"
 alert_email          = "ban@example.com"

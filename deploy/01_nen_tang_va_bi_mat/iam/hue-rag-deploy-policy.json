@@ -38,60 +38,29 @@
       "Resource": "arn:aws:ssm:ap-southeast-1:*:parameter/hue-rag/*"
     },
     {
-      "Sid": "VaiGanMayIAM",
+      "Sid": "DocThongTinVaiVaHoSoMayIAM",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole",
         "iam:GetRole",
-        "iam:UpdateRole",
-        "iam:UpdateRoleDescription",
-        "iam:UpdateAssumeRolePolicy",
-        "iam:DeleteRole",
-        "iam:TagRole",
-        "iam:UntagRole",
+        "iam:GetRolePolicy",
         "iam:ListRoleTags",
         "iam:ListRolePolicies",
         "iam:ListAttachedRolePolicies",
         "iam:ListInstanceProfilesForRole",
-        "iam:PutRolePolicy",
-        "iam:GetRolePolicy",
-        "iam:DeleteRolePolicy",
-        "iam:CreateInstanceProfile",
         "iam:GetInstanceProfile",
-        "iam:DeleteInstanceProfile",
-        "iam:AddRoleToInstanceProfile",
-        "iam:RemoveRoleFromInstanceProfile",
-        "iam:TagInstanceProfile",
-        "iam:UntagInstanceProfile",
         "iam:ListInstanceProfileTags"
       ],
       "Resource": [
-        "arn:aws:iam::*:role/hue-rag-*",
-        "arn:aws:iam::*:instance-profile/hue-rag-*"
+        "arn:aws:iam::*:role/hue-rag-instance-role",
+        "arn:aws:iam::*:role/hue-rag-scheduler-role",
+        "arn:aws:iam::*:instance-profile/hue-rag-instance-profile"
       ]
-    },
-    {
-      "Sid": "GanChinhSachQuanLyChoVai",
-      "Effect": "Allow",
-      "Action": [
-        "iam:AttachRolePolicy",
-        "iam:DetachRolePolicy"
-      ],
-      "Resource": "arn:aws:iam::*:role/hue-rag-*",
-      "Condition": {
-        "ArnEquals": {
-          "iam:PolicyARN": [
-            "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
-            "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
-          ]
-        }
-      }
     },
     {
       "Sid": "GiaoVaiChoEC2",
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::*:role/hue-rag-*",
+      "Resource": "arn:aws:iam::*:role/hue-rag-instance-role",
       "Condition": {
         "StringEquals": {
           "iam:PassedToService": "ec2.amazonaws.com"
@@ -102,7 +71,7 @@
       "Sid": "GiaoVaiChoScheduler",
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::*:role/hue-rag-*",
+      "Resource": "arn:aws:iam::*:role/hue-rag-scheduler-role",
       "Condition": {
         "StringEquals": {
           "iam:PassedToService": "scheduler.amazonaws.com"
@@ -148,7 +117,54 @@
     {
       "Sid": "MayChuMangDiaChiIP",
       "Effect": "Allow",
-      "Action": "ec2:*",
+      "Action": [
+        "ec2:Describe*",
+        "ec2:Get*",
+        "ec2:CreateVpc",
+        "ec2:DeleteVpc",
+        "ec2:ModifyVpcAttribute",
+        "ec2:CreateSubnet",
+        "ec2:DeleteSubnet",
+        "ec2:ModifySubnetAttribute",
+        "ec2:CreateInternetGateway",
+        "ec2:DeleteInternetGateway",
+        "ec2:AttachInternetGateway",
+        "ec2:DetachInternetGateway",
+        "ec2:CreateRouteTable",
+        "ec2:DeleteRouteTable",
+        "ec2:CreateRoute",
+        "ec2:DeleteRoute",
+        "ec2:ReplaceRoute",
+        "ec2:AssociateRouteTable",
+        "ec2:DisassociateRouteTable",
+        "ec2:ReplaceRouteTableAssociation",
+        "ec2:CreateSecurityGroup",
+        "ec2:DeleteSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:AuthorizeSecurityGroupEgress",
+        "ec2:RevokeSecurityGroupEgress",
+        "ec2:UpdateSecurityGroupRuleDescriptionsIngress",
+        "ec2:UpdateSecurityGroupRuleDescriptionsEgress",
+        "ec2:ModifySecurityGroupRules",
+        "ec2:RunInstances",
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:RebootInstances",
+        "ec2:TerminateInstances",
+        "ec2:ModifyInstanceAttribute",
+        "ec2:ModifyInstanceCreditSpecification",
+        "ec2:ModifyInstanceMetadataOptions",
+        "ec2:ModifyVolume",
+        "ec2:AllocateAddress",
+        "ec2:AssociateAddress",
+        "ec2:DisassociateAddress",
+        "ec2:ReleaseAddress",
+        "ec2:ModifyAddressAttribute",
+        "ec2:ResetAddressAttribute",
+        "ec2:CreateTags",
+        "ec2:DeleteTags"
+      ],
       "Resource": "*",
       "Condition": {
         "StringEquals": {
@@ -171,7 +187,6 @@
         "logs:UntagResource",
         "logs:ListTagsForResource",
         "logs:StartQuery",
-        "logs:StopQuery",
         "logs:GetQueryResults",
         "logs:FilterLogEvents",
         "logs:GetLogEvents"
@@ -242,6 +257,7 @@
       "Action": [
         "budgets:ViewBudget",
         "cloudwatch:DescribeAlarms",
+        "cloudwatch:GetMetricData",
         "cloudwatch:GetMetricStatistics",
         "cloudwatch:ListDashboards",
         "cloudwatch:ListMetrics",
@@ -250,6 +266,8 @@
         "iam:ListRoles",
         "logs:DescribeLogGroups",
         "logs:DescribeLogStreams",
+        "logs:StopQuery",
+        "logs:TestMetricFilter",
         "s3:ListAllMyBuckets",
         "scheduler:ListSchedules",
         "ssm:DescribeInstanceInformation",

@@ -24,7 +24,8 @@ Dựng bằng Terraform **18 tài nguyên** nền tảng dùng chung lâu dài v
 - Chỉ bắt đầu phát sinh vài xu/tháng sau bước `02` khi bạn đẩy ảnh Docker lên ECR (`$0,10/GB-tháng`) và `qdrant.snapshot` lên S3 (`$0,025/GB-tháng`).
 
 ### Điều kiện vào
-- Đã hoàn tất **Guide 0**: có profile AWS CLI `hue-rag-deploy` ở vùng `ap-southeast-1`, đã có khoá API OpenAI của project `hue-rag-deploy`.
+- Đã hoàn tất **Guide 0**: tài khoản thuộc gói `Paid plan` (`$100` tín dụng), có profile AWS CLI `hue-rag-deploy` ở vùng `ap-southeast-1`, đã có khoá API OpenAI của project `hue-rag-deploy`.
+- Nhóm `HueRagDeploy` đang được **gắn tạm `HueRagBootstrapIAMAccess`** (để Terraform tạo `hue-rag-instance-role` & `hue-rag-instance-profile`; sẽ gỡ ngay sau Bước 4).
 - Có một địa chỉ email kiểm tra hằng ngày.
 
 ---
@@ -33,7 +34,7 @@ Dựng bằng Terraform **18 tài nguyên** nền tảng dùng chung lâu dài v
 
 | Đầu vào | Lấy từ đâu | Giá trị / Ghi chú |
 |---|---|---|
-| Hồ sơ AWS CLI | Guide 0 Bước 5 | `AWS_PROFILE=hue-rag-deploy`, `AWS_REGION=ap-southeast-1` |
+| Hồ sơ AWS CLI & Account ID | Guide 0 Bước 5–6 | `AWS_PROFILE=hue-rag-deploy`, `AWS_REGION=ap-southeast-1`, `AWS_DEFAULT_REGION=ap-southeast-1`, mã `12` chữ số `aws_account_id` |
 | Email nhận cảnh báo | Cá nhân bạn | Điền vào `alert_email` trong `terraform.tfvars` |
 | Khoá API OpenAI | Guide 0 Bước 7 | Nạp vào `/hue-rag/prod/OPENAI_API_KEY` ở Bước 6 |
 | Khoá Serper & khoá theo dõi *(tuỳ chọn)* | Tài khoản Serper / tự đặt ≥ 16 ký tự | Nạp nếu bật tra web hoặc mở trang `#/theo-doi` |
@@ -42,12 +43,13 @@ Dựng bằng Terraform **18 tài nguyên** nền tảng dùng chung lâu dài v
 
 ## 3. Từng lệnh chạy theo thứ tự (kèm giải thích vì sao)
 
-### Bước 1 — Chọn đúng hồ sơ AWS & vào đúng thư mục tầng `01`
+### Bước 1 — Chọn đúng hồ sơ AWS, kiểm tra tài khoản & vào đúng thư mục tầng `01`
 
 ```bash
 export AWS_PROFILE=hue-rag-deploy
 export AWS_REGION=ap-southeast-1
-aws sts get-caller-identity --query 'Arn' --output text
+export AWS_DEFAULT_REGION=ap-southeast-1
+aws sts get-caller-identity --query '[Account,Arn]' --output text
 cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
 ```
 
@@ -61,9 +63,10 @@ cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
 nano terraform.tfvars
 ```
 
-Trong `nano`, sửa dòng `alert_email` thành email thật của bạn, giữ nguyên các giá trị còn lại (lưu bằng `Ctrl+O`, `Enter`, thoát bằng `Ctrl+X`):
+Trong `nano`, điền đúng `aws_account_id` (mã `12` chữ số từ `aws sts get-caller-identity`, thay thế mẫu `DIEN-12-CHU-SO-TAI-KHOAN`) và `alert_email` thành email thật của bạn, giữ nguyên các giá trị còn lại (lưu bằng `Ctrl+O`, `Enter`, thoát bằng `Ctrl+X`):
 
 ```hcl
+aws_account_id       = "<12-chu-so-tai-khoan-aws-cua-ban>"
 aws_region           = "ap-southeast-1"
 project_name         = "hue-rag"
 alert_email          = "email-that-cua-ban@example.com"
@@ -72,9 +75,10 @@ ecr_retain_count     = 3
 ssm_parameter_prefix = "/hue-rag/prod"
 ```
 
-Kiểm tra nhanh file không bị theo dõi bởi git:
+Kiểm tra nhanh không còn chữ mẫu `DIEN-` và file không bị theo dõi bởi git:
 
 ```bash
+grep -n 'DIEN-' terraform.tfvars || echo "OK: khong con chu mau"
 git status --short .
 ```
 
@@ -82,12 +86,12 @@ git status --short .
 
 ```bash
 terraform fmt -check
-terraform init
+terraform init -lockfile=readonly
 terraform validate
 terraform plan -out=nen_tang.tfplan
 ```
 
-- *Vì sao:* `fmt` kiểm tra định dạng; `init` tải đúng provider AWS `6.73.x` theo file khoá `.terraform.lock.hcl`; `validate` kiểm tra cú pháp; `plan -out=nen_tang.tfplan` chốt danh sách thay đổi ra file để bạn đọc kỹ trước khi dựng thật.
+- *Vì sao:* `fmt` kiểm tra định dạng; `init -lockfile=readonly` tải đúng phiên bản provider AWS đã khoá trong `.terraform.lock.hcl` mà không tự nâng ngoài ý muốn; `validate` kiểm tra cú pháp; `plan -out=nen_tang.tfplan` chốt danh sách thay đổi ra file để bạn đọc kỹ trước khi dựng thật.
 - **Đọc kỹ dòng cuối của `plan`:** phải đúng **`Plan: 18 to add, 0 to change, 0 to destroy.`**, mọi tên tài nguyên đều mang tiền tố `hue-rag-`.
 
 ### Bước 4 — Dựng tầng nền (`terraform apply`)
@@ -96,31 +100,44 @@ terraform plan -out=nen_tang.tfplan
 terraform apply nen_tang.tfplan
 ```
 
-Sau khi `apply` xong, xoá file plan tạm và lưu lại các giá trị đầu ra:
+Sau khi `apply` xong, xoá file plan tạm, xem các giá trị đầu ra, **và gỡ ngay quyền tạm `HueRagBootstrapIAMAccess` khỏi nhóm `HueRagDeploy`** (vào AWS Console bằng Root user → IAM → User groups → `HueRagDeploy` → Permissions → Detach `HueRagBootstrapIAMAccess`):
 
 ```bash
 rm -f nen_tang.tfplan
 terraform output
 ```
 
-### Bước 5 — BẮT BUỘC: Bấm xác nhận email SNS
+### Bước 5 — BẮT BUỘC: Bấm xác nhận email SNS & kiểm tra ARN subscription thật
 1. Mở hộp thư của `alert_email` (kiểm tra cả mục *Spam / Quảng cáo* nếu chưa thấy sau 1–2 phút).
 2. Tìm email từ **`AWS Notifications`** có tiêu đề **`AWS Notification - Subscription Confirmation`**.
 3. Bấm vào đường link **`Confirm subscription`** trong email đó.
-- *Bài học thực tế:* bước này là bắt buộc đối với đường cảnh báo **CloudWatch Alarms → SNS → Email**. Nếu bạn quên bấm link xác nhận, toàn bộ 5 cảnh báo hệ thống ở Tầng `04` khi kêu sẽ không gửi được thư nào (còn email từ AWS Budgets được gửi trực tiếp không đi qua SNS).
+4. Quay lại WSL kiểm tra chắc chắn trạng thái đã chuyển thành ARN đăng ký thật (không còn chữ `PendingConfirmation`):
+
+```bash
+aws sns list-subscriptions-by-topic --topic-arn "$(terraform output -raw alert_topic_arn)" \
+  --query 'Subscriptions[].SubscriptionArn' --output text
+```
+
+- *Bài học thực tế:* bước này là bắt buộc đối với đường cảnh báo **CloudWatch Alarms → SNS → Email**. Nếu bạn quên bấm link xác nhận (kết quả vẫn hiện `PendingConfirmation`), toàn bộ 5 cảnh báo hệ thống ở Tầng `04` khi kêu sẽ không gửi được thư nào (còn email từ AWS Budgets được gửi trực tiếp không đi qua SNS).
 
 ### Bước 6 — Nạp bí mật vào AWS SSM Parameter Store (`SecureString`, `$0`)
-Chạy đoạn lệnh dùng `read -rs` dưới đây để gõ khoá kín vào SSM **mà không lưu khoá vào lịch sử shell (`~/.bash_history`) và không đưa vào `terraform.tfstate`**:
+Chạy đoạn lệnh dùng `read -rs` kết hợp file tạm quyền `600` (`--value "file://$TMP"`, xoá ngay bằng `trap` sau khi nạp) để đưa khoá kín vào SSM **mà không lưu khoá vào lịch sử shell (`~/.bash_history`), không truyền khoá qua danh sách tham số dòng lệnh (`argv` / `ps`), và không đưa vào `terraform.tfstate`**:
+
+*(Lưu ý kỹ thuật: tránh bật `set -x` trong phiên gõ bí mật; cách `--value "file://$TMP"` với `printf '%s'` giữ nguyên từng ký tự của khoá mà không gắn ký tự xuống dòng thừa.)*
 
 ```bash
 # 1. Nạp OPENAI_API_KEY (BẮT BUỘC)
 read -rs -p "Dan OPENAI_API_KEY (se an chu): " VAL; echo
+TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+trap 'rm -f "$TMP"; unset VAL' EXIT
+printf '%s' "$VAL" > "$TMP"
+unset VAL
 aws ssm put-parameter \
   --name "/hue-rag/prod/OPENAI_API_KEY" \
   --type "SecureString" \
-  --value "$VAL" \
+  --value "file://$TMP" \
   --overwrite
-unset VAL
+rm -f "$TMP"
 ```
 
 Nếu bạn có ý định bật tính năng tra web (`HUE_TRA_WEB=true`) hoặc mở trang thống kê `#/theo-doi`, nạp thêm 2 tham số tuỳ chọn tương tự (bỏ qua nếu chưa dùng):
@@ -128,23 +145,41 @@ Nếu bạn có ý định bật tính năng tra web (`HUE_TRA_WEB=true`) hoặc
 ```bash
 # 2. (Tuỳ chọn) Nạp SERPER_API_KEY nếu bật tra web
 read -rs -p "Dan SERPER_API_KEY (Enter de bo qua): " VAL; echo
-[ -n "$VAL" ] && aws ssm put-parameter --name "/hue-rag/prod/SERPER_API_KEY" --type "SecureString" --value "$VAL" --overwrite
+if [ -n "$VAL" ]; then
+  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+  printf '%s' "$VAL" > "$TMP"
+  unset VAL
+  aws ssm put-parameter --name "/hue-rag/prod/SERPER_API_KEY" --type "SecureString" --value "file://$TMP" --overwrite
+  rm -f "$TMP"
+fi
 unset VAL
 
 # 3. (Tuỳ chọn) Nạp HUE_KHOA_THEO_DOI (>= 16 ký tự) cho trang #/theo-doi
 read -rs -p "Nhap HUE_KHOA_THEO_DOI >=16 ky tu (Enter de bo qua): " VAL; echo
-[ -n "$VAL" ] && aws ssm put-parameter --name "/hue-rag/prod/HUE_KHOA_THEO_DOI" --type "SecureString" --value "$VAL" --overwrite
+if [ -n "$VAL" ]; then
+  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+  printf '%s' "$VAL" > "$TMP"
+  unset VAL
+  aws ssm put-parameter --name "/hue-rag/prod/HUE_KHOA_THEO_DOI" --type "SecureString" --value "file://$TMP" --overwrite
+  rm -f "$TMP"
+fi
 unset VAL
 ```
 
-### Bước 7 — Ghi lại các đầu ra để truyền sang bước `02`, `03`, `04`
+### Bước 7 — Lưu 4 đầu ra ra file ngoài git để truyền sang bước `02`, `03`, `04`
+Lưu sẵn các đầu ra của tầng `01` ra file `~/.hue_rag_01_outputs.env` (nằm ngoài cây git, quyền `600`) để các bước sau mở terminal mới chỉ cần `source` lại mà không gõ nhầm, đồng thời khoá quyền đọc hẹp cho `terraform.tfvars` và `terraform.tfstate`:
 
 ```bash
 cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
-terraform output -raw artifact_bucket_name; echo
-terraform output -raw ecr_repository_url; echo
-terraform output -raw instance_profile_name; echo
-terraform output -raw alert_topic_arn; echo
+chmod 600 terraform.tfvars terraform.tfstate* 2>/dev/null || true
+install -m 600 /dev/null "$HOME/.hue_rag_01_outputs.env"
+{
+  printf 'THUNG=%s\n' "$(terraform output -raw artifact_bucket_name)"
+  printf 'ECR_URL=%s\n' "$(terraform output -raw ecr_repository_url)"
+  printf 'INSTANCE_PROFILE=%s\n' "$(terraform output -raw instance_profile_name)"
+  printf 'ALERT_ARN=%s\n' "$(terraform output -raw alert_topic_arn)"
+} > "$HOME/.hue_rag_01_outputs.env"
+cat "$HOME/.hue_rag_01_outputs.env"
 ```
 
 ---
@@ -172,7 +207,7 @@ terraform output -raw alert_topic_arn; echo
 Chạy lần lượt các lệnh sau tại `/home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform`:
 
 ```bash
-export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1
+export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
 
 # 1. State khớp hạ tầng thật (PASS khi báo "No changes.")
@@ -216,10 +251,10 @@ aws ssm describe-parameters \
 | `BucketAlreadyExists` / `RepositoryAlreadyExistsException` | Tầng `01` từng được tạo nhưng mất file `terraform.tfstate` | Đừng đổi tên bừa; tìm lại file state cũ hoặc dùng `terraform import` / xoá tài nguyên cũ theo Guide 7. |
 
 ### Lệnh huỷ riêng tầng `01` (CHỈ chạy khi tầng `04` và `03` đã phá sạch)
-*(Thứ tự ngược là bắt buộc: KHÔNG phá tầng `01` khi máy chủ `03` hoặc hệ thống giám sát `04` đang tồn tại.)*
+*(Thứ tự ngược là bắt buộc: KHÔNG phá tầng `01` khi máy chủ `03` hoặc hệ thống giám sát `04` đang tồn tại. Trước khi phá tầng `01`, gắn tạm lại `HueRagBootstrapIAMAccess` vào nhóm `HueRagDeploy` để Terraform xoá được IAM role/instance profile, rồi gỡ sau khi xong.)*
 
 ```bash
-export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1
+export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1
 cd /home/minhhieu/hue_rag/deploy/01_nen_tang_va_bi_mat/terraform
 
 # 1. Làm rỗng S3 (Terraform không xoá được thùng còn file)

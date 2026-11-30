@@ -55,7 +55,7 @@ services:
         until python -c "import urllib.request as u; u.urlopen('http://qdrant:6333/collections/${HUE_COLLECTION:-hue_full_corpus_7a2_e5_small_384}', timeout=3)" 2>/dev/null; do
           echo "chờ Qdrant có collection…"; sleep 2
         done
-        exec uvicorn api.app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*' --no-access-log --timeout-graceful-shutdown 15
+        exec uvicorn api.app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*' --no-access-log --timeout-graceful-shutdown 15 --timeout-keep-alive 75
     volumes:
       - ./logs:/app/backend/logs
       - type: bind
@@ -89,6 +89,11 @@ services:
       - "${HUE_HTTPS_PORT:-443}:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${HUE_AUTH_CADDY:-/srv/hue/config/auth.caddy}
+        target: /etc/caddy/auth.caddy
+        read_only: true
+        bind: {create_host_path: false}
       - caddy_data:/data
     depends_on:
       app:

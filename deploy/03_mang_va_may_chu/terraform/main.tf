@@ -102,7 +102,7 @@ resource "aws_vpc_security_group_ingress_rule" "web" {
 
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.web.id
-  description       = "Cho phep ket noi ra ngoai (ECR, S3, SSM, OpenAI, Serper, Let's Encrypt)"
+  description       = "Cho phep ket noi ra ngoai (ECR, S3, SSM, OpenAI, Serper, ACME)"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -185,6 +185,7 @@ resource "aws_iam_role" "scheduler" {
       Condition = {
         StringEquals = {
           "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          "aws:SourceArn"     = "arn:aws:scheduler:${var.aws_region}:${data.aws_caller_identity.current.account_id}:schedule-group/default"
         }
       }
     }]
@@ -230,4 +231,6 @@ resource "aws_scheduler_schedule" "auto_stop" {
       InstanceIds = [aws_instance.app.id]
     })
   }
+
+  depends_on = [aws_iam_role_policy.scheduler_stop_ec2]
 }

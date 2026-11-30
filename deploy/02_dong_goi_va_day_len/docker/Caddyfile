@@ -15,18 +15,15 @@ header {
 @https protocol https
 header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
-# Cache-Control cho tài nguyên tĩnh của Vite (`base: "/static/"`):
+# Cache-Control cho tài nguyên tĩnh sau lớp xác thực (private, không cho shared cache/proxy trung gian lưu):
 @static_assets path /static/assets/*
-header @static_assets Cache-Control "public, max-age=31536000, immutable"
+header @static_assets Cache-Control "private, max-age=31536000, immutable"
 @static_media path /static/anh/* /static/hoa_tiet/* /static/favicon.svg
-header @static_media Cache-Control "public, max-age=86400"
+header @static_media Cache-Control "private, max-age=86400"
 
-# Khóa tạm bằng mật khẩu khi demo cho giảng viên (mặc định tắt). Bật nhanh:
-#   1. Tạo băm mật khẩu: docker run --rm caddy:2.11.7 caddy hash-password --plaintext '<mật_khẩu>'
-#   2. Bỏ dấu # ở khối `basic_auth` dưới, thay chuỗi băm `$2a$...`, rồi `docker compose --env-file hue.env up -d --force-recreate caddy`.
-# basic_auth {
-# 	demo $2a$14$REPLACE_WITH_CADDY_HASH_PASSWORD_OUTPUT
-# }
+# Mật khẩu bảo vệ toàn bộ trang web: tệp cấu hình nằm ngoài gói nâng cấp (/srv/hue/config/auth.caddy -> /etc/caddy/auth.caddy:ro).
+# Gỡ tạm sát ngày demo hoặc bật lại trong ~1 phút: sửa /srv/hue/config/auth.caddy rồi `docker compose --env-file hue.env -f compose.yml up -d --force-recreate caddy`.
+import /etc/caddy/auth.caddy
 
 # Nén trang / JS / CSS bằng zstd + gzip; KHÔNG nén các luồng SSE (/api/chat/stream, /api/so_tay, /api/ho_so) để chữ đi ra ngay.
 @nen not path /api/chat/stream /api/so_tay /api/ho_so
@@ -35,7 +32,7 @@ reverse_proxy app:8000 {
 	flush_interval -1
 	transport http {
 		dial_timeout 3s
-		keepalive 90s
+		keepalive 60s
 		keepalive_idle_conns 64
 	}
 }

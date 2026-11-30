@@ -1,43 +1,44 @@
 # `deploy/` — Cổng tra nhanh triển khai `hue_rag` lên AWS (`01 → 05`)
 
-- **Cập nhật:** `29/11/2026`
-- **Trạng thái:** bộ tài liệu & hạ tầng chuẩn hoá `01 → 05` cho `hue_rag` (model `gpt-6-luna` qua OpenAI, `269` bài kho / `9.540` điểm Qdrant, `76` tính năng mở / `9` tắt). **Nhóm agent chưa tạo tài nguyên AWS nào thật**; bạn tự chạy từng bước theo hướng dẫn dưới đây.
+- **Cập nhật:** `30/11/2026`
+- **Trạng thái:** bộ tài liệu & hạ tầng chuẩn hoá `01 → 05` cho `hue_rag` (model `gpt-6-luna` qua OpenAI, `269` bài kho / `9.540` điểm Qdrant, `76` tính năng mở / `9` tắt, mặc định khoá mật khẩu chung tại `/srv/hue/config/auth.caddy` kèm hướng dẫn mở tự do ~1 phút sát ngày demo). **Nhóm agent chưa tạo tài nguyên AWS nào thật**; bạn tự chạy từng bước theo hướng dẫn dưới đây.
 
 ---
 
 ## 1. Kiến trúc tóm tắt & Dự toán ngân sách
 
-- **Mô hình vận hành:** 1 máy chủ **EC2 `t3a.medium`** (`2 vCPU, 4 GB RAM`, `4 GB` swap, `40 GB` đĩa EBS `gp3`) tại vùng Singapore **`ap-southeast-1`**, chạy 3 container Docker (`qdrant` + `app` + `caddy` tự cấp HTTPS / HTTP/3 QUIC + `zstd`/`gzip` loại trừ luồng SSE).
-- **Kho ảnh & Bí mật:** dùng **Amazon ECR Private** để đẩy/lùi bản ảnh nhanh và **SSM Parameter Store (`SecureString` cấp Standard, `$0`)** để máy EC2 tự nạp khoá OpenAI lúc khởi động (không lưu bí mật trong ảnh, git hay `terraform.tfstate`).
-- **Giám sát & An toàn chi phí:** **CloudWatch Logs** (`/hue-rag/prod/application`, lưu `14` ngày), **CloudWatch Agent** (CPU, RAM, Swap, Disk `/`), **6 Metric Filters**, **5 Alarms** nối **SNS email**, **Dashboard `hue-rag-overview`**, **AWS Budgets** (`50 USD/tháng`), và tuỳ chọn tự dừng ban đêm `23:30 VN` qua EventBridge Scheduler (`auto_stop_enabled = false` mặc định để phục vụ 24/7).
-- **Dự toán chạy 24/7 trong 45 ngày (`01/12/2026 → 12/01/2027`):** **`~$64–68 USD`** trong gói **`$100 USD` tín dụng AWS** (còn dư `~$32–36 USD` để diễn tập hoặc nâng tạm lên `t3a.large` `8 GB` tuần bảo vệ). Phân tích chi tiết và bảng so sánh công nghệ (EC2 vs Fargate/App Runner/Lambda, Qdrant EBS vs S3 Vectors/Aurora `pgvector`, ECR vs S3 tar.gz, CloudWatch vs Grafana/Langfuse/Phoenix) xem tại:
+- **Mô hình vận hành:** 1 máy chủ **EC2 `t3a.medium`** (`2 vCPU, 4 GB RAM`, `4 GB` swap, `40 GB` đĩa EBS `gp3`) tại vùng Singapore **`ap-southeast-1`**, chạy 3 container Docker (`qdrant` + `app` + `caddy` tự cấp HTTPS / HTTP/3 QUIC + `zstd`/`gzip` loại trừ luồng SSE, `keepalive 60s` ↔ Uvicorn `--timeout-keep-alive 75`, và cửa vào mặc định bật mật khẩu chung bảo vệ toàn bộ trang web lưu ở `/srv/hue/config/auth.caddy`).
+- **Kho ảnh & Bí mật:** dùng **Amazon ECR Private** để đẩy/lùi bản ảnh nhanh và **SSM Parameter Store (`SecureString` cấp Standard, `$0`)** để máy EC2 kéo khoá OpenAI xuống `/srv/hue/hue.khoa.env` khi bạn chạy `keo_bi_mat_ssm.sh` ở Guide 4 (lúc khởi tạo máy ở Guide 3 chỉ tạo `/srv/hue/may.env` và thư mục `/srv/hue/config`, không tự kéo bí mật khi boot và không lưu bí mật trong ảnh, git hay `terraform.tfstate`).
+- **Giám sát & An toàn chi phí:** **CloudWatch Logs** (`/hue-rag/prod/application`, lưu `14` ngày), **CloudWatch Agent** (CPU, RAM, Swap, Disk `/`), **6 Metric Filters** (kiểm trước bằng `aws logs test-metric-filter`), **5 Alarms** nối **SNS email**, **Dashboard `hue-rag-overview`** (kèm `CPUCreditBalance`), **AWS Budgets** (`50 USD/tháng`), và tuỳ chọn tự dừng ban đêm `23:30 VN` qua EventBridge Scheduler (`auto_stop_enabled = false` mặc định để phục vụ 24/7).
+- **Dự toán chạy 24/7 trong 45 ngày (`01/12/2026 → 12/01/2027`):** **`~$64–68 USD`** trong gói trả phí **`Paid plan`** có **`$100 USD` tín dụng AWS** (còn dư `~$32–36 USD` để diễn tập hoặc nâng tạm lên `t3a.large` `8 GB` tuần bảo vệ). Phân tích chi tiết và bảng so sánh công nghệ (EC2 vs Fargate/App Runner/Lambda, Qdrant EBS vs S3 Vectors/Aurora `pgvector`, ECR vs S3 tar.gz, CloudWatch vs Grafana/Langfuse/Phoenix) xem tại:
   - [`00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`](./00_KIEN_TRUC_VA_CHON_CONG_NGHE.md)
 
 ---
 
 ## 2. Thứ tự thực hiện (`01 → 05`)
 
-Mỗi tầng Terraform (`01`, `03`, `04`) giữ **1 file `terraform.tfstate` riêng** — tuyệt đối không dùng `-target`, không dùng workspace, không dùng `-auto-approve`:
+Mỗi tầng Terraform (`01`, `03`, `04`) giữ **1 file `terraform.tfstate` riêng** và khoá chặt đúng tài khoản qua `allowed_account_ids = [var.aws_account_id]` — tuyệt đối không dùng `-target`, không dùng workspace, không dùng `-auto-approve`:
 
 | Khối / Bước | Hướng dẫn | Làm xong có gì | Chi phí AWS |
 |---|---|---|---|
 | **00 (Đọc trước)** | [`00_KIEN_TRUC_VA_CHON_CONG_NGHE.md`](./00_KIEN_TRUC_VA_CHON_CONG_NGHE.md) | Hiểu DevOps/MLOps/LLMOps/AIOps bằng lời thường, lý do chọn/loại từng khâu, dự toán `$100` | `$0` |
-| **01 · Nền tảng** | [`01_nen_tang_va_bi_mat/guide/0_chuan_bi_tai_khoan_iam.md`](./01_nen_tang_va_bi_mat/guide/0_chuan_bi_tai_khoan_iam.md) | Bật MFA root, IAM user `hue-rag-deploy` quyền hẹp, cài công cụ WSL, tạo OpenAI key có **trần cứng** | `$0` |
-| **01 · Bí mật** | [`01_nen_tang_va_bi_mat/guide/1_tao_nen_tang_va_bi_mat.md`](./01_nen_tang_va_bi_mat/guide/1_tao_nen_tang_va_bi_mat.md) | Dựng S3 snapshot, ECR Private, SNS email (bấm xác nhận), Budgets, IAM Role EC2 & nạp 3 bí mật SSM | `~$0` (chỉ phí lưu trữ nhỏ khi đẩy gói) |
-| **02 · Đóng gói** | [`02_dong_goi_va_day_len/guide/2_dong_goi_va_day_len.md`](./02_dong_goi_va_day_len/guide/2_dong_goi_va_day_len.md) | Build ảnh `linux/amd64` từ 1 commit, test trọn gói local (`thu_o_may.sh`), đẩy ảnh lên ECR & snapshot lên S3 | Vài xu lưu trữ + vài xu OpenAI test |
-| **03 · Máy chủ** | [`03_mang_va_may_chu/guide/3_dung_may_chu_va_mang.md`](./03_mang_va_may_chu/guide/3_dung_may_chu_va_mang.md) | VPC, SG (mở TCP 80/443 & UDP 443; cấm cổng 22), Elastic IP, EC2 `t3a.medium`, vào được SSM | **BẮT ĐẦU TÍNH TIỀN** (`~$0,0472/h` + EBS + EIP) |
-| **03 · Bật App** | [`03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md`](./03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md) | Kéo bí mật SSM, pull ảnh ECR, nạp 9.540 điểm Qdrant, bật Compose, đạt **`7/7 OK` `ops.preflight`** & HTTPS/HTTP3 | Đang tính giờ máy |
-| **04 · Giám sát** | [`04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md`](./04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md) | Bật CloudWatch Agent, 6 Metric Filters, 5 Alarms, Dashboard `hue-rag-overview`, 5 truy vấn Logs Insights | Trong Free Tier (hoặc vài xu nếu vượt) |
-| **05 · Vận hành** | [`05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md`](./05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md) | Dừng/bật máy, đổi `t3a.medium` ↔ `t3a.large`, nâng cấp/lùi bản qua ECR trong ~30s, khoá mật khẩu Caddy | Dừng tạm: còn phí EBS + EIP (`~$7,44/tháng`) |
-| **05 · Phá sạch** | [`05_van_hanh_va_pha_sach/guide/7_pha_sach_ha_tang.md`](./05_van_hanh_va_pha_sach/guide/7_pha_sach_ha_tang.md) | **Phá NGƯỢC BẮT BUỘC `04 → 03 → rỗng S3 & ECR → 01`** + xoá SSM/IAM/OpenAI + chạy `kiem_tra_sach_tai_nguyen.sh` | Về **`$0`** |
+| **01 · Nền tảng** | [`01_nen_tang_va_bi_mat/guide/0_chuan_bi_tai_khoan_iam.md`](./01_nen_tang_va_bi_mat/guide/0_chuan_bi_tai_khoan_iam.md) | Xác nhận gói `Paid plan` + hạn tín dụng `$100`, bật MFA root, tách quyền bootstrap / vận hành IAM, cài công cụ WSL, tạo OpenAI key có **trần cứng** | `$0` |
+| **01 · Bí mật** | [`01_nen_tang_va_bi_mat/guide/1_tao_nen_tang_va_bi_mat.md`](./01_nen_tang_va_bi_mat/guide/1_tao_nen_tang_va_bi_mat.md) | Dựng S3 snapshot, ECR Private, SNS email (bấm xác nhận + kiểm ARN thật), Budgets, IAM Role EC2 & nạp 3 bí mật SSM không lộ argv | `~$0` (chỉ phí lưu trữ nhỏ khi đẩy gói) |
+| **02 · Đóng gói** | [`02_dong_goi_va_day_len/guide/2_dong_goi_va_day_len.md`](./02_dong_goi_va_day_len/guide/2_dong_goi_va_day_len.md) | Build ảnh `linux/amd64` từ 1 commit, test trọn gói local (`thu_o_may.sh`), đóng gói sạch có manifest, đẩy ảnh lên ECR (kiểm quét qua `describe-image-scan-findings`) & gói lên S3 | Vài xu lưu trữ + vài xu OpenAI test |
+| **03 · Máy chủ** | [`03_mang_va_may_chu/guide/3_dung_may_chu_va_mang.md`](./03_mang_va_may_chu/guide/3_dung_may_chu_va_mang.md) | VPC, SG (mở TCP 80/443 & UDP 443; cấm cổng 22), Elastic IP, EC2 `t3a.medium`, kiểm đủ thứ tự `EC2 running → SSM Online → cloud-init done → marker` | **BẮT ĐẦU TÍNH TIỀN** (`~$0,0472/h` + EBS + EIP) |
+| **03 · Bật App** | [`03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md`](./03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md) | Stage gói theo SHA, kéo bí mật SSM, tạo mật khẩu cửa vào `/srv/hue/config/auth.caddy`, pull ảnh ECR, nạp 9.540 điểm Qdrant, bật Compose, đạt **`7/7 OK` `ops.preflight`** (`--base-url http://127.0.0.1:8000`) & kiểm 401/200/HTTP3/SSE | Đang tính giờ máy |
+| **04 · Giám sát** | [`04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md`](./04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md) | Kiểm `aws logs test-metric-filter`, bật CloudWatch Agent, 6 Metric Filters, 5 Alarms, Dashboard `hue-rag-overview` (có `CPUCreditBalance`), 5 truy vấn Logs Insights & kiểm datapoint/email thật | Trong Free Tier (hoặc vài xu nếu vượt) |
+| **05 · Vận hành** | [`05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md`](./05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md) | Dừng/bật máy, đổi `t3a.medium` ↔ `t3a.large`, stage & nâng cấp/lùi bản giữ nguyên `/srv/hue/config/auth.caddy`, tắt/bật mật khẩu cửa vào ~1 phút sát ngày demo | Dừng tạm: còn phí EBS + EIP (`~$7,44/tháng`) |
+| **05 · Phá sạch** | [`05_van_hanh_va_pha_sach/guide/7_pha_sach_ha_tang.md`](./05_van_hanh_va_pha_sach/guide/7_pha_sach_ha_tang.md) | Dừng CW Agent trên EC2 trước khi phá `04`, rồi **phá NGƯỢC BẮT BUỘC `04 → 03 → rỗng S3 & ECR → 01`** (`terraform -chdir=...`) + xoá SSM/IAM/OpenAI + `kiem_tra_sach_tai_nguyen.sh` + soát Billing | Về **`$0`** |
 
 ---
 
 ## 3. Quy tắc sống còn khi thao tác (đọc nhanh trước khi gõ lệnh)
 
-1. **Đúng hồ sơ AWS CLI ở mọi cửa sổ lệnh:** luôn `export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1` và kiểm tra `aws sts get-caller-identity` ra `user/hue-rag-deploy` trước khi chạy `terraform` hay `aws`.
+1. **Đúng hồ sơ, đúng tài khoản & đúng vùng AWS CLI ở mọi cửa sổ lệnh:** luôn `export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1` và kiểm tra `aws sts get-caller-identity` khớp đúng mã 12 chữ số `aws_account_id` và `user/hue-rag-deploy` trước khi chạy `terraform` hay `aws`.
 2. **Không đưa bí mật vào Git, Docker image hay Terraform state:**
    - Khoá `OPENAI_API_KEY`, `SERPER_API_KEY`, `HUE_KHOA_THEO_DOI` đi qua **SSM Parameter Store (`SecureString`)** xuống `/srv/hue/hue.khoa.env` (`chmod 600`).
+   - Mật khẩu cửa vào trang web lưu dạng băm bcrypt trong `/srv/hue/config/auth.caddy` (`chmod 600`) trên máy EC2, tách hoàn toàn khỏi thư mục gói phiên bản và không nằm trong Git hay ảnh Docker.
    - `terraform.tfvars` và `terraform.tfstate` nằm ở máy cá nhân và bị `.gitignore` chặn; không bao giờ chạy `docker compose config` rồi dán ra ngoài (lệnh đó in nguyên biến môi trường bí mật).
 3. **Thứ tự phá ngược là BẮT BUỘC (`04 → 03 → rỗng S3 & ECR → 01`):** tầng `04` trỏ tới `instance_id` của `03` và `alert_topic_arn` của `01`; tầng `03` gắn IAM Instance Profile của `01`. Phá `01` trước sẽ làm máy `03` mất quyền vào SSM Session Manager trong khi vẫn đang chạy tính tiền.
 4. **Vì sao không dùng CI/CD tự động:** ảnh Docker của `hue_rag` đóng gói kèm `11` file bảng dữ liệu riêng tư từ `data/` (`/app/DANH_SACH.txt`), trong khi repo GitHub là công khai nên không thể dựng ảnh trên GitHub Actions public runner. Nếu sau này muốn tự động hoá CI/CD, hướng chuẩn là **GitHub OIDC → đẩy ảnh lên ECR Private → gửi lệnh cập nhật qua SSM Run Command** sau khi tách `11` file dữ liệu riêng ra S3.

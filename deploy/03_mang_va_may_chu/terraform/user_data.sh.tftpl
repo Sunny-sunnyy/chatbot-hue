@@ -1,23 +1,32 @@
 #!/bin/bash
 # Cloud-init cho Ubuntu 24.04 amd64:
-#   1) Swap (${swap_gb} GB) + tối ưu kernel (/etc/sysctl.d/99-hue-rag.conf)
+#   1) Swap (${swap_gb} GB, idempotent) + múi giờ Asia/Ho_Chi_Minh + tối ưu kernel (/etc/sysctl.d/99-hue-rag.conf)
 #   2) Docker Engine + Docker Compose plugin
-#   3) AWS CLI v2 (snap) + Amazon CloudWatch Agent (deb amd64)
-#   4) Thư mục /srv/hue, /srv/hue/logs (10001:10001) và /srv/hue/may.env
+#   3) AWS CLI v2 (snap) + Amazon CloudWatch Agent (deb amd64 qua apt-get)
+#   4) Thư mục /srv/hue, /srv/hue/config (cho auth.caddy), /srv/hue/logs (10001:10001) và /srv/hue/may.env
 #   5) Tệp đánh dấu /var/log/hue-may-chu-san-sang
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 APT="apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5"
 
-# 1) Swap + sysctl cho tải vừa (swap, bộ đệm UDP cho HTTP/3 QUIC, somaxconn)
-if [ "${swap_gb}" -gt 0 ] && [ ! -f /swapfile ]; then
-  fallocate -l "${swap_gb}G" /swapfile
-  chmod 600 /swapfile
-  mkswap /swapfile
-  swapon /swapfile
-  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+# 1) Swap (idempotent khi chạy lại) + múi giờ khớp app + sysctl
+if [ "${swap_gb}" -gt 0 ]; then
+  if [ ! -f /swapfile ]; then
+    fallocate -l "${swap_gb}G" /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile
+  fi
+  if ! swapon --show=NAME --noheadings | grep -qx '/swapfile'; then
+    chmod 600 /swapfile
+    swapon /swapfile || { mkswap /swapfile && swapon /swapfile; }
+  fi
+  if ! grep -qE '^/swapfile[[:space:]]' /etc/fstab; then
+    echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  fi
 fi
+
+timedatectl set-timezone Asia/Ho_Chi_Minh
 
 cat > /etc/sysctl.d/99-hue-rag.conf <<'SYSCTL'
 vm.swappiness=10
@@ -46,19 +55,21 @@ $APT install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 systemctl enable --now docker
 
 # 3) AWS CLI + Amazon CloudWatch Agent (Ubuntu amd64)
-snap wait system seed.loaded
+timeout 300 snap wait system seed.loaded
 snap install aws-cli --classic
 
-curl --retry 5 -fsSL https://s3.amazonaws.com/amazoncloudwatch-agent/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb -o /tmp/amazon-cloudwatch-agent.deb
-dpkg -i -E /tmp/amazon-cloudwatch-agent.deb
+curl --retry 5 -fsSL https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb -o /tmp/amazon-cloudwatch-agent.deb
+$APT install -y /tmp/amazon-cloudwatch-agent.deb
 rm -f /tmp/amazon-cloudwatch-agent.deb
 
-# 4) Thư mục làm việc + phân quyền log cho container hue (10001:10001) + may.env
+# 4) Thư mục làm việc + thư mục cấu hình ngoài gói + phân quyền log cho container hue (10001:10001) + may.env
 install -d -m 0750 /srv/hue
+install -d -m 0750 /srv/hue/config
 install -d -m 0755 -o 10001 -g 10001 /srv/hue/logs
 cat > /srv/hue/may.env <<'MAYENV'
 HUE_THUNG=${artifact_bucket_name}
 HUE_ECR_REPO=${ecr_repository_url}
+AWS_REGION=${aws_region}
 AWS_DEFAULT_REGION=${aws_region}
 HUE_SSM_PREFIX=${ssm_parameter_prefix}
 MAYENV

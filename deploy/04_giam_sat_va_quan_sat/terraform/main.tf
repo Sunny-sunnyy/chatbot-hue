@@ -63,7 +63,9 @@ resource "aws_ssm_parameter" "cw_agent_config" {
   name        = "${var.ssm_parameter_prefix}/cloudwatch-agent-config"
   description = "Cau hinh Amazon CloudWatch Agent cho Ubuntu 24.04 (CWAgent metrics + /srv/hue/logs/application.log)"
   type        = "String"
-  value       = file("${path.module}/cw_agent_config.json")
+  value = templatefile("${path.module}/cw_agent_config.json.tftpl", {
+    log_group_name = aws_cloudwatch_log_group.app.name
+  })
 }
 
 # ---------------------------------------------------------------------------
@@ -238,6 +240,27 @@ resource "aws_cloudwatch_dashboard" "overview" {
         type   = "metric"
         x      = 0
         y      = 6
+        width  = 24
+        height = 5
+        properties = {
+          title   = "EC2 CPUCreditBalance (Standard)"
+          region  = var.aws_region
+          view    = "timeSeries"
+          stacked = false
+          stat    = "Average"
+          period  = 300
+          metrics = [
+            ["AWS/EC2", "CPUCreditBalance", "InstanceId", var.instance_id, { label = "CPUCreditBalance (t3a Standard)" }]
+          ]
+          yAxis = {
+            left = { min = 0 }
+          }
+        }
+      },
+      {
+        type   = "metric"
+        x      = 0
+        y      = 11
         width  = 12
         height = 6
         properties = {
@@ -248,17 +271,17 @@ resource "aws_cloudwatch_dashboard" "overview" {
           stat    = "Sum"
           period  = 300
           metrics = [
-            [local.llmops_ns, "ChatRequests", { label = "Tổng lượt chat" }],
+            [local.llmops_ns, "ChatRequests", { label = "Lượt chat qua handler (chat_metrics)" }],
             [local.llmops_ns, "ChatRefusals", { label = "Từ chối ngoài kho" }],
             [local.llmops_ns, "ChatCacheHits", { label = "Trúng cache" }],
-            [local.llmops_ns, "ChatWebFallbacks", { label = "Có mục tra web" }]
+            [local.llmops_ns, "ChatWebFallbacks", { label = "Có mục tra web (co_muc)" }]
           ]
         }
       },
       {
         type   = "metric"
         x      = 12
-        y      = 6
+        y      = 11
         width  = 12
         height = 6
         properties = {
@@ -269,7 +292,7 @@ resource "aws_cloudwatch_dashboard" "overview" {
           stat    = "Sum"
           period  = 300
           metrics = [
-            [local.llmops_ns, "ChatSystemErrors", { label = "Lỗi hệ thống (5xx/model)" }],
+            [local.llmops_ns, "ChatSystemErrors", { label = "Lỗi hệ thống (internal/generation/stream)" }],
             [local.llmops_ns, "ChatRetracted", { label = "Bị rút sau kiểm nguồn" }]
           ]
         }
@@ -277,14 +300,14 @@ resource "aws_cloudwatch_dashboard" "overview" {
       {
         type   = "log"
         x      = 0
-        y      = 12
+        y      = 17
         width  = 24
         height = 6
         properties = {
-          title  = "Logs Insights — Lượt lỗi / rút / chat_metrics gần đây"
+          title  = "Logs Insights — Mọi lượt chat_metrics, WARNING & ERROR gần đây"
           region = var.aws_region
           view   = "table"
-          query  = "SOURCE '${aws_cloudwatch_log_group.app.name}' | filter @message like /chat_metrics|ERROR|WARNING/ | fields @timestamp, @message | sort @timestamp desc | limit 25"
+          query  = "SOURCE '${aws_cloudwatch_log_group.app.name}'\n| filter @message like /chat_metrics|ERROR|WARNING/\n| fields @timestamp, @message\n| sort @timestamp desc\n| limit 25"
         }
       }
     ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Đóng gói vật tư deploy vào một thư mục (mặc định ~/hue_goi_<sha>, đổi bằng HUE_GOI_RA):
+# Đóng gói vật tư deploy vào một thư mục SẠCH (mặc định ~/hue_goi_<sha>, đổi bằng HUE_GOI_RA):
 #   dong_goi.sh <sha> [openai|bedrock] [--mode ecr|tar]
 #   --mode ecr (mặc định): không nén app_<sha>.tar.gz; đóng qdrant.snapshot, compose.yml, Caddyfile, nap_chi_muc.sh,
 #                          keo_bi_mat_ssm.sh, cau_hinh/, SHA256SUMS (ảnh đẩy qua Amazon ECR bằng day_ecr.sh).
@@ -42,14 +42,17 @@ case "$PROVIDER" in openai|bedrock) ;; *) echo "DỪNG: model viết phải là 
 
 RA=${HUE_GOI_RA:-$HOME/hue_goi_$SHA}
 docker image inspect "hue-rag-app:$SHA" >/dev/null 2>&1 || { echo "DỪNG: chưa có ảnh hue-rag-app:$SHA — chạy dung_anh.sh trước" >&2; exit 1; }
+
+if [ -e "$RA" ] && [ -n "$(ls -A "$RA" 2>/dev/null)" ]; then
+  echo "DỪNG: thư mục đích $RA đã tồn tại và không trống — xoá thư mục cũ hoặc đặt HUE_GOI_RA khác để tránh lẫn tệp ngoài danh sách SHA256SUMS" >&2
+  exit 1
+fi
 mkdir -p "$RA" && cd "$RA"
 
 TAR_FILE=""
 if [ "$MODE" = "tar" ]; then
   TAR_FILE="app_$SHA.tar.gz"
   docker save "hue-rag-app:$SHA" | gzip -1 > "$TAR_FILE"
-else
-  rm -f "app_$SHA.tar.gz"
 fi
 
 "$GOI/chup_chi_muc.sh" "$RA/qdrant.snapshot"
@@ -57,27 +60,41 @@ cp "$GOI/compose.yml" "$GOI/Caddyfile" "$GOI/nap_chi_muc.sh" "$GOI/keo_bi_mat_ss
 chmod +x nap_chi_muc.sh keo_bi_mat_ssm.sh
 PHU=""; [ "$PROVIDER" = bedrock ] && { cp "$GOI/compose.vai-may.yml" .; PHU=compose.vai-may.yml; }
 
-# Thư mục cấu hình app: lấy ĐÚNG bản nằm trong ảnh và chuẩn hoá cấu hình deploy.
+# Thư mục cấu hình app: lấy ĐÚNG bản nằm trong ảnh và chuẩn hoá cấu hình deploy theo đúng đường dẫn khoá YAML.
 mkdir -p cau_hinh && docker run --rm --network none --entrypoint tar "hue-rag-app:$SHA" -C /app/backend/config -cf - . | tar -xf - -C cau_hinh
-sed -i "s/^\(  provider: \)[a-z]*/\1$PROVIDER/" cau_hinh/settings.yaml
-grep -q "^  provider: $PROVIDER\b" cau_hinh/settings.yaml || { echo "DỪNG: không ghi được dòng provider vào cau_hinh/settings.yaml" >&2; exit 1; }
 
-# Hai công tắc nặng chi phí/RAM — mặc định (HUE_MO_SO_TAY_HO_SO=0) ép tắt khi đóng gói deploy.
+sed -i "/^full_corpus_generation:/,/^[^ #]/ s/^\(  provider: \)[a-z]*/\1$PROVIDER/" cau_hinh/settings.yaml
+
 MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-0}
 if [ "$MO_SO_TAY_HO_SO" != "1" ]; then
   for cong_tac in so_tay ho_so_chu_de; do
-    if grep -q "^  $cong_tac:" cau_hinh/settings.yaml; then
-      sed -i "s/^\(  $cong_tac: \)true/\1false/" cau_hinh/settings.yaml
-      grep -q "^  $cong_tac: false" cau_hinh/settings.yaml || { echo "DỪNG: không ghi được dòng $cong_tac: false vào cau_hinh/settings.yaml" >&2; exit 1; }
-    fi
+    sed -i "/^assistant:/,/^[^ #]/ s/^\(  $cong_tac: \)[a-z]*/\1false/" cau_hinh/settings.yaml
   done
 fi
 
 # Bản đóng gói deploy luôn dùng .pptx v2 thuần code (`slide_designer_cfg.use_llm: false`, 0 USD).
-if grep -q "^  use_llm:" cau_hinh/settings.yaml; then
-  sed -i "s/^\(  use_llm: \)true/\1false/" cau_hinh/settings.yaml
-  grep -q "^  use_llm: false" cau_hinh/settings.yaml || { echo "DỪNG: không ghi được dòng use_llm: false vào cau_hinh/settings.yaml" >&2; exit 1; }
-fi
+sed -i "/^slide_designer_cfg:/,/^[^ #]/ s/^\(  use_llm: \)[a-z]*/\1false/" cau_hinh/settings.yaml
+
+# Kiểm tra lại toàn bộ cây YAML bằng yaml.safe_load trong chính ảnh app để không bỏ sót sai lệch cấu trúc/indentation.
+docker run --rm --network none -v "$RA/cau_hinh:/c:ro" --entrypoint python "hue-rag-app:$SHA" -c "
+import yaml
+with open('/c/logging.yaml', encoding='utf-8') as f:
+    log_cfg = yaml.safe_load(f)
+assert isinstance(log_cfg, dict) and 'handlers' in log_cfg, 'logging.yaml khong hop le'
+with open('/c/settings.yaml', encoding='utf-8') as f:
+    cfg = yaml.safe_load(f)
+assert isinstance(cfg, dict), 'settings.yaml khong hop le'
+gen = cfg.get('full_corpus_generation') or {}
+assert gen.get('provider') == '$PROVIDER', f'provider lech: {gen.get(\"provider\")!r}'
+sd = cfg.get('slide_designer_cfg') or {}
+assert sd.get('use_llm') is False, f'slide_designer_cfg.use_llm phai la False: {sd.get(\"use_llm\")!r}'
+asst = cfg.get('assistant') or {}
+if '$MO_SO_TAY_HO_SO' != '1':
+    assert asst.get('so_tay') is False, f'assistant.so_tay phai la False: {asst.get(\"so_tay\")!r}'
+    assert asst.get('ho_so_chu_de') is False, f'assistant.ho_so_chu_de phai la False: {asst.get(\"ho_so_chu_de\")!r}'
+else:
+    assert isinstance(asst.get('so_tay'), bool) and isinstance(asst.get('ho_so_chu_de'), bool)
+" || { echo "DỪNG: kiểm tra cấu hình YAML cau_hinh/*.yaml thất bại" >&2; exit 1; }
 
 sha256sum ${TAR_FILE:+"$TAR_FILE"} qdrant.snapshot compose.yml $PHU Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh cau_hinh/* > SHA256SUMS
 ls -la "$RA"

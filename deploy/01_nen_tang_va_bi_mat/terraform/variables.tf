@@ -1,9 +1,24 @@
 # Đầu vào của tầng 01 (`terraform.tfvars` chép từ `terraform.tfvars.example`, KHÔNG commit).
 
+variable "aws_account_id" {
+  description = "Mã tài khoản AWS 12 chữ số (`aws sts get-caller-identity --query Account --output text`) để khoá đúng tài khoản."
+  type        = string
+
+  validation {
+    condition     = can(regex("^\\d{12}$", var.aws_account_id))
+    error_message = "aws_account_id phải gồm đúng 12 chữ số."
+  }
+}
+
 variable "aws_region" {
   description = "Vùng AWS dựng hạ tầng. Phải thống nhất xuyên suốt tầng 01, 03 và 04."
   type        = string
   default     = "ap-southeast-1"
+
+  validation {
+    condition     = can(regex("^[a-z]{2}(-[a-z]+)+-[0-9]+$", var.aws_region))
+    error_message = "aws_region phải là mã vùng AWS hợp lệ (ví dụ ap-southeast-1)."
+  }
 }
 
 variable "project_name" {

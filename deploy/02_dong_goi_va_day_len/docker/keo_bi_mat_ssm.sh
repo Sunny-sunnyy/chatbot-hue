@@ -8,6 +8,8 @@ DICH=${1:-/srv/hue/hue.khoa.env}
 PREFIX=${HUE_SSM_PREFIX:-/hue-rag/prod}
 PREFIX=${PREFIX%/}
 REGION=${AWS_DEFAULT_REGION:-${AWS_REGION:-ap-southeast-1}}
+export AWS_REGION="$REGION"
+export AWS_DEFAULT_REGION="$REGION"
 
 install -d -m 0750 "$(dirname "$DICH")"
 TMP=$(mktemp "$(dirname "$DICH")/.hue.khoa.env.XXXXXX")

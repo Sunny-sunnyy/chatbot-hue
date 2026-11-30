@@ -46,7 +46,8 @@ len)
     if [ -n "${HUE_KHOA_ENV:-}" ]; then ln -s "$(realpath "$HUE_KHOA_ENV")" "$THU/hue.khoa.env"
     else echo "CA THIẾU KHOÁ: không đặt HUE_KHOA_ENV ⇒ mong app KHÔNG sẵn sàng (/health degraded, generator not_ready) và lệnh này báo đỏ."; fi
   fi
-  printf '%s\n' "HUE_IMAGE=$HUE_IMAGE" ${PHU:+"HUE_KHOA_FILE=$HUE_KHOA_FILE"} "HUE_SITE=:80" "HUE_HTTP_PORT=$CONG" "HUE_HTTPS_PORT=8443" \
+  : > "$THU/auth.caddy"
+  printf '%s\n' "HUE_IMAGE=$HUE_IMAGE" ${PHU:+"HUE_KHOA_FILE=$HUE_KHOA_FILE"} "HUE_AUTH_CADDY=$THU/auth.caddy" "HUE_SITE=:80" "HUE_HTTP_PORT=$CONG" "HUE_HTTPS_PORT=8443" \
     "HUE_COOKIE_SECURE=0" "HUE_LUOT_MOI_NGAY=4" "HUE_GIT_SHA=${HUE_IMAGE##*:}" > "$THU/hue.env"
   "$GOI/chup_chi_muc.sh" "$THU/qdrant.snapshot"
   ( cd "$THU" && COMPOSE_PROJECT_NAME=$DU_AN bash nap_chi_muc.sh $PHU )
