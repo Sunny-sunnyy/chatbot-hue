@@ -2787,7 +2787,7 @@ async def _web_stream(query: str, generator, trace: AnswerTrace, flags: Assistan
 
 def _co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
     """Cổng 0 USD trước khi trích tham số lập lịch tự do (Đợt 9 Nhịp 2b — cờ `lap_lich_tu_do`)."""
-    if not flags.lap_lich_tu_do or trace.bieu_mau or trace.truong is not None or trace.sua_chon is not None:
+    if not flags.lap_lich_tu_do or trace.bieu_mau or trace.truong is not None or trace.sua_chon is not None or trace.emergency_by is not None:
         return False
     if _luot_bao_lu(query, trace.history) or co_dau_hieu_chan_tu_do(query):
         return False
@@ -3137,8 +3137,10 @@ async def answer_turn_stream_parallel(query: str, retrieval_service, context_bui
     # hành động nào) — lượt sửa có chữ do code dựng, không thuộc bản chạy lại này.
     if co_lich and not (flags.nho_dap_cuoc_co_lich and trace.sua_chon is None and not (trace.sua or {}).get("n_hanh_dong")):
         return
+    khan_cap_lan_dau = trace.emergency_by
     lai = AnswerTrace(**{name: getattr(trace, name) for name in ROUTE_INPUTS})
     lai.history = khong_dap
+    lai.emergency_by = khan_cap_lan_dau  # giữ dấu khẩn cấp của lần đầu trong cùng lượt chạy lại
     if co_lich and flags.lich_vao_hoi_thuong:  # lần hai vẫn thấy lịch đã lưu như đường thường của cuộc đó (`_sua_song_song`)
         lai.lich_luu = trace.lich_luu
     # Cuộc có lịch: lần hai đi THẲNG đường trả lời thường — KHÔNG gọi lại bước hiểu ý sửa lịch (lần đầu đã kết luận đây không phải câu sửa; gọi lại là
@@ -3157,6 +3159,11 @@ async def answer_turn_stream_parallel(query: str, retrieval_service, context_bui
         for item in dataclasses.fields(AnswerTrace):
             if item.name not in (*ROUTE_INPUTS, "lich_su_khong_dap", *giu_cua_luot):
                 setattr(trace, item.name, getattr(lai, item.name))
+        if khan_cap_lan_dau is not None:
+            trace.emergency_by = trace.emergency_by or khan_cap_lan_dau
+            if trace.nho_len_lich:
+                trace.nho_len_lich = False
+                set_notice(trace, flags)
         if vet_sua is not None:  # sổ vết: giữ phần hiểu ý sửa lịch của lần đầu
             trace.vet = {**trace.vet, "sua": vet_sua}
         if ctx_lan_dau is not None:

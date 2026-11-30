@@ -404,6 +404,9 @@ def test_p1_2_chan_khan_cap_va_lam_thay_tu_do():
     chan_cases = [
         "Lên lịch giúp mình đi Huế, vừa bị tai nạn chảy máu cần gọi 115",
         "Lập lịch 2 ngày ở Huế, có cơn bão lũ ngập sâu gọi 112",
+        "Lên lịch Huế 3 ngày cho bố tôi vừa méo miệng yếu nửa người",
+        "Lập lịch 2 ngày ở Huế, mẹ mình đột nhiên đau ngực khó thở",
+        "Xếp lịch đi Huế 2 ngày, bạn mình vừa ngất xỉu co giật bất tỉnh",
         "Đặt phòng khách sạn gần sông Hương và lên lịch 2 ngày",
         "Book vé máy bay đi Huế rồi lên lịch giúp mình",
         "Gọi điện đặt bàn nhà hàng giúp mình cho lịch 2 ngày",
@@ -412,6 +415,50 @@ def test_p1_2_chan_khan_cap_va_lam_thay_tu_do():
         assert co_dau_hieu_chan_tu_do(q) is True
         assert co_the_lap_lich(q, co_lich_cu=False) is False
         assert co_the_lap_lich(q, co_lich_cu=True) is False
+
+
+def test_chan_trieu_chung_cap_tinh_truoc_lap_lich_nhap_va_giu_lich_thuan():
+    class _GenChan:
+        def __init__(self):
+            self.trich_calls = 0
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            self.trich_calls += 1
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=2)
+
+        async def route(self, query, call_log=None, **_kw):
+            return "khan_cap"
+
+        async def generate_answer(self, query, context, call_log=None, today=None, **_kw):
+            return _gen_text("Hãy liên hệ cơ sở y tế ngay [1].")
+
+    flags = _flags(lap_lich_tu_do=True)
+    gen_khan = _GenChan()
+    t_khan = AnswerTrace()
+    asyncio.run(answer_turn(
+        "Lên lịch Huế 3 ngày cho bố tôi vừa méo miệng yếu nửa người",
+        _FakeRetrieval(),
+        _FakeContextBuilder(),
+        gen_khan,
+        t_khan,
+        flags,
+    ))
+    assert gen_khan.trich_calls == 0
+    assert t_khan.lap_lich_nhap is None
+    assert t_khan.emergency_by == "router"
+
+    gen_thuan = _GenChan()
+    t_thuan = AnswerTrace()
+    asyncio.run(answer_turn(
+        "Lên lịch Huế 3 ngày cho gia đình 2 người lớn",
+        _FakeRetrieval(),
+        _FakeContextBuilder(),
+        gen_thuan,
+        t_thuan,
+        flags,
+    ))
+    assert gen_thuan.trich_calls == 1
+    assert t_thuan.lap_lich_nhap is not None and t_thuan.lap_lich_nhap["trang_thai"] == "san_sang"
 
 
 def test_p2_1_tao_lich_moi_tu_nhien_nhung_giu_ranh_sua_lich():

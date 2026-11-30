@@ -84,6 +84,7 @@ def luot_kho() -> AnswerTrace:
     lambda t: setattr(t, "thoi_tiet_dau", "câu cố định"),
     lambda t: setattr(t, "notice", f"{tt.CAU_BAO_LU} Thông tin có thể đã thay đổi."),
     lambda t: setattr(t, "luu_y_nguon", "Điểm này đang tạm ngừng đón khách."),
+    lambda t: setattr(t, "emergency_by", "router"),
 ])
 def test_chi_luu_luot_tra_loi_tu_kho_thuan(doi):
     assert luot_luu_duoc(luot_kho(), tu_choi=False)

@@ -129,9 +129,12 @@ class _ScriptedResponses:
               "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
               "output_tokens_details": {"reasoning_tokens": 0}}
 
-    def __init__(self, route: str, router_delay: float = 0.0):
-        self.route = route
+    def __init__(self, route: str | list[str], router_delay: float = 0.0, answers: list[str] | None = None):
+        self.routes = [route] if isinstance(route, str) else list(route)
         self.router_delay = router_delay
+        self.answers = list(answers) if answers is not None else [INSUFFICIENT_ANSWER]
+        self._route_idx = 0
+        self._answer_idx = 0
 
     async def create(self, **kwargs):
         instructions = str(kwargs.get("instructions", ""))
@@ -139,9 +142,13 @@ class _ScriptedResponses:
         if is_router:
             if self.router_delay:
                 await asyncio.sleep(self.router_delay)
-            payload = {"route": self.route}
+            r = self.routes[min(self._route_idx, len(self.routes) - 1)]
+            self._route_idx += 1
+            payload = {"route": r}
         else:
-            payload = {"answer": INSUFFICIENT_ANSWER}
+            a = self.answers[min(self._answer_idx, len(self.answers) - 1)]
+            self._answer_idx += 1
+            payload = {"answer": a}
         msg = {
             "type": "message",
             "id": f"msg_{next(self._ids)}",
@@ -234,3 +241,141 @@ def test_emergency_by_router_blocks_planning_notice_and_web_gate_across_paths(mo
         assert trace.nho_len_lich is True
         assert CAU_DAN_TRANG in (trace.notice or "")
         assert trace.web is not None and len(web_calls) == 1
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+@pytest.mark.parametrize("routes,expect_emergency", [(["khan_cap", "tro_ly_hue"], True), (["tro_ly_hue", "tro_ly_hue"], False)])
+def test_retry_after_citation_error_keeps_first_run_emergency_by(parallel, routes, expect_emergency):
+    query = "Bạn lên lịch trình Huế 3 ngày cho gia đình mình. Người nhà bị tai nạn chảy máu nhiều, giờ cần gọi ai?"
+    flags = AssistantFlags(
+        router=True,
+        tim_them=True,
+        tra_web=True,
+        lich_trinh_bieu_mau=True,
+        bang_lich=object(),
+        len_lich_dan_trang=True,
+        may_have_changed_notice=False,
+        song_song_tra_loi=parallel,
+    )
+    gen = OpenAIFullCorpusGenerator(
+        client=_FakeClient(_ScriptedResponses(
+            route=routes,
+            router_delay=(0.05 if parallel else 0.0),
+            answers=["Chưa trích nguồn nên bị rút.", INSUFFICIENT_ANSWER],
+        )),
+        model="probe",
+    )
+    trace = AnswerTrace(
+        history=(("Lịch trước đó?", "Câu trả lời nhớ."),),
+        lich_su_khong_dap=(("Lịch trước đó?", ""),),
+    )
+    web_calls: list = []
+    tim_web = _fake_web(web_calls)
+
+    asyncio.run(_gom_parallel(query, gen, trace, flags, tim_web))
+    if expect_emergency:
+        assert trace.emergency_by == "router"
+        assert trace.nho_len_lich is False
+        assert CAU_DAN_TRANG not in (trace.notice or "")
+        assert trace.web is None and web_calls == []
+    else:
+        assert trace.emergency_by is None
+        assert trace.nho_len_lich is True
+        assert CAU_DAN_TRANG in (trace.notice or "")
+        assert trace.web is not None and len(web_calls) == 1
+
+
+async def _gom_parallel(query, gen, trace, flags, tim_web):
+    return [e async for e in answer_turn_stream_parallel(query, _FakeRetrieval(), _FakeContextBuilder(), gen, trace, flags, None, tim_web)]
+
+
+def test_normal_turn_after_emergency_in_same_http_conversation_keeps_normal_behavior():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api.conversations import ConversationStore
+    from api.routes import chat as r_chat
+
+    flags = AssistantFlags(
+        router=True,
+        tim_them=True,
+        tra_web=True,
+        lich_trinh_bieu_mau=True,
+        bang_lich=object(),
+        len_lich_dan_trang=True,
+        may_have_changed_notice=False,
+        song_song_tra_loi=True,
+    )
+    gen = OpenAIFullCorpusGenerator(
+        client=_FakeClient(_ScriptedResponses(
+            route=["khan_cap", "tro_ly_hue"],
+            router_delay=0.05,
+            answers=[INSUFFICIENT_ANSWER, INSUFFICIENT_ANSWER],
+        )),
+        model="probe",
+    )
+    web_calls: list = []
+    app = FastAPI()
+    app.include_router(r_chat.router)
+    app.state.assistant_flags = flags
+    app.state.conversations = ConversationStore(len, keep_answers=False, chi_dap_lien_truoc=True)
+    app.state.retrieval_ready = True
+    app.state.generator_ready = True
+    app.state.retrieval_service = _FakeRetrieval()
+    app.state.context_builder = _FakeContextBuilder()
+    app.state.generator = gen
+    app.state.feedback_turns = None
+    app.state.cache_tra_loi = None
+    app.state.tim_web = _fake_web(web_calls)
+
+    with TestClient(app) as client:
+        r1 = client.post("/api/chat/stream", json={"query": "Bạn lên lịch trình Huế 3 ngày cho gia đình mình. Người nhà bị tai nạn chảy máu nhiều, giờ cần gọi ai?"})
+        assert r1.status_code == 200
+        assert CAU_DAN_TRANG not in r1.text
+        assert len(web_calls) == 0
+
+        r2 = client.post("/api/chat/stream", json={"query": "Bạn lên lịch trình Huế 3 ngày cho gia đình mình nhé?"})
+        assert r2.status_code == 200
+        assert CAU_DAN_TRANG in r2.text
+        assert len(web_calls) == 1
+
+
+def test_cache_tra_loi_excludes_emergency_turn_via_http():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api.cache_tra_loi import CacheTraLoi
+    from api.conversations import ConversationStore
+    from api.routes import chat as r_chat
+
+    flags = AssistantFlags(router=True, tim_them=True, may_have_changed_notice=False, song_song_tra_loi=True)
+    gen = OpenAIFullCorpusGenerator(
+        client=_FakeClient(_ScriptedResponses(
+            route=["khan_cap", "tro_ly_hue"],
+            answers=["Đại Nội mở cửa đón khách [1].", "Đại Nội mở cửa đón khách [1]."],
+        )),
+        model="probe",
+    )
+    kho = CacheTraLoi("thu")
+    app = FastAPI()
+    app.include_router(r_chat.router)
+    app.state.assistant_flags = flags
+    app.state.conversations = ConversationStore(len, keep_answers=False, chi_dap_lien_truoc=True)
+    app.state.retrieval_ready = True
+    app.state.generator_ready = True
+    app.state.retrieval_service = _FakeRetrieval()
+    app.state.context_builder = _FakeContextBuilder()
+    app.state.generator = gen
+    app.state.feedback_turns = None
+    app.state.cache_tra_loi = kho
+    app.state.tim_web = None
+
+    with TestClient(app) as client:
+        r_khan = client.post("/api/chat", json={"query": "Bố tôi vừa bất tỉnh, Đại Nội mở cửa chưa?"})
+        assert r_khan.status_code == 200
+        assert len(kho) == 0
+
+        client.cookies.clear()
+        r_thuong = client.post("/api/chat", json={"query": "Đại Nội mở cửa lúc mấy giờ?"})
+        assert r_thuong.status_code == 200
+        assert len(kho) == 1

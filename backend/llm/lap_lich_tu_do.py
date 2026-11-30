@@ -89,6 +89,7 @@ _TAO_LICH_MOI = re.compile(
 _KHAN_CAP_TU_DO = re.compile(
     r"(?<!\w)(?:tai nạn|cấp cứu|đột quỵ|chấn thương|ngộ độc|bị cướp|cướp giật|mất trộm|mất hộ chiếu|"
     r"cháy|hỏa hoạn|hoả hoạn|cứu hộ|cứu nạn|112|113|114|115|nguy kịch|chảy máu|gãy xương|"
+    r"méo miệng|yếu nửa người|đau ngực|khó thở|ngất xỉu|co giật|bất tỉnh|"
     r"bão lũ|lũ lụt|lũ quét|sạt lở|ngập lụt|ngập sâu)(?!\w)",
     re.I,
 )
