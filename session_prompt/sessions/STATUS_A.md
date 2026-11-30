@@ -1,35 +1,27 @@
-# Trạng thái Session A (`Điều phối`, `22:18 29/11/2026` — Kết phiên cuối ngày)
+# Trạng thái Session A (`Điều phối`, `08:38 30/11/2026` — Đã gộp vá `P0/P1 deploy 01–05` và `A-12`)
 
 ## 1. Đang ở đâu
-- Đã hoàn tất kết phiên cuối ngày `29/11/2026` sau khi gộp `deploy/` `01 → 05` lên `main @ 85866b19`, gửi & nhận phản hồi soát độc lập `KET_QUA_6_2_SOL_SOAT_DEPLOY_01_05.md` (`GO sau khi vá P0`), và chạy + chấm độc lập Bộ A (`30 PASS / 4 PARTIAL / 0 FAIL / 1 HARD_FAIL`, `$0,037017` — giữ kín hoàn toàn Bộ B).
+- Đã chốt với Hiếu `P0-5` (mật khẩu chung mặc định + hướng dẫn 1 phút tắt/bật sát ngày demo) và `P0-1` (gói `Paid plan`).
+- Đã điều phối `/swarm` vá xong và kiểm chéo độc lập đạt cả 3 nhánh (`p27-fix-deploy-infra` @ `81e90a84`, `p27-fix-deploy-docs` @ `27409f6e`, `p27-fix-bo-a` @ `c457bde6`), gộp `--squash` lên `main`: `9dd1c863` (deploy `01–05`) và `9ad1c283` (`assistant.py` `A-12`).
+- Đã chạy kiểm trực tiếp trên `main` (`0 USD`): `BASH_N_OK`, `TF_FMT_OK`, `144 passed, 1 warning in 13.47s`.
 
 ## 2. Thứ đang chạy & Vệ sinh máy (`WORKFLOW.md §8`)
-```text
-/home/minhhieu/hue_rag                                                                                             ab9ae6e2 [main]
-/home/minhhieu/.gemini/antigravity-cli/worktrees/67e5ac21-883b-4e56-ab48-dc2cd6cae76f/swarm-deploy-docs-d20ff435   239f1796 [p27-deploy-docs]
-/home/minhhieu/.gemini/antigravity-cli/worktrees/67e5ac21-883b-4e56-ab48-dc2cd6cae76f/swarm-deploy-infra-bea3eb57  dc142f1d [p27-deploy-infra]
-/home/minhhieu/.gemini/antigravity-cli/worktrees/7d433421-e042-4c54-a132-db834d3361df/swarm-backend-5042546d       fc9bd90d [p26-b-dot9-fix62]
-/home/minhhieu/.gemini/antigravity-cli/worktrees/7d433421-e042-4c54-a132-db834d3361df/swarm-docs-a78826b9          ce805c60 [p26-d-giao-trinh-fix62]
-/home/minhhieu/.gemini/antigravity-cli/worktrees/7d433421-e042-4c54-a132-db834d3361df/swarm-frontend-ff951c28      d921de32 [p26-c-dot9-fix62]
-NO_TMP_HR
-PORTS_CLEAN
-```
-- Qdrant `:6335` (`hue_full_corpus_7a2_e5_small_384`): `9.540` điểm; cổng `:8019` của Bộ A đã tắt sạch (`PORTS_CLEAN`); `git status` sạch.
+- Qdrant `:6335` sáng `30/11` kiểm tra lúc mở phiên thấy **đang tắt** (chưa bật lại vì đợt này chỉ chạy test 0 USD không cần Qdrant); mọi cổng `80xx`/`888x` trống.
+- Worktree đang giữ tới khi Hiếu duyệt dọn sau đợt: 5 worktree ngày `29/11` + 3 worktree ngày `30/11` (`swarm-deploy-infra-58cc7876`, `swarm-deploy-docs-20e9e01f`, `swarm-backend-828cf228`).
 
 ## 3. Việc giao / trạng thái worker `/swarm`
-- Toàn bộ worker (`sol-brief`, `deploy-infra`, `deploy-docs`, `eval-a`, `verifier`, `monitor`): đã xong việc, giữ ở trạng thái `waiting` (để giữ nguyên worktree/nhánh `p27-*` tới khi Hiếu duyệt xoá).
+- Toàn bộ 5 worker (`deploy-infra`, `deploy-docs`, `backend`, `verifier`, `monitor`) đã hoàn thành nhiệm vụ và đang ở trạng thái `waiting` (giữ sẵn trường hợp cần sửa thêm sau soát vòng 2).
 
 ## 4. Thay đổi cấu hình & chi phí
-- `settings.yaml`: giữ nguyên `76 MỞ / 9 TẮT`, `gpt-6-luna`, `anh.che_do_tu_choi: mac_dinh` (`A0`).
-- Phí đợt khuya `29/11`: dựng `deploy/` `01 → 05` + đề bài 6.2 Sol (`0 USD`); chạy thật Bộ A `35` ca / `63` lượt trên `:8019`: **`$0,037017` USD** (`$0,032017` OpenAI + `$0,005000` Serper).
+- `settings.yaml`: không đổi (`76 MỞ / 9 TẮT`, `gpt-6-luna`, `anh.che_do_tu_choi: mac_dinh`).
+- Phí đợt vá sáng `30/11`: **`0 USD`** (chỉ chạy kiểm tĩnh và pytest offline).
 
 ## 5. Bẫy ghi nhận (cho `SO_CAI_TIEN_CACH_LAM.md`)
-- Câu hỏi chốt với Hiếu có kèm thuật ngữ (`basic_auth`, `Cache-Control`, `sslip.io`) khiến Hiếu không hiểu ("tôi không hiểu câu này") → phải hỏi bằng ngôn ngữ và ví dụ đời thường hoàn toàn.
-- Dấu nháy đơn `'` trong mô tả EC2 Security Group (`03/main.tf:105`), lệch timeout keepalive `Caddy 90s` vs `Uvicorn 5s`, và `sed ... | bash -n` bắt lỗi `<placeholder>` trong guide.
+- `backend` phát hiện thêm chỗ lọt trên đường chạy song song `spec` (`_answer_core` / `set_notice` / `_merge_spec`): ngoài 2 dòng `assistant.py:2090,2578` từ Bộ A, đường stream song song cũng sẽ gắn `CAU_DAN_TRANG` nếu không gác thêm ở `set_notice` và `_merge_spec`.
+- Trong sandbox chuẩn của công cụ, ghi khoá `.git/*.lock` báo `Read-only file system` nên lệnh `git merge --squash` / `git commit` / `git push` trên cây chính cần chạy `BypassSandbox: true`.
 
-## 6. Việc dở / Tồn đọng sang ngày mai
-- Chưa vá cụm `P0/P1` của `deploy/` `01 → 05` và 2 dòng `assistant.py:2090,2578` (chờ sáng mai Hiếu chốt `P0-5` đặt mật khẩu web hay mở tự do và kiểm gói AWS Free/Paid `P0-1`).
-- Chưa chạy `docker build` (Docker Desktop tắt), chưa chấm Bộ B niêm phong.
+## 6. Việc dở / Tồn đọng
+- Chờ Hiếu chốt có gửi GPT 6.2 Sol soát nhanh vòng 2 (phần IAM mới tách & `auth.caddy`) hay chuyển thẳng sang Hiếu test local (`scripts/bat_he_thong.sh`) → chấm Bộ B niêm phong → thử Docker local (`02`) → chạy AWS `01 → 05`.
 
-## 7. Ghi chú mở phiên mới
-- Đọc đủ `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `CURRENT_HANDOFF.md`, `MEMORY.md`, hỏi Hiếu câu `P0-5` bằng 2 dòng đời thường siêu dễ hiểu + gói tài khoản AWS `P0-1`, rồi vá trọn gói và tiếp tục test local + chấm Bộ B.
+## 7. Ghi chú mở phiên tiếp
+- Tiếp tục trực tiếp trên phiên `/swarm` hiện tại nếu Hiếu yêu cầu soạn đề bài soát vòng 2 hoặc chỉnh sửa thêm.
