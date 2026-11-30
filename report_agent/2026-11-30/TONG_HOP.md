@@ -77,8 +77,9 @@
 - **Nhánh Homestay Phương án 2 (`main @ 03de6b1e`, `7` file):**
   - Script `data/cao_huetripo_homestay_2026-11-30/tools/cao_homestay_huetripo.py` tải `826/826` cơ sở từ `huetripo.hue.gov.vn` (`0` CAPTCHA), lọc `183` homestay → `155` đạt rào sạch (đạt cổng `>= 20`) → chọn `40` homestay (`28` trung tâm, `5` phía tây, `2` ven biển bắc, `5` phía nam; `0` giá phòng, `0` SĐT/email/review thô, `0` ảnh ngoài, `<= 25 km`) vào `bang_luu_tru_lich_v8_homestay.json` (`176` cơ sở, `md5 = 16e601bafe00`; giữ nguyên `v7` và `136` khách sạn cho Lên kế hoạch).
   - Mở lọc `"Homestay"` trên `#/cho-o` và tham số `hang_sao="homestay"` trong `goi_y_luu_tru.py`.
-  - Bằng chứng: `verifier_review_p28_homestay.md` (`102 passed` trên 8 file pytest; `GET /api/cho_o` đủ `176` cơ sở; Playwright `#/cho-o` trên `1536×695` và `390×844`; `0 USD`).
-- **Giáo trình (`bai_hoc/giao_trinh/`):** đồng bộ 14 file (`0` từ `"cờ"`, qua `@verifier` duyệt).
+  - Bằng chứng: `verifier_review_p28_homestay.md` (`102 passed` trên 8 file pytest; `GET /api/cho_o` đủ `176` cơ sở; Playwright `#/cho-o` trên `1536×695` và `390×844`; `0 USD`) + `dung_ngu_canh.py --chi-kiem` trên `HEAD` (`9/9` file bảng riêng tư trong `data/` đều có, `thiếu 0`).
+- **Giáo trình (`main @ ff5be449`, `14` file):** đồng bộ `bai_hoc/giao_trinh/` (`0` từ `"cờ"`, qua `@verifier` duyệt).
+- **Kết phiên `13:15 30/11`:** Hiếu chốt dừng thêm tính năng mới và chưa tạo thêm đề bài 6.2 Sol, chuyển sang nhịp tự test E2E → chấm **Bộ B niêm phong** → Docker local (`02`) → AWS `01 → 05`.
 
 ---
 
