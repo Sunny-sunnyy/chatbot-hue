@@ -1,8 +1,8 @@
 # Tổng hợp đợt `30/11/2026` — Vá 2 vòng `deploy/ 01–05` & `A-12` sau soát GPT 6.2 Sol
 
-**Thời gian:** `08:12 – 09:53 30/11/2026` (giờ `date`)
-**Điều phối:** Session A (`agy` CLI + `/swarm` gồm `deploy-infra`, `deploy-docs`, `backend`, `verifier`, `monitor`)
-**Phạm vi:** Chốt 2 câu còn treo từ tối `29/11`, vá trọn bộ `P0-1..P0-5` + `P1` cho `deploy/ 01–05` và lỗi `A-12` trong `backend/llm/assistant.py` (Vòng 1), soạn đề bài & tiếp nhận soát vòng 2 từ GPT 6.2 Sol, vá tiếp các điểm thực tế vòng 2 (Vòng 2), và hoàn tất tài liệu hướng dẫn test End-to-End toàn dự án (`guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`). Bộ B niêm phong (`35` ca / `60` lượt) vẫn giữ nguyên chưa mở.
+**Thời gian:** `08:12 – 10:56 30/11/2026` (giờ `date`)
+**Điều phối:** Session A (`agy` CLI + `/swarm` gồm `deploy-infra`, `deploy-docs`, `backend`, `verifier`, `audit-data`, `audit-planner`, `audit-ai`, `monitor`)
+**Phạm vi:** Chốt 2 câu còn treo từ tối `29/11`, vá trọn 2 vòng `deploy/ 01–05` và lỗi `A-12`/retry/`lap_lich_tu_do`/cache sau 2 vòng soát GPT 6.2 Sol, tạo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`, khảo sát E2E 4 mũi trang `https://huetripo.hue.gov.vn/`, soạn đề bài đối chiếu cho GPT 6.2 Sol, và kết phiên bàn giao sang phiên mới. Bộ B niêm phong (`35` ca / `60` lượt) vẫn giữ nguyên chưa mở.
 
 ---
 
@@ -54,10 +54,14 @@
 
 ---
 
-## 4. Hướng dẫn test E2E đã gộp & Bước kế
+## 4. Hướng dẫn test E2E, Khảo sát `huetripo.hue.gov.vn` & Bàn giao phiên mới
 
-- **Đã hoàn tất & gộp `main @ be350e4b` (`p27-e2e-test-guide` @ `d91aafe6`):** `@deploy-docs` đã tạo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (`331` dòng, `11` phần `0 → 10`, `36` ca tick gồm `20` ca `[Lõi]` chạy nhanh ~10–15 phút); `@verifier` đã đối chiếu khớp 100% route hash, nhãn nút, thông báo, hành vi sản phẩm (`3.1` khẩn cấp/A-12, `3.4` bão lũ, `2.7` nhiều ý nửa thiếu, `6` không ghi nguồn OSM, `5.4/7.1` không ghi công ảnh, `8.4` không có mục "vì sao"), `0` từ `"cờ"`, `3/3` khối bash qua `bash -n`.
-- **Bước kế của Hiếu:** tự test local qua `scripts/bat_he_thong.sh` theo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` → vá gọn lần cuối (nếu có) → chấm **Bộ B niêm phong** đúng `1` lần → bật Docker Desktop dựng/thử ảnh local (`02`) → chạy AWS `01 → 05` → cập nhật giáo trình cuối & dọn nhánh.
+- **Đã hoàn tất & gộp `main @ be350e4b` (`p27-e2e-test-guide` @ `d91aafe6`):** `@deploy-docs` tạo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (`331` dòng, `11` phần `0 → 10`, `36` ca tick gồm `20` ca `[Lõi]` chạy nhanh ~10–15 phút), qua `@verifier` đối chiếu 100% mã nguồn hiện tại (`0` từ `"cờ"`, `3/3` khối bash qua `bash -n`).
+- **Khảo sát 4 mũi trang tham khảo `https://huetripo.hue.gov.vn/` (`10:20–10:46 30/11/2026`, `0 USD`):** lưu tại `data/tham_khao_huetripo_2026-11-30/` (ngoài git):
+  - `01_UI_UX_VA_ANIMATION.md`: trang chủ dùng `GSAP 3.12.5 + ScrollTrigger` (`once: true` chạy mượt 1 lần, nhưng không check giảm chuyển động và `4/10` trang desktop tràn ngang); khung chat có nút phóng to `.is-expanded`.
+  - `02_TRO_LY_AI_VA_HARNESS.md` & `03_TRIP_PLANNER_VA_BAN_DO.md`: lúc test cả `apihuetripo.hue.gov.vn` (`/tv_chat`, `/chat`, `/gets_tag`) trả `HTTP 502` thiếu CORS; đọc JS công khai cho thấy Harness của `hue_rag` vượt trội hơn hẳn; `/ban-do-du-lich` của họ (`3,15s`, `3.005` điểm) có ô tìm kiếm + popup ảnh/chi tiết đáng học cho `TrangBanDo.jsx`.
+  - `04_DU_LIEU_VA_KE_HOACH_CAO.md`: `11` endpoint `/api/Public/*` (`3.894` thực thể, `pageSize=100`); `/dat-phong` `404` (chỉ là danh bạ tĩnh có nhiều giá/giờ seed, `910` sự kiện/lễ hội có `0` bản ghi 2026); nguồn dữ liệu sạch giá trị gồm `183` homestay + `44` phường/xã mới, `162` quán ăn giàu thông tin, `26` đặc sản kèm điểm bán, `155+12` phương tiện/thuê xe.
+- **Đề bài gửi GPT 6.2 Sol & Kết phiên (`10:56 30/11/2026`):** Hiếu đồng ý các đề xuất nâng cấp UI/Animation/Khung chat/Bản đồ + cào dữ liệu công khai có chọn lọc (không cần đặt phòng thật), đã gửi đề bài `gửi chatgpt/2026-11-30/DE_BAI_6_2_SOL_KHAO_SAT_HUETRIPO_VA_NANG_CAP_HUE_RAG.md`. Kết phiên làm mới ngữ cảnh để phiên mới đón `KET_QUA_6_2_SOL...md`, chốt & triển khai đợt nâng cấp → Hiếu tự test E2E → chấm **Bộ B niêm phong** → Docker local (`02`) → AWS `01 → 05`.
 
 ---
 
