@@ -83,9 +83,21 @@
 
 ---
 
-## 6. Danh sách báo cáo trong `report_agent/2026-11-30/`
+## 6. Đợt tối `30/11` (`21:14 – 21:59`) — Tinh chỉnh UI, lời chào/công cụ, log pipeline terminal & Sơ đồ HTML (`0 USD`)
+
+- **Bối cảnh:** Hiếu tự test E2E xong mục `0 → 2.3` và gửi 9 ảnh góp ý `report_agent/2026-11-30/nhận xét của hiếu/2.png..10.png`; `/swarm` (`ui-polish`, `backend-trace`, `diagram-builder`, `verifier`, `monitor`) xử lý song song và gộp `--squash` vào `main`.
+- **Commit `main @ 153bd400` (`21` file từ `p29-ui-polish` & `p29-backend-trace`):**
+  - Giao diện (`9` file `frontend/src/`, đã rebuild `frontend/dist/`): đổi placeholder `#hoi-lon` sang *"Bạn muốn hỏi gì về Huế?"*; thay bến *Hỏi bằng ảnh* thành **Chỗ ở Huế** (`#/cho-o`, giữ nút `+` trong khung chat); bỏ khối 3 bước *"Trợ lý trả lời thế nào"* & `.dai-bao`; dọn hết `"trong kho"`/`"kho tư liệu"`/`"đồ án tốt nghiệp"`/`"có thể sai"`; đổi footer kiểu sản phẩm (`Khám phá`, `Bản đồ`, `Chỗ ở`, `Giới thiệu`); bỏ chú thích dưới ô chat; `SourceLine.jsx` tách `Nguồn tham khảo (N bài)` ↔ `Công cụ đã dùng (N)`; `kp.css` thêm `.kp2-bai-than li { text-align: justify; }` (`>= 641 px`).
+  - Backend & script khởi động (`12` file): cập nhật `CHAT_INSTRUCTIONS` lời chào tự nhiên Trợ lý Huế; bỏ `"code"`/`"kho tư liệu"` khỏi tên nguồn công cụ (*Lịch lễ hội & hoạt động theo ngày*, *Danh mục tổng hợp Huế*, *Lịch dương – âm (giờ Việt Nam)*); nâng cấp `core/so_vet.py` + `assistant.py` + `generator_openai_full_corpus.py` + `scripts/bat_he_thong.sh` (`HUE_SO_VET=true` khi chạy local) in khung pipeline chi tiết ra terminal (`settings.yaml` giữ `so_vet: false`, `chat_metrics` giữ nguyên).
+- **Commit `main @ c7bed740` (`p29-pipeline-diagrams`):** dựng 1 file HTML tự chứa không CDN `guides/so_do_kien_truc/kien_truc_va_pipeline_hue_rag.html` (3 tab: Kiến trúc tổng thể · RAG & Agent drill-down + 5 nút path-tracing · Lập lịch & Xuất tài liệu, xuất SVG).
+- **Bằng chứng kiểm chứng độc lập (`verifier`, `0 USD`):** `142 passed, 0 failed, 31 errors` trên 6 file pytest offline (`test_static_ui.py` 9/9, `test_so_vet.py` 11/11, `test_nguon_bao_lu.py` 2/2; 31 error đều do Qdrant `:6335` tắt) + Playwright `1536×695` & `390×844` (Trang chủ, chân trang, khung chat, `#/tro-ly`, `SourceLine` qua SSE giả lập, bài *Đại Nội Huế*, file sơ đồ HTML `0` console error).
+
+---
+
+## 7. Danh sách báo cáo trong `report_agent/2026-11-30/`
 
 - `TONG_HOP.md` — Báo cáo tổng hợp ngày `30/11/2026`.
 - `v_review_deploy_vong1_vong2.md` — Biên bản kiểm chéo độc lập của `@verifier` cho Vòng 1 & Vòng 2 deploy/backend.
 - `verifier_review_p28_ui_bando.md` — Biên bản review diff, pytest (`24 passed`) & Playwright live 3 màn hình cho đợt nâng cấp UI & Bản đồ.
 - `verifier_review_p28_homestay.md` — Biên bản review diff, kiểm dữ liệu `v8_homestay.json`, pytest (`102 passed`) & Playwright `#/cho-o` cho 40 Homestay.
+- Ảnh chụp kiểm chứng đợt `p29` lưu trong brain của `verifier` (`99c6c3d0-b38c-4d00-832c-1230b095d51e/p29_*.png`).
