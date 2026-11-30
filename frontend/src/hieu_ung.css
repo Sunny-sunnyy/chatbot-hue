@@ -10,8 +10,8 @@
 @keyframes vt-vao { from { opacity: 0; transform: translateY(24px); } }
 
 /* 1. Lúc tải: tiêu đề → câu phụ → ô hỏi → từng chip hiện lần lượt */
-.hieu-ung .vao { animation: vao .9s var(--ease-song) both; animation-delay: calc(var(--n, 0) * 110ms + 150ms); }
-@keyframes vao { from { opacity: 0; transform: translateY(30px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.hieu-ung .vao { animation: vao .32s var(--ease-song) both; animation-delay: calc(min(var(--n, 0), 3) * 55ms); }
+@keyframes vao { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* 2. Ảnh đầu trang: phóng rõ (1 ⇒ 1,12, 14 s, một lần) + trôi chậm hơn trang khi cuộn (parallax, chỉ transform) */
 .hieu-ung .anh-troi { animation: troi 14s cubic-bezier(.2,.6,.3,1) both; transform-origin: 62% 45%; }
@@ -33,22 +33,21 @@
 }
 .hieu-ung .hd-cuon.da-cuon { background-color: rgba(10,61,64,.98); box-shadow: 0 8px 24px rgba(4,30,32,.25); }
 
-/* 4. Khối hiện dần khi cuộn: trượt 40 px + mờ ⇒ rõ, lệch nhịp trong lưới (--n) */
-@supports (animation-timeline: view()) {
-  /* Khối rõ hẳn khi đã ló vào màn 160 px (so le 16 px mỗi ô trong lưới). Trước: tới 30 % quãng đi qua màn — khối cao (một ngày của lịch) hoặc hàng thẻ nằm sát đáy màn
-     đứng yên ở dạng mờ / lệch bậc thang khi người dùng dừng cuộn, kể cả ngay lúc mở trang. */
-  .hieu-ung .hien { animation: hien linear both; animation-timeline: view(); animation-range: entry 0px entry 160px; }
-  .hieu-ung .hien[style*="--n"] { animation-range: entry calc(var(--n) * 16px) entry calc(160px + var(--n) * 16px); }
+/* 4. Khối hiện dần khi cuộn: trượt 14 px + mờ ⇒ rõ 1 lần, lệch nhịp trong lưới (--n) */
+.hieu-ung .hien {
+  transition: opacity .34s cubic-bezier(.22, 1, .36, 1) calc(min(var(--n, 0), 3) * 45ms),
+              transform .34s cubic-bezier(.22, 1, .36, 1) calc(min(var(--n, 0), 3) * 45ms);
 }
-@supports not (animation-timeline: view()) {
-  .hieu-ung .hien { opacity: 0; transform: translateY(40px); transition: opacity .8s ease, transform .8s var(--ease-song); transition-delay: calc(var(--n, 0) * 90ms); }
-  .hieu-ung .hien.da-hien { opacity: 1; transform: none; }
-}
-@keyframes hien { from { opacity: 0; transform: translateY(40px) scale(.98); } to { opacity: 1; transform: none; } }
+.hieu-ung .hien:not(.da-hien) { opacity: 0; transform: translateY(14px); }
 
 /* 5. Thẻ: rê chuột / Tab tới ⇒ nhấc, ảnh phóng 1,08, nhãn nhấc lên, lớp màu trượt từ dưới */
 .hieu-ung .nang { transition: transform .35s var(--ease-song), box-shadow .35s ease; }
-.hieu-ung .nang:hover, .hieu-ung .nang:focus-visible { transform: translateY(-6px); box-shadow: 0 22px 40px rgba(10,61,64,.22); }
+.hieu-ung .nang.hien {
+  transition: opacity .34s cubic-bezier(.22, 1, .36, 1) calc(min(var(--n, 0), 3) * 45ms),
+              transform .34s cubic-bezier(.22, 1, .36, 1) calc(min(var(--n, 0), 3) * 45ms),
+              box-shadow .35s ease;
+}
+.hieu-ung .nang:hover, .hieu-ung .nang:focus-visible { transform: translateY(-6px); box-shadow: 0 22px 40px rgba(10,61,64,.22); transition-delay: 0s; }
 .hieu-ung .nang img { transition: transform .7s var(--ease-song); }
 .hieu-ung .nang:hover img, .hieu-ung .nang:focus-visible img { transform: scale(1.08); }
 .hieu-ung .nang .nhan { transition: transform .45s var(--ease-song); }
@@ -64,14 +63,6 @@
 .hieu-ung .nhan-nut:active { transform: scale(.96); }
 .hieu-ung .nhan-nut:hover { box-shadow: 0 6px 16px rgba(10,61,64,.18); }
 
-/* 7. Tiêu đề lớn hiện dần theo dòng khi cuộn (B, b_hieu_ung_tham_khao.md §5 — như Apple): mặt nạ trượt từ trên xuống */
-@supports (animation-timeline: view()) {
-  .hieu-ung .chu-hien { -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 55%); mask-image: linear-gradient(to bottom, #000 45%, transparent 55%);
-                        -webkit-mask-size: 100% 300%; mask-size: 100% 300%; animation: chu-hien linear both; animation-timeline: view();
-                        animation-range: entry 0% cover 35%; }
-  @keyframes chu-hien { from { -webkit-mask-position: 0 100%; mask-position: 0 100%; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
-}
-@supports not (animation-timeline: view()) {
-  .hieu-ung .chu-hien { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s var(--ease-song); }
-  .hieu-ung .chu-hien.da-hien { opacity: 1; transform: none; }
-}
+/* 7. Tiêu đề lớn hiện mượt 1 lần khi cuộn */
+.hieu-ung .chu-hien { transition: opacity .36s cubic-bezier(.22, 1, .36, 1), transform .36s cubic-bezier(.22, 1, .36, 1); }
+.hieu-ung .chu-hien:not(.da-hien) { opacity: 0; transform: translateY(14px); }

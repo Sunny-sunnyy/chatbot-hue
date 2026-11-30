@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChatView, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
+import { giamChuyenDong } from "./hieuUng.js";
 import { TrangChu } from "./TrangChu.jsx";
 import { Bai, KhamPha, LinhVuc } from "./KhamPha.jsx";
 import { LenKeHoach, LenKeHoachV2 } from "./LenKeHoach.jsx";
@@ -39,7 +40,12 @@ export default function App() {
   const [baiLoi, setBaiLoi] = useState("");
   const [thoiTiet, setThoiTiet] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [chatRong, setChatRong] = useState(false);
   const [planPrefill, setPlanPrefill] = useState(null);
+  const panelRef = useRef(null);
+  const noiRef = useRef(null);
+  const openerRef = useRef(null);
+  const daMoRef = useRef(false);
   const onTroLy = route.page === "tro-ly";
 
   const taiBai = useCallback(() => {
@@ -63,23 +69,80 @@ export default function App() {
   useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
   useEffect(() => { batHoanTac(chat.hoanTac); });  // bản thử nút "Hoàn tác lần sửa này": thẻ lịch gọi hàm của cuộc trò chuyện hiện tại (mỗi lần vẽ lấy bản mới)
   useEffect(() => {
-    if (!panelOpen) return undefined;
-    const onKey = event => event.key === "Escape" && setPanelOpen(false);
+    if (!panelOpen) {
+      if (daMoRef.current) {
+        daMoRef.current = false;
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        else if (noiRef.current?.isConnected) noiRef.current.focus({ preventScroll: true });
+      }
+      return undefined;
+    }
+    daMoRef.current = true;
+    panelRef.current?.focus({ preventScroll: true });
+
+    const mq = window.matchMedia("(max-width: 760px)");
+    const prevOverflow = document.body.style.overflow;
+    const syncOverflow = () => {
+      document.body.style.overflow = mq.matches ? "hidden" : prevOverflow;
+    };
+    syncOverflow();
+    mq.addEventListener("change", syncOverflow);
+
+    const onKey = event => {
+      if (event.key === "Escape") {
+        setPanelOpen(false);
+        return;
+      }
+      if (event.key === "Tab" && mq.matches && panelRef.current) {
+        const focusables = [
+          ...panelRef.current.querySelectorAll(
+            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          ),
+        ].filter(el => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          panelRef.current.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === panelRef.current)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      mq.removeEventListener("change", syncOverflow);
+      document.body.style.overflow = prevOverflow;
+    };
   }, [panelOpen]);
+
+  function moKhungChat() {
+    if (!panelOpen) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setPanelOpen(true);
+    }
+  }
 
   // Hỏi từ trang chủ / gợi ý ⇒ mở trợ lý (khung nổi; đang ở trang trợ lý thì hiện tại chỗ). Đang có lượt chạy ⇒ không gửi.
   function askAnywhere(question) {
     if (chat.pending || chat.resetting) return false;
     chat.ask(question);
-    if (!onTroLy) setPanelOpen(true);
+    if (!onTroLy) moKhungChat();
     return true;
   }
 
   function askAbout(title) {
     chat.setDraft(`Cho mình biết thêm về ${title}.`);  // D11: câu điền sẵn — người dùng sửa / gửi
-    if (!onTroLy) setPanelOpen(true);
+    if (!onTroLy) moKhungChat();
   }
 
   // H1 (14/11, A chốt): biểu mẫu bản 2 ⇒ lịch hiện ngay cột phải trang Lên kế hoạch (cùng lượt trong cuộc trò chuyện) — không chuyển trang;
@@ -128,7 +191,7 @@ export default function App() {
     // gì" (User 15/11) ⇒ cuộn tới biểu mẫu. Từ trang khác: đổi hash đã đưa về đầu trang (có biểu mẫu).
     if (route.page === "len-ke-hoach") {
       const form = document.querySelector("form.lc");
-      form?.scrollIntoView({ behavior: "smooth", block: "start" });
+      form?.scrollIntoView({ behavior: giamChuyenDong() ? "auto" : "smooth", block: "start" });
       form?.querySelector("button, input")?.focus({ preventScroll: true });  // bàn phím / trình đọc màn hình cũng về biểu mẫu
     }
     window.location.hash = "#/len-ke-hoach";
@@ -200,7 +263,7 @@ export default function App() {
       {!onTroLy && <footer className="ft"><div className="khung">{TEN_DAY_DU} — đồ án tốt nghiệp. Trả lời từ kho tư liệu về Huế, có thể sai. <a href="#/gioi-thieu">Giới thiệu</a></div></footer>}
 
       {!onTroLy && !panelOpen && (
-        <button type="button" className="noi" aria-expanded="false" aria-controls="khung-tro-ly" onClick={() => setPanelOpen(true)}>
+        <button ref={noiRef} type="button" className="noi" aria-expanded="false" aria-controls="khung-tro-ly" onClick={moKhungChat}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
                aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
           {TEN_TRO_LY}
@@ -208,11 +271,21 @@ export default function App() {
         </button>
       )}
       {!onTroLy && panelOpen && (
-        <section id="khung-tro-ly" className="chat" role="dialog" aria-label={TEN_TRO_LY}>
+        <section id="khung-tro-ly" ref={panelRef} tabIndex={-1} className={`chat${chatRong ? " chat-rong" : ""}`} role="dialog" aria-label={TEN_TRO_LY}>
           <div className="chat-dau">
             <span className="chat-ten">{TEN_TRO_LY}</span>
             <span className="flex items-center gap-1">
               <a className="chat-mo-trang" href="#/tro-ly">Mở trang đầy đủ</a>
+              <button type="button" className="chat-phong" aria-pressed={chatRong}
+                      aria-label={chatRong ? "Thu gọn khung trợ lý" : "Phóng to khung trợ lý"}
+                      title={chatRong ? "Thu gọn" : "Phóng to"}
+                      onClick={() => setChatRong(v => !v)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {chatRong
+                    ? <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
+                    : <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />}
+                </svg>
+              </button>
               <button type="button" className="chat-dong" aria-label="Đóng trợ lý" aria-expanded="true" aria-controls="khung-tro-ly"
                       onClick={() => setPanelOpen(false)}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

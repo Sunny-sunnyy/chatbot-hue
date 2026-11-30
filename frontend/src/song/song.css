@@ -20,6 +20,7 @@ html .answer:not(.ct-bai) > p.dau-muc > strong { display: inline-block; font-siz
   border-bottom: 3px solid var(--color-accent-soft); }
 /* Thân câu trả lời: hết là "khối chữ trong thẻ trắng" — dòng ngắn lại, gạch đầu dòng nhẹ, con số giá / giờ đậm và đều cột, bảng có đầu bảng rõ (chữ không đổi) */
 html .answer:not(.ct-bai) { max-width: 64ch; }
+html .chat .answer:not(.ct-bai) { max-width: 100%; overflow-x: auto; }
 html .answer:not(.ct-bai) .so { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink); }
 html .answer:not(.ct-bai) ul { list-style: none; padding-left: 0; }
 html .answer:not(.ct-bai) ul > li { position: relative; padding-left: 1.5em; }
@@ -133,19 +134,19 @@ html .brand svg, html .brand img { color: var(--color-river); }
 .h1-nhan b { font-size: var(--text-dan); font-weight: 600; white-space: nowrap; }
 .h1-ben:hover .h1-nhan b, .h1-ben:focus-visible .h1-nhan b { text-decoration: underline; text-decoration-color: var(--color-sun); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 .h1-nhan small { font-size: var(--text-nho); color: var(--color-muted); }
-.hieu-ung .h1-ben { animation: h1-ben .6s var(--ease-song) both; animation-delay: calc(var(--n) * 150ms + 900ms); }
+.hieu-ung .h1-ben { animation: h1-ben .42s var(--ease-song) both; animation-delay: calc(var(--n) * 90ms + 260ms); }
 @keyframes h1-ben { from { opacity: 0; transform: scale(.4); } }
 .h1-chu { position: relative; z-index: 2; max-width: 1200px; margin: 0 auto; padding: calc(var(--cao) * .075) 32px 0; pointer-events: none; }
 .h1-chu > * { max-width: 620px; pointer-events: auto; }
-.h1-chu .hero-h { font-size: min(var(--text-h1), calc(var(--cao) * .0775)); line-height: 1.12; color: var(--color-ink); margin: 0 0 calc(var(--cao) * .0225); max-width: 6.7em; }  /* ba dòng ở mọi cỡ chữ (13ch = 6,5em sát bề rộng dòng cuối: ở vài cỡ chữ "xứ" rơi xuống dòng thứ tư) */
-.h1-chu .hero-p { margin: 0 0 calc(var(--cao) * .0325); max-width: 38ch; color: var(--color-muted); font-size: var(--text-dan); }
+.h1-chu .hero-h { font-size: min(var(--text-h1), calc(var(--cao) * .0775)); line-height: 1.12; color: var(--color-ink); margin: 0 0 calc(var(--cao) * .0225); max-width: none; }
+.h1-chu .hero-p { margin: 0 0 calc(var(--cao) * .0325); max-width: 44ch; color: var(--color-muted); font-size: var(--text-dan); }
 .h1-chu .hoi { margin-top: 0; border: 1.5px solid var(--color-line); box-shadow: 0 14px 34px rgba(8, 53, 56, .14); }
 .h1-chu .goi-y { justify-content: flex-start; max-width: 620px; }
 .h1-chu .goi-y .chip { background: #fff; color: var(--color-ink); border-color: #B7CFCA; font-size: var(--text-nho); padding: 6px 13px; }
 .h1-chu .goi-y { gap: 6px; margin-top: 14px; }
 .h1-dung { position: absolute; right: 16px; top: 12px; z-index: 3; border: 1px solid rgba(255, 255, 255, .6); background: rgba(8, 53, 56, .82); color: #fff; border-radius: 999px;
   padding: 6px 14px; font-size: var(--text-nho); cursor: pointer; }
-.h1-dung-lai .h1-tam { animation-play-state: paused; }
+.h1-dung-lai .h1-tam, .h1-dung-lai .h1-mat, .h1-dung-lai .h1-bo, .h1-dung-lai .h1-ben { animation-play-state: paused; }
 .h1-chu .goi-y .chip:hover { border-color: var(--color-accent); }
 /* thời tiết: một dòng neo dưới các câu gợi ý (không còn là thẻ trôi ở góc) */
 html .h1-chu .tt-hop { position: static; width: auto; max-width: 620px; margin-top: calc(var(--cao) * .0325); padding: 12px 0 0; background: none; border-radius: 0; border-top: 1px solid var(--color-line);

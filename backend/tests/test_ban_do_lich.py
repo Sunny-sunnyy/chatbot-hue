@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from api.app import FRONTEND_CSP, FRONTEND_CSP_BAN_DO, FRONTEND_DIR, TILE_HOST, create_app, frontend_csp
 from core.settings_loader import load_settings
 from llm import lich_trinh as lt
+from llm import lich_trinh_v2 as lt2
 from llm.assistant import BACKEND_DIR, AnswerTrace, AssistantFlags, lich_cho_giao_dien, nap_bang_lich
 
 SETTINGS = load_settings(validate_private_paths=False)
@@ -117,13 +118,76 @@ def test_map_page_lists_every_itinerary_point_that_has_coordinates():
     diem = cong.dung_ban_do(on)
     assert sorted(d["ten"] for d in diem) == sorted(BANG.theo_id[i]["ten"] for i in TOA_DO) and len(diem) == len(TOA_DO) > 0
     (vmin, vmax), (kmin, kmax) = lt.KHUNG_HUE
+    kho_root = BACKEND_DIR.parent / "knowledge-base-hue"
     for d in diem:
-        assert set(d) == {"ten", "loai", "toa_do", "map_url"} and vmin <= d["toa_do"][0] <= vmax and kmin <= d["toa_do"][1] <= kmax
-        assert d["map_url"] == lt.map_url(d["ten"]) and isinstance(d["loai"], list)
+        assert set(d) == {"id", "ten", "loai", "toa_do", "map_url", "bai_id", "anh"} and vmin <= d["toa_do"][0] <= vmax and kmin <= d["toa_do"][1] <= kmax
+        assert d["id"] in BANG.theo_id and d["map_url"] == lt.map_url(d["ten"]) and isinstance(d["loai"], list)
+        assert d["anh"] is None
+        if d["bai_id"] is not None:
+            assert d["bai_id"].endswith(".md") and (kho_root / d["bai_id"]).is_file()
     tat = AssistantFlags(lich_trinh_bieu_mau=True, bang_lich=BANG)
     assert cong.dung_ban_do(tat) is None
     app = create_app(SETTINGS)  # không chạy lifespan ⇒ gắn cờ tay (như test CSP ở trên)
     app.state.assistant_flags = on
-    assert TestClient(app).get("/api/ban_do").json() == {"diem": diem}
+    resp_on = TestClient(app).get("/api/ban_do")
+    assert resp_on.status_code == 200 and resp_on.json() == {"diem": diem}
+    assert all(x["anh"] is None for x in resp_on.json()["diem"])
     app.state.assistant_flags = tat
     assert TestClient(app).get("/api/ban_do").status_code == 404
+
+
+def test_map_page_includes_safe_self_hosted_photos_and_article_ids_without_attribution():
+    from api.routes import cong
+    bang_v2 = lt2.nap_bang_v2(BACKEND_DIR / SETTINGS["assistant"]["lich_trinh_bang_v2"])
+    toa_do_v2 = lt.nap_toa_do(TOA_DO_PATH, bang_v2)
+    anh_bang = lt2.nap_bang_anh(BACKEND_DIR / SETTINGS["assistant"]["lich_trinh_bang_anh"], bang_v2)
+    flags = AssistantFlags(
+        lich_trinh_bieu_mau=True,
+        bang_lich=BANG,
+        len_ke_hoach_v2=True,
+        bang_lich_v2=bang_v2,
+        ban_do_lich=True,
+        toa_do_lich=toa_do_v2,
+        anh_lich=True,
+        anh_lich_bang=anh_bang,
+    )
+    app = create_app(SETTINGS)
+    app.state.assistant_flags = flags
+    resp = TestClient(app).get("/api/ban_do")
+    assert resp.status_code == 200
+    diem = resp.json()["diem"]
+    assert len(diem) == len(toa_do_v2) > 0
+    co_anh = [d for d in diem if d["anh"] is not None]
+    assert len(co_anh) > 0
+    kho_root = BACKEND_DIR.parent / "knowledge-base-hue"
+    for d in diem:
+        assert set(d) == {"id", "ten", "loai", "toa_do", "map_url", "bai_id", "anh"}
+        for cam in ("tac_gia", "giay_phep", "trang"):
+            assert cam not in d
+        if d["anh"] is not None:
+            assert d["anh"].startswith("/anh/lich/") and d["anh"].endswith(".jpg") and ".." not in d["anh"]
+        if d["bai_id"] is not None:
+            assert d["bai_id"].endswith(".md") and (kho_root / d["bai_id"]).is_file()
+
+    # Kiểm biên: dict chỉ lấy src, str nhận thẳng, đường dẫn bẩn / đuôi sai / chứa ".." ⇒ None, nguon rỗng ⇒ None
+    id0, id1, id2 = bang_v2.diem[0]["id"], bang_v2.diem[1]["id"], bang_v2.diem[2]["id"]
+    mini_bang = SimpleNamespace(diem=[
+        {"id": id0, "ten": "Điểm 0", "loai": ["di_tich"], "nguon": "  heritages/a.md  "},
+        {"id": id1, "ten": "Điểm 1", "loai": ["di_tich"], "nguon": "   "},
+        {"id": id2, "ten": "Điểm 2", "loai": ["di_tich"], "nguon": None},
+    ])
+    mini_flags = SimpleNamespace(
+        ban_do_lich=True,
+        bang_lich_v2=mini_bang,
+        bang_lich=None,
+        toa_do_lich={id0: (16.47, 107.58), id1: (16.47, 107.59), id2: (16.47, 107.60)},
+        anh_lich_bang={
+            id0: "/anh/lich/hop_le.jpg",
+            id1: {"src": "/anh/lich/../bi_mat.jpg", "tac_gia": "X", "giay_phep": "CC", "trang": "https://x"},
+            id2: {"src": "/anh/khac/sai.png"},
+        },
+    )
+    mini = cong.dung_ban_do(mini_flags)
+    assert mini[0]["bai_id"] == "heritages/a.md" and mini[0]["anh"] == "/anh/lich/hop_le.jpg"
+    assert mini[1]["bai_id"] is None and mini[1]["anh"] is None
+    assert mini[2]["bai_id"] is None and mini[2]["anh"] is None

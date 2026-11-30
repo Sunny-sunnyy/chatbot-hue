@@ -118,8 +118,8 @@ export function HeroSong({ nhanh, thoiTiet, ...hoi }) {
         </nav>
       </div>
       <div className="h1-chu">
-        <h1 id="hero-h" className="hero-h vao" style={{ "--n": 0 }}>Hỏi về Huế, như hỏi người bản xứ</h1>
-        <p className="hero-p vao" style={{ "--n": 1 }}>Trả lời từ kho tư liệu về món ăn, di tích, lễ hội Huế — kèm tên tài liệu để bạn tự kiểm.</p>
+        <h1 id="hero-h" className="hero-h vao" style={{ "--n": 0 }}>Khám phá Huế</h1>
+        <p className="hero-p vao" style={{ "--n": 1 }}>Hỏi Trợ lý Huế về ẩm thực, di tích và lễ hội, hoặc lên lịch theo buổi. Mở tư liệu được dẫn để đọc thêm.</p>
         <OHoi {...hoi} soChip={5} />
         {thoiTiet}
       </div>

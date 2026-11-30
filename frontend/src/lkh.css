@@ -156,14 +156,8 @@
 .lkh-song-ngay path { fill: none; stroke: var(--color-accent); stroke-width: 5; stroke-linecap: round; opacity: .5; stroke-dasharray: 1; stroke-dashoffset: 0; }
 .lkh-dong-khung:has(.lkh-song-ngay) .lkh-dong::before { display: none; }   /* có sông ⇒ bỏ vạch thẳng cũ */
 .lich-v2 .lkh-muc > * { position: relative; z-index: 1; }
-@supports (animation-timeline: view()) {
-  .hieu-ung .lkh-song-ngay path { animation: lkh-ve linear both; animation-timeline: view(); animation-range: entry 15% cover 55%; }
-  /* (ảnh điểm KHÔNG còn lộ dần theo cuộn: hiệu ứng chạy theo vị trí cuộn nên dừng cuộn giữa chừng thì ảnh gần đáy màn hình đứng yên ở dạng
-     một dải hẹp, trông như ảnh hỏng — gỡ 22/11/2026; chỉ còn nét sông vẽ dần) */
-}
-@supports not (animation-timeline: view()) {
-  .hieu-ung .lkh-song-ngay path { animation: lkh-ve 1.6s cubic-bezier(.4,0,.2,1) .2s both; }
-}
+.hieu-ung .lkh-song-ngay:not(.da-hien) path.lkh-song-nen { stroke-dashoffset: 1; }
+.hieu-ung .lkh-song-ngay.da-hien path.lkh-song-nen { animation: lkh-ve 1.4s cubic-bezier(.4, 0, .2, 1) .15s both; }
 @keyframes lkh-ve { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 /* tên chặng của ngày (cụm điểm theo thứ tự đi) */
 .lkh-chang { display: block; margin-top: 2px; font-family: var(--font-sans, inherit); font-size: var(--text-phu); font-weight: 500; color: var(--color-muted); }

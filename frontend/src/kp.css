@@ -91,10 +91,9 @@
   .kp2-bai-than { padding: 22px 18px; }
 }
 
-/* Hiệu ứng (chỉ khi html.hieu-ung): ảnh thẻ lộ dần qua mặt nạ khi cuộn tới; ảnh bên trang bài lộ một lần lúc mở */
-@supports (animation-timeline: view()) {
-  .hieu-ung .kp2-the-anh img { animation: kp2-lo linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
-}
+/* Hiệu ứng (chỉ khi html.hieu-ung): ảnh thẻ hiện mượt 1 lần khi cuộn tới (.da-hien); ảnh bên trang bài lộ một lần lúc mở */
+.hieu-ung .kp2-the-anh img { transition: opacity .34s cubic-bezier(.22, 1, .36, 1), transform .7s var(--ease-song); }
+.hieu-ung .kp2-the-anh:not(.da-hien) img { opacity: 0; }
 .hieu-ung .kp2-ben-anh img { animation: kp2-lo .9s var(--ease-song) .25s both; }
 @keyframes kp2-lo { from { clip-path: inset(0 0 100% 0 round 0 0 18px 18px); } to { clip-path: inset(0 0 0 0); } }
 .hieu-ung::view-transition-group(*) { animation-duration: .45s; animation-timing-function: var(--ease-song); }

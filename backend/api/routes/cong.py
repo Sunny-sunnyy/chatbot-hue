@@ -198,12 +198,30 @@ async def lich_mau(request: Request):
 # Trang "Bản đồ" riêng trong menu (cổng mức 2 — chủ dự án 06/11; plan `report_agent/2026-11-20/e_trang_ban_do_plan.md`): ghim của MỌI điểm tham quan
 # trong bảng điểm lịch có toạ độ. Cùng bảng điểm + bảng toạ độ đã nạp cho bản đồ lịch (cờ `ban_do_lich`) — không nguồn dữ liệu mới, không model.
 def dung_ban_do(flags) -> list[dict] | None:
-    """Mỗi điểm: tên, loại (mã của bảng điểm), toạ độ, link Google Maps theo tên (như bản đồ lịch). Cờ `ban_do_lich` tắt ⇒ None."""
+    """Mỗi điểm: id, tên, loại (mã bảng điểm), toạ độ, link Google Maps, mã bài kho và đường ảnh tự host (nếu có). Cờ `ban_do_lich` tắt ⇒ None."""
     bang = flags.bang_lich_v2 or flags.bang_lich  # cùng bảng mà `AssistantFlags.from_settings` đã dùng để nạp toạ độ
     if not flags.ban_do_lich or bang is None:
         return None
-    return [{"ten": d["ten"], "loai": list(d.get("loai") or []), "toa_do": list(flags.toa_do_lich[d["id"]]), "map_url": lt.map_url(d["ten"])}
-            for d in bang.diem if d["id"] in flags.toa_do_lich]
+    anh_bang = flags.anh_lich_bang or {}
+    out = []
+    for d in bang.diem:
+        if d["id"] not in flags.toa_do_lich:
+            continue
+        nguon = d.get("nguon")
+        bai_id = nguon.strip() if isinstance(nguon, str) and nguon.strip() else None
+        muc_anh = anh_bang.get(d["id"])
+        src = muc_anh.get("src") if isinstance(muc_anh, dict) else muc_anh
+        anh = src if isinstance(src, str) and src.startswith("/anh/lich/") and src.endswith(".jpg") and ".." not in src else None
+        out.append({
+            "id": d["id"],
+            "ten": d["ten"],
+            "loai": list(d.get("loai") or []),
+            "toa_do": list(flags.toa_do_lich[d["id"]]),
+            "map_url": lt.map_url(d["ten"]),
+            "bai_id": bai_id,
+            "anh": anh,
+        })
+    return out
 
 
 _ban_do: dict[int, list | None] = {}
