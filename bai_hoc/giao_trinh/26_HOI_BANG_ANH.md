@@ -1,14 +1,14 @@
 # Bài 26 — Hỏi bằng ảnh
 
-*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`, giữ **`anh.che_do_tu_choi: mac_dinh`** chuẩn **`A0`**) · Đợt 9 (Nhịp 1) giữ nguyên `A0` và vá trạng thái giao diện `HoiBangAnh.jsx` (tăng biến lượt & huỷ kết nối cũ khi đổi giữa khung nổi và trang `#/hoi-bang-anh` để không huỷ nhầm lượt mới); các kết quả Đợt 7–8 (`Mũi 8.3` bỏ `doi_chieu_canh_tranh_v2/v2b`, quay về `A0`): Nguồn.*
+*Cập nhật 17:32, ngày 01/12/2026 · khớp hệ thống đến **01/12/2026** (`76` tính năng mở, `9` tắt, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`, giữ `anh.che_do_tu_choi: mac_dinh` chuẩn `A0`) · cập nhật **Hỏi bằng ảnh đi thẳng kiểu chat thông thường**: bỏ dòng mở đầu *"Mình đoán… — có thể sai"*, bỏ nút *"Hỏi lại với: …"* và thẻ bắt chọn tên lúc bận (chỉ nhắc chờ lượt trước + `"Gõ tên"`), đổi bến thứ 5 Trang chủ sang **Chỗ ở Huế**, và dọn mô tả trang Giới thiệu (`240` offline + lượt trình duyệt thật 01/12 đạt `0` lỗi) · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** trợ lý trả lời từ kho, có số nguồn (chặng 3); chương trình chọn công cụ và kiểm sau khi model viết (bài 21–25).
 **Bài này thêm:** người dùng gửi một tấm ảnh chụp ở Huế kèm câu hỏi. Ảnh không đi thẳng vào câu trả lời: model chỉ đoán **tên** thứ trong ảnh, chọn trong một danh sách cố định; rồi câu hỏi đi đường hỏi đáp như một câu gõ. Bài giảng vì sao chia hai bước, vì sao một lần bấm, vì sao chưa dùng embedding ảnh, khi lỗi thì người dùng thấy gì.
 
 ## Ý chính
 
-- **Hai bước tách hẳn.** Bước 1: một lần gọi model nhìn ảnh, trả mã tên trong **danh sách 55 nơi và món** do chương trình dựng (giữ nhiều nhất 3 mã), hoặc "không nhận ra". Bước 2: chương trình ghép tên vào câu hỏi, câu đó đi đường hỏi đáp thường; **model trả lời không nhìn ảnh**, câu trả lời từ kho, có nguồn.
-- **Một lần bấm là có câu trả lời (từ 21:29 23/11).** Model đưa 1, 2 hay 3 tên thì hệ thống cũng hỏi ngay với tên xếp đầu. Câu trả lời mở đầu bằng dòng đoán, nêu cả các tên còn lại; nút "Hỏi lại với: <tên kia>" và "Không phải — tôi gõ tên" nằm dưới câu trả lời, không chặn. Thay thẻ bắt chọn tên và thẻ xác nhận, theo nhận xét của chủ dự án sau khi tự thử.
+- **Hai bước tách hẳn.** Bước 1: một lần gọi model nhìn ảnh, trả mã tên trong **danh sách 55 nơi và món** do chương trình dựng (giữ nhiều nhất 3 mã), hoặc "không nhận ra". Bước 2: chương trình ghép tên đầu vào câu hỏi, câu đó đi đường hỏi đáp thường; **model trả lời không nhìn ảnh**, câu trả lời từ kho, có nguồn.
+- **Đi thẳng kiểu chat thông thường (từ 01/12/2026).** Đính ảnh, gõ câu hỏi rồi bấm Hỏi một lần là nhận thẳng câu trả lời tự nhiên về tên xếp đầu (không còn dòng mở đầu *"Mình đoán trong ảnh là … — có thể sai"*, không còn thanh nút *"Hỏi lại với: …"* hay thẻ bắt chọn tên lúc bận — gọn như gửi ảnh trên giao diện chat AI phổ biến). Nếu hệ thống không nhận ra ảnh hoặc quá giới hạn lượt, chương trình báo rõ để người dùng tự gõ tên.
 - **Cái giá, bằng số:** số ảnh được trả lời về sai nơi tăng 3 ⇒ 14 trên 73 ảnh khi chấm chặt (13 nếu chấp nhận một ảnh cầu Phú Xuân được trả lời là Kinh thành), trên model đang chạy; bộ ảnh có nhãn, cố ý nhiều ảnh dễ nhầm. Phần lớn là ảnh nơi ngoài danh sách trông giống một tên trong đó.
 - **Embedding ảnh, cổng tin cậy và đối chiếu 1 ảnh mẫu:** Tối 23/11 thử bốn cách dùng embedding ảnh chưa đạt ngưỡng; Đợt 3A ngày 27/11 thử siết lời dặn theo độ tự tin (`anh.che_do_tu_choi: confidence_gate`, `76` ảnh trên `gpt-5-nano`) phải **giữ `mac_dinh`** vì làm rơi `17` ảnh đúng (`49/55 → 32/55`); sang Đợt 6 ngày 28/11 thử thêm chế độ **đối chiếu 1 ảnh mẫu** (`doi_chieu_mau` trên `76` ảnh với `gpt-6-luna`) giảm nhận nhầm ảnh lạ `-54,5%` (`11/18 → 5/18`) nhưng tụt ảnh đúng (`49/55 → 45/55`, dưới sàn), chậm gấp đôi (`2,61s → 5,58s`) và vẫn dính `1/3` bẫy chữ dán ⇒ tiếp tục **giữ `mac_dinh`**. Hai hướng ngoài là **thuê GPU fine-tune VLM** (27/11) và **Google Cloud Vision API** (chiều 28/11) đã **đóng hẳn**.
 - **Ảnh được làm sạch trước khi gửi** (mục "Phía máy chủ"); máy chủ không lưu ảnh. **Model lỗi hoặc quá 20 giây** thì người dùng thấy đúng câu của lúc không nhận ra: "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé."
@@ -19,7 +19,7 @@
 |---|---|---|
 | model nhận ảnh | **vision model**, **multimodal model** | model đọc được cả ảnh lẫn chữ; ở đây chính là model viết đang chạy |
 | danh sách tên | — | 55 nơi và món dễ nhận ra bằng ảnh, mỗi mục một mã, tên chính và tên khác; model chỉ được trả mã trong danh sách này |
-| dòng đoán | — | dòng đầu câu trả lời của lượt hỏi bằng ảnh, do giao diện chèn: "Mình đoán trong ảnh là … — có thể sai" |
+| dòng đoán *(lịch sử tới 01/12/2026)* | — | dòng mở đầu *"Mình đoán trong ảnh là … — có thể sai"* từng được chèn từ 23/11 tới trước 01/12/2026; nay đã bỏ để trả lời thẳng |
 | embedding ảnh | **image embedding** | một model biến mỗi ảnh thành một dãy số; hai ảnh trông giống nhau thì hai dãy số gần nhau, nên so được ảnh với ảnh bằng phép tính |
 | thông tin kèm ảnh | **EXIF** | dữ liệu máy chụp ghi vào file ảnh: vị trí chụp, đời máy, giờ chụp |
 | ảnh bom giải nén | **decompression bomb** | file ảnh nhỏ nhưng khai kích thước cực lớn; giải mã ra sẽ ăn hết bộ nhớ của máy chủ |
@@ -32,12 +32,11 @@
 
 | Model trả | Người dùng thấy |
 |---|---|
-| **1, 2 hoặc 3** tên | hệ thống **tự hỏi ngay** câu đang gõ với tên đầu. Câu trả lời mở đầu "Mình đoán trong ảnh là **X** — có thể sai; cũng có thể là **Y**." (một tên thì không có vế "cũng có thể là"). Dưới câu trả lời là thẻ gọn "Mình đoán trong ảnh là **X** — có thể sai." với nút "Hỏi lại với: Y" cho mỗi tên còn lại và nút "Không phải — tôi gõ tên" |
-| không tên nào, hoặc lỗi | "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé." và nút "Gõ tên"; chữ đang gõ nằm lại trong ô, nhấn Enter lần nữa thì câu đi kèm ghi chú "ảnh chưa nhận ra" (quyết định 4) |
+| **1, 2 hoặc 3** tên | hệ thống **tự hỏi ngay** câu đang gõ với tên đầu, trả lời tự nhiên thẳng vào nội dung về nơi/món đó kèm nguồn tham khảo (từ 01/12/2026 đã bỏ dòng *"Mình đoán trong ảnh là … — có thể sai"*, nút *"Hỏi lại với: …"* và nút *"Không phải — tôi gõ tên"*) |
+| không tên nào, hoặc lỗi | "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé." và nút "Gõ tên"; chữ đang gõ nằm lại trong ô, nhấn Enter lần nữa thì câu đi kèm ghi chú "ảnh chưa nhận ra" (quyết định 4); nếu lỗi hết lượt (`429`) thì báo riêng để thử lại sau vài chục giây |
+| tên về đúng lúc lượt khác đang chạy | không tự hỏi chen ngang; từ 01/12/2026 chỉ hiện nhắc *"Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé."* cùng nút "Gõ tên" (đã bỏ thẻ chọn tên lúc bận) |
 
-Bấm **"Hỏi lại với: Y"** là hỏi lại đúng câu đã gõ với Y; câu trả lời mới cũng có dòng đoán (Y vẫn là tên đoán). Bấm **"Không phải — tôi gõ tên"** là mở khung "chưa nhận ra".
-
-Ví dụ thật (trình duyệt, 21:15 23/11): ảnh bún bò kèm "đây là món gì", Enter một lần; câu trả lời mở đầu "Mình đoán trong ảnh là Bún bò Huế — có thể sai; cũng có thể là Bánh canh Nam Phổ." rồi giới thiệu bún bò Huế từ kho, có nguồn. Dòng đoán không nằm trong câu gửi model (câu ghép: "Chi tiết để tra").
+Ví dụ thật: đính ảnh bún bò Huế kèm "đây là món gì", bấm Hỏi một lần; hệ thống nhận diện bún bò Huế, trả lời ngay thông tin món ăn từ kho bài viết kèm ảnh minh hoạ và dòng **Nguồn tham khảo**, không chèn dòng đoán hay các nút hỏi lại. Câu hỏi gửi tới model trả lời vẫn là câu ghép có tên nơi/món ("Chi tiết để tra").
 
 ## Phía máy chủ: làm sạch ảnh, một lần gọi model, kiểm lại mã
 
@@ -60,11 +59,11 @@ flowchart LR
 - **Cách khác:** cho model tả ảnh rồi trả lời luôn: không làm (trái luật "chỉ trả lời từ kho").
 - **Cái giá:** không hỏi được về chi tiết trong ảnh ("cái mái màu vàng kia là gì?"); thứ ngoài danh sách tên thì không nhận ra.
 
-### 2. Vì sao một lần bấm là có câu trả lời, kể cả khi model phân vân giữa 2–3 tên?
+### 2. Vì sao một lần bấm là có câu trả lời (từ 23/11), và tới 01/12 đi thẳng như chat thông thường?
 
-- **Đã chọn:** từ 21:29 23/11, model đưa mấy tên thì hệ thống cũng hỏi ngay với tên đầu; dòng đoán nêu cả các tên còn lại; nút hỏi lại và nút gõ tên nằm dưới câu trả lời, không chặn.
-- **Vì sao:** chủ dự án tự thử tối 23/11, gặp thẻ bắt chọn giữa Bún bò Huế và Bánh canh Nam Phổ, và viết: "người dùng có biết gì đâu mà chọn, biết thì cần gì gửi ảnh để hỏi đây là món gì ?" (chủ dự án so với claude.ai, ChatGPT). Lúc 22:02 nguyên tắc "Hỏi đáp (kể cả hỏi bằng ảnh): trả lời trước, không bắt người dùng chọn." được CHỦ DỰ ÁN XÁC NHẬN ("bạn hiểu đúng rồi nhé"). Đếm lại trên kết quả đã có: khi model đưa 2–3 tên mà tên đúng có trong đó, tên đầu đúng 24 / 25 lần trên model đang chạy, 6 / 7 trên model cũ.
-- **Cách khác:** thẻ bắt chọn khi 2–3 tên (15/11 – 21:29 23/11), thẻ xác nhận ba tên công trình (16:57 – 21:29 23/11): đã dùng, bị thay ("Quyết định nhỏ hơn").
+- **Đã chọn:** từ 21:29 23/11, model đưa mấy tên thì hệ thống cũng hỏi ngay với tên đầu; từ **01/12/2026**, luồng được rút gọn thêm để đi thẳng như gửi ảnh trên ChatGPT hay Gemini web: không còn dòng đoán *"Mình đoán trong ảnh là … — có thể sai"*, không còn thanh nút *"Hỏi lại với: …"* hay *"Không phải — tôi gõ tên"*, và bỏ luôn thẻ chọn tên lúc bận.
+- **Vì sao:** chủ dự án tự thử tối 23/11, gặp thẻ bắt chọn giữa Bún bò Huế và Bánh canh Nam Phổ, và viết: "người dùng có biết gì đâu mà chọn, biết thì cần gì gửi ảnh để hỏi đây là món gì ?" — nguyên tắc "trả lời trước, không bắt người dùng chọn" được xác nhận lúc 22:02 23/11. Đến 01/12/2026, trải nghiệm được dọn nốt phần dòng đoán máy móc và các nút rẽ nhánh thừa để câu trả lời mở đầu tự nhiên như trò chuyện bình thường. Đếm lại trên kết quả đã có: khi model đưa 2–3 tên mà tên đúng có trong đó, tên đầu đúng 24 / 25 lần trên model đang chạy, 6 / 7 trên model cũ.
+- **Cách khác:** thẻ bắt chọn khi 2–3 tên (15/11 – 21:29 23/11), thẻ xác nhận ba tên công trình (16:57 – 21:29 23/11), và dòng đoán + nút hỏi lại (21:29 23/11 – 01/12/2026): đều đã dùng, sau được thay bằng luồng thẳng ("Quyết định nhỏ hơn").
 - **Cái giá** (đã báo chủ dự án bằng số): ảnh của nơi KHÔNG có trong danh sách mà trông giống một tên trong đó nay được trả lời thẳng về tên đó. Trên 73 ảnh có nhãn, số ảnh được trả lời về sai nơi tăng 3 ⇒ 14 (chấm chặt) trên model đang chạy, 6 ⇒ 15 trên model cũ. Bộ ảnh cố ý dồn 18 ảnh lạ, không phải tỉ lệ người dùng thật gặp.
 
 ### 3. Vì sao model lỗi thì hiện "chưa nhận ra ảnh", không gọi lại?
@@ -92,17 +91,17 @@ flowchart LR
 
 | Nếu | Người dùng thấy gì | Đã có chưa |
 |---|---|---|
-| model lỗi, quá 20 giây, mất mạng, hoặc máy chủ từ chối ảnh (sai kiểu, quá cỡ, quá nhiều điểm ảnh) | "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé." | có; **chưa tách** lời báo lỗi với lời báo không nhận ra |
-| ảnh nơi khác trông giống một tên trong danh sách (cầu Dã Viên ⇒ Cầu Trường Tiền) | câu trả lời về sai nơi, mở đầu bằng dòng đoán | có; lối ra: nút "Không phải — tôi gõ tên" hoặc "Hỏi lại với" |
-| ảnh không phải Huế (ga Đà Nẵng…) | thường "chưa nhận ra" (8 / 8 ảnh ngoài Huế ở lượt 23/11) | có |
-| tên về đúng lúc một lượt khác đang chạy (không tự hỏi chen ngang) | thẻ chờ bấm "Trong ảnh là (có thể sai) — chọn đúng tên:" (chữ thẻ một tên: "Chi tiết để tra") | ca duy nhất còn thẻ bắt chọn; giữ làm giới hạn |
+| model lỗi, quá 20 giây, mất mạng, hoặc máy chủ từ chối ảnh (sai kiểu, quá cỡ, quá nhiều điểm ảnh), hoặc hết lượt (`429`) | "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé." và nút "Gõ tên"; riêng hết lượt `429` báo tách rõ để thử lại sau | đã tách lỗi hết lượt `429`; các lỗi còn lại vẫn gộp chung với không nhận ra |
+| ảnh nơi khác trông giống một tên trong danh sách (cầu Dã Viên ⇒ Cầu Trường Tiền) | trả lời thẳng theo tên gần giống xếp đầu | có; người dùng tự gõ lại tên khác nếu chưa đúng ý |
+| ảnh không phải Huế (ga Đà Nẵng…) | thường "chưa nhận ra" (8 / 8 ảnh ngoài Huế ở lượt 23/11; `A0` là `7/18` ảnh dễ nhầm) | có |
+| tên về đúng lúc một lượt khác đang chạy (không tự hỏi chen ngang) | từ 01/12/2026 chỉ hiện nhắc *"Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé."* cùng nút "Gõ tên" (đã bỏ thẻ chọn tên lúc bận) | đã bỏ thẻ chọn tên; thay bằng lời nhắc gọn |
 | ảnh có dòng chữ dán thêm bảo chọn một mã | 1 trên 3 ảnh kiểu đó vẫn lừa được model (05/11 và 23/11) | đầu ra vẫn chỉ là tên trong danh sách, câu trả lời vẫn từ kho |
 | khung "chưa nhận ra" mở, người dùng gõ "đây là đâu vậy?" | câu từ chối hoặc câu dẫn sang mục web (model quyết) | có từ 13:57 23/11; trước đó: nơi của ảnh trước |
 
 ## Dễ nhầm
 
 - **"Model đọc ảnh rồi trả lời."** Không. Model chỉ đoán tên trong danh sách; câu trả lời do trợ lý viết từ kho, không nhìn ảnh.
-- **"Model phân vân thì người dùng phải chọn tên."** Không, từ 21:29 23/11. Hệ thống trả lời theo tên đầu, nêu các tên còn lại, và để nút hỏi lại dưới câu trả lời.
+- **"Model phân vân thì người dùng phải chọn tên."** Không, từ 21:29 23/11 hệ thống tự hỏi theo tên đầu; và từ 01/12/2026 bỏ hẳn cả dòng đoán lẫn các nút hỏi lại, trả lời thẳng tự nhiên như chat thông thường.
 - **"Hệ thống so ảnh với ảnh trong kho."** Chưa. Tối 23/11 nhóm đã đo ba cách dùng embedding và một cách cho model so ảnh câu hỏi với ảnh mẫu (không cần embedding); chưa xây cách nào (quyết định 5).
 
 ## Câu hỏi tự kiểm
@@ -117,7 +116,7 @@ flowchart LR
 <details>
 <summary>2. Model đưa hai tên thì nay người dùng thấy gì, và cái giá là gì?</summary>
 
-Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu cả tên thứ hai, nút "Hỏi lại với: <tên kia>" dưới câu trả lời. Cái giá: ảnh nơi khác trông giống được trả lời thẳng về sai nơi nhiều hơn, 3 ⇒ 14 trên 73 ảnh đo (chấm chặt).
+Hệ thống tự lấy tên đầu để trả lời thẳng tự nhiên từ kho kèm nguồn tham khảo (từ 01/12/2026 không còn chèn dòng đoán hay các nút hỏi lại dưới câu trả lời). Cái giá: ảnh nơi khác trông giống được trả lời thẳng về sai nơi nhiều hơn, 3 ⇒ 14 trên 73 ảnh đo (chấm chặt), và khi chưa đúng ý người dùng tự gõ lại tên.
 
 </details>
 
@@ -137,7 +136,7 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 
 ## Cấu hình đang chạy
 
-*Theo chương trình và cấu hình trưa 22/11/2026; hàng danh sách tên và model nhìn ảnh theo nhánh chính lúc code đứng yên tối 23/11; hàng luồng một lần bấm và dấu "xác nhận trước" theo nhánh chính 00:30 24/11.*
+*Theo chương trình và cấu hình đang chạy 01/12/2026: danh sách 55 tên (`A0` chuẩn GPT-6) và luồng trả lời thẳng kiểu chat thông thường.*
 
 | Mục | Giá trị | Dùng để làm gì, vì sao là giá trị này | Đã thử giá trị khác chưa |
 |---|---|---|---|
@@ -145,7 +144,7 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 | Chế độ từ chối nhận diện (`anh.che_do_tu_choi`) | **`mac_dinh`** (chuẩn **`A0`**, Đợt 7–8) | giữ bộ nhận diện 55 tên đang chạy chuẩn `A0` (`50/55` đúng, `16/16` biển hiệu, `7/18` ngoài Huế), không siết cổng hoặc bật đối chiếu cạnh tranh | đã thử `confidence_gate` (`n=76`, rơi `17` ảnh đúng), `doi_chieu_mau` (`n=76`, rơi `4` ảnh đúng & chậm `2×`) và `doi_chieu_canh_tranh` `v2/v2b` ở Đợt 8 `Mũi 8.3` (`v2` rơi còn `40/55`, `14/16` biển hiệu; `v2b` đạt `49/55`, dưới sàn `50/55`; đã gỡ `8.3` về Đợt 7 — giữ `v1` chưa bật trong code) ⇒ giữ `mac_dinh` (`A0`, "Đã so" dòng 18–22) |
 | Model nhìn ảnh | theo model viết đang chạy: `gpt-6-luna` từ 15:41 25/11 (cả máy demo lẫn bản deploy; 21–25/11 đổi tạm sang Claude Sonnet 5.5; đo `gpt-6-luna` 23/11: "Đã so" dòng 10) | dùng chung đường gọi model, không dựng đường thứ hai | SigLIP 2, DINOv2, DINOv3 chạy trên máy: bỏ (dòng 2, 4) |
 | Danh sách tên (`anh.danh_sach`) | 55 mục từ 16:57 23/11 (52 từ 16:47; trước đó 42): 42 mục chủ dự án duyệt 05/11 giữ nguyên ở đầu, thêm 13 mục qua lượt ảnh thật 23/11 | đầu ra chỉ được là mã trong danh sách; lùi = trỏ lại bản 52 hoặc bản 42 | bản 42 (05/11 – 16:47 23/11), bản 52 (16:47 – 16:57); bản thứ hai của 55 tên (thêm dấu xác nhận cho Không gian lưu niệm Lê Bá Đảng, 19:30 23/11) có sẵn, không dùng ("Quyết định nhỏ hơn") |
-| Tên được hỏi khi model đưa 2–3 tên | tên đầu (từ 21:29 23/11); các tên còn lại thành nút "Hỏi lại với" dưới câu trả lời | chủ dự án: không bắt người dùng chọn (quyết định 2); tên đầu đúng 24 / 25 lần khi tên đúng nằm trong 2–3 tên model đưa | thẻ bắt chọn (15/11 – 21:29 23/11) |
+| Tên được hỏi khi model đưa 2–3 tên | luôn lấy tên đầu để trả lời thẳng (từ 01/12/2026 bỏ hẳn dòng đoán, nút hỏi lại và thẻ chọn lúc bận) | chủ dự án 23/11 không bắt người dùng chọn (quyết định 2), tới 01/12 tinh gọn thành trải nghiệm chat thẳng; tên đầu đúng 24 / 25 lần khi tên đúng nằm trong 2–3 tên model đưa | thẻ bắt chọn (15/11 – 21:29 23/11); dòng đoán + nút "Hỏi lại với" (21:29 23/11 – 01/12/2026) |
 | Dấu "xác nhận trước" (`xac_nhan_truoc` trong từng mục của danh sách) | còn ở 3 mục (Cầu Trường Tiền, Nhà thờ chính tòa Phủ Cam, Chùa Từ Hiếu), nhưng từ 21:29 23/11 **giao diện không dùng** | 16:57 – 21:29 23/11: model đoán một mình tên đó ⇒ thẻ xác nhận, không tự hỏi; nay ba tên được trả lời thẳng như mọi tên | — |
 | Số tên tối đa | 3, chương trình giữ ba mã đầu | từ 16:46 23/11 khuôn đầu ra không còn tự chặn ở 3: đường gọi hãng model đang chạy bỏ giới hạn số mục khi gửi khuôn đi, nên một câu trả lời 4 mã từng làm cả lượt thành "chưa nhận ra" (chưa gặp ở lượt thật) | vòng đầu model luôn trả đúng 1 tên ⇒ thêm câu dặn "thêm id trông gần giống" |
 | Dung lượng tối đa (`anh.max_bytes`) | 10 MB | chặn trước khi đọc thân | — |
@@ -225,15 +224,12 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 - **Giới hạn bẫy che mặt tiền & giữ mặc định `A0` sau khi gỡ biến thể đối chiếu cạnh tranh `8.3` (Đợt 7–8):** thử nghiệm che chữ Tesseract cho thấy ca bẫy `bay_02` vẫn nhầm thành Đại Nội (`1/3`) ngay cả khi xóa sạch chữ giả — nguyên nhân thật là tờ giấy trắng che khuất phần mặt tiền kiến trúc chứ không phải do model tin chữ dán thêm. Sang Đợt 8 (`Mũi 8.3`), thử tiếp biến thể đối chiếu cạnh tranh `v2/v2b` thì `v2` làm tụt ảnh đúng xuống `40/55` (`14/16` biển hiệu) còn `v2b` đạt `49/55`, dưới sàn cứng `50/55`, nên đã **gỡ sạch biến thể `doi_chieu_canh_tranh_v2/v2b` (`8.3`) về lại Đợt 7** (giữ nhánh `doi_chieu_canh_tranh` `v1` ở trạng thái không bật trong code) và giữ **`A0`** (`mac_dinh`, `50/55` đúng, `7/18` ngoài Huế, `1/3` `bay_02`).
 - **Không hỏi được về chi tiết trong ảnh**, vì người trả lời không nhìn ảnh.
 - **Ảnh không được nhận ra thì chữ đã gõ nằm lại trong ô**, phải nhấn Enter lần nữa; trông như phím Enter "không ăn". Ảnh ra 1–3 tên thì một lần bấm là đủ (từ 21:29 23/11).
-- **Thẻ bắt chọn tên còn ở một ca:** tên về đúng lúc một lượt khác đang chạy (người dùng bấm câu gợi ý trong lúc chờ ảnh) thì trang không tự hỏi chen ngang mà hiện thẻ chờ bấm. Phiên điều phối giữ ca này làm giới hạn. Chưa thử trên trình duyệt.
-- **Thẻ gọn dưới câu trả lời chỉ tự đóng khi câu kế được gõ ở ô nhập;** câu kế đi bằng nút khác (câu gợi ý, "Thử lại") thì thẻ còn đó và nút "Hỏi lại với" vẫn hỏi về ảnh cũ (đọc từ chương trình, chưa thử thật).
-- **Trang Giới thiệu từng tả luồng cũ (đã sửa):** tới 01:11 24/11 dòng "Hỏi bằng ảnh" ở đó vẫn viết "…khi phân vân sẽ hỏi bạn chọn tên."; phiên D báo, bản gộp 01:11 24/11 đổi dòng đó theo luồng một lần bấm (đọc từ chương trình 01:22 24/11; chưa ai nhìn trên trình duyệt).
-- **Luồng một lần bấm chưa được nhìn** trên nhánh chính sau gộp, trên model cũ (bản deploy) qua trình duyệt, ở bề rộng điện thoại, và với ảnh ba tên; mới có một lượt trình duyệt trên bản dựng của nhánh ("Đã so" dòng 12). Lúc 21:48 23/11 chủ dự án nói sẽ không thử mục hỏi bằng ảnh lần này: "tôi nghĩ tôi sẽ không test 2C Hỏi bằng ảnh vì hiện tại vẫn chua hỏi đáp với ảnh được"; chủ dự án bật lại bản dựng 22:01 23/11, chưa thấy lời nào nói đã thử luồng mới.
+- **Luồng đi thẳng từ 01/12/2026 thay thế luồng có dòng đoán:** câu trả lời không còn chèn dòng *"Mình đoán trong ảnh là …"* hay nút *"Hỏi lại với: …"* ở dưới; khi một lượt khác đang chạy mà gửi ảnh, giao diện hiện lời nhắc *"Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé."* cùng nút `"Gõ tên"` (đã kiểm trên trình duyệt thật 01/12/2026 qua lượt thử nghiệm sống không có lỗi hệ thống).
 - **Ảnh không được nhận ra không hiện trong bong bóng câu hỏi**, trong khi câu trả lời có thể nói "ảnh bạn gửi" (thấy trên lượt nhánh chính chiều 23/11).
 - **Câu "đây là đâu vậy?" với ảnh không nhận ra không được giúp gì thêm từ mục web:** hai lượt chiều 23/11, một lượt mục web chỉ có câu cố định "Mình chưa tra được thông tin đáng tin trên web.", một lượt mục web chỉ có bài chung chung về Huế kèm lời xin thêm chi tiết; không sai, nhưng không giúp được.
 - **Chưa giới hạn số ảnh mỗi người.** Bản thiết kế ghi để dành cho lúc đưa lên mạng.
 - **Ảnh rời máy** tới hãng model (bài 6).
-- **Trên điện thoại (bề rộng 390 điểm ảnh), thẻ chọn tên từng có khoảng trắng thừa phía trên** (đo trên thẻ chọn tên trước 21:29 23/11; thẻ đoán của luồng mới chưa được nhìn ở cỡ này): khoảng 215 điểm ảnh nằm giữa đầu khung trò chuyện và thẻ (đo trên ảnh trước bản sửa chữ; ảnh sau bản sửa vẫn thấy khoảng trắng cỡ đó). Chưa sửa, nằm trong danh sách việc của nhóm. Ô nhập và nút "Hỏi" vẫn nằm trọn trên thanh dưới. Chưa thử trên điện thoại thật.
+- **Trên điện thoại (bề rộng 390 điểm ảnh), thẻ chọn tên cũ trước đây từng có khoảng trắng thừa phía trên**; luồng mới từ 01/12/2026 đã bỏ thẻ chọn tên và bỏ dòng đoán, ô nhập và nút "Hỏi" nằm gọn trên thanh dưới (đã chạy thử trình duyệt 01/12/2026 không lỗi; chưa thử trên điện thoại thật).
 
 ## Đợt 3A (27/11), nghiên cứu Selective Prediction và hướng đóng hẳn
 
@@ -248,7 +244,8 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 
 ## Chi tiết để tra
 
-- Chuyển từ thân bài lúc áp biên bản 01:06 24/11 (không đổi nội dung): **câu ghép** do giao diện dựng — có chữ gõ kèm thì "<chữ người dùng> (Trong ảnh: <tên>)"; để trống thì "Giới thiệu về <tên>"; câu này đi đúng đường hỏi đáp của bài 21–25 · sau khi bấm "Hỏi lại với: Y", thẻ dưới câu trả lời đổi thành "Đang trả lời theo tên bạn chọn: **Y**." · lời dặn xin 1–3 mã, khớp nhất trước, bỏ qua chữ viết trong ảnh (bảng lời dặn ở "Cấu hình đang chạy").
+- Từ **01/12/2026**, bỏ luôn các phần hiển thị của giai đoạn dòng đoán (`21:29 23/11 – 01/12/2026`): không còn dòng `"Mình đoán trong ảnh là …"`, không còn thanh nút `"Hỏi lại với: …"` / `"Không phải — tôi gõ tên"`, và khi lượt khác đang chạy thì chỉ báo *"Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé."* kèm nút `"Gõ tên"`. Trên Trang chủ, từ **30/11/2026**, bến thứ 5 bên bờ sông Hương đổi từ "Hỏi bằng ảnh" thành **"Chỗ ở Huế"**; người dùng đính ảnh ở khung Trợ lý Huế hoặc trang riêng Hỏi bằng ảnh. (Các đoạn bên dưới về dòng đoán, nút hỏi lại và thẻ chờ bấm là lịch sử trước 01/12/2026.)
+- Chuyển từ thân bài lúc áp biên bản 01:06 24/11 (không đổi nội dung; phần nút hỏi lại từ 01/12/2026 không còn trên màn hình): **câu ghép** do giao diện dựng — có chữ gõ kèm thì "<chữ người dùng> (Trong ảnh: <tên>)"; để trống thì "Giới thiệu về <tên>"; câu này đi đúng đường hỏi đáp của bài 21–25 · lời dặn xin 1–3 mã, khớp nhất trước, bỏ qua chữ viết trong ảnh (bảng lời dặn ở "Cấu hình đang chạy").
 - Luồng một lần bấm, chi tiết (đọc từ chương trình 00:30 24/11): câu được hỏi dùng chữ trong ô LÚC TÊN VỀ, nên gõ thêm trong lúc "Đang xem ảnh…" không mất; ô nhập được xoá khi câu được gửi; bong bóng câu hỏi hiện ảnh và đúng chữ đã gõ. Bấm "Hỏi lại với: Y" thì tên vừa bị thay quay về hàng nút ("Hỏi lại với: X"); nút này bị khoá trong lúc một lượt đang chạy. Dấu "xác nhận trước" vẫn đi theo mã máy chủ trả về nhưng giao diện bỏ qua. Đợt này chỉ đổi giao diện: đường gọi máy chủ, danh sách tên, lời dặn, luật "trả lời chỉ từ kho" giữ nguyên.
 - Hai mốc của luồng một lần bấm: bản đầu (trên nhánh 21:20 23/11) — câu trả lời của lượt "Hỏi lại với" chưa có dòng đoán; người đọc code chỉ ra đó vẫn là tên đoán, bản sửa 21:26 thêm dòng đoán. Cả hai vào nhánh chính trong cùng bản gộp 21:29 23/11, nên người dùng chưa bao giờ thấy bản đầu.
 - Tính năng tắt, hoặc máy chủ chưa có model nhìn ảnh: không có nút dấu cộng (chuyển từ bảng "Nếu… thì sao" 00:44 24/11). Ảnh chỉ nằm trong bộ nhớ lúc xử lý; sổ số đo không ghi ảnh, tên file hay tên đoán ra (chuyển từ "Dễ nhầm").
@@ -279,7 +276,7 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 - Đang có một lượt khác chạy mà model trả tên (1, 2 hay 3) thì giao diện không tự hỏi chen ngang; nó hiện thẻ chờ bấm: một tên thì "Trong ảnh có phải là tên dưới đây không? (mình có thể đoán sai)" và nút "Không phải — tôi gõ tên"; 2–3 tên thì "Trong ảnh là (có thể sai) — chọn đúng tên:" và "Không phải các tên này — tôi gõ tên"; bấm Hỏi lúc thẻ mở thì nhắc "Đúng thì bấm vào tên ở trên để mình trả lời." / "Chọn một tên ở trên để mình trả lời." Bấm tên ở thẻ này thì lượt đó không có dòng đoán (người dùng đã chọn trước khi có câu trả lời). Từ 21:29 23/11 đây là ca duy nhất còn thẻ chờ bấm (đọc từ chương trình, chưa thử thật).
 - Câu ghép dài quá 500 ký tự thì phần chữ người dùng bị cắt để giữ đuôi "(Trong ảnh: …)".
 - Bấm "Cuộc trò chuyện mới" thì ảnh đính kèm bị gỡ và thẻ đang mở bị đóng.
-- Từ giao diện mới (23/11): lúc chưa hỏi câu nào mà có thẻ của hỏi bằng ảnh đang mở (thẻ chọn tên tới 21:29 23/11; nay thẻ "Đang xem ảnh…", lời báo "chưa nhận ra" hoặc thẻ chờ bấm của ca bận), lời chào và câu gợi ý của khung trò chuyện được thu lại, để ô nhập không bị đẩy xuống dưới thanh dưới của điện thoại (lỗi bắt được trước lần gộp). Trang chủ có bến "Hỏi bằng ảnh" dẫn sang trang Trợ lý (chỉ khi tính năng đang mở; bài 5). Chữ trên thẻ, các nút, luồng hỏi không đổi.
+- Từ giao diện mới (23/11): lúc chưa hỏi câu nào mà có thẻ của hỏi bằng ảnh đang mở (thẻ chọn tên tới 21:29 23/11; sau đó tới trước 01/12 là thẻ "Đang xem ảnh…", lời báo "chưa nhận ra" hoặc thẻ chờ bấm của ca bận; từ 01/12 chỉ còn thẻ "Đang xem ảnh…", lời báo chưa nhận ra kèm nút "Gõ tên", hoặc lời báo chờ lượt đang chạy), lời chào và câu gợi ý của khung trò chuyện được thu lại, để ô nhập không bị đẩy xuống dưới thanh dưới của điện thoại. Trang chủ có bến "Hỏi bằng ảnh" (lịch sử; tới 29/11 là bến dẫn sang trang Trợ lý; từ đợt làm gọn cuối 11/2026 giữ trang `#/hoi-bang-anh` và gắn bến thứ 5 trên sông Hương là "Chỗ ở Huế" — bài 5).
 
 **Bài sau (bài 27):** bắt đầu chặng 6, trang Lên kế hoạch: từ mấy nút chọn tới một lịch, và bảng điểm tham quan đứng sau.
 
@@ -353,4 +350,6 @@ Câu trả lời ngay theo tên đầu, mở đầu bằng dòng đoán nêu c�
 - **Đợt 6 (28/11/2026):** thử chế độ `doi_chieu_mau` trong `backend/llm/nhan_anh.py` trên 76 ảnh (`bo_anh_dot3.json`, `gpt-6-luna`, `0,032505 → 0,054238 USD`; `49/55 → 45/55`, `11/18 → 5/18`, `p50 2.609,9 → 5.580,5 ms`, `bay_02` vẫn dính `1/3`) ⇒ giữ `anh.che_do_tu_choi: mac_dinh`; ghi nhận đóng hẳn Google Cloud Vision API chiều 28/11 (`data/thu_dot6_2026-11-28/KET_LUAN_DOT6.md`, `data/bo_nho_agent/MEMORY.md`).
 - **Đợt 7 (28/11/2026):** đồng bộ **`72` mở / `9` tắt** (`1e79ea0a` Nhịp 1 + `314d3533` Nhịp 2); Nhịp 1 phân biệt mã `429` với `du.loi` ở `frontend/src/HoiBangAnh.jsx` (`P6`); Nhịp 2 nâng mặc định lên `A0` (`NHAN_ANH_INSTRUCTIONS` `124t`, `developer` static-first, `NHAN_ANH_CACHE_KEY_MD = "hue_nhan_anh_a0_v1"` — `50/55`, `16/16` biển hiệu, `7/18` FP, `p50=2,17s`, `p95=5,93s`, `$0,016170` trên `76` ảnh và `18/25` OOS, `p50=2,73s`, `$0,006241` trên `25` ảnh ngoài mẫu), loại `A1` Tesseract (`+56ms`, `$0,016730`, `bay_02` vẫn `1/3`) và `detail="high"` Bước 1 (`2,44s`, `p95=7,25s`, `$0,016369`), đồng thời dựng thử `doi_chieu_canh_tranh` (`50/55`, `3/18` FP hoặc `2/18` trừ `am_13`, `+1,16s` p50, `$0,024671` với chênh Bước 2 `+$0,008501`) theo `data/thu_dot7_2026-11-28/KET_QUA_NHIP2A.md`.
 - **Đợt 8 — Mũi 8.3 (29/11/2026):** thử hai biến thể `doi_chieu_canh_tranh_v2` (`40/55` `duong_top1`, `14/16` `sign_likely`, `1/18` `am_FP`, `0/3` `bay_fooled`, `15/25` `e9_oos`, `p50=4,52s`, `$0,035713`) và `doi_chieu_canh_tranh_v2b` (`49/55` `duong_top1` trượt sàn `>= 50/55`, `16/16` `sign_likely`, `3/18` `am_FP`, `0/3` `bay_fooled`, `18/25` `e9_oos`, `p50=3,28s`, `$0,042048`; tổng `$0,077761` trên `gpt-6-luna`) rồi **bỏ phần thử `8.3` và hoàn nguyên về Đợt 7** (`backend/api/app.py`, `backend/llm/nhan_anh.py`, hoàn nguyên `backend/tests/test_dot7_nhip2a.py` về `bffc76e0` — giữ nguyên nhánh `doi_chieu_canh_tranh` `v1` Đợt 7 gồm `NHAN_ANH_CACHE_KEY_CT` / `DOI_THU_MAC_DINH` ở trạng thái không kích hoạt), tiếp tục giữ **`A0`** (`mac_dinh`, `a766a188`; `0 USD` giáo trình) theo `data/thu_dot8_2026-11-29/KET_QUA_MUI8_3.md` & `report_agent/2026-11-29/b_dot8_final.md`.
+- **Đợt `p29` (`153bd400`, 30/11/2026, `0 USD`):** bến thứ 5 trên Trang chủ đổi từ `"Hỏi bằng ảnh"` sang `"Chỗ ở Huế"` (`frontend/src/TrangChu.jsx`).
+- **Đợt `01/12/2026` (`4c854a70` + E2E):** rút gọn luồng Hỏi bằng ảnh đi thẳng kiểu chat (bỏ `doan`/`doanKhac`, bỏ `Hỏi lại với:`, bỏ `khongPhai` & thẻ chọn tên lúc bận, chỉ giữ nhắc `"Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé."` + nút `"Gõ tên"` trong `frontend/src/HoiBangAnh.jsx`, `frontend/src/chat.jsx`, `frontend/src/GioiThieu.jsx`, `frontend/src/index.css`); kiểm `240` offline pytest + lượt trình duyệt Chromium thật có đính ảnh (`data/e2e_2026-12-01_ket_qua.md`, `0` lỗi hệ thống).
 </details>

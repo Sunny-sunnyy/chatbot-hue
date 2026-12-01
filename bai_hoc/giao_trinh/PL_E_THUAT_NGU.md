@@ -75,7 +75,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | dịch vụ bên ngoài | external service, API | chương trình của một bên khác, chạy trên máy của họ; muốn dùng thì gửi yêu cầu qua mạng | 6 |
 | dịch vụ tìm web | web search API (ở đây: Serper) | dịch vụ nhận một câu tìm và trả về các kết quả tìm Google: tiêu đề, một đoạn trích ngắn, đường link | 25 |
 | Docker | Docker | phần mềm chạy chương trình trong những "hộp" cách ly, mỗi hộp mang sẵn đủ thứ nó cần; trên máy phát triển là Docker Desktop của Windows | 36 |
-| dòng đoán | — | dòng đầu câu trả lời của lượt hỏi bằng ảnh, do giao diện chèn: "Mình đoán trong ảnh là … — có thể sai" | 26 |
+| dòng đoán (lịch sử tới 01/12/2026) | — | dòng mở đầu *"Mình đoán trong ảnh là … — có thể sai"* từng được giao diện chèn ở lượt hỏi bằng ảnh từ 23/11 tới trước 01/12/2026; nay đã bỏ để trả lời thẳng | 26 |
 | dòng trạng thái | status line | dòng chữ báo hệ thống đang làm bước nào ("Đang hiểu câu hỏi…") | 5 |
 | dòng ý thiếu | — | dòng mở đầu bằng "Tư liệu chưa có thông tin về:" model viết cho vế kho không có | 23 |
 | dựng giao diện | build | đổi chương trình giao diện thành các file tĩnh để máy chủ gửi cho trình duyệt | 36 |

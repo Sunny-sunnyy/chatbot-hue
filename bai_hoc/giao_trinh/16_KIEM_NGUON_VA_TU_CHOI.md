@@ -35,7 +35,7 @@ Trên giao diện, ký tự xuống dòng cuối luồng dữ liệu được gi
 
 Câu trả lời thật của ví dụ chính ghi các số 1, 2, 4, 5, 6. Cả năm đều nằm trong 10 đoạn đã đưa, nên nó qua bước kiểm.
 
-Trên màn hình số [n] không hiện (khung "Nguồn đã dùng", bài 5); bước kiểm chạy ở chương trình.
+Trên màn hình số [n] không hiện (hai dòng **Nguồn tham khảo** và **Công cụ đã dùng**, bài 5); bước kiểm chạy ở chương trình.
 
 Chương trình chấp nhận hai cách ghi: [3] và [Nguồn 3]. Lý do ở mục "Đã so".
 
@@ -334,7 +334,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 - **Dòng "có thể đã thay đổi" chỉ áp cho bốn nhóm bài:** vé, địa điểm, lễ hội, và bài "Lưu trú ở Huế". Ba nhóm đầu do chủ dự án chọn ngày 02/11: giờ, giá vé, ngày lễ hội đổi theo năm mà kho không ghi ngày nguồn. Bài lưu trú được thêm 14/11 vì hạng cơ sở có thể đã đổi. Nhóm khác (món ăn, quán) không có dòng này.
 - **Một câu trả lời đúng nội dung mà quên số nguồn cũng bị rút**, vì chương trình không phân biệt được với một câu bịa.
 - **Câu hỏi việc ở tỉnh, thành khác chỉ được che bằng lời dặn**, trên cả hai model từ 19:49 23/11 (tới lúc đó chỉ trên model đang chạy). Model cũ hở sẵn (21/11: 2 trên 10, 3 trên 5 lần; tối 23/11, chưa có đoạn dặn: 13 trên 40), có đoạn dặn 0 trên 20 nhưng còn hở câu "đi chơi ở Đà Nẵng" 1 trên 5 và từ chối câu mì Quảng ở Huế 2 trên 2; Claude ngày 21/11 cũng đã lọt 1 trên 40 lần, khi chưa có công cụ liệt kê bài. Bên mở, lượt đo 0 trên 20 chỉ cho nói mức hở dưới khoảng 14 %. Chưa chữa ở gốc (công cụ liệt kê bài vẫn có mặt ở mọi lượt hỏi đáp). Câu ngoài kho kiểu khác mới thử 18 lượt, chưa ai chấm theo tiêu chí ghi trước. Một lần hở còn sót có thể bị bộ nhớ câu trả lời giữ cho người hỏi sau (bài 34).
-- **Người đọc không thấy ý nào đến từ nguồn nào.** Vì số [n] không hiện trong chữ, khung "Nguồn đã dùng" chỉ cho biết cả câu trả lời dựa vào những bài nào. Đây là lựa chọn của chủ dự án về giao diện.
+- **Người đọc không thấy ý nào đến từ nguồn nào.** Vì số [n] không hiện trong chữ, dòng "Nguồn tham khảo" chỉ cho biết cả câu trả lời dựa vào những bài nào. Đây là lựa chọn của chủ dự án về giao diện.
 
 ## Chi tiết để tra
 
@@ -344,7 +344,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 - Khi mục web có nội dung, máy chủ vẫn giữ nguyên câu từ chối trong kết quả của nó (các phép đo đọc câu này); chỉ giao diện thay bằng câu dẫn sang mục web.
 - Câu hỏi nhiều ý: ý nào kho không có thì model ghi một dòng mở đầu bằng "Tư liệu chưa có thông tin về:"; dòng này không có số nguồn và không bị coi là lỗi (bài 23).
 - Lần chạy lại hẹp: lời gọi model của cả hai lần đều vào sổ tiền; sổ số đo ghi tên lần chạy lại kèm đầu lời lỗi của lần đầu, không ghi chữ.
-- Trên màn hình: khung "Nguồn đã dùng (n bài)" có một nút cho mỗi bài đã được trích; bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
+- Trên màn hình: dòng **Nguồn tham khảo (n bài)** có một nút cho mỗi bài đã được trích (còn tên công cụ tra cứu tách sang dòng **Công cụ đã dùng (m)** từ 30/11); bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
 - Bốn câu cố định khác được tính là từ chối khi đo: câu cho câu hỏi ngoài phạm vi (bài 22) và ba câu "chưa làm thay được" (đặt chỗ, gửi tin, xem tình trạng phòng; bài 4).
 - Lần chạy lại trong cuộc đã lập lịch (từ 16:08 22/11): lần hai đi thẳng đường trả lời thường, không gọi lại bước hiểu ý sửa lịch (lần đầu đã kết luận đây không phải câu sửa; gọi lại là có thể áp một lệnh sửa lần hai). Lần chạy lại này mới có ca test, chưa có lượt thật.
 - Bước viết lại ("Quyết định nhỏ hơn"), bản "đã tìm hết lượt": lọt một tin hỏi phòng gym (model tìm 2 lần rồi tự dừng). Chữ không số nguồn ở ca viết lại thường là chữ giữ chỗ, hoặc dòng "chưa có" kèm lời không nguồn.
@@ -362,7 +362,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 <summary>Nguồn (để giữ bài đúng — anh không cần đọc)</summary>
 
 - Ba luật, nhận cả `[n]` và `[Nguồn n]`: `backend/llm/citations.py` (`CITATION_PATTERN`, `normalize_citations`, `select_cited_sources`) [code, đọc 22/11/2026].
-- Giao diện bỏ số [n] khỏi chữ và hiện khung "Nguồn đã dùng (n bài)" (từ 10:00 23/11; bản cũ là dòng "Nguồn:"): `frontend/src/markdown.js` (hàm `boMaTrichDan`), `frontend/src/SourceLine.jsx` (nhãn `nguon-nhan`, đường "Đọc cả bài") [code, đọc 23/11]; lựa chọn của chủ dự án: `bai_hoc/17_GIAO_DIEN_VA_TOC_DO.md` mục "Hai lựa chọn đáng nhớ".
+- Giao diện bỏ số [n] khỏi chữ và tách dòng nguồn (từ 10:00 23/11 gọi là "Nguồn đã dùng"; từ 30/11 tách thành "Nguồn tham khảo (n bài)" và "Công cụ đã dùng (m)"): `frontend/src/markdown.js` (hàm `boMaTrichDan`), `frontend/src/SourceLine.jsx` (nhãn `nguon-nhan`, đường "Đọc cả bài") [code, đọc 23/11 & 30/11]; lựa chọn của chủ dự án: `bai_hoc/17_GIAO_DIEN_VA_TOC_DO.md` mục "Hai lựa chọn đáng nhớ".
 - Rút lại ở đường chat (sự kiện báo lỗi kèm dấu "sau khi đã hiện chữ", kết cục "retracted"): `backend/api/routes/chat.py`, hàm `finish` của đường stream [code].
 - Gỡ câu từ chối nối ở cuối (21/11, 1 / 3 lượt): `backend/llm/assistant.py`, hàm `bo_cau_tu_choi_cuoi` và chú thích của nó [code].
 - Từ chối không gọi model khi không có đoạn nào: `assistant.py`, hàm `prepare_answer` [code].

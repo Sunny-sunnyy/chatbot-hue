@@ -28,7 +28,7 @@ Model không biết hôm nay là ngày nào, và đổi âm sang dương là ph�
 ```mermaid
 flowchart LR
   A["Câu gõ<br/>(+ câu hỏi liền trước)"] --> B["Chương trình dò<br/>từ chỉ ngày"]
-  B -->|"có"| C["Tính sẵn nguồn<br/>'Lịch hệ thống'"]
+  B -->|"có"| C["Tính sẵn nguồn<br/>'Lịch dương – âm (giờ Việt Nam)'"]
   C --> D["Model viết,<br/>trích [n] của nguồn đó"]
   D -->|"cần ngày khác"| E["Xin công cụ đổi ngày<br/>(dự phòng)"]
   E --> D
@@ -318,4 +318,5 @@ Hai lần thử: phép cộng đúng, nhưng model bỏ điều kiện miễn v�
 - **Đợt 6 (28/11/2026):** thêm `backend/llm/goi_y_luu_tru.py` (tái sử dụng `llm.luu_tru_lich`, `NHAN`, `ALLOWED_OTA_HOSTS`; bật `goi_y_luu_tru: true`), thêm `backend/llm/tinh_ve.py` (giữ `tinh_ve_tham_quan: false`), vá `co_dau_hieu_thoi_tiet_hoac_nguy_hiem` (`backend/llm/thoi_tiet.py`, `assistant.py`) cho `vl_01` (*"phí gửi xe qua đêm"*), đo cặp từ `data/thu_dot6_2026-11-28/KET_LUAN_DOT6.md` (`goi_y_luu_tru` `n=16` vòng 2 `83f7bbf7`, `0,020881 USD`; `tinh_ve` `n=20`, `0,035469 USD`; `vl_01` live `0,002982 USD`).
 - **Đợt 7 — Nhịp 1 (`1e79ea0a`, `0 USD`, 28/11/2026):** đồng bộ **`72` mở / `9` tắt** (`314d3533`); vá `P0` nhận diện *"sạt"* đường/đèo vẫn chặn *"gửi xe"* (`backend/llm/thoi_tiet.py`), `P1` khóa ngược lưu trú & mưa/nắng khi bão/lũ (`backend/llm/assistant.py`), `P2` luôn kiểm `>= 100mm` khi `ngay=None` trong `backend/llm/mua_nang.py` (`dong_du_bao=None`), `P3+P4+P11` `luu_tru` có cấu trúc + `da_noi_hang` tiếng Việt có dấu + tắt `dap_duoc_nho` + hậu kiểm bịa giá (`backend/llm/goi_y_luu_tru.py`, `backend/api/conversations.py`) theo `report_agent/2026-11-28/b_dot7_cum1.md` & `e_review_dot7_cum1.md`.
 - **Tích hợp 40 homestay sạch (`03de6b1e`, `0 USD`, 30/11/2026):** cập nhật `backend/llm/goi_y_luu_tru.py` (thêm `hang_sao="homestay"` vào `HANG_LUA_CHON`, `_HANG_TAP`, `_HANG_NHAN`, `_HANG_RANK`; giữ ưu tiên khách sạn có sao khi `tat_ca` hoặc nới hạng; bỏ chuỗi cứng `"136 cơ sở"`), `backend/llm/luu_tru_lich.py` (`XEP_HANG_HOP_LE = set(MUC_HANG) | {HANG_HOMESTAY}`) và `backend/config/settings.yaml` trỏ `data/cao_huetripo_homestay_2026-11-30/bang_luu_tru_lich_v8_homestay.json` (`176` cơ sở = `136` khách sạn + `40` homestay, `md5=16e601bafe00`) theo `report_agent/2026-11-30/verifier_review_p28_homestay.md` (`102 passed`, chưa gọi LLM live) và `data/cao_huetripo_homestay_2026-11-30/bao_cao_cao_homestay.md`.
+- **Đợt `p29` (`153bd400`, `30/11/2026`, `0 USD`):** đổi tên nguồn công cụ thân thiện với người dùng để tách hiển thị vào `Công cụ đã dùng` (`frontend/src/SourceLine.jsx`): `backend/llm/liet_ke.py` (*"Danh mục tổng hợp Huế"* thay *"Mục lục kho tư liệu"*), `backend/llm/ngay_lich.py` (*"Lịch dương – âm (giờ Việt Nam)"* thay *"Lịch hệ thống — tính theo giờ Việt Nam"*), `backend/llm/su_kien.py` (*"Lịch lễ hội & hoạt động theo ngày"*).
 </details>
