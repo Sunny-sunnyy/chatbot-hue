@@ -91,7 +91,7 @@ function TheChuDe({ c, n }) {
     <a className="hs-the nang hien" style={{ "--n": n }} href={hrefChuDe(c.ma)} data-lv={lvChuDe(c)}>
       <div className={`hs-the-anh hs-the-anh-${anh.length}`}>
         {anh.map(src => <img key={src} src={src} alt="" loading="lazy" decoding="async" />)}
-        <span className="hs-the-so">{c.so_bai} bài kho</span>
+        <span className="hs-the-so">{c.so_bai} bài</span>
       </div>
       <div className="hs-the-than">
         <h3 className="hs-the-ten">{c.ten}</h3>
@@ -107,7 +107,7 @@ function OChuDe({ c }) {
   return (
     <a className="hs-o" href={hrefChuDe(c.ma)} data-lv={lvChuDe(c)}>
       {anh ? <img src={anh} alt="" loading="lazy" decoding="async" /> : <i aria-hidden="true" />}
-      <span><b>{c.ten}</b><small>{c.so_bai} bài kho</small></span>
+      <span><b>{c.ten}</b><small>{c.so_bai} bài</small></span>
     </a>
   );
 }
@@ -140,7 +140,7 @@ export function DaiChuDe({ hoSo, tieuDe = "Đọc theo chủ đề" }) {
     <section className="hs-dai" aria-labelledby="hs-dai-h">
       <div className="hs-dai-dau">
         <h2 id="hs-dai-h" className="hs-dai-h">{tieuDe}</h2>
-        <p className="hs-dai-p">Trợ lý đọc các bài kho về một chủ đề và gom lại thành hồ sơ ngắn, có dẫn nguồn.</p>
+        <p className="hs-dai-p">Trợ lý đọc các bài viết về một chủ đề và gom lại thành hồ sơ ngắn, có dẫn nguồn.</p>
         <a className="hs-dai-het" href="#/kham-pha/chu-de">Xem cả {ds.length} chủ đề</a>
       </div>
       <div className="hs-dai-o">{chon.map(c => <OChuDe key={c.ma} c={c} />)}</div>
@@ -159,7 +159,7 @@ export function LuoiChuDe({ hoSo }) {
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / <a href="#/kham-pha">Khám phá</a> / Hồ sơ theo chủ đề</p>
           <h1 id="hs-h" className="kp2-h vao" style={{ "--n": 1 }}>Hồ sơ theo chủ đề</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            {ds?.length ? `${ds.length} chủ đề` : "Các chủ đề"} dựng sẵn từ kho tư liệu. Bấm một chủ đề: trợ lý đọc các bài của chủ đề đó, gom thành từng mục và viết một hồ sơ ngắn — có dẫn nguồn để bạn kiểm lại.
+            {ds?.length ? `${ds.length} chủ đề` : "Các chủ đề"} dựng sẵn về Huế. Bấm một chủ đề: trợ lý đọc các bài của chủ đề đó, gom thành từng mục và viết một hồ sơ ngắn — có dẫn nguồn để bạn kiểm lại.
           </p>
         </div>
       </section>
@@ -179,7 +179,7 @@ export function LuoiChuDe({ hoSo }) {
           </div>
         )}
         {!hoSo.dsLoi && ds && ds.length === 0 && <p className="kp2-rong" role="status">Hiện chưa có chủ đề nào.</p>}
-        <p className="ds-ghi">Danh sách chủ đề và các bài của mỗi chủ đề do chương trình chọn từ kho; trợ lý chỉ gom và viết lại từ các bài đó.</p>
+        <p className="ds-ghi">Danh sách chủ đề và các bài viết được chọn lọc sẵn; trợ lý chỉ gom và viết lại từ các bài đó.</p>
       </div>
     </>
   );
@@ -218,7 +218,7 @@ function MucHoSo({ d, muc, dang, i }) {
         <p className="st-buoi hs-so-muc">Mục {i + 1}</p>
         <h3 className="st-ten">{d.ten}</h3>
         {bai.length > 0 && (
-          <ul className="hs-bai" aria-label="Các bài kho của mục này">
+          <ul className="hs-bai" aria-label="Các bài viết của mục này">
             {bai.map(b => (
               <li key={b.bai_id || b.ten}>
                 {typeof b.bai_id === "string"
@@ -237,7 +237,7 @@ function MucHoSo({ d, muc, dang, i }) {
   );
 }
 
-const DONG_CUOI = "Từ Trợ lý Huế — có thể sai; giờ mở cửa, giá vé có thể đã thay đổi, hãy kiểm lại trước khi đi.";
+const DONG_CUOI = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 const IT_BAI = 6;  // chủ đề có từ chừng này bài trở xuống ⇒ nói thật số bài ngay đầu trang
 
 // Trang đọc `#/kham-pha/chu-de/<mã>`
@@ -271,7 +271,7 @@ export function HoSoChuDe({ ma, hoSo }) {
         <div className="khung">
           <p className="vet"><a href="#/kham-pha">Khám phá</a> › <a href="#/kham-pha/chu-de">Hồ sơ theo chủ đề</a></p>
           <h1 className="st-h">{danY?.tieu_de && dung ? danY.tieu_de : cd?.ten || "Hồ sơ theo chủ đề"}</h1>
-          <p className="st-p">Trợ lý đọc {cd ? `${cd.so_bai} bài kho` : "các bài kho"} về chủ đề này và gom lại thành từng mục — có dẫn nguồn để bạn kiểm lại.</p>
+          <p className="st-p">Trợ lý đọc {cd ? `${cd.so_bai} bài viết` : "các bài viết"} về chủ đề này và gom lại thành từng mục — có dẫn nguồn để bạn kiểm lại.</p>
           {/* chủ đề ít bài: nói thật số bài, KHÔNG đoán "hồ sơ sẽ ngắn" (lượt thật: chủ đề 5 bài vẫn ra 5 mục đủ ý); "bản ngắn" chỉ nói khi LÕI đếm ra
               (`xong.ban_ngan`: dưới nửa số mục có đủ ý). Hai câu "ít ý" nói về HỒ SƠ, không khẳng định gì về kho — ít ý có thể do bộ lọc hay do model
               (phiên đo 24/11, cùng bài học ô "Kho chưa có" của sổ tay) */}
@@ -281,7 +281,7 @@ export function HoSoChuDe({ ma, hoSo }) {
           {dang && <TienDo xong={soXong} tong={ds.length} choDau={cd ? `Đang đọc ${cd.so_bai} bài và chia mục…` : "Đang mở chủ đề…"} />}
           {dung && pha === "xong" && (
             <ul className="st-tom" aria-label="Tóm tắt hồ sơ">
-              {cd && <li><b>{cd.so_bai}</b> bài kho của chủ đề</li>}
+              {cd && <li><b>{cd.so_bai}</b> bài viết của chủ đề</li>}
               <li><b>{ds.length}</b> mục</li>
               <li><b>{baiDung.length}</b> bài được dẫn</li>
               {xong?.giay != null && <li>viết trong <b>{Math.round(xong.giay)}</b> giây</li>}
@@ -311,8 +311,8 @@ export function HoSoChuDe({ ma, hoSo }) {
           <div className="st-than">
             {ds.map((d, i) => <MucHoSo key={d.id} d={d} muc={muc[d.id]} dang={dang} i={i} />)}
             {baiDung.length > 0 && !dang && (
-              <section className="st-bai" aria-label="Các bài kho đã dùng">
-                <h2 className="st-bai-h">Các bài kho đã dùng <small>{baiDung.length} bài</small></h2>
+              <section className="st-bai" aria-label="Các bài viết đã dùng">
+                <h2 className="st-bai-h">Các bài viết đã dùng <small>{baiDung.length} bài</small></h2>
                 <ul>{baiDung.map(b => <li key={b.bai_id}><a href={baiHref(b.bai_id)} data-lv={linhVuc(b.bai_id)}><i aria-hidden="true" />{b.title}</a></li>)}</ul>
               </section>
             )}

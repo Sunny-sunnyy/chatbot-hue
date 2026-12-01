@@ -201,32 +201,38 @@ def max_turns_for(ngay_lich_fn, khoang_cach_fn=None, base: int = ASSISTANT_MAX_T
 
 class SuaLichOutput(BaseModel):
     """Sửa lịch bản 2: tối đa `MAX_HANH_DONG` hành động có tên; rỗng = câu không phải sửa lịch."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDong] = Field(default_factory=list, max_length=MAX_HANH_DONG)
 
 
 class SuaLichOutputCHT(BaseModel):
     """Cờ `sua_lich_chua_ho_tro`: như `SuaLichOutput`, hành động có thêm `chua_ho_tro`."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDongCHT] = Field(default_factory=list, max_length=MAX_HANH_DONG)
 
 
 class SuaLichOutputToi(BaseModel):
     """Cờ `sua_lich_buoi_toi`: như `SuaLichOutputCHT`, `buoi` nhận thêm "toi"."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDongToi] = Field(default_factory=list, max_length=MAX_HANH_DONG)
 
 
 class SuaLichOutputHoi(BaseModel):
     """Cờ `sua_lich_kem_hoi`: như `SuaLichOutputCHT`, thêm hành động `hoi_them` (không tính vào `MAX_HANH_DONG` ⇒ danh sách dài hơn một phần tử;
     số hành động SỬA vẫn bị chặn ở `hieu_sua`)."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDongHoi] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 
 
 class SuaLichOutputToiHoi(BaseModel):
     """Hai cờ `sua_lich_buoi_toi` + `sua_lich_kem_hoi`."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDongToiHoi] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 
 
 class SuaLichOutputToiHoiBo(BaseModel):
     """Công tắc `bo_toi_hoi_lai` (cần cả hai cờ trên): hành động có thêm trường `cach_toi`."""
+    model_config = ConfigDict(extra="forbid")
     hanh_dong: list[HanhDongToiHoiBo] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 
 

@@ -41,12 +41,12 @@ export function GioiThieu({ tinhNang, daCo, muc }) {
   const lam = [
     [IC.hoi, "Hỏi về Huế", "Món ăn, di tích, lễ hội, nghệ thuật biểu diễn, đi lại và vé tham quan — trả lời bằng tiếng Việt, kèm nguồn."],
     // mỗi dòng theo cờ server như bản cũ (review E M-2): tính năng tắt thì không hứa
-    ...(tinhNang?.lich_trinh_bieu_mau ? [[IC.lich, "Lên kế hoạch", "Chọn số ngày, người đi cùng, sở thích; trợ lý xếp lịch theo buổi từ các điểm có trong kho."
+    ...(tinhNang?.lich_trinh_bieu_mau ? [[IC.lich, "Lên kế hoạch", "Chọn số ngày, người đi cùng, sở thích; trợ lý xếp lịch theo buổi từ các điểm nổi bật ở Huế."
       // .ics nằm trong lịch bản 2 (`LichV2.jsx`) ⇒ chỉ hứa khi server bật lịch bản 2
       + (tinhNang?.len_ke_hoach_v2 ? " Đã chọn ngày đi thì tải lịch về lịch điện thoại (.ics)." : "")]] : []),
     ...(tinhNang?.tra_web ? [[IC.web, "Tham khảo thêm từ web", "Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tra web và đưa đường dẫn để bạn đọc thêm."]] : []),
     ...(tinhNang?.thoi_tiet ? [[IC.troi, "Thời tiết Huế", "Thời tiết hôm nay ở trang chủ; hỏi trợ lý “mai trời thế nào” để có dự báo tới 7 ngày, kèm nguồn."]] : []),
-    ...(anh ? [[IC.anh, "Hỏi bằng ảnh", "Gửi ảnh kèm câu hỏi; trợ lý đoán nơi hoặc món trong ảnh (có thể sai) rồi trả lời ngay từ kho; đoán chưa đúng thì bấm “Hỏi lại với” tên khác dưới câu trả lời, hoặc tự gõ tên."]] : []),
+    ...(anh ? [[IC.anh, "Hỏi bằng ảnh", "Gửi ảnh kèm câu hỏi; trợ lý nhận diện địa điểm hoặc món ăn ở Huế và trả lời ngay."]] : []),
     ...(tinhNang?.so_tay ? [[IC.soTay, "Sổ tay cho chuyến đi", "Tổng hợp lịch trình bạn đã lập thành cuốn sổ tay gọn gàng: điểm nên xem, giờ mở cửa, giá vé và lưu ý cần nhớ, in hoặc lưu PDF được."]] : []),
     ...(tinhNang?.ho_so_chu_de ? [[IC.hoSo, "Hồ sơ theo chủ đề", "Đọc tóm tắt theo từng chủ đề văn hoá – du lịch Huế tổng hợp từ nhiều bài viết, kèm lưu ý an toàn và đường dẫn về bài gốc."]] : []),
   ];
@@ -58,7 +58,7 @@ export function GioiThieu({ tinhNang, daCo, muc }) {
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / Giới thiệu</p>
           <h1 id="gt-h" className="gt-h vao" style={{ "--n": 1 }}>Về Trợ lý Huế</h1>
           <p className="gt-dan vao" style={{ "--n": 2 }}>
-            Người bạn đồng hành tra sổ tay về Huế: hỏi gì cũng trả lời từ kho tư liệu đã biên soạn, và chỉ cho bạn chỗ lấy thông tin.
+            Người bạn đồng hành tra cẩm nang về Huế: hỏi gì cũng trả lời từ tài liệu đã biên soạn, và chỉ cho bạn nguồn tham khảo.
           </p>
         </div>
       </section>
@@ -81,7 +81,7 @@ export function GioiThieu({ tinhNang, daCo, muc }) {
           <div className="gt-gioi-han hien">
             <h2 id="gt-luu-y" className="gt-h2">Lưu ý khi dùng</h2>
             <ul>
-              <li>Trợ lý có thể sai — giờ mở cửa, giá vé và lịch lễ hội có thể đã thay đổi, bạn nên kiểm tra lại trước khi đi.</li>
+              <li>Giờ mở cửa, giá vé và lịch lễ hội có thể thay đổi theo thời điểm — bạn nên kiểm tra lại trước khi đi.</li>
               <li>Trợ lý chỉ tư vấn thông tin về văn hoá, du lịch Huế và chưa hỗ trợ đặt phòng hay mua vé trực tiếp.</li>
               <li>Không nhập thông tin cá nhân nhạy cảm; {anh ? "câu hỏi và ảnh" : "câu hỏi"} bạn gửi được chuyển tới dịch vụ AI bên ngoài{moHinh ? ` (${moHinh})` : ""} để xử lý, không lưu tài khoản hay lịch sử lâu dài.</li>
             </ul>

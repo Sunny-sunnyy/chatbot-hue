@@ -53,7 +53,7 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
           </p>
           <h1 id="kp2-h" className="kp2-h vao" style={{ "--n": 1 }}>{thongTin ? thongTin.ten : "Khám phá Huế"}</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            {bai ? `${theoLv.length} bài` : "Các bài"} trong kho tư liệu mà trợ lý dùng để trả lời{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc cả bài.
+            {bai ? `${theoLv.length} bài` : "Các bài"} viết về Huế mà trợ lý dùng để trả lời{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc cả bài.
           </p>
           <label className="kp2-tim vao" style={{ "--n": 3 }}>
             <span className="sr-only">Tìm bài theo tên</span>

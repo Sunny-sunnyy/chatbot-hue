@@ -244,7 +244,7 @@ export function useBenDangDoc(ds) {
   return dangDoc;
 }
 
-const DONG_CUOI = "Từ Trợ lý Huế — có thể sai; giờ mở cửa, giá vé có thể đã thay đổi, hãy kiểm lại trước khi đi.";
+const DONG_CUOI = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 
 export function SoTay({ soTay }) {
   const { pha, danY, muc, xong, loi, tao } = soTay;
@@ -293,13 +293,13 @@ export function SoTay({ soTay }) {
         <div className="khung">
           <p className="vet"><a href="#/len-ke-hoach">Lên kế hoạch</a> › Sổ tay</p>
           <h1 className="st-h">{danY?.tieu_de || "Sổ tay cho chuyến đi"}</h1>
-          <p className="st-p">Mỗi điểm trong lịch: nên xem gì, giờ mở cửa, giá vé, điều cần lưu ý — viết từ kho tư liệu, có dẫn nguồn để bạn kiểm lại.</p>
+          <p className="st-p">Mỗi điểm trong lịch: nên xem gì, giờ mở cửa, giá vé, điều cần lưu ý — tổng hợp từ cẩm nang Huế, có dẫn nguồn để bạn kiểm lại.</p>
           {dang && <TienDo xong={soXong} tong={ds.length} />}
           {pha === "xong" && (
             <ul className="st-tom" aria-label="Tóm tắt sổ tay">
               {danY?.so_ngay != null && <li><b>{danY.so_ngay}</b> ngày</li>}
               <li><b>{soDiem}</b> điểm trong lịch</li>
-              <li><b>{baiDung.length}</b> bài kho đã dùng</li>
+              <li><b>{baiDung.length}</b> bài viết đã dùng</li>
               {xong?.giay != null && <li>viết trong <b>{Math.round(xong.giay)}</b> giây</li>}
             </ul>
           )}
@@ -344,8 +344,8 @@ export function SoTay({ soTay }) {
               </section>
             ))}
             {baiDung.length > 0 && !dang && (
-              <section className="st-bai" aria-label="Các bài kho đã dùng">
-                <h2 className="st-bai-h">Các bài kho đã dùng <small>{baiDung.length} bài</small></h2>
+              <section className="st-bai" aria-label="Các bài viết đã dùng">
+                <h2 className="st-bai-h">Các bài viết đã dùng <small>{baiDung.length} bài</small></h2>
                 <ul>{baiDung.map(b => <li key={b.bai_id}><a href={baiHref(b.bai_id)} data-lv={linhVuc(b.bai_id)}><i aria-hidden="true" />{b.title}</a></li>)}</ul>
               </section>
             )}

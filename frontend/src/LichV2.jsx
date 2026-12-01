@@ -558,7 +558,7 @@ function XuatLich({ lichRev = null }) {
 
 // Việc nhỏ (1) 08/11: lưu lịch ra chữ thường — chữ lấy từ phần đang hiện (không gọi server, không gửi đi đâu). Nút "Tải về (.txt)" đã BỎ
 // (chủ dự án 21:10 23/11/2026: "chỉ cần tải về power point là được rồi"); còn "Sao chép lịch" ở đây, "Tải PowerPoint" + "In / Lưu PDF" ở `XuatLich`.
-const DONG_CUOI_LICH = "Từ Trợ lý Huế — có thể sai; giờ mở cửa, giá vé có thể đã thay đổi, hãy kiểm lại trước khi đi.";
+const DONG_CUOI_LICH = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 
 export function vanBanLich(turn, answerText, items) {
   const links = items.filter(item => typeof item.map_url === "string" && item.map_url.startsWith(MAP_PREFIX));

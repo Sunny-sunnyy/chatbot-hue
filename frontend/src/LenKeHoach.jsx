@@ -21,7 +21,7 @@ export function LenKeHoach({ bat, prefill, pending, onSubmit }) {
     <div className="khung khoi-trang">
       <p className="vet"><a href="#/">Trang chủ</a> / Lên kế hoạch</p>
       <h1 className="trang-h">Lên kế hoạch đi Huế</h1>
-      <p className="khoi-p">Trợ lý xếp lịch theo buổi từ các điểm trong kho. Muốn đổi lịch thì quay lại đây điền lại.</p>
+      <p className="khoi-p">Trợ lý xếp lịch theo buổi từ các điểm nổi bật ở Huế. Muốn đổi lịch thì quay lại đây điền lại.</p>
       <form className="lc" onSubmit={e => { e.preventDefault(); if (du && !pending) onSubmit(Object.fromEntries(Object.entries(chon).filter(([, v]) => v)), tomTat); }}>
         {BIEU_MAU.map(t => (
           <fieldset key={t.ten} className="lc-nhom">
@@ -96,7 +96,7 @@ function LichMau({ onXep, pending }) {
     return (
       <div className="lkh-trong">
         <p className="lkh-trong-h">Lịch của bạn sẽ hiện ở đây</p>
-        <ul><li>Mỗi ngày chia sáng · chiều · tối, có giờ gợi ý</li><li>Mỗi điểm có một câu tả lấy từ bài trong kho, kèm nguồn</li>
+        <ul><li>Mỗi ngày chia sáng · chiều · tối, có giờ gợi ý</li><li>Mỗi điểm có một câu tả lấy từ cẩm nang Huế, kèm nguồn</li>
           <li>Ghi chú mùa mưa, thời tiết (khi có ngày đi trong 7 ngày tới)</li></ul>
       </div>
     );
@@ -104,7 +104,7 @@ function LichMau({ onXep, pending }) {
   return (
     <div className="lkh-mau" id="lich-mau" aria-label="Lịch ví dụ">
       <p className="lkh-mau-dau"><span className="lkh-mau-nhan">Ví dụ</span> Lịch 2 ngày · 2 người lớn · thích di tích — bộ xếp lịch tạo sẵn.
-        Lịch của bạn có thêm câu tả từng điểm lấy từ kho, kèm nguồn.</p>
+        Lịch của bạn có thêm câu tả từng điểm kèm nguồn tham khảo.</p>
       {mau.truong && onXep && (
         <button type="button" className="nut nut-phu nhan-nut lkh-mau-nut" disabled={pending}
                 onClick={() => onXep(mau.truong, "2 ngày · 2 người lớn · cân bằng · thích di tích · chỗ ở 2–3 sao")}>Xếp lịch như ví dụ</button>
@@ -204,7 +204,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
           <path className="lkh-song-nen" d={SONG_NGANG} vectorEffect="non-scaling-stroke" />
           <path className="lkh-song-chay" d={SONG_NGANG} vectorEffect="non-scaling-stroke" />
         </svg>
-        <p className="khoi-p vao" style={{ "--n": 1 }}>Trợ lý xếp lịch theo buổi từ các điểm trong kho. Muốn đổi lịch: điền lại biểu mẫu, hoặc bấm Trợ lý Huế để sửa bằng lời.</p>
+        <p className="khoi-p vao" style={{ "--n": 1 }}>Trợ lý xếp lịch theo buổi từ các điểm nổi bật ở Huế. Muốn đổi lịch: điền lại biểu mẫu, hoặc bấm Trợ lý Huế để sửa bằng lời.</p>
       </div>
     </section>
     <div className="khung lkh-cot">

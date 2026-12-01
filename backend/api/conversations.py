@@ -145,6 +145,8 @@ class ConversationStore:
         except RuntimeError:
             return asyncio.Lock()
         with self._state_lock:
+            if conversation_id not in self._items:
+                return asyncio.Lock()
             by_loop = self._locks.setdefault(conversation_id, weakref.WeakKeyDictionary())
             lock = by_loop.get(loop)
             if lock is None:
@@ -166,16 +168,18 @@ class ConversationStore:
             return new_id
 
     def history(self, conversation_id: str) -> tuple[tuple[str, str], ...]:
-        conversation = self._items.get(conversation_id)
-        return () if conversation is None else tuple(conversation.turns)
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            return () if conversation is None else tuple(conversation.turns)
 
     def history_khong_dap(self, conversation_id: str) -> tuple[tuple[str, str], ...] | None:
         """Lịch sử của cuộc với ô CUỐI về dòng ghi chú / rỗng — đúng thứ lượt này sẽ thấy nếu không nhớ câu trả lời liền trước. None khi ô cuối
         không mang câu trả lời (không có gì để lùi). Dùng cho lần chạy lại của lượt bị rút vì lỗi trích dẫn (`llm.assistant.answer_turn_stream_parallel`)."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None or not conversation.turns or conversation.ghi_chu_cuoi is None:
-            return None
-        return (*conversation.turns[:-1], (conversation.turns[-1][0], conversation.ghi_chu_cuoi))
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or not conversation.turns or conversation.ghi_chu_cuoi is None:
+                return None
+            return (*conversation.turns[:-1], (conversation.turns[-1][0], conversation.ghi_chu_cuoi))
 
     def history_tokens(self, conversation_id: str) -> int:
         """Số token lịch sử của cuộc (chỉ số đếm cho log — không chữ)."""
@@ -190,20 +194,21 @@ class ConversationStore:
         `ghi_chu` (cờ `nho_ten_goi_y`): dòng do CODE dựng — tên nơi lượt này đã gợi ý — đứng ở chỗ câu trả lời khi chỉ nhớ câu hỏi.
         `chi_dap_lien_truoc`: lượt vừa xong giữ câu trả lời (KHÔNG kèm dòng ghi chú — tên nơi đã nằm trong chính câu trả lời, không nói hai lần);
         khi có lượt mới thì ô của nó về dòng ghi chú."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None:  # hết hạn trong lúc trả lời ⇒ không ghi
-            return
-        if self.chi_dap_lien_truoc:
-            if conversation.turns and conversation.ghi_chu_cuoi is not None:  # lượt trước thôi là "liền trước" ⇒ bỏ câu trả lời, về dòng ghi chú
-                conversation.turns[-1] = (conversation.turns[-1][0], conversation.ghi_chu_cuoi)
-            dap = loi_luot_truoc(answer)  # nơi gọi đưa `answer` rỗng cho lượt không được nhớ đáp (lịch, câu cố định…)
-            conversation.turns.append((question, dap or ghi_chu))
-            conversation.ghi_chu_cuoi = ghi_chu if dap else None
-        else:
-            conversation.turns.append((question, stored_answer(answer) if self._keep_answers else ghi_chu))
-        del conversation.turns[:-self._max_turns]
-        conversation.expires_at = self._clock() + self._ttl
-        self._items.move_to_end(conversation_id)
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None:  # hết hạn trong lúc trả lời ⇒ không ghi
+                return
+            if self.chi_dap_lien_truoc:
+                if conversation.turns and conversation.ghi_chu_cuoi is not None:  # lượt trước thôi là "liền trước" ⇒ bỏ câu trả lời, về dòng ghi chú
+                    conversation.turns[-1] = (conversation.turns[-1][0], conversation.ghi_chu_cuoi)
+                dap = loi_luot_truoc(answer)  # nơi gọi đưa `answer` rỗng cho lượt không được nhớ đáp (lịch, câu cố định…)
+                conversation.turns.append((question, dap or ghi_chu))
+                conversation.ghi_chu_cuoi = ghi_chu if dap else None
+            else:
+                conversation.turns.append((question, stored_answer(answer) if self._keep_answers else ghi_chu))
+            del conversation.turns[:-self._max_turns]
+            conversation.expires_at = self._clock() + self._ttl
+            self._items.move_to_end(conversation_id)
 
     def lay_lich(self, conversation_id: str | None) -> dict | None:
         """Lịch đã lưu của cuộc CÒN HẠN (cuộc đã quá hạn mà chưa bị dọn ⇒ None — đường tải file không gọi `ensure`, phải tự xét hạn)."""
@@ -228,41 +233,53 @@ class ConversationStore:
             return conversation.lich, conversation.lich_rev
 
     def lay_slide_cache(self, conversation_id: str | None, itinerary_hash: str, theme_id: str) -> dict | None:
-        conversation = self._items.get(conversation_id)
-        if conversation is None or conversation.expires_at <= self._clock():
-            return None
-        return conversation.slide_cache.get((itinerary_hash, theme_id))
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock():
+                return None
+            return conversation.slide_cache.get((itinerary_hash, theme_id))
 
     def luu_slide_cache(self, conversation_id: str | None, itinerary_hash: str, theme_id: str, deck: dict) -> None:
-        conversation = self._items.get(conversation_id)
-        if conversation is not None and conversation.expires_at > self._clock():
-            conversation.slide_cache[(itinerary_hash, theme_id)] = deck
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is not None and conversation.expires_at > self._clock():
+                conversation.slide_cache[(itinerary_hash, theme_id)] = deck
 
     def lay_goi_y_sua(self, conversation_id: str | None) -> tuple:
         """Câu sửa lịch code đã gợi ý ở lượt trước — ĐỌC LÀ XOÁ: lượt này dùng xong (hoặc lỗi giữa chừng) thì lượt sau không còn thấy."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None or conversation.expires_at <= self._clock():
-            return ()
-        goi_y, conversation.goi_y_sua = conversation.goi_y_sua, ()
-        return goi_y
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock():
+                return ()
+            goi_y, conversation.goi_y_sua = conversation.goi_y_sua, ()
+            return goi_y
 
     def luu_goi_y_sua(self, conversation_id: str | None, goi_y: tuple) -> None:
-        conversation = self._items.get(conversation_id)
-        if conversation is not None:
-            conversation.goi_y_sua = tuple(goi_y)
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is not None:
+                conversation.goi_y_sua = tuple(goi_y)
+
+    def co_nhap_lap_lich(self, conversation_id: str | None) -> bool:
+        """Kiểm tra cuộc còn hạn có đang giữ nháp lập lịch tự do hay không (chỉ đọc, KHÔNG xoá)."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            return conversation is not None and conversation.expires_at > self._clock() and conversation.nhap_lap_lich is not None
 
     def lay_nhap_lap_lich(self, conversation_id: str | None) -> dict | None:
         """Nháp lập lịch tự do ở lượt liền trước (thiếu `so_ngay`) — ĐỌC LÀ XOÁ: chỉ sống đúng một lượt kế."""
-        conversation = self._items.get(conversation_id)
-        if conversation is None or conversation.expires_at <= self._clock():
-            return None
-        nhap, conversation.nhap_lap_lich = conversation.nhap_lap_lich, None
-        return nhap
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock():
+                return None
+            nhap, conversation.nhap_lap_lich = conversation.nhap_lap_lich, None
+            return nhap
 
     def luu_nhap_lap_lich(self, conversation_id: str | None, nhap: dict | None) -> None:
-        conversation = self._items.get(conversation_id)
-        if conversation is not None and conversation.expires_at > self._clock():
-            conversation.nhap_lap_lich = copy.deepcopy(nhap) if isinstance(nhap, dict) else None
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is not None and conversation.expires_at > self._clock():
+                conversation.nhap_lap_lich = copy.deepcopy(nhap) if isinstance(nhap, dict) else None
 
     def luu_lich(self, conversation_id: str | None, lich: dict, truoc: dict | None = None, dong: tuple = ()) -> str | None:
         """Ghi lịch mới nhất của cuộc (thay lịch cũ); cuộc hết hạn ⇒ không ghi. Cùng hạn với lịch sử (30 phút từ lượt cuối).

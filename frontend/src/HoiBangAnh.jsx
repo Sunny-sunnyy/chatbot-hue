@@ -30,20 +30,12 @@ export function cauGhep(chu, ten) {
 // User 15/11 (tối, sau khi thử + xem số đếm: bước nhận ảnh trả 1 tên thì đúng 31 / 33, trả 2–3 tên thì tên đầu chỉ đúng ~65 %) — PHƯƠNG ÁN LAI:
 // đúng MỘT tên ⇒ không bắt bấm: TỰ hỏi ngay câu ghép (câu trả lời vẫn từ kho, có nguồn — model trả lời không nhìn ảnh) + thẻ gọn không chặn
 // "Mình đoán trong ảnh là … — có thể sai" + nút gõ tên; 2–3 tên ⇒ GIỮ thẻ chọn tên (bấm Hỏi lúc thẻ mở ⇒ dòng nhắc). Không tên / lỗi ⇒ lời báo.
-// Chủ dự án 23/11/2026 (tối, sau khi tự test — nguyên văn `data/loi_user/2026-11-23.md`): "tôi muốn bấm hỏi thì sẽ gửi cho hệ thống là cả ảnh và câu
-// [hỏi] luôn, chứ không phải là để người dùng chọn… người dùng có biết gì đâu mà chọn, biết thì cần gì gửi ảnh để hỏi đây là món gì ?" ⇒ THAY phương án
-// lai và thẻ xác nhận trước của tên dễ nhầm: 1–3 tên ⇒ TỰ hỏi ngay với tên ĐẦU (đếm trên 73 ảnh có nhãn: ảnh của nơi có trong danh sách mà model trả
-// 2–3 tên thì tên đầu đúng 24 / 25 lần trên model đang chạy, 6 / 7 trên model cũ); dòng đoán ở đầu câu trả lời nêu cả các tên còn lại; thẻ gọn KHÔNG
-// chặn dưới câu trả lời có nút "Hỏi lại với: <tên kia>" (hỏi lại đúng câu đã gõ) và "Không phải — tôi gõ tên". Cái giá đã báo chủ dự án: ảnh của nơi
-// KHÔNG có trong danh sách nhưng giống một tên trong danh sách nay được trả lời thẳng về tên đó (trả lời về sai nơi 3 ⇒ 14 / 73 ảnh của bộ đo).
-// Thẻ chọn tên chỉ còn ở MỘT ca: tên về lúc đang có lượt khác chạy (không tự hỏi chen ngang).
-// Hook trả: `nut` (dấu cộng) + `kem` (ảnh nhỏ có nút ×) đặt trong ô nhập, `the` (thẻ chờ / xác nhận / lời báo) đặt trên ô nhập, `onPaste`
-// gắn vào ô gõ, `gui()` gọi khi bấm Hỏi — trả true nếu lượt này do ảnh xử lý (ô nhập không gửi câu trần). Cờ tắt ⇒ tất cả rỗng.
+// Từ 01/12/2026 (Hiếu chốt): gửi ảnh kèm câu hỏi đi thẳng như ChatGPT/Gemini web — nhận diện 55 điểm/món rồi tự lấy tên đầu trả lời ngay,
+// KHÔNG hiện dòng đoán "Mình đoán trong ảnh là…", KHÔNG hiện thanh nút "Hỏi lại với" và KHÔNG bật thẻ bắt chọn tên lúc bận.
+// Hook trả: `nut` (dấu cộng) + `kem` (ảnh nhỏ có nút ×) đặt trong ô nhập, `the` (thẻ "Đang xem ảnh…" / lời báo khi không nhận ra hoặc lỗi) đặt trên ô nhập,
+// `onPaste` gắn vào ô gõ, `gui()` gọi khi bấm Hỏi — trả true nếu lượt này do ảnh xử lý (ô nhập không gửi câu trần). Cờ tắt ⇒ tất cả rỗng.
 export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAnh = false }) {
   // null · {phase: "kem", file, preview} (đã đính kèm, chưa gửi gì) · {phase: "dang" | "loi", preview, text}
-  // · {phase: "xong", preview, ungVien (tên về lúc đang bận ⇒ chờ bấm), anh, nhac}
-  // · {phase: "doan", chon (tên đang được trả lời), khac (các tên còn lại ⇒ nút "Hỏi lại với"), chu (câu đã gõ lúc hỏi), anh, tuChon (true = hệ thống
-  //   tự lấy tên đầu; false = người dùng vừa bấm "Hỏi lại với")}; `anh` = URL ảnh cho bong bóng
   const [state, setState] = useState(null);
   const inputRef = useRef(null);
   const nutRef = useRef(null);
@@ -86,26 +78,6 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     if (goTen) onGoTen();
   }
 
-  // Người dùng bấm "Không phải các tên này" ở thẻ chọn tên ⇒ với họ ảnh này CHƯA được nhận ra: mở đúng khung "chưa nhận ra" (không đóng trắng) để câu
-  // gõ kế mang đuôi "(Trong ảnh: … chưa nhận ra …)". Đóng trắng thì câu đi như câu thường và trợ lý có thể trả lời theo nơi của ảnh / câu TRƯỚC —
-  // cùng lỗi đã chữa 23/11/2026 ở khung "chưa nhận ra"; thẻ xác nhận của tên dễ nhầm (cầu khác được gợi ý là "Cầu Trường Tiền") đi đúng đường này.
-  // Từ 23/11/2026 (tối) nút "Không phải — tôi gõ tên" của thẻ đoán (dưới câu trả lời) cũng đi đường này: câu trả lời vừa rồi nói về SAI nơi, nên câu gõ
-  // kế càng phải mang đuôi "chưa nhận ra" để trợ lý không bám vào nơi đó.
-  function khongPhai() {
-    luot.current += 1;
-    abortRef.current?.abort();
-    setState({ preview: state.preview, phase: "loi", text: KHONG_NHAN_RA });
-    onGoTen();
-  }
-
-  // "Hỏi lại với: <tên kia>" — hỏi lại ĐÚNG câu đã gõ lúc gửi ảnh, với tên người dùng vừa bấm. Tên đó VẪN là tên hệ thống đoán từ ảnh (ứng viên thứ hai /
-  // ba) — người dùng bấm vì thấy câu đầu sai chứ không phải vì biết — nên câu trả lời của lượt này cũng mang dòng "Mình đoán trong ảnh là … — có thể
-  // sai" (người đọc code nêu 23/11/2026: không có thì thứ ở lại trong cuộc trò chuyện là một câu nói chắc đứng cạnh ảnh). Tên vừa bị thay quay về hàng nút.
-  function hoiLai(ten) {
-    setState({ ...state, chon: ten, khac: [state.chon, ...state.khac.filter(t => t !== ten)], tuChon: false });
-    hoiVoiTen(ten, state.chu, state.anh, []);  // `[]` = có dòng đoán, không nêu thêm tên nào
-  }
-
   function chonAnh(event) {
     const file = event.target.files?.[0];
     event.target.value = "";  // chọn lại cùng file vẫn chạy
@@ -137,17 +109,13 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       return true;
     }
     if (state?.phase === "dang") return true;  // đang xem ảnh ⇒ chờ, không gửi câu trần
-    if (state?.phase === "xong") {  // thẻ chọn tên đang mở mà bấm Hỏi ⇒ không gửi câu trần, nhắc chọn tên (không nhắc thì trông như bị treo)
-      setState({ ...state, nhac: true });
-      return true;
-    }
     if (state?.phase === "loi" && state.text === KHONG_NHAN_RA && moi.current.draft.trim()) {
       setState(null);
       const chu = moi.current.draft.trim();
-      moi.current.onAsk(cauGhep(chu, TEN_CHUA_NHAN_RA), { chu, anh: null, doan: null });
+      moi.current.onAsk(cauGhep(chu, TEN_CHUA_NHAN_RA), { chu, anh: null });
       return true;
     }
-    if (state) setState(null);  // thẻ "mình đoán…" / lời báo còn mở ⇒ đóng, câu gõ đi như câu thường (thẻ không chặn câu kế)
+    if (state) setState(null);  // lời báo còn mở ⇒ đóng, câu gõ đi như câu thường (thẻ không chặn câu kế)
     return false;
   }
 
@@ -183,23 +151,19 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     if (!ungVien.length) return setState({ preview, phase: "loi", text: KHONG_NHAN_RA });
     // URL riêng cho bong bóng câu hỏi — KHÔNG thu hồi ở đâu cả (sống tới khi tải lại trang; rò nhỏ có sẵn), nên lượt "Hỏi lại với" dùng lại được;
     // `preview` của ô nhập thì được thu hồi khi state đổi
+    if (moi.current.disabled) {
+      return setState({ preview, phase: "loi", text: "Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé." });
+    }
+    // URL riêng cho bong bóng câu hỏi — không thu hồi ở đây để ảnh giữ hiển thị trong lịch sử cuộc trò chuyện.
     const anh = URL.createObjectURL(file);
-    // Lúc tên về mà đang có lượt khác chạy (bấm câu gợi ý / "Hỏi lại" trong lúc chờ) ⇒ KHÔNG tự hỏi chen ngang: hiện thẻ tên, người dùng bấm khi lượt
-    // kia xong (chữ đang gõ giữ trong ô). Đây là ca DUY NHẤT còn thẻ chờ bấm.
-    if (moi.current.disabled) return setState({ preview, phase: "xong", ungVien, anh });
-    // Mọi ca còn lại — 1, 2 hay 3 tên, kể cả tên mang `xac_nhan_truoc` (cờ còn trong danh sách, giao diện không dùng nữa): TỰ hỏi ngay với tên ĐẦU.
     const chu = moi.current.draft;  // chữ trong ô LÚC TÊN VỀ (gõ thêm trong lúc chờ không bị mất)
-    const khac = ungVien.slice(1).map(u => u.ten);
-    setState({ phase: "doan", chon: ungVien[0].ten, khac, chu, anh, tuChon: true });
-    hoiVoiTen(ungVien[0].ten, chu, anh, khac);
+    setState(null);
+    hoiVoiTen(ungVien[0].ten, chu, anh);
   }
 
-  // `khac` khác null = tên do hệ thống ĐOÁN từ ảnh mà người dùng chưa xác nhận (tên đầu tự lấy; tên bấm ở nút "Hỏi lại với") ⇒ lượt đó có dòng "Mình
-  // đoán trong ảnh là … — có thể sai" ngay đầu câu trả lời, nêu cả các tên trong `khac` (giao diện chèn, không vào chuỗi gửi model); chỉ tên người
-  // dùng bấm ở thẻ chờ lúc bận (họ nhìn danh sách rồi chọn TRƯỚC khi có câu trả lời nào) là không có dòng này
-  function hoiVoiTen(ten, chu, anh, khac = null) {
+  function hoiVoiTen(ten, chu, anh) {
     // bong bóng câu hỏi hiện ảnh + đúng chữ người dùng gõ (không đuôi "(Trong ảnh: …)"); ô rỗng ⇒ hiện câu mặc định
-    moi.current.onAsk(cauGhep(chu, ten), { chu: chu.trim() || cauGhep(chu, ten), anh, doan: khac ? ten : null, doanKhac: khac ?? [] });
+    moi.current.onAsk(cauGhep(chu, ten), { chu: chu.trim() || cauGhep(chu, ten), anh });
   }
 
   const nut = (
@@ -230,35 +194,9 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
           </div>
         )}
         {state.phase === "loi" && <p>{state.text}</p>}
-        {state.phase === "doan" && (
-          <div className="hoi-anh-doan">
-            <span>{state.tuChon ? <>Mình đoán trong ảnh là <b>{state.chon}</b> — có thể sai.</> : <>Đang trả lời theo tên bạn chọn: <b>{state.chon}</b>.</>}</span>
-            {state.khac.map(ten => (
-              <button key={ten} type="button" className="retry" disabled={disabled} onClick={() => hoiLai(ten)}>Hỏi lại với: {ten}</button>
-            ))}
-            <button type="button" className="retry" onClick={khongPhai}>Không phải — tôi gõ tên</button>
-          </div>
-        )}
-        {state.phase === "xong" && (
-          <>
-            {/* Chỉ còn khi tên về lúc đang có lượt khác chạy. MỘT tên ⇒ hỏi thẳng có / không; 2–3 tên ⇒ mời chọn (lượt trình duyệt 23/11/2026:
-                chữ "chọn đúng tên" + "các tên này" đọc cụt và sai số khi thẻ chỉ có một nút) */}
-            <p className="mb-2 font-semibold text-accent-deep">{state.ungVien.length === 1
-              ? "Trong ảnh có phải là tên dưới đây không? (mình có thể đoán sai)" : "Trong ảnh là (có thể sai) — chọn đúng tên:"}</p>
-            <div className="flex flex-wrap gap-2">
-              {state.ungVien.map(u => (
-                <button key={u.id} type="button" className="send" disabled={disabled}
-                        onClick={() => { dong(false); hoiVoiTen(u.ten, draft, state.anh); }}>{u.ten}</button>
-              ))}
-            </div>
-          </>
-        )}
-        {state.nhac && <p role="alert" className="pt-2 font-semibold text-accent-deep">{state.ungVien?.length === 1
-          ? "Đúng thì bấm vào tên ở trên để mình trả lời." : "Chọn một tên ở trên để mình trả lời."}</p>}
-        {(state.phase === "xong" || state.phase === "loi") && (
+        {state.phase === "loi" && (
           <div className="flex flex-wrap gap-2 pt-2">
-            {state.phase === "xong" && <button type="button" className="retry" onClick={khongPhai}>{state.ungVien.length === 1 ? "Không phải — tôi gõ tên" : "Không phải các tên này — tôi gõ tên"}</button>}
-            {state.phase === "loi" && <button type="button" className="retry" onClick={() => dong(true)}>Gõ tên</button>}
+            <button type="button" className="retry" onClick={() => dong(true)}>Gõ tên</button>
           </div>
         )}
       </div>

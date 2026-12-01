@@ -266,7 +266,7 @@ export default function App() {
             <span>{TEN_DAY_DU}</span>
             <nav className="ft-nav" aria-label="Liên kết chân trang">
               <a href="#/kham-pha">Khám phá</a>
-              <a href="#/ban-do">Bản đồ</a>
+              {tinhNang.ban_do_lich && <a href="#/ban-do">Bản đồ</a>}
               <a href="#/cho-o">Chỗ ở</a>
               <a href="#/gioi-thieu">Giới thiệu</a>
             </nav>

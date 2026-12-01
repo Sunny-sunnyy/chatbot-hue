@@ -301,6 +301,21 @@ def _tim_web(state):
     return getattr(state, "tim_web", None)
 
 
+def _can_khoa_cuoc(store, conversation_id: str | None, body: "ChatRequest", flags: AssistantFlags, query: str) -> bool:
+    """Bật khóa tuần tự theo cuộc cho các đường có đọc/ghi lịch hoặc nháp lập lịch tự do (chỉ kiểm tra, không tiêu thụ nháp)."""
+    if store is None or conversation_id is None:
+        return False
+    if body.bieu_mau or (flags.sua_lich_v2 and store.lay_lich(conversation_id) is not None):
+        return True
+    if flags.lap_lich_tu_do:
+        co_nhap = getattr(store, "co_nhap_lap_lich", None)
+        if callable(co_nhap) and co_nhap(conversation_id):
+            return True
+        if co_the_lap_lich(query, co_lich_cu=False):
+            return True
+    return False
+
+
 def _nap_trang_thai_cuoc(request: Request, conversation_id: str | None, body: "ChatRequest", trace: AnswerTrace, flags: AssistantFlags,
                            *, nap_sua: bool = True) -> None:
     """Nạp lịch đã lưu (`sua_lich_v2` / `lap_lich_tu_do`), gợi ý sửa và nháp lập lịch tự do 1 lượt từ kho cuộc."""
@@ -445,9 +460,7 @@ async def _answer(body: ChatRequest, request: Request, metrics: dict, vet: dict)
     query = _model_query(body, query, trace, metrics, state)
     flags = _flags(state)
     store = getattr(state, "conversations", None)
-    need_lock = store is not None and conversation_id is not None and (
-        body.bieu_mau or (flags.sua_lich_v2 and store.lay_lich(conversation_id) is not None)
-    )
+    need_lock = _can_khoa_cuoc(store, conversation_id, body, flags, query)
     lock_cm = store.lay_lock(conversation_id) if need_lock else contextlib.nullcontext()
     async with lock_cm:
         if need_lock and store is not None:
@@ -683,9 +696,7 @@ async def chat_stream(body: ChatRequest, request: Request):
         query = _model_query(body, query, trace, metrics, state)
         flags = _flags(state)
         store = getattr(state, "conversations", None)
-        need_lock = store is not None and conversation_id is not None and (
-            body.bieu_mau or (flags.sua_lich_v2 and store.lay_lich(conversation_id) is not None)
-        )
+        need_lock = _can_khoa_cuoc(store, conversation_id, body, flags, query)
         conv_lock = store.lay_lock(conversation_id) if need_lock else None
         kho_cache = ban_luu = None
 

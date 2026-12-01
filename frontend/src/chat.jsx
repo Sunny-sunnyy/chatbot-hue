@@ -110,7 +110,7 @@ export function useChat() {
   }
 
   // `truong` (B4 / biểu mẫu) + `summary` (tóm tắt lựa chọn hiện cạnh câu hỏi) + `bieuMau` (cổng D3). Trả false khi đang bận (không gửi).
-  // `hienThi` = {chu, anh, doan, doanKhac}: lượt hỏi bằng ảnh (`doan` = tên hệ thống tự lấy ⇒ dòng "Mình đoán…" đầu câu trả lời, `doanKhac` = các tên còn lại nêu kèm) — bong bóng câu hỏi hiện ảnh + chữ người dùng gõ; câu gửi đi (`value`) vẫn là câu ghép có tên
+  // `hienThi` = {chu, anh}: lượt hỏi bằng ảnh — bong bóng câu hỏi hiện ảnh + chữ người dùng gõ; câu gửi đi (`value`) vẫn là câu ghép có tên
   async function ask(value, { retryKey = null, truong = null, summary = "", bieuMau = false, suaChon = null, hienThi = null } = {}) {
     const query = value.trim();
     if (!query || pending || resetting) return false;
@@ -341,7 +341,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
               <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế kèm nguồn tham khảo.</li>
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
-              {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý đoán nơi / món trong ảnh rồi trả lời.</li>}
+              {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý nhận diện địa điểm / món ăn ở Huế rồi trả lời ngay.</li>}
               {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tìm thêm trên web.</li>}
             </ul>
           </section>
@@ -484,7 +484,7 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCu
   const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
     : turn.notice;
-  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || turn.hienThi?.doan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0));
+  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0));
   const pending = PENDING.has(turn.phase);
   const answerRef = useRef(null);  // việc nhỏ (1): chữ lịch đúng như đang hiện (đã qua DOMPurify) cho nút sao chép / tải
   useEffect(() => { trangTriTraLoi(answerRef.current); }, [html]);  // chỉ lớp nhìn: khối "chưa có" + con số giá / giờ (chữ không đổi)
@@ -526,10 +526,6 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCu
       {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (  /* thẻ chọn đã hỏi đúng câu đó — không vẽ lần hai */
         <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
           {pending && <p className="mb-2 text-sm text-muted" aria-live="polite">{STATUS_TEXT[turn.phase]}</p>}
-          {turn.hienThi?.doan && (  /* tên hệ thống tự lấy (tên đầu); 2–3 tên ⇒ nêu cả các tên còn lại — nút hỏi lại nằm ở thẻ dưới câu trả lời */
-            <p className="anh-doan">Mình đoán trong ảnh là <b>{turn.hienThi.doan}</b> — có thể sai{turn.hienThi.doanKhac?.length > 0 && (
-              <>; cũng có thể là {turn.hienThi.doanKhac.map((ten, i) => <span key={ten}>{i > 0 && ", "}<b>{ten}</b></span>)}</>)}.</p>
-          )}
           <div className="answer" ref={answerRef} dangerouslySetInnerHTML={{ __html: html }} />
           <AnhTraLoi turn={turn} />
           <TheKhachSan turn={turn} />

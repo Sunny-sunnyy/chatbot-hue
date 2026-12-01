@@ -5,6 +5,8 @@ nào từ trình duyệt: bản lịch trước lần sửa nằm trong trạng 
 lưu và cuộc còn bản trước ⇒ lịch của cuộc trở về bản đó, trả thẻ lịch dựng bằng đúng hàm của sổ tay / file tải (`xuat.lich_tu_luu`: quán ăn, ghi chú, giờ
 đều theo khung cũ) + một câu do code viết nêu lần sửa vừa được hoàn tác; ô lịch sử có thêm một lượt ghi chú để lượt hỏi kế hiểu lịch đã trở lại.
 Không khớp (lịch đã đổi thêm, nút của lần sửa cũ, đã hoàn tác rồi, cuộc hết hạn / server khởi động lại) ⇒ 409, lịch giữ nguyên. Chỉ MỘT bước."""
+import contextlib
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,7 +26,7 @@ class HoanTac(BaseModel):
 
 
 @router.post("/api/lich/hoan_tac")
-def hoan_tac(body: HoanTac, request: Request):
+async def hoan_tac(body: HoanTac, request: Request):
     state = request.app.state
     flags = _flags(state)
     if not getattr(flags, "sua_lich_hoan_tac", False):
@@ -33,19 +35,21 @@ def hoan_tac(body: HoanTac, request: Request):
     cid = request.cookies.get(CONVERSATION_COOKIE)
     if store is None:
         return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
-    if hasattr(store, "hoan_tac_voi_rev"):
-        ra = store.hoan_tac_voi_rev(cid, body.ma)
-        if ra is None:
-            return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
-        luu, dong, rev = ra
-    else:
-        ra_cu = store.hoan_tac(cid, body.ma)
-        if ra_cu is None:
-            return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
-        luu, dong = ra_cu
-        rev = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
-    cau = CAU_DA_HOAN_TAC.format(dong=" ".join(dong))
-    store.append(cid, CAU_HOI, "", f"{GHI_CHU_SUA_DAU}{cau}]")
+    lock_cm = store.lay_lock(cid) if (cid and hasattr(store, "lay_lock")) else contextlib.nullcontext()
+    async with lock_cm:
+        if hasattr(store, "hoan_tac_voi_rev"):
+            ra = store.hoan_tac_voi_rev(cid, body.ma)
+            if ra is None:
+                return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
+            luu, dong, rev = ra
+        else:
+            ra_cu = store.hoan_tac(cid, body.ma)
+            if ra_cu is None:
+                return error_response(409, "khong_hoan_tac_duoc", CAU_KHONG_DUOC)
+            luu, dong = ra_cu
+            rev = store.lay_lich_rev(cid) if hasattr(store, "lay_lich_rev") else None
+        cau = CAU_DA_HOAN_TAC.format(dong=" ".join(dong))
+        store.append(cid, CAU_HOI, "", f"{GHI_CHU_SUA_DAU}{cau}]")
     lich, cau_muc = lich_tu_luu(luu, flags)
     if rev:
         lich["lich_rev"] = rev

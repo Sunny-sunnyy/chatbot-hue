@@ -16,7 +16,7 @@ from pathlib import Path
 TIEU_DE = "Lịch trình Huế {n} ngày"
 DONG_THAY_DOI = "Giờ mở cửa, giá vé, lịch lễ hội có thể đã thay đổi — hãy kiểm lại với nơi đến trước khi đi."
 DONG_DU_BAO = "Thời tiết: xem dự báo trước ngày đi; trời mưa lớn thì đổi điểm ngoài trời sang điểm trong nhà."
-DONG_NGUON = "Thông tin lấy từ kho tư liệu của trợ lý du lịch Huế; lịch do chương trình xếp, câu mô tả đã đối chiếu nguồn."
+DONG_NGUON = "Thông tin tổng hợp từ cẩm nang du lịch Huế; lịch do chương trình xếp, câu mô tả đã đối chiếu nguồn."
 TEN_BUOI = {"sang": "Sáng", "chieu": "Chiều", "toi": "Tối"}
 THU = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật")
 MAP_PREFIX = "https://www.google.com/maps/search/"   # chỉ link bản đồ do code dựng mới được gắn vào file
