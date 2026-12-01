@@ -47,14 +47,14 @@ Tài liệu này dành cho người chủ dự án tự bấm kiểm tra toàn b
   - **Thao tác / Câu gõ mẫu:** Mở `http://127.0.0.1:8010/#/` trên máy tính (`>= 1140 px`). Quan sát thanh trên cùng, màn đầu sông Hương, nút dừng chuyển động, 5 chip gợi ý và 6 lối vào trên dòng sông.
   - **Kết quả mong đợi (ĐẠT):**
     - Thanh trên cùng có đủ 6 mục: `Trang chủ`, `Khám phá`, `Bản đồ`, `Lên kế hoạch`, `Trợ lý Huế`, `Giới thiệu`.
-    - Tiêu đề lớn `Hỏi về Huế, như hỏi người bản xứ`, câu dẫn dưới tiêu đề, ô hỏi `#hoi-lon` chữ gợi ý `Ví dụ: chiều nay nên đi lăng nào?`, nút `Hỏi` và 5 chip gợi ý (`Ăn sáng ở Huế nên thử món gì?`, `Chỉ có nửa ngày thì nên đi lăng nào?`, `Lễ hội Điện Huệ Nam diễn ra khi nào?`, `Nghe ca Huế trên sông ở đâu?`, `Từ sân bay vào trung tâm bằng gì?`).
+    - Tiêu đề lớn `Khám phá Huế`, câu dẫn dưới tiêu đề, ô hỏi `#hoi-lon` chữ gợi ý `Bạn muốn hỏi gì về Huế?`, nút `Hỏi` và 5 chip gợi ý (`Ăn sáng ở Huế nên thử món gì?`, `Chỉ có nửa ngày thì nên đi lăng nào?`, `Lễ hội Điện Huệ Nam diễn ra khi nào?`, `Nghe ca Huế trên sông ở đâu?`, `Từ sân bay vào trung tâm bằng gì?`).
     - Có nút `Dừng chuyển động` (bấm vào đổi thành `Chạy tiếp` và con đò dừng hẳn).
-    - Có đủ 6 lối vào trên đường cong sông: `Ăn gì ở Huế`, `Đi đâu hôm nay`, `Lễ hội`, `Lên kế hoạch`, `Hỏi bằng ảnh`, `Đi lại`.
+    - Có đủ 6 lối vào trên đường cong sông: `Ăn gì ở Huế`, `Đi đâu hôm nay`, `Lễ hội`, `Lên kế hoạch`, `Chỗ ở Huế`, `Đi lại`.
   - **Dấu hiệu lỗi (TRƯỢT):** Nhãn 6 lối vào bị đè lên ảnh hoặc cắt mất chữ; ảnh nền trắng/vỡ (`404`); bấm một lối vào không chuyển đúng trang.
 
 - [ ] **1.2 Các khối nội dung phía dưới Trang chủ**
   - **Thao tác / Câu gõ mẫu:** Cuộn xuống hết Trang chủ (`#/`).
-  - **Kết quả mong đợi (ĐẠT):** Hiện đủ các khối: thời tiết (`Huế hôm nay`, khoảng nhiệt độ `<tmin>–<tmax> °C`, `khả năng mưa cao nhất ... %`), mục `Hôm nay ở Huế`, mục `Khám phá theo lĩnh vực` (5 lĩnh vực kèm số bài), mục `Điểm nên đến` (mỗi thẻ có `Đọc bài`, `Hỏi trợ lý`), mục `Lên kế hoạch đi Huế` (nút `Bắt đầu lên kế hoạch`), và mục `Trợ lý trả lời thế nào`.
+  - **Kết quả mong đợi (ĐẠT):** Hiện đủ các khối: thời tiết (`Huế hôm nay`, khoảng nhiệt độ `<tmin>–<tmax> °C`, `khả năng mưa cao nhất ... %`), mục `Hôm nay ở Huế`, mục `Khám phá theo lĩnh vực` (5 lĩnh vực kèm số bài), dải `Hồ sơ theo chủ đề` ngay bên dưới 5 lĩnh vực *(khi đang bật trên máy cá nhân; ẩn trên bản đóng gói AWS mặc định)*, mục `Điểm nên đến` (mỗi thẻ có `Đọc bài`, `Hỏi trợ lý`), và kết thúc gọn ở mục `Lên kế hoạch đi Huế` (nút `Bắt đầu lên kế hoạch` — không còn khối `Trợ lý trả lời thế nào`).
   - **Dấu hiệu lỗi (TRƯỢT):** Khối thời tiết trắng trơn không rõ lỗi, số bài ở 5 lĩnh vực hiện `0`, hoặc bấm `Hỏi trợ lý` trên thẻ điểm đến không mở trợ lý với câu hỏi tương ứng.
 
 - [ ] **1.3 [Lõi] Khung trợ lý nổi (`#khung-tro-ly`) & Giao diện điện thoại (`390 px`)**
@@ -151,13 +151,13 @@ Tài liệu này dành cho người chủ dự án tự bấm kiểm tra toàn b
   - **Dấu hiệu lỗi (TRƯỢT):** Không nhận ra ý định lập lịch (trả lời thành đoạn văn dài chung chung), hoặc bấm `Xếp lịch` báo lỗi không ra lịch.
 
 - [ ] **4.2 [Lõi] Lập lịch từ câu tự do thiếu số ngày**
-  - **Thao tác / Câu gõ mẫu:** Bắt đầu `Cuộc trò chuyện mới`, gửi: `"Cuối tuần này mình đi Huế với gia đình có trẻ em"`.
+  - **Thao tác / Câu gõ mẫu:** Bắt đầu `Cuộc trò chuyện mới`, gửi: `"Lên lịch đi Huế cuối tuần này cho gia đình có trẻ em"`. *(Ghi chú: câu kể không có ý xin lịch như `"Cuối tuần này mình đi Huế với gia đình có trẻ em"` sẽ đi theo đường hỏi đáp thường thay vì mở thẻ lập lịch.)*
   - **Kết quả mong đợi (ĐẠT):** Hiện thẻ bắt đầu bằng `Đã hiểu: ...` (ghi nhận gia đình có trẻ em), hỏi `Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)` kèm các nút chip chọn ngày (`1 ngày`, `2 ngày`...). Bấm chọn `2 ngày` rồi xác nhận `Xếp lịch` ra đúng lịch phù hợp cho gia đình có trẻ em.
   - **Dấu hiệu lỗi (TRƯỢT):** Tự đoán bừa số ngày mà không hỏi, hoặc không có chip chọn ngày.
 
 - [ ] **4.3 Cảnh báo ghi đè lịch đang mở trong phiên**
-  - **Thao tác / Câu gõ mẫu:** Ngay sau khi đã có lịch 2 ngày ở ca 4.1 hoặc 4.2, tiếp tục gõ trong `#/tro-ly`: `"Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn"`.
-  - **Kết quả mong đợi (ĐẠT):** Thẻ xác nhận hiện tuỳ chọn / nhắc rõ `Dùng lịch mới này (sẽ thay lịch đang mở)`. Khi xác nhận xếp lịch, lịch mới thay thế lịch cũ sạch sẽ; nếu có trục trặc khi xếp lịch mới, thông báo giữ lịch cũ: `Chưa xếp được lịch mới. Lịch trước vẫn đang dùng.`
+  - **Thao tác / Câu gõ mẫu:** Ngay sau khi đã có lịch 2 ngày ở ca 4.1 hoặc 4.2, tiếp tục gõ trong `#/tro-ly`: `"Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn"` (hoặc thử thêm `"Tạo lại lịch đi Huế 3 ngày mới cho nhóm bạn"`).
+  - **Kết quả mong đợi (ĐẠT):** Thẻ `Xác nhận thông tin lịch trình` hiện dòng cảnh báo `Dùng lịch mới này (sẽ thay lịch đang mở)`. Khi xác nhận `Xếp lịch`, lịch mới thay thế lịch cũ sạch sẽ; nếu có trục trặc khi xếp lịch mới, thông báo giữ lịch cũ: `Chưa xếp được lịch mới. Lịch trước vẫn đang dùng.`
   - **Dấu hiệu lỗi (TRƯỢT):** Ghi đè âm thầm không báo trước hoặc mất trắng cả lịch cũ khi câu hỏi bị lỗi.
 
 ---
@@ -236,9 +236,12 @@ Tài liệu này dành cho người chủ dự án tự bấm kiểm tra toàn b
 ## 7. Hỏi bằng ảnh (1 lần bấm)
 
 - [ ] **7.1 [Lõi] Tải ảnh hợp lệ nhận diện đúng địa danh / món Huế**
-  - **Thao tác / Câu gõ mẫu:** Tại `#/tro-ly` (hoặc `#/hoi-bang-anh` / `#/tro-ly/anh`), bấm nút `+` (`title="Hỏi bằng ảnh"`), chọn 1 ảnh JPEG/PNG/WEBP (`<= 10 MB`) chụp một điểm nổi tiếng trong 55 tên đã học (ví dụ Đại Nội, Chùa Thiên Mụ, Cầu Trường Tiền, Bún bò Huế).
-  - **Kết quả mong đợi (ĐẠT):** Hiện trạng thái `Đang xem ảnh…` (kèm nút `Huỷ`), **không bắt chọn tên trước** mà tự hỏi ngay theo ứng viên đầu tiên kèm đầu dòng `Mình đoán trong ảnh là <tên> — có thể sai...`, bên dưới có nút `Hỏi lại với: <tên>` (nếu có thêm ứng viên) và nút `Không phải — tôi gõ tên`; **không** in tên tác giả hay giấy phép ảnh trong câu trả lời.
-  - **Dấu hiệu lỗi (TRƯỢT):** Báo 404 (chưa bật tính năng ảnh), bắt người dùng phải chọn tên trước mới trả lời, in tên tác giả / giấy phép ảnh, xoay mãi quá 20 giây, hoặc đoán sai hoàn toàn với ảnh rất rõ ràng.
+  - **Thao tác / Câu gõ mẫu:** Tại `#/tro-ly` (hoặc `#/hoi-bang-anh` / `#/tro-ly/anh`, khi chưa có lượt nào sẽ hiện dòng nhắc `Bấm nút + bên trái ô nhập (hoặc dán ảnh vào ô) để chọn ảnh, rồi bấm Hỏi.`), bấm nút `+` (`title="Hỏi bằng ảnh"`) hoặc dán ảnh trực tiếp vào ô nhập, chọn 1 ảnh JPEG/PNG/WEBP (`<= 10 MB`) chụp một điểm nổi tiếng trong 55 điểm/món đã học (ví dụ Đại Nội, Chùa Thiên Mụ, Cầu Trường Tiền, Bún bò Huế), gõ thêm câu hỏi (ví dụ `"Chỗ này mở cửa mấy giờ?"`, hoặc để trống) rồi bấm `Hỏi`.
+  - **Kết quả mong đợi (ĐẠT):**
+    - Trước khi bấm `Hỏi`, ảnh nhỏ đính kèm hiện trong ô nhập (có nút `×` `title="Bỏ ảnh"`).
+    - Khi bấm `Hỏi`, hiện trạng thái `Đang xem ảnh…` (kèm nút `Huỷ`), nhận diện trong 55 điểm/món rồi đi thẳng kiểu ChatGPT/Gemini web: bong bóng câu hỏi hiện ảnh đã gửi kèm câu bạn gõ (hoặc `Giới thiệu về <tên>` nếu để trống ô nhập), và trợ lý **trả lời thẳng** vào bong bóng kèm `Nguồn tham khảo` (nếu gửi ảnh trong lúc trợ lý đang trả lời câu trước thì chỉ báo `Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé.`).
+    - **Không** hiện dòng `Mình đoán trong ảnh là…`, **không** hiện nút `Hỏi lại với:`, **không** hiện thẻ chọn tên lúc bận, và **không** in tên tác giả hay giấy phép ảnh trong câu trả lời.
+  - **Dấu hiệu lỗi (TRƯỢT):** Báo 404 (chưa bật tính năng ảnh), bắt chọn tên trước hoặc hiện lại dòng đoán / nút `Hỏi lại với:`, in tên tác giả / giấy phép ảnh, xoay mãi quá 20 giây, hoặc nhận diện sai hoàn toàn với ảnh rất rõ ràng.
 
 - [ ] **7.2 Kiểm tra ảnh sai định dạng & ảnh quá dung lượng (`> 10 MB`)**
   - **Thao tác / Câu gõ mẫu:** Bấm nút `+`, thử chọn 1 tệp không phải ảnh hợp lệ (ví dụ `.txt`, `.pdf` hoặc `.gif`), sau đó thử chọn 1 ảnh dung lượng lớn hơn `10 MB`.
@@ -260,7 +263,7 @@ Tài liệu này dành cho người chủ dự án tự bấm kiểm tra toàn b
   - **Dấu hiệu lỗi (TRƯỢT):** Tìm kiếm không ra kết quả dù tên bài có chữ `lăng`, hoặc bấm `Hỏi trợ lý về điểm này` báo lỗi.
 
 - [ ] **8.2 Hồ sơ theo chủ đề (`#/kham-pha/chu-de`)** *(khi đang bật tính năng hồ sơ chủ đề trên máy cá nhân)*
-  - **Thao tác / Câu gõ mẫu:** Trên `#/` hoặc `#/kham-pha`, tìm dải `Đọc theo chủ đề` -> bấm `Xem cả <N> chủ đề` để vào `#/kham-pha/chu-de` (`Hồ sơ theo chủ đề`). Chọn một chủ đề có sẵn trong danh sách bằng nút `Đọc hồ sơ` (`#/kham-pha/chu-de/<ma>`). Kiểm tra các nút `In / Lưu PDF`, `Chủ đề khác`, `Dựng lại`. Thử nhập một mã sai như `#/kham-pha/chu-de/khong-ton-tai`.
+  - **Thao tác / Câu gõ mẫu:** Trên `#/` (dải `Hồ sơ theo chủ đề`) hoặc `#/kham-pha` (dải `Đọc theo chủ đề`) -> bấm `Xem cả <N> chủ đề` để vào `#/kham-pha/chu-de` (`Hồ sơ theo chủ đề`). Chọn một chủ đề có sẵn trong danh sách bằng nút `Đọc hồ sơ` (`#/kham-pha/chu-de/<ma>`). Kiểm tra các nút `In / Lưu PDF`, `Chủ đề khác`, `Dựng lại`. Thử nhập một mã sai như `#/kham-pha/chu-de/khong-ton-tai`.
   - **Kết quả mong đợi (ĐẠT):** Bài hồ sơ chỉ chọn từ danh sách có sẵn và trình bày sạch sẽ theo từng mục; mã sai hiện đúng thông báo `Không có chủ đề này. Hồ sơ chỉ dựng cho các chủ đề trong danh sách.` (hoặc `Hồ sơ chưa viết xong.` nếu chưa dựng).
   - **Dấu hiệu lỗi (TRƯỢT):** Vỡ giao diện trắng trang khi nhập mã lạ, hoặc không chuyển được giữa các chủ đề.
 
@@ -304,7 +307,7 @@ Tài liệu này dành cho người chủ dự án tự bấm kiểm tra toàn b
   - **Thao tác / Kiểm tra đối chiếu:**
     - Nếu bạn đang tự kiểm tra **trên bản đóng gói Docker / trên AWS**, cần đối chiếu thêm 3 điểm khác với bản máy cá nhân:
       1. **Cửa sổ mật khẩu Caddy (`/srv/hue/config/auth.caddy`):** vào địa chỉ web khi chưa đăng nhập phải trả `401` (hoặc hiện hộp thoại mật khẩu trình duyệt), đăng nhập đúng mới vào được trang (`200`), và cổng `8000` không mở ra ngoài internet.
-      2. **Các tuỳ chọn mặc định khi đóng gói bằng `dong_goi.sh`:** `so_tay`, `ho_so_chu_de`, `slide_designer_cfg.use_llm` mặc định bị tắt trong gói Docker để giảm tải/chi phí (khi đó trên trang Lên kế hoạch chỉ có 1 nút `Tải PowerPoint`, không có nút `Sổ tay cho chuyến đi` và dải `Đọc theo chủ đề`).
+      2. **Các tuỳ chọn mặc định khi đóng gói bằng `dong_goi.sh`:** `so_tay`, `ho_so_chu_de`, `slide_designer_cfg.use_llm` mặc định bị tắt trong gói Docker để giảm tải/chi phí (khi đó trên trang Lên kế hoạch chỉ có 1 nút `Tải PowerPoint`, không có nút `Sổ tay cho chuyến đi` và dải `Hồ sơ theo chủ đề` / `Đọc theo chủ đề`).
       3. **Quy trình kiểm tra, bật giám sát & gỡ cửa mật khẩu trước ngày demo:** xem [Guide 4 — Kéo gói và bật hệ thống](../deploy/03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md), [Guide 5 — Bật giám sát và kiểm tra](../deploy/04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md) và [Guide 6 — Vận hành và nâng cấp](../deploy/05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md).
 
 ---

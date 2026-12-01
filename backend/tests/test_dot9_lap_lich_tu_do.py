@@ -468,3 +468,142 @@ def test_p2_1_tao_lich_moi_tu_nhien_nhung_giu_ranh_sua_lich():
     assert co_the_lap_lich("Đổi ngày 2 sang đi biển Thuận An", co_lich_cu=True) is False
     assert co_the_lap_lich("Sửa buổi chiều ngày 1 thêm chùa Thiên Mụ", co_lich_cu=True) is False
     assert co_the_lap_lich("Chùa mới nào vừa mở ở Huế?", co_lich_cu=True) is False
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        # 4.2: thêm "hành trình" nhưng giữ cổng hẹp (không bắt câu kể mơ hồ / giờ-phút / lịch sử / ngoài Huế)
+        ("Lên hành trình đi Huế cuối tuần này cho gia đình có trẻ em", True),
+        ("Gợi ý giúp mình hành trình đi Huế 3 ngày cho nhóm bạn", True),
+        ("Lên lịch đi Huế cuối tuần này cho gia đình có trẻ em", True),
+        ("Cuối tuần này mình đi Huế với gia đình có trẻ em", False),
+        ("Gợi ý hành trình tham quan Đại Nội trong 2 tiếng", False),
+        ("Lịch sử hành trình mở cõi phương Nam ở Huế?", False),
+        ("Hành trình này ổn không?", False),
+        ("Lên hành trình đi Đà Nẵng 3 ngày", False),
+    ],
+)
+def test_4_2_hanh_trinh_va_khong_noi_cau_ke_mo_ho(query: str, expected: bool):
+    assert co_the_lap_lich(query, co_lich_cu=False) is expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # 4.3(a): đổi sang lịch mới hoàn toàn khi đã có lịch
+        "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn",
+        "Làm lại lịch từ đầu cho 3 ngày",
+        "Làm lại từ đầu lịch đi Huế 3 ngày",
+        "Bỏ lịch cũ, lên lịch đi Huế 3 ngày",
+        "Huỷ lịch cũ, tạo lịch đi Huế 3 ngày",
+        "Hủy lịch cũ, lập lịch trình đi Huế 2 ngày",
+        "Xếp lại lịch đi Huế 3 ngày khác",
+        "Đổi sang lịch mới 3 ngày đi Huế",
+        "Đổi sang lịch khác đi Huế 2 ngày",
+        "Tạo lại giúp mình lịch đi Huế 3 ngày",
+        "Lập lại cho mình hành trình Huế 2 ngày",
+        "Tạo\u200b lại lịch đi Huế 3 ngày mới cho nhóm bạn",
+    ],
+)
+def test_4_3_doi_sang_lich_moi_khi_co_lich_cu(query: str):
+    assert co_the_lap_lich(query, co_lich_cu=True) is True
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # 4.3(b): rào giữ nguyên sua_lich_v2 cho mọi lệnh sửa lịch cục bộ & bẫy chữ
+        "Xếp lại ngày 2 nhẹ hơn",
+        "Xếp lại buổi chiều ngày 1",
+        "Xếp lại lịch cho nhẹ nhàng hơn",
+        "Xếp lại lịch giúp mình",
+        "Sắp xếp lại ngày 2 bỏ Đại Nội",
+        "Lên lại lịch ngày 1 giúp mình",
+        "Lên lịch thêm chùa Từ Hiếu",
+        "Đổi ngày 2 sang đi biển Thuận An",
+        "Sửa buổi chiều ngày 1 thêm chùa Thiên Mụ",
+        "Chùa mới nào vừa mở ở Huế?",
+        "Lên lịch thêm chùa mới ở Huế",
+        "Đổi ý, bỏ Đại Nội ngày 2 giúp mình",
+        "Đổi ý, lên lại lịch ngày 1 giúp mình",
+        "Tạo lại lịch ngày 1 giúp mình",
+        "Bỏ lịch cũ",
+    ],
+)
+def test_4_3_giu_ranh_sua_lich_cuc_bo_phai_false(query: str):
+    assert co_the_lap_lich(query, co_lich_cu=True) is False
+
+
+def test_4_3_doi_y_tao_lich_moi_qua_stream_giu_lich_cu_va_bo_qua_sua_cuc_bo():
+    from llm import sua_lich_v2 as sl
+
+    trich_calls = []
+    hieu_sua_calls = []
+
+    class _SlowStream:
+        async def stream_events(self):
+            await asyncio.sleep(0.2)
+            if False:
+                yield None
+
+        def cancel(self):
+            return None
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            trich_calls.append(query)
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=3)
+
+        async def hieu_sua(self, prompt, call_log, **kw):
+            hieu_sua_calls.append(prompt)
+            return [sl.HanhDong(loai="thay_diem", ten="Đại Nội Huế")]
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        def start_answer_stream(self, query, context, today=None, history=(), **kw):
+            return _SlowStream()
+
+        def finish_answer_stream(self, result, call_log, started):
+            return _gen_text("Thông tin Đại Nội Huế [1].")
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True, sua_lich_v2=True), _FakeGen())
+    _, luu_cu = _lich(ngay=dt.date(2026, 12, 10))
+    cid = app.state.conversations.ensure(None)
+    rev_cu = app.state.conversations.luu_lich(cid, copy.deepcopy(luu_cu))
+
+    with TestClient(app) as client:
+        client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
+        r_new = client.post(
+            "/api/chat/stream",
+            json={"query": "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn"},
+        )
+        assert r_new.status_code == 200
+        nhap = dict(_parse_sse(r_new.text))["lap_lich_nhap"]
+        assert nhap["trang_thai"] == "san_sang"
+        assert nhap["co_lich_cu"] is True
+        assert nhap["rev_lich_cu"] == rev_cu
+        assert nhap["truong"]["so_ngay"] == "3"
+        assert len(trich_calls) == 1
+        assert len(hieu_sua_calls) == 0
+        assert app.state.conversations.lay_lich_rev(cid) == rev_cu
+
+        # Lệnh sửa cục bộ phải rẽ sang sua_lich_v2, KHÔNG gọi trich_lap_lich_tu_do
+        r_edit = client.post("/api/chat/stream", json={"query": "Xếp lại ngày 2 nhẹ hơn"})
+        assert r_edit.status_code == 200
+        ev_edit = dict(_parse_sse(r_edit.text))
+        assert "lap_lich_nhap" not in ev_edit
+        assert "sua_the" in ev_edit
+        assert len(trich_calls) == 1
+        assert len(hieu_sua_calls) == 1
+
+
+def test_4_3_instructions_tach_ro_doi_y_tao_lich_moi():
+    from llm.lap_lich_tu_do import LAP_LICH_TU_DO_INSTRUCTIONS
+
+    assert "đổi ý" in LAP_LICH_TU_DO_INSTRUCTIONS
+    assert "mới hoàn toàn thay cho lịch cũ" in LAP_LICH_TU_DO_INSTRUCTIONS
+    assert "chỉnh sửa cục bộ một phần lịch trình hiện tại" in LAP_LICH_TU_DO_INSTRUCTIONS
