@@ -1,28 +1,21 @@
-# Việc đang mở (sổ việc — cập nhật `19:00 01/12/2026`: ĐÃ CHỐT TRỌN REFACTOR MỨC 2A + PA2 TIẾNG ANH TOÀN BỘ `backend/` · SẴN SÀNG CHẠY NGAY Ở PHIÊN MỚI)
+# Việc đang mở (sổ việc — cập nhật `06:15 02/12/2026`: ĐÃ HOÀN TẤT & `--squash` REFACTOR MỨC 2A + PA2 VÀO `main` LOCAL @ `9a666c0b`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Đợt kế tiếp — Refactor Mức 2A + PA2 tiếng Anh toàn bộ `backend/` (`~2,5–3` ngày, trần OpenAI `$5`, nhánh riêng)
+## A. Hiện trạng sau Refactor Mức 2A + PA2 (chờ Hiếu bấm thử & duyệt push GitHub)
 
-- **Quyết định đã chốt đủ (`18:12–18:59 01/12/2026`, không còn câu hỏi mở):**
-  - Phạm vi: **Mức 2A + PA2** — tách 3 file thần, cắt `9` cạnh ngược tầng/`ops→llm` & `24` private import, khoá AST `test_boundaries.py` + `ruff C901 ≤ 15`, **và chuẩn hoá tiếng Anh toàn bộ tên file `.py`, class, hàm, biến nội bộ trong `backend/`** (kèm cập nhật `backend/tests/` + sơ đồ HTML + giáo trình `bai_hoc/giao_trinh/`).
-  - Ranh giới an toàn bắt buộc (không đổi hợp đồng ngoài): giữ nguyên đường dẫn `/api/...`, khoá JSON FE↔BE, entrypoint `api.app:app`, `backend/config/settings.yaml`, `deploy/` và toàn bộ chữ hiển thị tiếng Việt cho người dùng để không làm hỏng giao diện và hạ tầng AWS đã qua 2 vòng soát.
-  - Không chạy song song Session B ngay trên `main`; dùng trần OpenAI **`$5,00 USD`**; mục tiêu **`150–400` dòng/file** (`> 500–600` cảnh báo).
-- **Hồ sơ thiết kế & nghiên cứu nền (`0 USD`, qua `@reviewer`):**
-  - AI FDE: `data/nghien_cuu_fde_2026-12-01/01..04`.
-  - AI SDLC & khung Mức 2A: `data/nghien_cuu_sdlc_2026-12-01/01..04` (`03_tong_hop_fde_sdlc_cho_refactor_2a.md`).
-- **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ** — cấm chạm trong suốt đợt Refactor, chỉ chấm đúng `1` lần trên bản đóng băng cuối.
+- **Đã hoàn tất Chặng 0 → Chặng 4 & gộp `--squash` vào `main` local (`9a666c0b`, `02/12/2026`):**
+  - Hợp nhất từ `refactor-2a-main @ 60a679b9`; giữ tag mốc lùi trước refactor `truoc-refactor-2a-2026-12-01` tại `e24250dd` (**chưa push GitHub**).
+  - Tách gọn `assistant.py` → `llm/assistant_parts/` (`12`), `sua_lich_v2.py` → `llm/schedule_edit/` (`7`), `generator_openai_full_corpus.py` → `llm/generation/` (`4`), `itinerary_v2.py` → `llm/itinerary_v2/` (`5`), `chat.py` → `chat_{metrics,stream}.py` + `route_deps.py`, `pptx_export.py` → `pptx_{canvas,v2,export}.py`; chuẩn hoá tiếng Anh toàn bộ file `.py` `backend/` + `92` file `backend/tests/`; giữ `4` thin CLI shims (`ops.*`, `ingestion.*`).
+  - `0` ngược tầng, `0` private cross-import (`test_boundaries.py`), `ruff C901 ≤ 15` (`0` lỗi), `28/28` SHA-256 `instructions` giữ nguyên 100%, `0` đổi trong `deploy/` và `settings.yaml`.
+  - Chặng 4: `2.723/2.723` pytest đạt (Qdrant `:6335`), `ops.preflight --live` `8/8`, Playwright Chromium E2E `24/24` đạt (`0` lỗi console/HTTP/Traceback, tổng chi phí OpenAI `< $0,05 USD`), đồng bộ `guides/so_do_kien_truc/kien_truc_va_pipeline_hue_rag.html` & `41` file `bai_hoc/giao_trinh/` (`0` từ `"cờ"`).
+  - Báo cáo tổng kết & review: `data/refactor_2a_2026-12-01/{ch4_final_report.md,soat_tich_hop_ch3b.md,pa2_rename_map.md}`.
+- **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ**.
 
-### A.1. Lộ trình thực hiện ngay khi mở phiên mới (Session A + `/swarm`)
-1. **Khởi động & lập bảng ánh xạ PA2:** gắn tag mốc trên `main` (`truoc-refactor-2a-2026-12-01`), tạo nhánh `refactor-2a-main` và worktree `/tmp/hr_a_refactor_2a`; bổ sung bảng ánh xạ tên file/symbol cũ ↔ tiếng Anh mới cho `backend/` (`core`, `retrieval`, `llm`, `api`, `ops`, `tests`) bám theo khung `03_tong_hop_fde_sdlc_cho_refactor_2a.md` rồi bật `/swarm`.
-2. **Chặng 0 (`$0`):** ghi `## Not in this change`, viết `test_refactor_characterization.py` (khoá byte-identical `instructions` `76 MỞ / 9 TẮT` + đầu ra `sua_lich_v2.sua_ap` + hợp đồng `/api/...` & JSON) + `test_boundaries.py` (`ast.parse` DAG + self-check dương tính) + bật `[tool.ruff]` (`C901 ≤ 15`).
-3. **Chặng 1 (`$0`):** *Prepare* nền chung (`core/constants.py`, `core/prompt_messages.py`, `core/pptx_contract.py`, `api/route_deps.py`, dời `phase6_live_smoke → ops/`), cắt sạch `9` cạnh ngược tầng/`ops→llm`, `24` private cross-import & `2` lazy cycle; qua `@reviewer`.
-4. **Chặng 2 (`$0`):** tách `assistant.py` (`3.481` dòng) theo 4 lát (`2a..2d`) thành `10` module trong `llm/assistant_parts/` + điều phối gọn; qua `@reviewer`.
-5. **Chặng 3 (`$0`):** `/swarm` (`workspace: "share"`) tách song song `sua_lich_v2.py` (`2.071` dòng, bẻ `ap` `541` dòng) → `llm/schedule_edit/` và `generator_openai_full_corpus.py` (`1.270` dòng, `StrictOutput`) → `llm/generation/` → `soat-tich-hop` + `@reviewer`.
-6. **Chặng 3b — Chuẩn hoá tiếng Anh PA2 (`$0`):** đổi tên chuẩn tiếng Anh các file/hàm/biến tiếng Việt còn lại trong `backend/` (trừ phần giữ nguyên ranh giới `/api/...`, khoá JSON FE↔BE, `api.app:app`, `settings.yaml`) theo bảng ánh xạ từng gói (`llm/`, `api/`, `core/`, `ops/`, `tests/`), chạy `ruff` + `test_boundaries.py` + `test_refactor_characterization.py` + `soat-tich-hop` + `@reviewer` sau từng gói.
-7. **Chặng 4 (`≤ $5`):** kiểm `free -m ≥ 4 GB` → full pytest Qdrant `:6335` (`~2.500+` ca) → server `:8011` + `ops.preflight --live` + Playwright E2E thật `gpt-6-luna` → đồng bộ `guides/so_do_kien_truc/kien_truc_va_pipeline_hue_rag.html` & `bai_hoc/giao_trinh/` (`0` từ `"cờ"`) → `--squash` vào `main` khi Hiếu duyệt.
-8. **Chặng sau Mức 2A:** chấm **Bộ B niêm phong** (`1` lần) → Docker (`02`) → AWS (`01 → 05`) → duyệt dọn nhánh/worktree cũ.
+### A.1. Bước kế tiếp (khi Hiếu cho phép)
+1. Hiếu tự kiểm tra trên trình duyệt bằng `cd /home/minhhieu/hue_rag && scripts/bat_he_thong.sh` (`http://127.0.0.1:8010`), rồi duyệt đẩy `main` lên GitHub.
+2. Sau khi duyệt: chấm **Bộ B niêm phong** (`1` lần duy nhất trên bản đóng băng) → kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`) → duyệt xoá các nhánh/worktree cũ dưới đây.
 
 ### A.2. Nhánh Git đang giữ (chờ Hiếu duyệt xoá)
-- Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, 18 worktree `swarm-*`.
+- Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` + `refactor-2a-main` (`60a679b9`) đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, các nhánh `refactor-2a-*` và 18 worktree `swarm-*` cũ.
 - 9 nhánh hồ sơ giữ đối chiếu: `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.
