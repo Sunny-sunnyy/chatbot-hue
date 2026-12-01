@@ -56,6 +56,7 @@ Report là chỉ mục bằng chứng, không tự chứng minh PASS. Sau cổng
 | Bảo mật/API công khai | Ranh giới bị ảnh hưởng, hành vi quan sát được |
 | Sau một đợt gộp nhiều nhánh | Soát chỗ các tính năng gặp nhau — skill `soat-tich-hop` (review từng nhánh không thay bước này) |
 | Việc không lùi được (dữ liệu gốc, tiền, deploy, bảo mật) | Thêm gói review khác hãng — `guides/khung/GOI_REVIEW_KHAC_HANG.mau.md`; chủ dự án tự gửi |
+| Cấu trúc nhánh / PR lớn / rà tổng thể | Đọc thêm `session_prompt/REVIEWER.md` (tư thế review mù + 10 nhóm đếm được + đầu ra 3 giỏ) |
 
 Thay đổi code / script / dữ liệu: người kiểm tự viết ≥ 1 ca dò nhắm đúng chỗ đổi bằng cách **khác** cách người làm đã kiểm (regex khác, đầu vào biên, thử
 phá rào; sửa một lỗi ⇒ `git grep` cùng mẫu ở chỗ khác), và ghi 1 câu bất biến (hành vi phải giữ nguyên) rồi kiểm nó. Với test mới của nhánh, hỏi hai câu:

@@ -62,8 +62,7 @@ Bản trước lượt gọt 21/11/2026 (số mục giữ nguyên): `git show 70
 
 ## 5. Review chéo
 
-Theo skill `risk-gated-agent-review` (cổng tối thiểu, mức `blocker` / `major` / `minor`, ba kết luận, khuôn finding). Report của người làm là chỉ mục bằng
-chứng, không tự chứng minh PASS; người làm được phản biện bằng bằng chứng. Review dừng ngay khi A biết hướng / phụ thuộc sắp đổi.
+Theo skill `risk-gated-agent-review` (cổng tối thiểu, `blocker`/`major`/`minor`, ba kết luận) và `session_prompt/REVIEWER.md` khi soi cấu trúc / PR lớn (review mù, 10 nhóm đếm được, 3 giỏ). Report là chỉ mục bằng chứng, không tự chứng minh PASS; người làm được phản biện bằng bằng chứng. Dừng review ngay khi A biết hướng sắp đổi.
 
 - **Số vòng:** plan / spec tối đa 2 vòng (vòng 2 chỉ còn minor ⇒ A duyệt; còn blocker / major ⇒ A xem lại thiết kế). Code: một review cả nhánh. A đọc
   diff rồi gộp thẳng: nhánh chỉ đổi test · sửa ≤ 2 dòng theo minor đã nêu rõ cách đóng · nhánh ≤ 10 dòng, test tất định, không đổi câu người dùng thấy và
@@ -103,7 +102,7 @@ Cách làm việc giống nhau cho mọi agent; chỉ **kênh gửi tin** khác 
 
 | Kênh | Khi nào | Cách gửi |
 |---|---|---|
-| `trực tiếp (agy /swarm)` | A điều phối nhóm `b`, `c`, `e` (và `d`) trong cùng một phiên `/swarm` | A ghi `brief` mở đầu đủ vai + danh sách file bắt đọc (`HIEN_TRANG.md`, `STATUS_<X>.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`); các thành viên nhắn nhau trên bảng tin chung bằng `@mention`, giữ nguyên luật review chéo và làn máy 1 việc nặng một lúc |
+| `trực tiếp (agy /swarm)` | A điều phối `b`, `c`, `e`, `reviewer` (và `d`) trong cùng phiên `/swarm` | `brief` đủ vai + bộ file bối cảnh (`HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`; thêm `REVIEWER.md` cho `reviewer`); nhắn trên bảng tin bằng `@mention`, giữ luật review chéo và làn máy 1 việc nặng |
 | `trực tiếp` | Cả người gửi và người nhận là Claude Code trên máy này | `SendMessage` tới tên terminal (`ListAgents`); dòng đầu là một câu tự đủ nghĩa |
 | `qua User` | Hai phiên mở ở terminal rời không có `SendMessage` / không chung `/swarm` | Kết thúc lượt trả lời bằng khối **"Tin cho <X>"** (ngắn, tự đủ nghĩa: việc gì, đọc file nào, xong thì báo gì); User copy sang terminal <X> |
 

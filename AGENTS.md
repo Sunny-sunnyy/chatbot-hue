@@ -12,7 +12,7 @@ trỏ đường, nêu cách nhìn việc, luật cứng và bảng quyền; lu�
 - **Sub-agent** chỉ biết những gì được brief: kế thừa đúng phạm vi và quyền của việc giao; báo chỗ đề bài lệch
   tài liệu; không tự mở rộng.
 
-- **Cách làm việc chung cho mọi agent** ("xong" ghi trước, mức kiểm, báo cáo cho User, review khác hãng): `guides/CACH_LAM_VIEC.md`.
+- **Cách làm việc chung cho mọi agent** ("xong" ghi trước, mức kiểm, báo cáo cho User, review khác hãng): `guides/CACH_LAM_VIEC.md`. Soi cấu trúc nhánh / PR bằng worker `reviewer` (ngữ cảnh trắng, 10 nhóm đếm được, 3 giỏ): `session_prompt/REVIEWER.md`.
   **Hiện trạng** (đang chạy gì, mốc, quyết định còn hiệu lực): `session_prompt/HIEN_TRANG.md`; **việc đang mở** (sổ việc): `session_prompt/VIEC_DANG_MO.md`. Bộ khung chép sang dự án khác: `guides/khung/`.
 
 **Cách nhìn việc** (đang THỬ ba ngày làm việc từ 21/11/2026 — chủ dự án chọn: nhóm tự giữ luật về cách làm; số đo và lúc xét lại ở `session_prompt/HIEN_TRANG.md` mục 4):
