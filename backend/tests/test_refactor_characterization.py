@@ -1,0 +1,386 @@
+"""Offline ($0) characterization tests locking behavior and contracts before Mức 2A + PA2 refactor."""
+
+import datetime as dt
+import hashlib
+import json
+
+from api.app import app
+from api.routes.chat import METRIC_FIELDS
+from core.settings_loader import load_settings
+from llm import assistant as ast_mod
+from llm import generator_openai_full_corpus as gen_mod
+from llm import itinerary_lodging as ltl
+from llm import itinerary_v2 as v2
+from llm import schedule_edit as sl
+from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
+from openai import AsyncOpenAI
+
+EXPECTED_INSTRUCTION_SHA256: dict[str, tuple[int, str]] = {
+    "answer_agent": (2261, "dd77fd1146e676edcf130cd06cec63e8ce9aeb5622d5345d0827ed201893c0a9"),
+    "router_agent": (1655, "9cd25f66f0e0866b17613a64b8c90f3994d4e45c234785b9aa41f7af082cae92"),
+    "router_history_agent": (1747, "028d9d60a765e45297e720210552b29f774f741b838a5134f2c196f88d6256ac"),
+    "chat_agent": (781, "0d29d02ca669710edc6dbdf7c545bc8d481d23f7a16f9bff36259109af819d06"),
+    "router_search_agents.v1": (1987, "c588ad73d8371df6a56fccdfe8452fac7ea997ca8a30c17bc204a92d2bf1bd32"),
+    "router_search_agents.v3": (2224, "62a6cf9b8395869a8859b79fff1bd9acb5c3600aae1044cf73154024b8a03bea"),
+    "assistant_instructions": (2807, "8be8df3cfe70c17717fd31cf7b166b26afdff02bf41ca6b34466cfb88b1664d4"),
+    "assistant_agent": (2807, "8be8df3cfe70c17717fd31cf7b166b26afdff02bf41ca6b34466cfb88b1664d4"),
+    "assistant_history_instructions": (3199, "f7a741dffe81cdaed50c8f4b2dafdd7a5c4814c4e55952a15947a82610cff0f9"),
+    "assistant_history_agent": (3199, "f7a741dffe81cdaed50c8f4b2dafdd7a5c4814c4e55952a15947a82610cff0f9"),
+    "assistant_instructions_nhieu_y": (3104, "8f9bf478b63d3f6e44a3e85937391a662a4b89296f259a729d4c48e45f3c3795"),
+    "assistant_agent_nhieu_y": (3104, "8f9bf478b63d3f6e44a3e85937391a662a4b89296f259a729d4c48e45f3c3795"),
+    "assistant_history_instructions_nhieu_y": (
+        3496,
+        "7a6ea5f13cc99c9602f6144ff66e38d6721021230aa50b11b961bd753bf50d55",
+    ),
+    "assistant_history_agent_nhieu_y": (
+        3496,
+        "7a6ea5f13cc99c9602f6144ff66e38d6721021230aa50b11b961bd753bf50d55",
+    ),
+    "bieu_mau_agent": (1727, "47019d50fc2b91a3e60263e16ae0e248f956172fcce2874d0c5b6f6d649b332d"),
+    "lich_v2_agent": (1075, "28d9e7d537177ac35889b18c34659dfe5e4901935d728cf80ba20c15f4a6a365"),
+    "so_tay_agents.di_lai": (862, "2b42d0f7078a42d8fd6d3391f8e82bf38fb09c49edacfda74973703f390defd7"),
+    "so_tay_agents.diem": (1393, "04e0dd8ab5b4980eace89a8e5df0935c17d4768f60b2f0db11c4159b8dcc7060"),
+    "so_tay_agents.ho_so_dan_y": (559, "4e830e9f418195e4ca5b156f5b9acc31a8c551d2d9db27acd91a18857809df3d"),
+    "so_tay_agents.ho_so_muc": (1038, "68ca1fa0ca2206d34dcd5102b4ed68fffef8b972d346c8e075f70de78becf68c"),
+    "sua_lich_agent": (2360, "9bd4370da0f71e79b220e6df850124b311b5526997b77355a58aea7aa1a4fc6d"),
+    "sua_lich_cht_agent": (2576, "f742951909b8014e776eaea97d8ddb10a394964dafa6739eb6c1977756caa6bd"),
+    "sua_lich_toi_agent": (2791, "a19a2585f4b539580250eb90f8ff8db3942c8054863a64ad6c2c4f5fe6613d6e"),
+    "sua_lich_hoi_agent": (3036, "a21b247e2c453dda1c32b5a920d119d7a816958e11f9cd6bae071a295b8c31fe"),
+    "sua_lich_toi_hoi_agent": (3251, "6b930789ce0c1214b7b704c2b243050bc79ce688fc43966a79814da9fea89323"),
+    "sua_lich_toi_hoi_bo_agent": (3208, "5fbee8eddbfab9c5106a8b2a5693fbd9161b3c566fd8e8c645b2c4c96bb8aff6"),
+    "web_agent": (995, "7f53fbd66d61d1424d97b768401862e40b40ee711723678f61981e9113da32c5"),
+    "lap_lich_tu_do_agent": (2211, "42861469c9081c3c5785674e533fa1cfd44621ceb7b6d06dae7e608a3ce6a56c"),
+}
+
+EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
+    "/api/anh/ung_vien": ["GET", "POST"],
+    "/api/ban_do": ["GET"],
+    "/api/bao_sai": ["POST"],
+    "/api/chat": ["POST"],
+    "/api/chat/stream": ["POST"],
+    "/api/cho_o": ["GET"],
+    "/api/conversation/new": ["POST"],
+    "/api/feedback": ["POST"],
+    "/api/ho_so": ["POST"],
+    "/api/ho_so/chu_de": ["GET"],
+    "/api/kham_pha": ["GET"],
+    "/api/kham_pha/bai": ["GET"],
+    "/api/lich/hoan_tac": ["POST"],
+    "/api/lich/ics": ["GET"],
+    "/api/lich/pptx": ["GET", "POST"],
+    "/api/lich_mau": ["GET"],
+    "/api/so_tay": ["POST"],
+    "/api/theo_doi": ["GET"],
+    "/api/thoi_tiet": ["GET"],
+    "/api/tinh_nang": ["GET"],
+}
+
+EXPECTED_METRIC_FIELDS: tuple[str, ...] = (
+    "outcome", "status_code", "refusal", "model", "input_tokens", "output_tokens",
+    "reasoning_tokens", "cache_write_tokens", "cached_tokens", "n_context_sources",
+    "n_cited_sources", "search_ms", "dense_ms", "context_ms", "generation_ms",
+    "citation_ms", "total_ms", "route", "usd", "n_llm_calls", "llm_calls", "tools",
+    "route_error", "emergency_by", "today", "kiem_so_go", "loi_kiem", "routing_ms",
+    "n_history_turns", "history_tokens", "hoi_lai", "co_truong", "lich_trinh_ok",
+    "lich_trinh_so_diem", "lich_trinh_kiem", "lich_trinh_buoc", "has_web_section",
+    "web_outcome", "web_n_ket_qua", "web_n_ma", "web_kiem", "thoi_tiet", "turn_id",
+    "git_sha",
+)
+
+EXPECTED_GOD_PUBLIC_SYMBOLS: dict[str, tuple[str, ...]] = {
+    "llm/assistant.py": (
+        "AnswerTrace", "AssistantFlags", "BACKEND_DIR", "BOOL_FIELDS", "MODEL_SEARCH_LIMIT",
+        "NGUON_CHINH_THUC", "NOTICE_SOURCE_PREFIXES", "O_BIEU_MAU_V2", "ROUTE_INPUTS",
+        "ROUTE_KHAN_CAP", "ROUTE_NGOAI_PHAM_VI", "ROUTE_TRO_CHUYEN", "ROUTE_TRO_LY_HUE",
+        "SEARCH_VARIANTS", "SO_DOAN_MOI_VE", "STREAM_DRAIN_SECONDS", "TEN_CHAY_LAI",
+        "TEN_CUU_MAX_TURNS", "TEN_VIET_LAI", "TEN_VIET_LAI_CAU", "TOOLS",
+        "TRAN_PHAN_CAU_TIM", "TRAN_SO_VE_TIM", "answer_bieu_mau", "answer_query",
+        "answer_turn", "answer_turn_stream", "answer_turn_stream_parallel", "bai_da_tim",
+        "bo_cau_tu_choi_cuoi", "cac_phan_cau_tim", "cac_ve_tim", "cau_cho_web",
+        "check_citations", "chi_y_thieu", "chu_cua_model", "co_y_thieu", "cong_web",
+        "elapsed_ms", "gan_diem_for_turn", "go_cau_chua", "goi_y_luu_tru_for_turn",
+        "hom_nay_vn", "khoang_cach_for_turn", "kiem_so_sau_khi_viet", "lich_cho_giao_dien",
+        "lich_trinh_for_turn", "liet_ke_for_turn", "loi_bao_luoi_cuoi", "luoi_cuoi_bao",
+        "luu_tru_cho_giao_dien", "mua_nang_for_turn", "nap_bang_lich", "ngay_lich_for_turn",
+        "prepare_answer", "record_llm_calls", "search_into_trace", "set_notice",
+        "so_sanh_for_turn", "so_y_thieu", "the_noi_sau_tim", "thoi_tiet_for_turn",
+        "tim_kho", "tinh_ve_for_turn", "tool_for_turn", "turn_usd", "ve_y_thieu",
+        "web_gate_open",
+    ),
+    "llm/schedule_edit/__init__.py": (
+        "CAU_CHUA_HO_TRO", "CAU_HOI_THEM", "CAU_KHONG_DOI", "CAU_LY_DO", "CAU_LY_DO_NGAY",
+        "CAU_TU_XEP", "CAU_VIEC_KHAC", "CHUA_HO_TRO", "HOI_THEM", "HanhDong", "HanhDongCHT",
+        "HanhDongHoi", "HanhDongToi", "HanhDongToiHoi", "HanhDongToiHoiBo", "MAX_AP",
+        "MAX_CHO_HOI", "MAX_HANH_DONG", "MAX_LUA_CHON", "MAX_TEN_XEP_LAI", "MA_LUAT_KHU",
+        "MA_LUAT_KIN", "NHAC_NUT", "NHAN_BUOI", "NHAN_HANH_DONG", "NHAN_HOAN_TAC",
+        "NHAN_TRUONG", "SoThich", "THU", "VIEC_KHAC", "ap", "cap_ngay_doi_cho",
+        "cap_ngay_doi_cho_kem_hoi", "cau_goi_y", "cho_tu_xep", "chon_doi_toi", "dau_khung",
+        "diem_dong_y_doi_cho", "doi_buoi_tu_cau", "doi_cho_ngay", "dong_y_chen_cau",
+        "khop_ten", "la_viec_ngay_chua_lam", "loc_bo_thay", "loc_hanh_dong", "luu_tu_lich",
+        "ly_do_giu_hang", "ngay_di_moi", "nut_bo_trong", "nut_hoan_tac", "nut_khong_doi",
+        "nut_them", "so_ngay_co_trong_cau", "sua_ap", "ten_cua_diem", "ten_muc_o",
+        "thay_doi", "tim_diem", "tin_nhan_hieu", "ung_vien_ten",
+    ),
+    "llm/generator_openai_full_corpus.py": (
+        "ASSISTANT_MAX_TURNS", "AnswerOutput", "BIEU_MAU_REASONING", "CallLog", "CauLichOutput",
+        "CauMuc", "DanYHoSoOutput", "DiLaiSoTayOutput", "GeneratedText",
+        "MAX_VONG_CONG_CU_TOI_DA", "MucDanYHoSo", "MucDiemSoTayOutput", "MucHoSoOutput",
+        "OpenAIFullCorpusGenerator", "ROUTER_OUTPUTS", "RouteOutput", "RouteSearchOutput",
+        "RouteSplitOutput", "SO_TAY_OUTPUTS", "SuaLichOutput", "SuaLichOutputCHT",
+        "SuaLichOutputHoi", "SuaLichOutputToi", "SuaLichOutputToiHoi",
+        "SuaLichOutputToiHoiBo", "WebSectionOutput", "YSoTay", "call_entry",
+        "input_cache_tokens", "max_turns_for", "parse_cau_lich", "parse_structured_output",
+        "with_history",
+    ),
+}
+
+EXPECTED_CALLER_REEXPORTS: dict[str, tuple[str, ...]] = {
+    "llm/assistant.py": (
+        "CallLog", "GenerationError", "GeneratorNotReadyError", "INSUFFICIENT_ANSWER",
+        "MAY_HAVE_CHANGED_NOTICE", "PackedSource", "so_y", "so_y_gpt6",
+    ),
+    "llm/generator_openai_full_corpus.py": ("GenerationError", "MAX_HANH_DONG"),
+}
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _pt(
+    pid: str,
+    ten: str,
+    cum: str,
+    loai: tuple[str, ...],
+    buoi: tuple[str, ...] = ("sang", "chieu"),
+    tl: str = "ngan",
+    gio: str = "07:00 – 17:30",
+    bac_thang: str | None = None,
+    quan_the: bool = False,
+) -> dict:
+    return {
+        "id": pid, "ten": ten, "cum": cum, "loai": list(loai), "gio_mo_cua": gio,
+        "nguon": f"heritages/{pid}.md", "buoi": list(buoi), "quan_the": quan_the,
+        "luu_y": None, "ten_khac": [], "thoi_luong": tl, "trong_nha": "ca_hai",
+        "bac_thang": bac_thang, "uu_tien": 1,
+    }
+
+
+def _synthetic_schedule_fixture() -> tuple[v2.BangV2, dict, dict]:
+    diem = (
+        _pt("dai_noi", "Đại Nội Huế", "kinh_thanh", ("di_tich", "chup_anh"), tl="nua_buoi", quan_the=True),
+        _pt("chua_thien_mu", "Chùa Thiên Mụ", "kim_long", ("di_tich", "thien_nhien")),
+        _pt("lang_tu_duc", "Lăng Tự Đức", "thuy_xuan", ("di_tich", "thien_nhien"), tl="nua_buoi", quan_the=True),
+        _pt("lang_khai_dinh", "Lăng Khải Định", "thuy_xuan", ("di_tich",), bac_thang="nhieu", quan_the=True),
+        _pt("lang_minh_mang", "Lăng Minh Mạng", "lang_xa", ("di_tich", "thien_nhien"), tl="nua_buoi", quan_the=True),
+        _pt("quoc_hoc", "Trường Quốc Học Huế", "bo_nam", ("di_tich", "chup_anh")),
+        _pt("cho_dong_ba", "Chợ Đông Ba", "kinh_thanh", ("am_thuc",)),
+        _pt("doi_vong_canh", "Đồi Vọng Cảnh", "thuy_xuan", ("thien_nhien", "chup_anh")),
+        _pt("song_huong", "Công viên ven sông Hương", "bo_nam", ("thien_nhien", "chup_anh"),
+            buoi=("sang", "chieu", "toi")),
+        _pt("ca_hue", "Ca Huế trên sông Hương", "bo_nam", ("le_hoi_nghe_thuat",), buoi=("toi",), gio="19:00 – 21:00"),
+        _pt("pho_tay", "Phố Tây Huế", "bo_nam", ("am_thuc", "le_hoi_nghe_thuat"), buoi=("toi",), gio="18:00 – 23:00"),
+        _pt("pho_di_bo", "Phố đi bộ Nguyễn Đình Chiểu", "bo_nam", ("am_thuc", "chup_anh"),
+            buoi=("toi",), gio="18:00 – 22:00"),
+        _pt("hanok", "Cà phê HANOK", "an_cuu", ("am_thuc",), buoi=("toi",), gio="19:00 – 22:30"),
+    )
+    cum = {
+        "kinh_thanh": "Kinh thành", "kim_long": "Kim Long", "thuy_xuan": "Thủy Xuân",
+        "lang_xa": "Lăng xa", "bo_nam": "Bờ nam", "an_cuu": "An Cựu", "nam_xa": "Nam xa",
+    }
+    uu_tien = {
+        "chung": ["dai_noi", "chua_thien_mu", "quoc_hoc", "lang_tu_duc"],
+        "di_tich": ["dai_noi", "lang_tu_duc", "chua_thien_mu", "lang_minh_mang"],
+        "am_thuc": ["cho_dong_ba", "quoc_hoc"],
+        "thien_nhien": ["chua_thien_mu", "doi_vong_canh", "song_huong"],
+        "le_hoi_nghe_thuat": ["ca_hue", "pho_tay"],
+        "chup_anh": ["dai_noi", "quoc_hoc", "doi_vong_canh"],
+    }
+    bang = v2.BangV2(
+        diem=diem, theo_id={d["id"]: d for d in diem}, cum=cum, uu_tien=uu_tien,
+        loai_hien=("di_tich", "am_thuc", "thien_nhien", "chup_anh"),
+        nhac_mua_chung=None, toi_nhe=("ca_hue", "pho_di_bo", "song_huong"),
+        thu_tu_toi=("ca_hue", "pho_tay", "pho_di_bo", "hanok", "song_huong"),
+    )
+    luu_tru = {
+        "cum_ve_khu": {
+            "kinh_thanh": ltl.KHU_LOI, "bo_nam": ltl.KHU_LOI, "an_cuu": ltl.KHU_LOI,
+            "kim_long": ltl.KHU_TAY, "thuy_xuan": ltl.KHU_TAY, "lang_xa": ltl.KHU_TAY,
+            "nam_xa": ltl.KHU_BIEN,
+        },
+        "co_so": [
+            {"ten": "Khách sạn A", "xep_hang": "5 sao", "khu": ltl.KHU_LOI, "nguon": "s/a.md", "dia_chi": "1 Lê Lợi"},
+            {"ten": "Khách sạn B", "xep_hang": "3 sao", "khu": ltl.KHU_LOI, "nguon": "s/b.md", "dia_chi": "2 Lê Lợi"},
+            {"ten": "Khách sạn C", "xep_hang": "1 sao", "khu": ltl.KHU_LOI, "nguon": "s/c.md", "dia_chi": "3 Lê Lợi"},
+        ],
+    }
+    k3 = v2.xep_v2(bang, v2.ThamSoV2(3, kieu_di="can_bang", so_thich=("di_tich",)), ngay_bat_dau=dt.date(2026, 12, 1))
+    return bang, luu_tru, sl.luu_tu_lich(k3, "2026-12-01", None)
+
+
+def test_generator_instructions_byte_identical_sha256_offline(monkeypatch):
+    for env_key in ("HUE_TRA_WEB", "HUE_SO_VET", "HUE_QDRANT_URL"):
+        monkeypatch.delenv(env_key, raising=False)
+    settings = load_settings(validate_private_paths=False)
+    asst = settings["assistant"]
+    on_count = sum(1 for v in asst.values() if isinstance(v, bool) and v) + (1 if settings["anh"]["bat"] else 0)
+    off_count = sum(1 for v in asst.values() if isinstance(v, bool) and not v)
+    assert (on_count, off_count) == (76, 9)
+
+    gen = OpenAIFullCorpusGenerator(
+        client=AsyncOpenAI(api_key="local-characterization-dummy-key", timeout=45, max_retries=0),
+        model=settings["full_corpus_generation"]["model"],
+        timeout=settings["full_corpus_generation"]["timeout_seconds"],
+        router_timeout=asst["router_timeout_seconds"],
+        max_turns=asst["so_vong_cong_cu"],
+        noi_khac=bool(asst["noi_khac_tu_choi"]),
+        siet_tro_chuyen=bool(asst["siet_tro_chuyen"]),
+        kiem_du_bang_chung=bool(asst["kiem_du_bang_chung"]),
+        dinh_tuyen_gpt6=bool(asst["dinh_tuyen_gpt6"]),
+        tro_ly_cau_noi_gpt6=bool(asst["tro_ly_cau_noi_gpt6"]),
+        noi_dung_dai_gpt6=bool(asst["noi_dung_dai_gpt6"]),
+        ho_so_muc_reasoning=str(asst["ho_so_muc_reasoning"]),
+    )
+
+    actual: dict[str, str] = {
+        "answer_agent": gen.answer_agent.instructions,
+        "router_agent": gen.router_agent.instructions,
+        "router_history_agent": gen.router_history_agent.instructions,
+        "chat_agent": gen.chat_agent.instructions,
+        **{f"router_search_agents.{k}": v.instructions for k, v in sorted(gen.router_search_agents.items())},
+        "assistant_instructions": gen.assistant_instructions,
+        "assistant_agent": gen.assistant_agent.instructions,
+        "assistant_history_instructions": gen.assistant_history_instructions,
+        "assistant_history_agent": gen.assistant_history_agent.instructions,
+        "assistant_instructions_nhieu_y": gen.assistant_instructions_nhieu_y,
+        "assistant_agent_nhieu_y": gen.assistant_agent_nhieu_y.instructions,
+        "assistant_history_instructions_nhieu_y": gen.assistant_history_instructions_nhieu_y,
+        "assistant_history_agent_nhieu_y": gen.assistant_history_agent_nhieu_y.instructions,
+        "bieu_mau_agent": gen.bieu_mau_agent.instructions,
+        "lich_v2_agent": gen.lich_v2_agent.instructions,
+        **{f"so_tay_agents.{k}": v.instructions for k, v in sorted(gen.so_tay_agents.items())},
+        "sua_lich_agent": gen.sua_lich_agent.instructions,
+        "sua_lich_cht_agent": gen.sua_lich_cht_agent.instructions,
+        "sua_lich_toi_agent": gen.sua_lich_toi_agent.instructions,
+        "sua_lich_hoi_agent": gen.sua_lich_hoi_agent.instructions,
+        "sua_lich_toi_hoi_agent": gen.sua_lich_toi_hoi_agent.instructions,
+        "sua_lich_toi_hoi_bo_agent": gen.sua_lich_toi_hoi_bo_agent.instructions,
+        "web_agent": gen.web_agent.instructions,
+        "lap_lich_tu_do_agent": gen.lap_lich_tu_do_agent.instructions,
+    }
+    assert set(actual) == set(EXPECTED_INSTRUCTION_SHA256)
+    for key, text in actual.items():
+        assert isinstance(text, str) and text
+        assert (len(text), _sha256(text)) == EXPECTED_INSTRUCTION_SHA256[key], f"Instruction drift in {key}"
+
+    assert gen.assistant_instructions_for((), nhieu_y=False) == actual["assistant_instructions"]
+    assert gen.assistant_instructions_for(("h",), nhieu_y=False) == actual["assistant_history_instructions"]
+    assert gen.assistant_instructions_for((), nhieu_y=True) == actual["assistant_instructions_nhieu_y"]
+    assert gen.assistant_instructions_for(("h",), nhieu_y=True) == actual["assistant_history_instructions_nhieu_y"]
+
+
+def test_sua_lich_v2_sua_ap_deterministic_18_cases():
+    bang, luu_tru, luu3 = _synthetic_schedule_fixture()
+    cases = {
+        # 1. Bo diem
+        "01_bo_diem_fill": sl.ap(bang, luu3, [sl.HanhDong(loai="bo_diem", ten="Đại Nội Huế")]),
+        "02_bo_diem_hoi_truoc_empty": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="bo_diem", ten="Đại Nội Huế")], them_hoi_truoc=True
+        ),
+        "03_bo_diem_unknown": sl.ap(bang, luu3, [sl.HanhDong(loai="bo_diem", ten="Tháp Eiffel")]),
+        # 2. Them diem
+        "04_them_diem_explicit_day": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="them_diem", ten="Đồi Vọng Cảnh", ngay=2, buoi="sang")], them_day=True
+        ),
+        "05_them_diem_hoi_truoc": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="them_diem", ten="Chợ Đông Ba")], them_hoi_truoc=True
+        ),
+        "06_them_diem_them_khong_the": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="them_diem", ten="Đồi Vọng Cảnh", ngay=1, buoi="sang")], them_khong_the=True
+        ),
+        # 3. Thay diem
+        "07_thay_diem_card": sl.ap(bang, luu3, [sl.HanhDong(loai="thay_diem", ten="Đại Nội Huế")]),
+        "08_thay_diem_button": sl.ap(bang, luu3, [], sua_chon={"cu": "dai_noi", "moi": "cho_dong_ba"}),
+        "09_thay_diem_explicit": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="thay_diem", ten="Đại Nội Huế", ten_moi="Chợ Đông Ba")]
+        ),
+        # 4. Doi cho / doi buoi
+        "10_doi_buoi_swap": sl.ap(bang, luu3, [sl.HanhDong(loai="doi_buoi", ten="Đại Nội Huế", ngay=1, buoi="chieu")]),
+        "11_doi_buoi_hoi_truoc": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="doi_buoi", ten="Đại Nội Huế", ngay=1, buoi="chieu")], them_hoi_truoc=True
+        ),
+        # 5. Doi toi
+        "12_doi_toi_bo_hoi_lai": sl.ap(
+            bang, luu3, [sl.HanhDongToiHoiBo(loai="bo_diem", ten="Ca Huế trên sông Hương")], bo_toi_hoi_lai=True
+        ),
+        "13_doi_toi_bo_de_trong": sl.ap(
+            bang, luu3,
+            [sl.HanhDongToiHoiBo(loai="bo_diem", ten="Ca Huế trên sông Hương", cach_toi="de_trong")],
+            bo_toi_hoi_lai=True,
+        ),
+        "14_doi_toi_goi_ten": sl.ap(
+            bang, luu3, [sl.HanhDongToiHoiBo(loai="them_diem", ten="Cà phê HANOK", ngay=1, buoi="toi")],
+            toi_goi_ten=True,
+        ),
+        # 6. Doi ngay / hang luu tru / so ngay
+        "15_doi_ngay_di": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="doi_ngay_di")],
+            ngay_moi={"ngay": dt.date(2026, 12, 10), "co_du_bao": True, "mua": {}},
+        ),
+        "16_doi_hang_o_cao": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="doi_hang_o", ngan_sach="cao")], luu_tru=luu_tru
+        ),
+        "17_doi_hang_o_missing": sl.ap(
+            bang, luu3, [sl.HanhDong(loai="doi_hang_o", ngan_sach=None)], luu_tru=luu_tru
+        ),
+        "18_doi_so_ngay": sl.ap(bang, luu3, [sl.HanhDong(loai="doi_so_ngay", so_ngay=2)]),
+    }
+    expected_sha = {
+        "01_bo_diem_fill": "c28f9c3e7f214b2c",
+        "02_bo_diem_hoi_truoc_empty": "427fe44e93a69f15",
+        "03_bo_diem_unknown": "6988da45c1ffce34",
+        "04_them_diem_explicit_day": "3caeb9e640e3a5b3",
+        "05_them_diem_hoi_truoc": "5867571ac13f981e",
+        "06_them_diem_them_khong_the": "3f31f1df9d37a7b4",
+        "07_thay_diem_card": "ee2346ded000d973",
+        "08_thay_diem_button": "cc784c4ddc36daee",
+        "09_thay_diem_explicit": "cc784c4ddc36daee",
+        "10_doi_buoi_swap": "e6478b54b81355b2",
+        "11_doi_buoi_hoi_truoc": "1e2d41ee26fe9591",
+        "12_doi_toi_bo_hoi_lai": "c93819e70e279dcc",
+        "13_doi_toi_bo_de_trong": "740621b678583e06",
+        "14_doi_toi_goi_ten": "d0a22f25f971b2c6",
+        "15_doi_ngay_di": "1b937f28199a3514",
+        "16_doi_hang_o_cao": "55bd8fd7ab697f4d",
+        "17_doi_hang_o_missing": "4c9ece71b872d3f2",
+        "18_doi_so_ngay": "15db364d24b26601",
+    }
+    assert len(cases) >= 12
+    for name, kq in cases.items():
+        snap = sl.sua_ap(kq)
+        raw = json.dumps(snap, ensure_ascii=False, sort_keys=True)
+        assert _sha256(raw)[:16] == expected_sha[name], f"sua_ap mismatch on {name}: {raw}"
+
+
+def test_external_contracts_routes_metrics_and_god_symbols():
+    schema_paths = app.openapi()["paths"]
+    api_routes = {
+        path: sorted(m.upper() for m in methods)
+        for path, methods in sorted(schema_paths.items())
+        if path.startswith("/api/")
+    }
+    assert api_routes == EXPECTED_HTTP_API_ROUTES
+    assert sorted(m.upper() for m in schema_paths.get("/health", {})) == ["GET"]
+    assert tuple(METRIC_FIELDS) == EXPECTED_METRIC_FIELDS
+
+    modules = {
+        "llm/assistant.py": ast_mod,
+        "llm/schedule_edit/__init__.py": sl,
+        "llm/generator_openai_full_corpus.py": gen_mod,
+    }
+    for rel_path, expected_syms in EXPECTED_GOD_PUBLIC_SYMBOLS.items():
+        mod = modules[rel_path]
+        for sym in expected_syms:
+            assert hasattr(mod, sym), f"Missing public symbol {sym} on {rel_path}"
+        for sym in EXPECTED_CALLER_REEXPORTS.get(rel_path, ()):
+            assert hasattr(mod, sym), f"Missing re-export {sym} on {rel_path}"

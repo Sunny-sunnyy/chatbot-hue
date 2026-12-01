@@ -101,7 +101,7 @@ def test_real_error_after_search_has_no_partial_answer(caplog):
     assert "sources" not in response.text
     # Câu hỏi đã đi qua tìm kiếm + dựng context: log số đo có đúng một dòng, đúng danh sách trắng, không lọt câu hỏi (plan C59 §4).
     assert len(lines) == 1
-    assert set(lines[0]) - {"cache"} == set(METRIC_FIELDS)  # `cache`: khoá tuỳ chọn của lượt đầu khi bộ nhớ đệm câu trả lời bật (20/11; khoá ở test_cache_tra_loi)
+    assert set(lines[0]) - {"cache"} == set(METRIC_FIELDS)  # `cache`: khoá tuỳ chọn của lượt đầu khi bộ nhớ đệm câu trả lời bật (20/11; khoá ở test_answer_cache)
     assert lines[0]["outcome"] == "generation_failed" and lines[0]["status_code"] == 502
     assert isinstance(lines[0]["search_ms"], float) and isinstance(lines[0]["dense_ms"], float)
     assert lines[0]["dense_ms"] == round(lines[0]["dense_ms"], 1)  # làm tròn 1 chữ số như các trường *_ms (B70 m-2)
@@ -115,28 +115,28 @@ def test_real_error_after_search_has_no_partial_answer(caplog):
 
 
 def test_git_sha_khong_co_git_thi_khong_chet(monkeypatch):
-    from api.routes import chat
+    from api.routes import chat_metrics
 
     def khong_git(*args, **kwargs):
         raise FileNotFoundError("git")
 
     monkeypatch.delenv("HUE_GIT_SHA", raising=False)
-    monkeypatch.setattr(chat.subprocess, "run", khong_git)
-    assert chat._doc_git_sha() == "khong_ro"
+    monkeypatch.setattr(chat_metrics.subprocess, "run", khong_git)
+    assert chat_metrics.read_git_sha() == "khong_ro"
     # Ảnh Docker (không git): mã do người build truyền qua biến môi trường; biến rỗng / toàn dấu cách coi như không đặt.
     monkeypatch.setenv("HUE_GIT_SHA", " abc1234\n")
-    assert chat._doc_git_sha() == "abc1234"
+    assert chat_metrics.read_git_sha() == "abc1234"
     monkeypatch.setenv("HUE_GIT_SHA", "  ")
-    assert chat._doc_git_sha() == "khong_ro"
+    assert chat_metrics.read_git_sha() == "khong_ro"
 
 
 def test_git_sha_bien_moi_truong_thang_git(monkeypatch):
-    from api.routes import chat
+    from api.routes import chat_metrics
 
     monkeypatch.setenv("HUE_GIT_SHA", "abc1234")
-    assert chat._doc_git_sha() == "abc1234"  # có biến ⇒ không hỏi git (thư mục này có git, mã thật khác "abc1234")
+    assert chat_metrics.read_git_sha() == "abc1234"  # có biến ⇒ không hỏi git (thư mục này có git, mã thật khác "abc1234")
     monkeypatch.delenv("HUE_GIT_SHA")
-    assert chat._doc_git_sha() not in ("abc1234", "khong_ro")  # không biến ⇒ đường git như cũ
+    assert chat_metrics.read_git_sha() not in ("abc1234", "khong_ro")  # không biến ⇒ đường git như cũ
 
 
 def test_chat_metrics_logged_when_retrieval_not_ready(caplog):
@@ -226,7 +226,7 @@ def test_model_chon_loai_bao_lu_roi_loi_thi_loi_bao_cua_route_co_cau_112():
 
     from api.routes.chat import GENERATION_FAILURE_MESSAGE
     from core.schema import GenerationError
-    from llm import thoi_tiet as tt
+    from llm import weather_forecast as tt
 
     cau = "Mai đi biển Thuận An thời tiết có nguy hiểm gì không?"
     assert not tt.la_luot_bao_lu(cau, ())
@@ -272,9 +272,9 @@ def test_stream_model_chon_loai_bao_lu_roi_loi_thi_su_kien_error_co_cau_112():
     from openai import OpenAIError
 
     from api.routes.chat import GENERATION_FAILURE_MESSAGE
-    from llm import thoi_tiet as tt
+    from llm import weather_forecast as tt
     from test_b2_tool_loop import generator
-    from test_b5b_thoi_tiet import bao_call
+    from test_weather_forecast import bao_call
     from test_chat_stream import parse_sse
 
     cau = "Mai đi biển Thuận An thời tiết có nguy hiểm gì không?"

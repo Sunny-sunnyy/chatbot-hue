@@ -45,7 +45,7 @@ from llm.citations import CITATION_PATTERN, normalize_citations
 from llm.full_corpus_prompt import CAU_Y_THIEU
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator, input_cache_tokens
 from llm.pricing import cost_usd
-from llm import thoi_tiet as tt
+from llm import weather_forecast as tt
 from retrieval.full_corpus import build_retrieved_document
 from retrieval.full_corpus_context import FullCorpusContextBuilder, PackedSource
 from vectorstore.qdrant import client_from_settings
@@ -148,7 +148,7 @@ def _source_from_dict(item: dict[str, Any], default_id: int) -> PackedSource | N
 
 def format_sources_for_nli(sources: Sequence[PackedSource]) -> str:
     """Định dạng tập `PackedSource` thành các khối `[Nguồn n]` chuẩn giống prompt runtime."""
-    return "\n\n".join(FullCorpusContextBuilder._block(src) for src in sources)
+    return "\n\n".join(FullCorpusContextBuilder.format_block(src) for src in sources)
 
 
 class QdrantChunkResolver:
@@ -190,7 +190,7 @@ class QdrantChunkResolver:
             doc = self._cache.get(cid)
             if doc is None:
                 continue
-            packed = FullCorpusContextBuilder._source(doc, len(sources) + 1)
+            packed = FullCorpusContextBuilder.format_source(doc, len(sources) + 1)
             if packed is not None:
                 sources.append(packed)
         return sources

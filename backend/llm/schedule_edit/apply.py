@@ -1,0 +1,448 @@
+"""Schedule edit turn coordinator (`ap`) and 6 action-type handlers."""
+
+import copy
+
+from llm import itinerary_v2 as v2
+from llm.schedule_edit import buttons as btn
+from llm.schedule_edit import models as m
+from llm.schedule_edit import parser as p
+from llm.schedule_edit import planner as pl
+
+
+def _handle_ambiguous_name(s: m.EditState, h: m.HanhDong, vt: dict, mo_ho: list[str]) -> None:
+    co = {*vt, *m.ngay_toi(s.khung)} if h.loai == "them_diem" else set()
+    if not (ung := [j for j in mo_ho if j not in co]):
+        s.reject(h.ten, "da_co_trong_lich")
+        return
+    slot = (h.ngay, h.buoi) if h.loai in ("them_diem", "doi_buoi") else None
+    khoa_mh = (h.loai, tuple(ung[: m.MAX_CHO_HOI]), slot, p.bo_dau(h.ten_moi or "").casefold())
+    if khoa_mh in s.da_hoi_mo_ho:
+        return
+    s.da_hoi_mo_ho.add(khoa_mh)
+    s.reject(h.ten, "ten_mo_ho", hoi_truoc=True, ung_vien=ung[: m.MAX_CHO_HOI],
+             con=max(0, len(ung) - m.MAX_CHO_HOI), da_co=[s.name(j) for j in mo_ho if j in co],
+             lenh=h.model_dump(exclude_none=True))
+
+
+def _apply_trip_params(s: m.EditState, h: m.HanhDong, vt: dict) -> None:
+    moi = {"so_ngay": h.so_ngay, "kieu_di": h.kieu_di, "tre_em": h.tre_em, "lon_tuoi": h.lon_tuoi,
+           "so_thich": None if h.so_thich is None else tuple(h.so_thich)}
+    doi = {f: v for f, v in moi.items() if v is not None and v != getattr(s.ts, f)}
+    chon_kieu = {"kieu_chua_chon": False} if h.kieu_di is not None and s.ts.kieu_chua_chon else {}
+    if not doi and not (chon_kieu and s.ts.han_che):
+        neu = {f: v for f, v in moi.items() if v is not None}
+        lbl = ("; ".join(f"{m.NHAN_TRUONG[f]}: {m.gia_tri(f, v)}" for f, v in neu.items())
+               if neu else m.NHAN_HANH_DONG[h.loai])
+        s.reject(lbl, "tham_so_dang_dung" if neu else "tham_so_chua_ro")
+        return
+    ts_moi = v2.ThamSoV2(**{**s.ts.__dict__, **doi, **chon_kieu})
+    st = set(ts_moi.so_thich)
+    giu = {j: v for j, v in vt.items() if v[0] <= ts_moi.so_ngay and (not st or st & set(s.bang.theo_id[j]["loai"]))}
+    k = pl.thu_giu(s.bang, s.luu, ts_moi, giu, s.loai) or pl.xep(s.bang, s.luu, ts_moi, None, s.loai)
+    if not pl.dung_luat(s.bang, k):
+        s.reject(m.NHAN_HANH_DONG[h.loai], "khong_hop_luat")
+        return
+    s.kq["doi_truong"] += [(f, getattr(s.ts, f), v) for f, v in doi.items()]
+    if h.loai == "doi_tham_so":
+        s.truoc_doi = s.truoc_doi or s.khung
+        s.kq["xep_lai"] = m.so_cho(s.truoc_doi, k)
+    s.khung, s.ts = k, ts_moi
+    s.kq["da_ap"].append({"loai": h.loai})
+
+
+def _apply_departure_date(s: m.EditState, vt: dict) -> None:
+    nm = s.opts.ngay_moi or {"ma": "ngay_chua_ro", "diem": None}
+    if "ma" in nm:
+        s.reject(nm["diem"], nm["ma"])
+        return
+    moi, cu = nm["ngay"], s.luu["ngay_di"]
+    if moi.isoformat() == cu:
+        s.reject(m.dd_mm(moi), "ngay_dang_dung")
+        return
+    luu_moi = {**s.luu, "ngay_di": moi.isoformat(), "mua": dict(nm.get("mua") or {})}
+    k = pl.thu_giu(s.bang, luu_moi, s.ts, vt, s.loai) or pl.xep(s.bang, luu_moi, s.ts, None, s.loai)
+    if not pl.dung_luat(s.bang, k):
+        s.reject(m.dd_mm(moi), "ngay_pham_luat")
+        return
+    s.kq["ngay_di"] = {"cu": cu, "moi": moi.isoformat(), "co_du_bao": bool(nm.get("co_du_bao")), **m.so_cho(s.khung, k)}
+    s.luu, s.khung = luu_moi, k
+    s.kq["da_ap"].append({"loai": "doi_ngay_di"})
+
+
+def _apply_lodging_tier(s: m.EditState, h: m.HanhDong) -> None:
+    if (ma := pl.ly_do_giu_hang(s.bang, s.opts.luu_tru, s.khung, h.ngan_sach)) is not None:
+        s.reject(None if h.ngan_sach is None else m.ten_muc_o(h.ngan_sach), ma)
+        return
+    s.kq["doi_truong"].append(("ngan_sach", s.ts.ngan_sach, h.ngan_sach))
+    s.ts = v2.ThamSoV2(**{**s.ts.__dict__, "ngan_sach": h.ngan_sach})
+    s.khung = {**s.khung, "tham_so": {**s.khung["tham_so"], "ngan_sach": h.ngan_sach}}
+    s.kq["da_ap"].append({"loai": "doi_hang_o"})
+
+
+def _drop_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> bool:
+    cach = getattr(h, "cach_toi", None) if s.opts.bo_toi_hoi_lai else None
+    o_ngay = m.ngay_toi(s.khung)[i]
+    bo_ngay = [n for n in o_ngay if n == h.ngay] or o_ngay
+    if s.opts.bo_toi_hoi_lai and cach is None:
+        s.reject(s.name(i), "bo_toi_hoi", ngay=bo_ngay)
+        return True
+    if cach != "doi" and not (s.opts.bo_toi_de_trong or cach == "de_trong"):
+        return False
+    ghim = {**dict(s.ts.toi_chon), **{ng["ngay"]: ng["buoi"]["toi"][0] for ng in s.khung["ngay"] if ng["buoi"]["toi"]}}
+    extra_ts = ({"toi_chon": tuple(sorted((n, j) for n, j in ghim.items() if n not in bo_ngay))}
+                if cach == "doi" else {"toi_trong": tuple(sorted(set(s.ts.toi_trong) | set(bo_ngay)))})
+    ts_moi = v2.ThamSoV2(**{**s.ts.__dict__, **extra_ts})
+    loai_moi = s.loai if set(o_ngay) - set(bo_ngay) else s.loai + [i]
+    if (k := pl.thu_giu(s.bang, s.luu, ts_moi, dict(vt), loai_moi)) is None:
+        s.reject(s.name(i), "khong_hop_luat")
+        return True
+    xep_toi = pl.toi_xep_lai(s.khung, k)
+    moi = {ng["ngay"]: (ng["buoi"]["toi"][0] if ng["buoi"]["toi"] else None) for ng in k["ngay"]}
+    payload = {"toi_doi": [{"ngay": n, "diem": moi[n]} for n in bo_ngay]} if cach == "doi" else {"toi_trong": bo_ngay}
+    s.khung, s.loai, s.ts = k, loai_moi, ts_moi
+    s.kq["da_ap"].append({"loai": "bo_diem", "diem": i, **payload, **({"toi_xep_lai": xep_toi} if xep_toi else {})})
+    return True
+
+
+def _apply_drop_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> None:
+    toi = {j for ng in s.khung["ngay"] for j in ng["buoi"]["toi"]}
+    if i is None or (i not in vt and i not in toi):
+        s.reject(h.ten if i is None else s.name(i), "ngoai_bang" if i is None else "khong_co_trong_lich")
+        return
+    if i in toi and i not in vt and _drop_evening_place(s, h, vt, i):
+        return
+    k = pl.thu_giu(s.bang, s.luu, s.ts, {j: v for j, v in vt.items() if j != i}, s.loai + [i])
+    duy_nhat = s.opts.them_hoi_truoc and i in vt and not any(v == vt[i] for j, v in vt.items() if j != i)
+    if k is None and not duy_nhat:
+        s.reject(s.name(i), "khong_hop_luat")
+        return
+    bo_trong = {}
+    if duy_nhat:
+        k2, ts_bo, bo_trong = pl.mark_empty_session_drop(s.bang, s.luu, s.khung, s.ts, vt, s.loai, i, k)
+        if k2 is None:
+            s.reject(s.name(i), "khong_hop_luat")
+            return
+        k, s.ts = k2, ts_bo
+    truoc = set(vt) | toi
+    lap = [{"diem": j, "ngay": ng["ngay"], "buoi": b}
+           for ng in k["ngay"] for b in v2.BUOI for j in ng["buoi"][b] if j not in truoc]
+    xep_toi = pl.toi_xep_lai(s.khung, k)
+    s.khung, s.loai = k, s.loai + [i]
+    s.kq["da_ap"].append({"loai": "bo_diem", "diem": i, **({"lap": lap} if lap else {}),
+                          **({"toi_xep_lai": xep_toi} if xep_toi else {}), **bo_trong})
+
+
+def _pin_evening(
+    s: m.EditState, vt: dict, target: str, d: int, loai_ap: str, old_place: str | None, duoc: list[int] | None,
+) -> None:
+    dat, cu, roi, ma = pl.dat_toi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, target, d)
+    if dat is None:
+        s.reject(s.name(target), ma, ngay=d, **({} if duoc is None else {"ngay_duoc": duoc}))
+        return
+    kia = old_place if old_place is not None else cu
+    if s.opts.them_hoi_truoc and roi is not None and kia is not None and not s.opts.dong_y_doi_toi:
+        s.reject(s.name(target), "toi_doi_cho_hoi", ngay=d, ngay_kia=roi, diem_kia=s.name(kia),
+                 chon={"cu": kia, "moi": target})
+        return
+    xep_toi = None if roi is not None and kia is not None else pl.toi_xep_lai(s.khung, dat[0])
+    s.khung, s.ts, s.loai = dat
+    swap_note = {"toi_doi_cho": {"diem": kia, "ngay": roi}} if roi is not None and kia is not None else {}
+    if loai_ap == "thay_diem":
+        base = {"loai": "thay_diem", "diem": old_place, "moi": target, "toi_ngay": d}
+    else:
+        the_cho = cu if roi is None or cu is None else None
+        base = {"loai": "them_diem", "diem": target, "ngay": d, "buoi": "toi", "the_cho": the_cho}
+    s.kq["da_ap"].append({**base, **swap_note, **({"toi_xep_lai": xep_toi} if xep_toi else {})})
+
+
+def _apply_evening_request(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int | None) -> None:
+    toi, ten_i = m.ngay_toi(s.khung), s.name(i)
+    if i in toi and (h.ngay is None or h.ngay in toi[i]):
+        s.reject(ten_i, "toi_dang_o", ngay=h.ngay if h.ngay is not None else toi[i][0])
+        return
+    if s.opts.toi_goi_ten and "toi" in s.bang.theo_id[i]["buoi"]:
+        so_ngay = len(s.khung["ngay"])
+        duoc = ([d for d in range(1, so_ngay + 1) if d != h.ngay
+                 and pl.dat_toi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, d)[0] is not None]
+                if s.opts.them_hoi_truoc else None)
+        if h.ngay is None or h.ngay > so_ngay:
+            if duoc == []:
+                ma = pl.dat_toi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, 1)[3]
+                s.reject(ten_i, ma, ngay=1, ngay_duoc=[], khong_ngay=True)
+            else:
+                s.reject(ten_i, "toi_ten_thieu_ngay", **({} if duoc is None else {"ngay_duoc": duoc}))
+            return
+        _pin_evening(s, vt, i, h.ngay, "them_diem", None, duoc)
+        return
+    if "toi" in s.bang.theo_id[i]["buoi"]:
+        s.reject(ten_i, "toi_chua_xep_hoi" if s.opts.bo_toi_hoi_lai else (
+            "toi_chua_xep_trong" if s.opts.bo_toi_de_trong else "toi_chua_xep"))
+    elif h.loai == "doi_buoi" and i in vt:
+        s.reject(ten_i, "khong_buoi_hop_le", dich=[ngay, "toi"], ly_do="ban_ngay",
+                 goi_y=pl.goi_y_doi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i),
+                 **({"nut_doi": True} if s.opts.them_hoi_truoc else {}))
+    else:
+        s.reject(ten_i, "ban_ngay_khong_toi")
+
+
+def _commit_place_change(
+    s: m.EditState, h: m.HanhDong, k: dict, vt: dict, i: str, the_cho: str | None, kia_doi: str | None,
+) -> None:
+    xep_toi = pl.toi_xep_lai(s.khung, k)
+    s.khung, s.loai = k, [x for x in s.loai if x != i]
+    vt_k = m.vi_tri(k)
+    ng_i, bu_i = vt_k[i]
+    bao = h.loai == "them_diem" or vt.get(i, (ng_i,))[0] != ng_i
+    da_khu = h.loai != "them_diem" and ng_i in {*(s.luu["khung"].get("khu_them") or ()), *(s.luu.get("khu_them") or ())}
+    khu_marks = k.get("khu_them") or ()
+    khu = ng_i if bao and not da_khu and ng_i in khu_marks else None
+    khu_van = ng_i if (not bao or da_khu) and ng_i in khu_marks else None
+    ng_obj = next(x for x in k["ngay"] if x["ngay"] == ng_i)
+    vuot = ng_i in (k.get("day_them") or ()) and v2.ngay_vuot_nhip(s.bang, k["tham_so"], ng_obj, ng_i in khu_marks)
+    day = ng_i if bao and vuot else None
+    if k.get("day_them"):
+        s.luu["day_them"] = sorted({*(s.luu.get("day_them") or ()), *k["day_them"]})
+    if khu_marks:
+        s.luu["khu_them"] = sorted({*(s.luu.get("khu_them") or ()), *khu_marks})
+    cung_buoi = ng_obj["buoi"][bu_i]
+    dung_sau = ([{"diem": j, "gio": k["gio"][j]} for j in cung_buoi[cung_buoi.index(i) + 1 :]]
+                if h.loai == "them_diem" else [])
+    doi_voi = ({"diem": kia_doi, "ngay": vt_k[kia_doi][0], "buoi": vt_k[kia_doi][1]}
+               if h.loai == "doi_buoi" and kia_doi in vt_k and kia_doi not in s.tu_doi else None)
+    s.kq["da_ap"].append({
+        "loai": h.loai, "diem": i, "ngay": ng_i, "buoi": bu_i, "the_cho": the_cho,
+        **({"doi_voi": doi_voi} if doi_voi else {}), **({"dung_sau": dung_sau} if dung_sau else {}),
+        **({"toi_xep_lai": xep_toi} if xep_toi else {}),
+        **({"day": m.tin_day(k, day, s.bang)} if day is not None else {}),
+        **({"khu": m.chang_khu(s.bang, k, khu)} if khu is not None else {}),
+        **({"khu_van": m.chang_khu(s.bang, k, khu_van)} if khu_van is not None else {}),
+    })
+
+
+def _try_add_loop(
+    s: m.EditState, vt: dict, i: str, ngay: int | None, buoi: str | None, day_moi: bool = False,
+) -> tuple[dict | None, list[str], list[list[str]]]:
+    k, loi, ma_cho = None, [], []
+    for cho in pl.cho_thu(s.bang, s.khung, i, ngay, buoi):
+        k, loi, _ = pl.thu_cho(s.bang, s.luu, s.ts, vt, s.loai, i, cho, False, day_moi=cho[0] if day_moi else None)
+        ma_cho.append(loi)
+        if k is not None:
+            break
+    return k, loi, ma_cho
+
+
+def _try_ask_add_slots(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int | None) -> tuple[bool, bool]:
+    if not (s.opts.them_hoi_truoc and not s.opts.tu_xep and (ngay is None or h.buoi is None)):
+        return False, False
+    all_ways = pl.cach_them(
+        s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, ngay, h.buoi, day=s.noi_nhip(), khu=s.noi_khu(), chen=True)
+    thang = [g for g in all_ways if g["thay"] is None]
+    chi_chen, thang = bool(thang) and all(g.get("chen") for g in thang), [g for g in thang if not g.get("chen")]
+    if not thang:
+        return False, chi_chen
+    hd_sub = [m.HanhDong(loai="them_diem", ten=i, ngay=ngay, buoi=h.buoi)]
+    cu = ap(s.bang, {**s.luu, "khung": s.khung, "loai": s.loai}, hd_sub, luu_tru=s.opts.luu_tru,
+            them_khong_the=s.opts.them_khong_the, them_day=s.opts.them_day,
+            them_khu=s.opts.them_khu, them_han_che=s.opts.them_han_che)["da_ap"]
+    dau = next(((a["ngay"], a["buoi"]) for a in cu if a["loai"] == "them_diem"), None)
+    thang.sort(key=lambda g: ((g["ngay"], g["buoi"]) != dau, g["ngay"], v2.BUOI_NGAY.index(g["buoi"])))
+    s.reject(s.name(i), "them_hoi", dich=[ngay, h.buoi], hoi_truoc=True, id=i, cho=thang[: m.MAX_CHO_HOI],
+             con=max(0, len(thang) - m.MAX_CHO_HOI), goi_y=dau is not None,
+             buoi_di=[b for b in v2.BUOI_NGAY if b in s.bang.theo_id[i]["buoi"]],
+             **({"han_che": True} if s.ts.han_che else {}), **({"chua_chon": True} if s.ts.kieu_chua_chon else {}))
+    return True, chi_chen
+
+
+def _apply_add_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int | None) -> None:
+    handled, chi_chen = _try_ask_add_slots(s, h, vt, i, ngay)
+    if handled:
+        return
+    k, loi, ma_cho = _try_add_loop(s, vt, i, ngay, h.buoi)
+    if k is None and s.noi_nhip():
+        k, loi, ma_cho = _try_add_loop(s, vt, i, ngay, h.buoi, day_moi=True)
+    if k is None and s.noi_khu():
+        k, loi, ma_cho = pl.find_cross_zone_add(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, ngay, h.buoi)
+    can_chen = (ngay is not None and h.buoi is not None) or s.opts.tu_xep or chi_chen
+    if k is None and s.opts.them_hoi_truoc and i not in vt and can_chen:
+        hit = pl.find_insert_before_slot(
+            s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, ngay, h.buoi, s.noi_nhip(), s.noi_khu())
+        if hit is not None:
+            kc, cho_c, nd, nk = hit
+            if not (s.opts.dong_y_chen or m.cau_chen(s.bang, i, kc, cho_c) in s.opts.chen_da_hoi):
+                sau = m.sau_diem_chen(kc, i, cho_c)
+                s.reject(s.name(i), "them_chen_hoi", dich=list(cho_c), hoi_truoc=True, id=i, truoc=s.name(sau[0]),
+                         gui=m.cau_chen(s.bang, i, kc, cho_c),
+                         lui=[{"diem": s.name(j), "tu": s.khung["gio"][j], "den": kc["gio"][j]} for j in sau],
+                         **({"khu": True} if nk else {}), **({"han_che": True} if s.ts.han_che else {}),
+                         **({"day": True} if nd or cho_c[0] in (kc.get("day_them") or ()) else {}),
+                         **({"chua_chon": True} if s.ts.kieu_chua_chon else {}))
+                return
+            k = kc
+    the_cho = None
+    if k is None and s.opts.them_khong_the:
+        s.kq["khong_doi"].append(pl.build_blocked_add_entry(
+            s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, ngay, h.buoi, loi, ma_cho,
+            s.opts.them_day, s.opts.them_han_che, s.opts.them_khu, s.opts.them_hoi_truoc))
+        return
+    if k is None:
+        k, the_cho = pl.find_fallback_replace_add(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, ngay, h.buoi)
+    if k is None:
+        s.reject(s.name(i), "khong_hop_luat")
+        return
+    _commit_place_change(s, h, k, vt, i, the_cho, None)
+
+
+def _apply_move_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int | None) -> None:
+    doi_cho, k, loi, kia_doi, cho_doi = i in vt, None, [], None, None
+    for cho in pl.cho_thu(s.bang, s.khung, i, ngay, h.buoi):
+        k, loi, kia = pl.thu_cho(s.bang, s.luu, s.ts, vt, s.loai, i, cho, doi_cho)
+        if k is not None:
+            kia_doi, cho_doi = kia, cho
+            break
+    if (k is not None and kia_doi is not None and s.opts.them_hoi_truoc
+            and kia_doi not in s.opts.dong_y_doi_cho and kia_doi not in s.tu_doi
+            and m.cau_doi_cho(s.bang, i, cho_doi, kia_doi) not in s.opts.chen_da_hoi):
+        s.reject(s.name(i), "doi_cho_hoi", hoi_truoc=True, id=i, dich=list(cho_doi),
+                 kia=s.name(kia_doi), cho_cu=list(vt[i]), gui=m.cau_doi_cho(s.bang, i, cho_doi, kia_doi))
+        return
+    if k is None and doi_cho:
+        s.reject(s.name(i), "khong_hop_luat", dich=[ngay, h.buoi],
+                 goi_y=pl.goi_y_doi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i),
+                 ly_do=m.loai_ly_do(loi), **({"nut_doi": True} if s.opts.them_hoi_truoc else {}))
+        return
+    if k is None:
+        s.reject(s.name(i), "khong_hop_luat")
+        return
+    _commit_place_change(s, h, k, vt, i, None, kia_doi)
+
+
+def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> dict | None:
+    can_j_toi = s.opts.toi_goi_ten and h.ten_moi and i is not None and i not in vt and i in m.ngay_toi(s.khung)
+    j_toi = p.khop_ten(s.bang, h.ten_moi) if can_j_toi else None
+    if j_toi is not None and "toi" in s.bang.theo_id[j_toi]["buoi"] and j_toi != i:
+        o_ngay = m.ngay_toi(s.khung)[i]
+        _pin_evening(s, vt, j_toi, h.ngay if h.ngay in o_ngay else o_ngay[0], "thay_diem", i, None)
+        return None
+    if i is None or i not in vt:
+        toi_ma = ("toi_chua_thay_hoi" if s.opts.bo_toi_hoi_lai
+                  else "toi_chua_thay_trong" if s.opts.bo_toi_de_trong else "toi_chua_thay")
+        ma = "ngoai_bang" if i is None else (toi_ma if i in m.ngay_toi(s.khung) else "khong_co_trong_lich")
+        s.reject(h.ten if i is None else s.name(i), ma)
+        return None
+    if h.ten_moi is None:
+        if not (lua_chon := pl.lua_chon_thay(s.bang, s.luu, s.ts, s.khung, s.loai, i)):
+            s.reject(s.name(i), "het_diem_thay")
+            return None
+        return btn.build_replace_card(s.bang, s.luu, s.kq, i, lua_chon)
+    j = p.khop_ten(s.bang, h.ten_moi)
+    if j is None or j in vt:
+        s.reject(h.ten_moi if j is None else s.name(j), "ngoai_bang" if j is None else "da_co_trong_lich")
+        return None
+    giu_thay, loai_thay = {**{x: v for x, v in vt.items() if x != i}, j: vt[i]}, [x for x in s.loai if x != j] + [i]
+    k = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j)
+    if k is None and s.opts.them_khong_the and vt[i][1] in s.bang.theo_id[j]["buoi"]:
+        ma = v2.kiem_khung_v2(s.bang, pl.xep(s.bang, s.luu, s.ts, giu_thay, loai_thay))
+        all_c = pl.cach_them(s.bang, s.luu, s.ts, s.khung, vt, s.loai, j, None, None)
+        s.reject(s.name(j), "thay_bi_chan", cu=s.name(i), dich=list(vt[i]),
+                 ly_do=m.loai_ly_do(ma), cach=pl.hai_cach(s.bang, s.ts, all_c, vt[i][0]))
+        return None
+    if k is None:
+        s.reject(s.name(j), "khong_buoi_hop_le" if vt[i][1] not in s.bang.theo_id[j]["buoi"] else "khong_hop_luat")
+        return None
+    xep_toi = pl.toi_xep_lai(s.khung, k)
+    s.khung, s.loai = k, loai_thay
+    ng_j = m.vi_tri(k)[j][0]
+    khu_van = {"khu_van": m.chang_khu(s.bang, k, ng_j)} if ng_j in (k.get("khu_them") or ()) else {}
+    xep_k = {"toi_xep_lai": xep_toi} if xep_toi else {}
+    s.kq["da_ap"].append({"loai": "thay_diem", "diem": i, "moi": j, **xep_k, **khu_van})
+    return None
+
+
+def _dispatch_add_or_move(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> None:
+    if i is None:
+        s.reject(h.ten, "ngoai_bang")
+        return
+    if h.loai == "them_diem" and i in vt and h.buoi != "toi":
+        s.reject(s.name(i), "da_co_trong_lich")
+        return
+    if h.loai == "doi_buoi" and h.buoi is None:
+        s.reject(s.name(i), "thieu_cho")
+        return
+    ngay = h.ngay if h.ngay is not None else (vt[i][0] if h.loai == "doi_buoi" and i in vt else None)
+    if h.buoi == "toi" or (h.loai == "them_diem" and h.buoi is None and set(s.bang.theo_id[i]["buoi"]) == {"toi"}):
+        _apply_evening_request(s, h, vt, i, ngay)
+        return
+    if h.buoi is not None and h.buoi not in s.bang.theo_id[i]["buoi"]:
+        s.reject(s.name(i), "khong_buoi_hop_le")
+        return
+    (_apply_add_place if h.loai == "them_diem" else _apply_move_place)(s, h, vt, i, ngay)
+
+
+def _precheck_replace_card(
+    bang: v2.BangV2, luu: dict, ts: v2.ThamSoV2, loai: list[str], hanh_dong: list[m.HanhDong], kq: dict,
+) -> dict | None:
+    khung = luu["khung"]
+    for h in hanh_dong:
+        i = p.tim_diem(bang, h.loai, h.ten, {*m.vi_tri(khung), *m.ngay_toi(khung)})[0]
+        if h.loai == "thay_diem" and h.ten_moi is None and i is not None and i in m.vi_tri(khung):
+            if lua_chon := pl.lua_chon_thay(bang, luu, ts, khung, loai, i):
+                return btn.build_replace_card(bang, luu, kq, i, lua_chon, [x.loai for x in hanh_dong if x is not h])
+            break
+    return None
+
+
+def ap(
+    bang: v2.BangV2, luu: dict, hanh_dong: list[m.HanhDong], sua_chon: dict | None = None,
+    luu_tru: dict | None = None, ngay_moi: dict | None = None, them_khong_the: bool = False,
+    them_day: bool = False, them_khu: bool = False, them_han_che: bool = False,
+    bo_toi_de_trong: bool = False, bo_toi_hoi_lai: bool = False, toi_goi_ten: bool = False,
+    them_hoi_truoc: bool = False, tu_xep: bool = False, dong_y_doi_toi: bool = False,
+    dong_y_chen: bool = False, chen_da_hoi: tuple = (), dong_y_doi_cho=frozenset(),
+) -> dict:
+    """Apply up to `MAX_AP` schedule edit actions on a deep copy of `luu`."""
+    luu = copy.deepcopy(luu)
+    khung, loai = luu["khung"], list(luu["loai"])
+    ts = m.ts_from_dict(khung["tham_so"])
+    kq = {"da_ap": [], "khong_doi": [], "chua_lam": [], "doi_truong": [], "the": None, "ngay_di": None, "xep_lai": None}
+    if sua_chon is not None:
+        hanh_dong = ([m.HanhDong(loai="bo_diem", ten=sua_chon["cu"])] if sua_chon["moi"] == "bo"
+                     else [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])])
+    hanh_dong = m.hang_o_sau_cung(list(hanh_dong)[: m.MAX_HANH_DONG])
+    if sua_chon is None and (early := _precheck_replace_card(bang, luu, ts, loai, hanh_dong, kq)) is not None:
+        return early
+    kq["chua_lam"] = [h.loai for h in hanh_dong[m.MAX_AP :]]
+    opts = m.EditOptions(
+        luu_tru, ngay_moi, them_khong_the, them_day, them_khu, them_han_che, bo_toi_de_trong,
+        bo_toi_hoi_lai, toi_goi_ten, them_hoi_truoc, tu_xep, dong_y_doi_toi, dong_y_chen, chen_da_hoi, dong_y_doi_cho)
+    slots0 = {*m.vi_tri(khung), *m.ngay_toi(khung)}
+    tu_doi = {j for h in hanh_dong[: m.MAX_AP] if h.loai == "doi_buoi"
+              for j in [p.tim_diem(bang, h.loai, h.ten, slots0)[0]] if j}
+    s = m.EditState(bang=bang, luu=luu, khung=khung, loai=loai, ts=ts, kq=kq, opts=opts, tu_doi=tu_doi)
+    for h in hanh_dong[: m.MAX_AP]:
+        vt = m.vi_tri(s.khung)
+        i, mo_ho = p.tim_diem(bang, h.loai, h.ten, {*vt, *m.ngay_toi(s.khung)})
+        if mo_ho and them_hoi_truoc and h.loai in ("bo_diem", "them_diem", "thay_diem", "doi_buoi"):
+            _handle_ambiguous_name(s, h, vt, mo_ho)
+        elif h.loai in ("doi_so_ngay", "doi_tham_so"):
+            _apply_trip_params(s, h, vt)
+        elif h.loai == "doi_ngay_di":
+            _apply_departure_date(s, vt)
+        elif h.loai == "doi_hang_o":
+            _apply_lodging_tier(s, h)
+        elif h.loai == "bo_diem":
+            _apply_drop_place(s, h, vt, i)
+        elif h.loai in ("them_diem", "doi_buoi"):
+            _dispatch_add_or_move(s, h, vt, i)
+        elif h.loai == "thay_diem" and (early_card := _apply_replace_place(s, h, vt, i)) is not None:
+            return early_card
+    vt_cu, vt_moi = m.vi_tri(s.luu["khung"]), m.vi_tri(s.khung)
+    van_cu = [a for a in s.kq["da_ap"]
+              if a["loai"] == "doi_buoi" and a["diem"] in vt_moi and vt_cu.get(a["diem"]) == vt_moi[a["diem"]]]
+    for a in van_cu:
+        s.kq["da_ap"].remove(a)
+        s.reject(s.name(a["diem"]), "van_cho_cu")
+    if not s.kq["da_ap"]:
+        s.khung = copy.deepcopy(s.luu["khung"])
+    s.luu.pop("buoi_trong", None)
+    s.luu.update(tham_so=copy.deepcopy(s.khung["tham_so"]), khung=copy.deepcopy(s.khung), loai=s.loai)
+    return {**s.kq, "khung": s.khung, "luu": s.luu}

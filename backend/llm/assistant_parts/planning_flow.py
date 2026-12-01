@@ -1,0 +1,287 @@
+"""Itinerary tool assembly, planning form execution, free-text planning gate, and parallel merge."""
+
+import time
+
+from core.schema import GenerationError, GeneratorNotReadyError
+
+from llm import distances as kc
+from llm import lunar_calendar as nl
+from llm import nearby_places as gd
+from llm import place_comparison as ss
+from llm import weather_alternatives as mn
+from llm import weather_forecast as tt
+from llm.assistant_parts.flags import AssistantFlags
+from llm.assistant_parts.postprocess import finish_generated, set_notice
+from llm.assistant_parts.tools_place import (
+    gan_diem_for_turn,
+    khoang_cach_for_turn,
+    liet_ke_for_turn,
+    mua_nang_for_turn,
+    so_sanh_for_turn,
+)
+from llm.assistant_parts.tools_trip import (
+    goi_y_luu_tru_for_turn,
+    lich_trinh_for_turn,
+    ngay_lich_for_turn,
+    thoi_tiet_for_turn,
+    tinh_ve_for_turn,
+)
+from llm.assistant_parts.trace import (
+    ROUTE_INPUTS,
+    ROUTE_TRO_LY_HUE,
+    AnswerTrace,
+    elapsed_ms,
+    history_kwargs,
+    la_luot_nguy_hiem_bao_lu,
+    luot_bao_lu,
+    record_llm_calls,
+    resolve_today,
+    set_fixed,
+    today_vn,
+)
+from llm.delegated_action_guard import nho_lam_thay
+from llm.freeform_planning import (
+    chuan_hoa_nhap,
+    co_dau_hieu_chan_tu_do,
+    co_the_lap_lich,
+    doc_so_ngay_tiep,
+    gan_so_ngay_nhap,
+)
+from llm.full_corpus_prompt import today_line
+from llm.generator_openai_full_corpus import CallLog
+
+
+def _weather_extra(
+    query: str, trace: AnswerTrace, flags: AssistantFlags, luon: bool, lap_kw: dict, extra: dict
+) -> None:
+    if not flags.thoi_tiet:
+        return
+    tu_khoa = tt.co_tu_khoa_luot(query, trace.history)
+    ngoai_7 = tt.ngoai_7_ngay(query, today_vn())
+    trace.thoi_tiet_ctx = {
+        "bao_lu": tt.la_cau_bao_lu(query),
+        "ngoai_7": ngoai_7,
+        "buoi": tt.co_buoi(query),
+        "tu_khoa": tu_khoa,
+        "co_cong_cu": (tu_khoa or luon) and not ngoai_7,
+    }
+    if flags.bao_lu_cong_cu:
+        tu_khoa = tt.co_tu_khoa_luot_rong(query, trace.history)
+        trace.thoi_tiet_ctx.update(
+            bao_lu=tt.la_luot_bao_lu(query, trace.history),
+            bao_lu_cau=tt.la_cau_bao_lu_rong(query),
+            bao_lu_cong_cu=True,
+            bao_lu_model=trace.bao_lu_lan_dau,
+            luoi_cuoi=luot_bao_lu(query, trace.history),
+            tu_khoa=tu_khoa,
+            co_cong_cu=(tu_khoa or luon) and not ngoai_7,
+        )
+    tuan_sau = tt.ngay_tuan_sau(query, today_vn())
+    if tuan_sau and not ngoai_7:
+        trace.thoi_tiet_ctx["tuan_sau"] = tuan_sau
+    if trace.thoi_tiet_ctx["co_cong_cu"]:
+        trace.thoi_tiet_ctx["dau_hieu_thoi_tiet"] = tt.co_dau_hieu_thoi_tiet_hoac_nguy_hiem(query, trace.history)
+        extra["thoi_tiet_fn"] = thoi_tiet_for_turn(trace, flags.du_bao, **lap_kw)
+
+
+def _place_and_booking_extra(
+    query: str,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    luon: bool,
+    lap_kw: dict,
+    extra: dict,
+) -> None:
+    bai_theo_rel = {bai.rel: bai for bai in flags.muc_luc or ()}
+    if flags.gan_diem and (luon or gd.co_tu_khoa_luot(query, trace.history)):
+        nguon_map = {i: d["nguon"] for i, d in flags.bang_lich_v2.theo_id.items()} if flags.bang_lich_v2 else {}
+        extra["gan_diem_fn"] = gan_diem_for_turn(
+            trace, flags.khoang_cach_bang, flags.quan_bang, flags.quan_toa_do or {},
+            bai_theo_rel, nguon_map, in_gio=flags.gan_diem_gio, **lap_kw,
+        )
+    if flags.liet_ke_bai and flags.muc_luc is not None:
+        extra["liet_ke_fn"] = liet_ke_for_turn(trace, flags.muc_luc, **lap_kw)
+    opt_kw = {**lap_kw, **({"toi_uu": True} if flags.toi_uu_dot2_va_viet_lai else {})}
+    if (
+        flags.goi_y_mua_nang and flags.bang_lich_v2 is not None
+        and not la_luot_nguy_hiem_bao_lu(query, trace)
+        and (luon or mn.co_tu_khoa_luot(query, trace.history))
+    ):
+        extra["mua_nang_fn"] = mua_nang_for_turn(
+            trace, query, flags.bang_lich_v2, flags.khoang_cach_bang, flags.du_bao, bai_theo_rel, **opt_kw
+        )
+    if flags.so_sanh_diem_den and flags.bang_lich_v2 is not None and (luon or ss.co_tu_khoa_luot(query, trace.history)):
+        extra["so_sanh_fn"] = so_sanh_for_turn(
+            trace, flags.bang_lich_v2, flags.khoang_cach_bang, flags.the_noi_bang, bai_theo_rel, **opt_kw
+        )
+    if flags.tinh_ve_tham_quan:
+        extra["tinh_ve_fn"] = tinh_ve_for_turn(trace, flags.bang_lich_v2, flags.the_noi_bang, bai_theo_rel, **opt_kw)
+    if (
+        flags.goi_y_luu_tru and flags.luu_tru_bang is not None
+        and not la_luot_nguy_hiem_bao_lu(query, trace)
+        and not (trace.lam_thay is not None and not trace.nhieu_y)
+    ):
+        extra["goi_y_luu_tru_fn"] = goi_y_luu_tru_for_turn(
+            trace, flags.luu_tru_bang, flags.bang_lich_v2, query=query, **opt_kw
+        )
+
+
+def lich_extra(query, retrieval_service, context_builder, trace, today, instructions, flags) -> dict:
+    """Assemble optional extra tool callables and flags for a tool-loop turn."""
+    extra: dict = {}
+    luon = flags.cong_cong_cu in ("luon", "linh_hoat")
+    if flags.cong_cong_cu == "linh_hoat":
+        extra["linh_hoat"] = True
+    lap_kw = {"chong_lap": True} if flags.chong_lap_cong_cu else {}
+    if flags.lich_trinh:
+        extra["lich_trinh_fn"] = lich_trinh_for_turn(
+            query, retrieval_service, context_builder, trace, today, instructions,
+            flags.bang_lich, flags.du_bao if flags.thoi_tiet else None,
+        )
+    _weather_extra(query, trace, flags, luon, lap_kw, extra)
+    if flags.khoang_cach and trace.khoang_cach is None and (luon or kc.co_tu_khoa_luot(query, trace.history)):
+        extra["khoang_cach_fn"] = khoang_cach_for_turn(
+            trace, flags.khoang_cach_bang, flags.khoang_cach_trang_thai, **lap_kw
+        )
+    if flags.ngay_lich and (luon or nl.co_tu_ngay_luot(query, trace.history)):
+        extra["ngay_lich_fn"] = ngay_lich_for_turn(trace, query, **lap_kw)
+    _place_and_booking_extra(query, trace, flags, luon, lap_kw, extra)
+    if flags.het_luot_bo_cong_cu:
+        def _con_luot() -> bool:
+            return trace.model_searches < flags.so_lan_tim_kho
+
+        extra["con_luot_fn"] = _con_luot
+    for flag_name in ("vong_cuoi_chi_viet", "kiem_du_bang_chung", "canh_bao_vong_con_lai", "toi_uu_dot2_va_viet_lai"):
+        if getattr(flags, flag_name):
+            extra[flag_name] = True
+    if trace.nhieu_y:
+        extra["nhieu_y"] = True
+    return extra
+
+
+async def xep_bieu_mau(
+    query: str,
+    retrieval_service,
+    context_builder,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    today: str | None,
+) -> str:
+    """Code gọi `lich_trinh` với giá trị nút ở cả 4 trường cho lượt biểu mẫu."""
+    t = trace.truong
+    lich_trinh = lich_trinh_for_turn(
+        query, retrieval_service, context_builder, trace, today, None,
+        flags.bang_lich, flags.du_bao if flags.thoi_tiet else None,
+    )
+    return await lich_trinh(t["so_ngay"], t.get("di_cung"), t.get("kieu_di"), t.get("so_thich"), None)
+
+
+async def answer_bieu_mau(
+    query: str,
+    retrieval_service,
+    context_builder,
+    generator,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+) -> None:
+    """Lượt biểu mẫu không stream (`POST /api/chat`)."""
+    if generator is None:
+        raise GeneratorNotReadyError("generator is not ready")
+    today = resolve_today(flags, trace)
+    if flags.len_ke_hoach_v2:
+        from llm import planning_service
+
+        await planning_service.answer_v2(query, retrieval_service, context_builder, generator, trace, flags, today)
+        set_notice(trace, flags)
+        return
+    context = await xep_bieu_mau(query, retrieval_service, context_builder, trace, flags, today)
+    started = time.perf_counter()
+    call_log = CallLog()
+    try:
+        trace.generated = await generator.generate_answer(
+            query, context, today=today, call_log=call_log, bieu_mau=True, **history_kwargs(trace)
+        )
+    finally:
+        trace.generation_ms = elapsed_ms(started)
+        record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
+    finish_generated(trace, flags, query)
+    set_notice(trace, flags)
+
+
+def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """Cổng 0 USD trước khi trích tham số lập lịch tự do (`lap_lich_tu_do`)."""
+    if (
+        not flags.lap_lich_tu_do or trace.bieu_mau
+        or trace.truong is not None or trace.sua_chon is not None or trace.emergency_by is not None
+    ):
+        return False
+    if luot_bao_lu(query, trace.history) or co_dau_hieu_chan_tu_do(query):
+        return False
+    if flags.noi_that_lam_thay and nho_lam_thay(query) is not None:
+        return False
+    if trace.nhap_lap_lich_truoc is not None and doc_so_ngay_tiep(query) is not None:
+        return True
+    return co_the_lap_lich(query, co_lich_cu=trace.lich_luu is not None)
+
+
+async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """Thử nhánh lập lịch tự do (0 USD ghép ngày tiếp hoặc 1 lần gọi Structured Output)."""
+    if not co_the_thu_lap_lich(query, trace, flags):
+        return False
+    co_lich_cu = trace.lich_luu is not None
+    so_ngay_tiep = doc_so_ngay_tiep(query) if trace.nhap_lap_lich_truoc is not None else None
+    if so_ngay_tiep is not None:
+        payload = gan_so_ngay_nhap(
+            trace.nhap_lap_lich_truoc,
+            so_ngay_tiep,
+            so_thich_hien=flags.so_thich_hien,
+            co_lich_cu=co_lich_cu,
+            rev_lich_cu=trace.rev_lich_cu,
+        )
+        if payload is not None:
+            trace.lap_lich_nhap = payload
+            set_fixed(trace, "", "lap_lich_nhap")
+            return True
+    if generator is None:
+        return False
+    started = time.perf_counter()
+    call_log = CallLog()
+    try:
+        out = await generator.trich_lap_lich_tu_do(query, today=today_line(), call_log=call_log)
+    except (GenerationError, TimeoutError):
+        out = None
+    finally:
+        trace.routing_ms = elapsed_ms(started)
+        record_llm_calls(trace, call_log.calls, "lap_lich_tu_do", chi_tiet=getattr(call_log, "chi_tiet", None))
+    payload = chuan_hoa_nhap(
+        out, so_thich_hien=flags.so_thich_hien, co_lich_cu=co_lich_cu, rev_lich_cu=trace.rev_lich_cu
+    )
+    if payload is None:
+        return False
+    trace.lap_lich_nhap = payload
+    set_fixed(trace, "", "lap_lich_nhap")
+    return True
+
+
+def merge_spec(trace: AnswerTrace, spec: AnswerTrace, recorder, flags: AssistantFlags | None = None) -> None:
+    """Gộp kết quả nhánh chạy song song `spec` vào `trace` chính khi tuyến là `tro_ly_hue`."""
+    keep_own = {"route", "route_error", "routing_ms", "emergency_by", "llm_calls", "sua", *ROUTE_INPUTS}
+    vet_rieng = trace.vet
+    for item in trace.__dataclass_fields__.values():
+        if item.name not in keep_own:
+            setattr(trace, item.name, getattr(spec, item.name))
+    if trace.emergency_by is not None:
+        trace.nho_len_lich = False
+        if flags is not None:
+            set_notice(trace, flags)
+    trace.vet = {**spec.vet, **vet_rieng}
+    for k in ("tim", "llm_calls", "tools"):
+        if k in spec.vet and k in vet_rieng:
+            trace.vet[k] = vet_rieng[k] + spec.vet[k]
+    trace.llm_calls = trace.llm_calls + spec.llm_calls
+    if recorder and trace.packed is not None:
+        recorder.record_packed_context(trace.packed)
+        if trace.fixed_outcome == "refusal_no_sources" or (
+            trace.fixed_outcome == "lam_thay" and not trace.packed.sources
+        ):
+            recorder.record_fallback()

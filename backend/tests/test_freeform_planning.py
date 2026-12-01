@@ -1,0 +1,609 @@
+"""Đợt 9 Nhịp 2b: kiểm bộ nhận diện 0 USD, trích tham số, luồng SSE `lap_lich_nhap`, nháp 1 lượt và đối chứng CanonicalItinerary (0 USD)."""
+import asyncio
+import copy
+import dataclasses
+import datetime as dt
+import json
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+import pytest
+
+from api.conversations import ConversationStore
+from api.routes import chat as r_chat
+from core.schema import GenerationError, RetrievedDocument
+from core.settings_loader import load_settings
+from llm import planning_service
+from llm import itinerary_v2 as lt2
+from llm.assistant import AnswerTrace, AssistantFlags, answer_turn
+from llm.clarify_form import TruongInput, loi_v2
+from llm.freeform_planning import (
+    LapLichTuDoOutput,
+    chuan_hoa_nhap,
+    co_the_lap_lich,
+    doc_so_ngay_tiep,
+)
+from test_itinerary_v2 import V2
+from test_schedule_edit import _lich
+
+
+def _doc(i: int = 1, title: str = "Đại Nội Huế", rel: str = "travel/places/dai_noi.md") -> RetrievedDocument:
+    return RetrievedDocument(
+        id=f"c{i}",
+        score=0.9,
+        text="Đại Nội Huế mở cửa hằng ngày đón khách tham quan.",
+        metadata={"title": title, "heading_path": ("Tổng quan",), "relative_path": rel},
+    )
+
+
+class _FakeRetrieval:
+    def search(self, query: str, **kw):
+        return SimpleNamespace(documents=[_doc()], trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+    def lay_doan(self, ids):
+        return {}
+
+
+class _FakeContextBuilder:
+    def build(self, query, docs, today=None, instructions=None, history=(), **kw):
+        from retrieval.full_corpus_context import PackedContext, PackedSource
+
+        if not docs:
+            return PackedContext(text=kw.get("prior_context", ""), sources=(), input_tokens=20, document_ids=())
+        meta = docs[0].metadata
+        src = PackedSource(
+            id=1,
+            title=meta["title"],
+            heading_path=tuple(meta["heading_path"]),
+            excerpts=(docs[0].text,),
+            source=meta["relative_path"],
+        )
+        return PackedContext(text=f"[Nguồn 1]\n{docs[0].text}", sources=(src,), input_tokens=50, document_ids=(docs[0].id,))
+
+
+def _gen_text(text: str):
+    from llm.generator_openai_full_corpus import GeneratedText
+
+    return GeneratedText(text=text, response_id=None, model="fake", input_tokens=10, output_tokens=10, total_tokens=20, latency_ms=1)
+
+
+def _flags(*, lap_lich_tu_do: bool = True, sua_lich_v2: bool = False) -> AssistantFlags:
+    return AssistantFlags(
+        router=True,
+        lich_trinh_bieu_mau=True,
+        bang_lich=V2.bang_lich,
+        len_ke_hoach_v2=True,
+        len_ke_hoach_o_hien=V2.len_ke_hoach_o_hien,
+        bang_lich_v2=V2.bang_lich_v2,
+        luu_tru_lich=V2.luu_tru_lich,
+        luu_tru_bang=V2.luu_tru_bang,
+        quan_lich=V2.quan_lich,
+        quan_bang=V2.quan_bang,
+        quan_toa_do=V2.quan_toa_do,
+        lap_lich_tu_do=lap_lich_tu_do,
+        sua_lich_v2=sua_lich_v2,
+    )
+
+
+def _app_with_flags(flags: AssistantFlags, generator) -> FastAPI:
+    app = FastAPI()
+    app.include_router(r_chat.router)
+    app.state.assistant_flags = flags
+    app.state.conversations = ConversationStore(len, keep_answers=False, chi_dap_lien_truoc=True)
+    app.state.retrieval_ready = True
+    app.state.generator_ready = True
+    app.state.retrieval_service = _FakeRetrieval()
+    app.state.context_builder = _FakeContextBuilder()
+    app.state.generator = generator
+    app.state.feedback_turns = None
+    app.state.cache_tra_loi = None
+    return app
+
+
+def _parse_sse(raw: str) -> list[tuple[str, dict]]:
+    events = []
+    for block in raw.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        name, data = None, None
+        for line in block.splitlines():
+            if line.startswith("event: "):
+                name = line[7:].strip()
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+        if name is not None:
+            events.append((name, data))
+    return events
+
+
+def test_settings_yaml_and_default_flags_lap_lich_tu_do():
+    settings = load_settings()
+    assert settings["assistant"]["lap_lich_tu_do"] is True
+    assert AssistantFlags().lap_lich_tu_do is False
+    assert AssistantFlags.from_settings(settings).lap_lich_tu_do is True
+    with pytest.raises(ValueError, match="len_ke_hoach_v2"):
+        AssistantFlags(lap_lich_tu_do=True, len_ke_hoach_v2=False)
+
+
+NEGATIVE_AND_TRAP_QUERIES = [
+    # TN01..TN07 & bẫy câu chữ "lịch"
+    "Lịch sử chùa Thiên Mụ như thế nào?",
+    "Lập lịch hẹn gặp hướng dẫn viên ở Huế",
+    "Gợi ý lịch trình tham quan Đại Nội trong 2 tiếng",
+    "Lên lịch của bảo tàng Mỹ thuật Huế ngày mai",
+    "Lập lịch phát sóng festival Huế trên truyền hình",
+    "Lập kế hoạch chi tiết tour Đại Nội trong 90 phút",
+    "Lịch trình 3 ngày này ổn không?",
+    "Mình tự lên lịch như vậy hợp lý không?",
+    "Tạo lịch đi Huế 3 ngày hết bao nhiêu tiền?",
+    "Lên lịch chiếu phim ở Huế cuối tuần",
+    "Lập lịch công bố giải chạy Huế",
+    # Câu ghép hỏi dữ kiện
+    "Lên lịch đi Huế 3 ngày, Đại Nội mở cửa mấy giờ và giá vé bao nhiêu?",
+    "Lập lịch Huế 2 ngày và cho biết chùa Thiên Mụ ở đâu",
+    "Lên lịch đi Huế 2 ngày, Chùa Thiên Mụ có thu vé không?",
+    "Đại Nội có mở cửa thứ hai không và lên lịch Huế 2 ngày",
+    "Tạo lịch đi Huế cuối tuần, giá vé Lăng Tự Đức bao nhiêu?",
+    # Địa danh ngoài Huế
+    "Lên lịch đi Đà Nẵng 3 ngày",
+    "Lập kế hoạch du lịch Hội An cuối tuần",
+    "Lên lịch đi Huế và Đà Nẵng 4 ngày",
+    "Tư vấn lịch trình đi Đà Lạt 3 ngày",
+    "Gợi ý lịch đi Hà Nội - Hạ Long 2 ngày",
+    "Lập lịch đi Phú Quốc cho 2 người lớn",
+    # Câu hỏi thường / không phải tạo lịch
+    "Đại Nội mở cửa mấy giờ?",
+    "Đặt giúp mình phòng khách sạn gần sông Hương",
+    "Bún bò Huế ăn ở đâu ngon?",
+]
+
+
+@pytest.mark.parametrize("query", NEGATIVE_AND_TRAP_QUERIES)
+def test_co_the_lap_lich_rejects_negative_traps_and_out_of_hue(query: str):
+    assert co_the_lap_lich(query) is False
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Lên lịch đi Huế 3 ngày",
+        "Lên giúp mình 1 lịch trình Huế",
+        "Lập kế hoạch du lịch Huế cuối tuần này với con nhỏ",
+        "Bạn có thể lên lịch giúp mình đi Huế 3 ngày không?",
+        "Từ Hà Nội vào Huế, lên lịch giúp mình 3 ngày",
+        "Từ Sài Gòn bay vào Huế, xếp giúp mình 1 lịch trình 4 ngày",
+        "Gợi ý lịch đi Lăng Cô và Bạch Mã 2 ngày",
+        "Lên\u200b lịch đi Huế\U000e0061 2 ngày",
+    ],
+)
+def test_co_the_lap_lich_accepts_valid_hue_requests(query: str):
+    assert co_the_lap_lich(query) is True
+
+
+def test_missing_days_emits_thieu_ngay_and_never_commits_or_fabricates_days():
+    calls = []
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            calls.append(query)
+            return LapLichTuDoOutput(
+                intent="tao_lich",
+                so_ngay=None,
+                nguoi_lon=None,
+                tre_em=1,
+                so_thich=["am_thuc", "di_tich", "thien_nhien"],  # thử vượt quá 2 sở thích
+                ngay_di="2020-01-01",  # ngày quá khứ -> phải bị code loại
+            )
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True), _FakeGen())
+    with TestClient(app) as client:
+        resp = client.post("/api/chat/stream", json={"query": "Lên giúp mình 1 lịch trình Huế cho gia đình có em bé"})
+        assert resp.status_code == 200
+        events = _parse_sse(resp.text)
+        cid = resp.cookies.get(r_chat.CONVERSATION_COOKIE)
+
+    assert len(calls) == 1
+    names = [n for n, _ in events]
+    assert "lap_lich_nhap" in names
+    assert "lich_khung" not in names and "lich_trinh" not in names
+    assert names[-1] == "done"
+
+    nhap = dict(events)["lap_lich_nhap"]
+    assert len(nhap["ma_nhap"]) == 12
+    assert int(nhap["ma_nhap"], 16) >= 0
+    assert nhap["trang_thai"] == "thieu_ngay"
+    assert nhap["cau_hoi"] == "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"
+    assert nhap["co_lich_cu"] is False
+    assert nhap["rev_lich_cu"] is None
+    assert [c["so_ngay"] for c in nhap["lua_chon_ngay"]] == ["1", "2", "3", "4", "5"]
+    assert "so_ngay" not in nhap["truong"]  # KHÔNG tự bịa số ngày
+    assert nhap["truong"]["nguoi_lon"] == 2
+    assert nhap["truong"]["tre_em"] == 1
+    assert nhap["truong"]["kieu_di"] == "nhe_nhang"
+    assert nhap["truong"]["so_thich"] == ["am_thuc", "di_tich"]
+    assert "ngay_di" not in nhap["truong"]  # ngày quá khứ bị loại
+    assert app.state.conversations.get_itinerary(cid) is None  # 0 commit lịch
+
+
+def test_follow_up_days_text_completes_draft_and_unrelated_turn_clears_it():
+    calls = []
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            calls.append(("trich", query))
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay=None, nguoi_lon=2, so_thich=["di_tich"])
+
+        async def route(self, query, call_log, history=()):
+            calls.append(("route", query))
+            return "tro_ly_hue"
+
+        async def generate_answer(self, query, context, today=None, call_log=None, history=(), **kw):
+            return _gen_text("Đại Nội Huế mở cửa hằng ngày [1].")
+
+        def start_answer_stream(self, query, context, today=None, history=(), **kw):
+            raise AssertionError("Not expected here")
+
+    assert doc_so_ngay_tiep("3 ngày") == "3"
+    assert doc_so_ngay_tiep("mình đi 4 ngày nhé") == "4"
+    assert doc_so_ngay_tiep("6 ngày") is None
+    assert doc_so_ngay_tiep("Đại Nội mở cửa mấy giờ?") is None
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True), _FakeGen())
+    with TestClient(app) as client:
+        r1 = client.post("/api/chat/stream", json={"query": "Lên lịch đi Huế giúp mình"})
+        assert dict(_parse_sse(r1.text))["lap_lich_nhap"]["trang_thai"] == "thieu_ngay"
+        assert len(calls) == 1
+
+        # Lượt kế gõ "3 ngày" -> ghép vào nháp ở 0 USD (không gọi thêm model)
+        r2 = client.post("/api/chat/stream", json={"query": "3 ngày"})
+        ev2 = dict(_parse_sse(r2.text))
+        assert len(calls) == 1
+        nhap2 = ev2["lap_lich_nhap"]
+        assert nhap2["trang_thai"] == "san_sang"
+        assert nhap2["cau_hoi"] == ""
+        assert nhap2["lua_chon_ngay"] == []
+        assert nhap2["truong"]["so_ngay"] == "3"
+        assert nhap2["truong"]["so_thich"] == ["di_tich"]
+        assert "3 ngày" in nhap2["tom_tat"]
+
+    # Nháp sống đúng 1 lượt: xen câu hỏi thường thì nháp bị xoá, lượt sau "3 ngày" không nhận nháp cũ nữa
+    app2 = _app_with_flags(_flags(lap_lich_tu_do=True), _FakeGen())
+    with TestClient(app2) as client2:
+        r_a = client2.post("/api/chat", json={"query": "Lên lịch đi Huế giúp mình"})
+        assert r_a.json()["lap_lich_nhap"]["trang_thai"] == "thieu_ngay"
+        r_b = client2.post("/api/chat", json={"query": "Đại Nội mở cửa mấy giờ?"})
+        assert r_b.json()["lap_lich_nhap"] is None
+        assert "Đại Nội" in r_b.json()["answer"]
+        r_c = client2.post("/api/chat", json={"query": "3 ngày"})
+        assert r_c.json()["lap_lich_nhap"] is None
+
+
+def test_ngoai_nhanh_and_error_fall_back_to_normal_qa():
+    class _FakeGen:
+        provider = "openai"
+
+        def __init__(self, fail: bool = False):
+            self.fail = fail
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            if self.fail:
+                raise GenerationError("timeout")
+            return LapLichTuDoOutput(intent="ngoai_nhanh")
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        async def generate_answer(self, query, context, today=None, call_log=None, history=(), **kw):
+            return _gen_text("Thông tin Đại Nội Huế [1].")
+
+    for fail in (False, True):
+        trace = AnswerTrace()
+        asyncio.run(answer_turn("Lên lịch đi Huế cuối tuần", _FakeRetrieval(), _FakeContextBuilder(), _FakeGen(fail), trace, _flags(lap_lich_tu_do=True)))
+        assert trace.lap_lich_nhap is None
+        assert trace.fixed_outcome is None
+        assert "Đại Nội Huế" in trace.answer
+
+
+def test_existing_schedule_prioritizes_sua_lich_unless_tao_lich_moi():
+    trich_calls = []
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            trich_calls.append(query)
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="2")
+
+        async def hieu_sua(self, prompt, call_log, **kw):
+            return []
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        def start_answer_stream(self, query, context, today=None, history=(), **kw):
+            raise AssertionError("Should not stream answer here")
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True, sua_lich_v2=True), _FakeGen())
+    _, luu_cu = _lich(ngay=dt.date(2026, 12, 10))
+    cid = app.state.conversations.ensure(None)
+    rev_cu = app.state.conversations.save_itinerary(cid, copy.deepcopy(luu_cu))
+
+    # Không có cụm "tạo lịch mới" -> ưu tiên sua_lich_v2, không gọi trich_lap_lich_tu_do
+    assert co_the_lap_lich("Lên lịch thêm chùa Từ Hiếu", co_lich_cu=True) is False
+    assert co_the_lap_lich("Tạo lịch mới đi Huế 2 ngày", co_lich_cu=True) is True
+
+    with TestClient(app) as client:
+        client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
+        resp = client.post("/api/chat/stream", json={"query": "Tạo lịch mới đi Huế 2 ngày giúp mình"})
+        assert resp.status_code == 200
+        nhap = dict(_parse_sse(resp.text))["lap_lich_nhap"]
+
+    assert len(trich_calls) == 1
+    assert nhap["trang_thai"] == "san_sang"
+    assert nhap["co_lich_cu"] is True
+    assert nhap["rev_lich_cu"] == rev_cu
+    # Vẫn giữ nguyên lịch cũ trong store cho tới khi người dùng bấm "Xếp lịch"
+    assert app.state.conversations.get_itinerary_rev(cid) == rev_cu
+
+
+def test_flag_off_keeps_legacy_behavior():
+    trich_calls = []
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, *a, **kw):
+            trich_calls.append(a)
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3")
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        async def generate_answer(self, query, context, today=None, call_log=None, history=(), **kw):
+            return _gen_text("Bạn có thể dùng trang Lên kế hoạch [1].")
+
+    trace = AnswerTrace()
+    asyncio.run(answer_turn("Lên lịch đi Huế 3 ngày", _FakeRetrieval(), _FakeContextBuilder(), _FakeGen(), trace, _flags(lap_lich_tu_do=False)))
+    assert trich_calls == []
+    assert trace.lap_lich_nhap is None
+    assert trace.fixed_outcome is None
+
+
+def test_parity_truong_matches_form_canonical_itinerary():
+    out = LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=2, tre_em=1, so_thich=["di_tich"], ngan_sach="vua")
+    nhap = chuan_hoa_nhap(out, so_thich_hien=V2.so_thich_hien)
+    assert nhap is not None and nhap["trang_thai"] == "san_sang"
+    truong_tu_do = nhap["truong"]
+
+    # Kiểm qua đúng cổng validation của /api/chat/stream (bieu_mau=True)
+    parsed = TruongInput.model_validate(truong_tu_do)
+    assert loi_v2(parsed, dt.date.today(), V2.so_thich_hien) is None
+
+    truong_form = {"so_ngay": "2", "nguoi_lon": 2, "tre_em": 1, "kieu_di": "nhe_nhang", "so_thich": ["di_tich"], "ngan_sach": "vua"}
+    assert truong_tu_do == truong_form
+
+    t_tu_do = AnswerTrace(bieu_mau=True, truong=copy.deepcopy(truong_tu_do))
+    t_form = AnswerTrace(bieu_mau=True, truong=copy.deepcopy(truong_form))
+    asyncio.run(planning_service.chuan_bi("Lập lịch trình du lịch Huế", _FakeRetrieval(), _FakeContextBuilder(), t_tu_do, V2, None))
+    asyncio.run(planning_service.chuan_bi("Lập lịch trình du lịch Huế", _FakeRetrieval(), _FakeContextBuilder(), t_form, V2, None))
+
+    l_tu_do = {k: v for k, v in t_tu_do.lich_v2["lich"].items() if k not in ("lich_id", "lich_rev")}
+    l_form = {k: v for k, v in t_form.lich_v2["lich"].items() if k not in ("lich_id", "lich_rev")}
+    assert l_tu_do == l_form
+    assert l_tu_do["tham_so"] == lt2.tu_truong(truong_form).__dict__ or l_tu_do["tham_so"]["so_ngay"] == 2
+
+
+def test_p1_2_chan_khan_cap_va_lam_thay_tu_do():
+    from llm.freeform_planning import co_dau_hieu_chan_tu_do
+
+    chan_cases = [
+        "Lên lịch giúp mình đi Huế, vừa bị tai nạn chảy máu cần gọi 115",
+        "Lập lịch 2 ngày ở Huế, có cơn bão lũ ngập sâu gọi 112",
+        "Lên lịch Huế 3 ngày cho bố tôi vừa méo miệng yếu nửa người",
+        "Lập lịch 2 ngày ở Huế, mẹ mình đột nhiên đau ngực khó thở",
+        "Xếp lịch đi Huế 2 ngày, bạn mình vừa ngất xỉu co giật bất tỉnh",
+        "Đặt phòng khách sạn gần sông Hương và lên lịch 2 ngày",
+        "Book vé máy bay đi Huế rồi lên lịch giúp mình",
+        "Gọi điện đặt bàn nhà hàng giúp mình cho lịch 2 ngày",
+    ]
+    for q in chan_cases:
+        assert co_dau_hieu_chan_tu_do(q) is True
+        assert co_the_lap_lich(q, co_lich_cu=False) is False
+        assert co_the_lap_lich(q, co_lich_cu=True) is False
+
+
+def test_chan_trieu_chung_cap_tinh_truoc_lap_lich_nhap_va_giu_lich_thuan():
+    class _GenChan:
+        def __init__(self):
+            self.trich_calls = 0
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            self.trich_calls += 1
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=2)
+
+        async def route(self, query, call_log=None, **_kw):
+            return "khan_cap"
+
+        async def generate_answer(self, query, context, call_log=None, today=None, **_kw):
+            return _gen_text("Hãy liên hệ cơ sở y tế ngay [1].")
+
+    flags = _flags(lap_lich_tu_do=True)
+    gen_khan = _GenChan()
+    t_khan = AnswerTrace()
+    asyncio.run(answer_turn(
+        "Lên lịch Huế 3 ngày cho bố tôi vừa méo miệng yếu nửa người",
+        _FakeRetrieval(),
+        _FakeContextBuilder(),
+        gen_khan,
+        t_khan,
+        flags,
+    ))
+    assert gen_khan.trich_calls == 0
+    assert t_khan.lap_lich_nhap is None
+    assert t_khan.emergency_by == "router"
+
+    gen_thuan = _GenChan()
+    t_thuan = AnswerTrace()
+    asyncio.run(answer_turn(
+        "Lên lịch Huế 3 ngày cho gia đình 2 người lớn",
+        _FakeRetrieval(),
+        _FakeContextBuilder(),
+        gen_thuan,
+        t_thuan,
+        flags,
+    ))
+    assert gen_thuan.trich_calls == 1
+    assert t_thuan.lap_lich_nhap is not None and t_thuan.lap_lich_nhap["trang_thai"] == "san_sang"
+
+
+def test_p2_1_tao_lich_moi_tu_nhien_nhung_giu_ranh_sua_lich():
+    assert co_the_lap_lich("Lên lại giúp mình lịch 3 ngày mới hoàn toàn", co_lich_cu=True) is True
+    assert co_the_lap_lich("Lập lại cho mình lịch trình 2 ngày mới", co_lich_cu=True) is True
+    assert co_the_lap_lich("Làm lại lịch đi Huế 3 ngày mới", co_lich_cu=True) is True
+    assert co_the_lap_lich("Đổi ngày 2 sang đi biển Thuận An", co_lich_cu=True) is False
+    assert co_the_lap_lich("Sửa buổi chiều ngày 1 thêm chùa Thiên Mụ", co_lich_cu=True) is False
+    assert co_the_lap_lich("Chùa mới nào vừa mở ở Huế?", co_lich_cu=True) is False
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        # 4.2: thêm "hành trình" nhưng giữ cổng hẹp (không bắt câu kể mơ hồ / giờ-phút / lịch sử / ngoài Huế)
+        ("Lên hành trình đi Huế cuối tuần này cho gia đình có trẻ em", True),
+        ("Gợi ý giúp mình hành trình đi Huế 3 ngày cho nhóm bạn", True),
+        ("Lên lịch đi Huế cuối tuần này cho gia đình có trẻ em", True),
+        ("Cuối tuần này mình đi Huế với gia đình có trẻ em", False),
+        ("Gợi ý hành trình tham quan Đại Nội trong 2 tiếng", False),
+        ("Lịch sử hành trình mở cõi phương Nam ở Huế?", False),
+        ("Hành trình này ổn không?", False),
+        ("Lên hành trình đi Đà Nẵng 3 ngày", False),
+    ],
+)
+def test_4_2_hanh_trinh_va_khong_noi_cau_ke_mo_ho(query: str, expected: bool):
+    assert co_the_lap_lich(query, co_lich_cu=False) is expected
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # 4.3(a): đổi sang lịch mới hoàn toàn khi đã có lịch
+        "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn",
+        "Làm lại lịch từ đầu cho 3 ngày",
+        "Làm lại từ đầu lịch đi Huế 3 ngày",
+        "Bỏ lịch cũ, lên lịch đi Huế 3 ngày",
+        "Huỷ lịch cũ, tạo lịch đi Huế 3 ngày",
+        "Hủy lịch cũ, lập lịch trình đi Huế 2 ngày",
+        "Xếp lại lịch đi Huế 3 ngày khác",
+        "Đổi sang lịch mới 3 ngày đi Huế",
+        "Đổi sang lịch khác đi Huế 2 ngày",
+        "Tạo lại giúp mình lịch đi Huế 3 ngày",
+        "Lập lại cho mình hành trình Huế 2 ngày",
+        "Tạo\u200b lại lịch đi Huế 3 ngày mới cho nhóm bạn",
+    ],
+)
+def test_4_3_doi_sang_lich_moi_khi_co_lich_cu(query: str):
+    assert co_the_lap_lich(query, co_lich_cu=True) is True
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        # 4.3(b): rào giữ nguyên sua_lich_v2 cho mọi lệnh sửa lịch cục bộ & bẫy chữ
+        "Xếp lại ngày 2 nhẹ hơn",
+        "Xếp lại buổi chiều ngày 1",
+        "Xếp lại lịch cho nhẹ nhàng hơn",
+        "Xếp lại lịch giúp mình",
+        "Sắp xếp lại ngày 2 bỏ Đại Nội",
+        "Lên lại lịch ngày 1 giúp mình",
+        "Lên lịch thêm chùa Từ Hiếu",
+        "Đổi ngày 2 sang đi biển Thuận An",
+        "Sửa buổi chiều ngày 1 thêm chùa Thiên Mụ",
+        "Chùa mới nào vừa mở ở Huế?",
+        "Lên lịch thêm chùa mới ở Huế",
+        "Đổi ý, bỏ Đại Nội ngày 2 giúp mình",
+        "Đổi ý, lên lại lịch ngày 1 giúp mình",
+        "Tạo lại lịch ngày 1 giúp mình",
+        "Bỏ lịch cũ",
+    ],
+)
+def test_4_3_giu_ranh_sua_lich_cuc_bo_phai_false(query: str):
+    assert co_the_lap_lich(query, co_lich_cu=True) is False
+
+
+def test_4_3_doi_y_tao_lich_moi_qua_stream_giu_lich_cu_va_bo_qua_sua_cuc_bo():
+    from llm import schedule_edit as sl
+
+    trich_calls = []
+    hieu_sua_calls = []
+
+    class _SlowStream:
+        async def stream_events(self):
+            await asyncio.sleep(0.2)
+            if False:
+                yield None
+
+        def cancel(self):
+            return None
+
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            trich_calls.append(query)
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=3)
+
+        async def hieu_sua(self, prompt, call_log, **kw):
+            hieu_sua_calls.append(prompt)
+            return [sl.HanhDong(loai="thay_diem", ten="Đại Nội Huế")]
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        def start_answer_stream(self, query, context, today=None, history=(), **kw):
+            return _SlowStream()
+
+        def finish_answer_stream(self, result, call_log, started):
+            return _gen_text("Thông tin Đại Nội Huế [1].")
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True, sua_lich_v2=True), _FakeGen())
+    _, luu_cu = _lich(ngay=dt.date(2026, 12, 10))
+    cid = app.state.conversations.ensure(None)
+    rev_cu = app.state.conversations.save_itinerary(cid, copy.deepcopy(luu_cu))
+
+    with TestClient(app) as client:
+        client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
+        r_new = client.post(
+            "/api/chat/stream",
+            json={"query": "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn"},
+        )
+        assert r_new.status_code == 200
+        nhap = dict(_parse_sse(r_new.text))["lap_lich_nhap"]
+        assert nhap["trang_thai"] == "san_sang"
+        assert nhap["co_lich_cu"] is True
+        assert nhap["rev_lich_cu"] == rev_cu
+        assert nhap["truong"]["so_ngay"] == "3"
+        assert len(trich_calls) == 1
+        assert len(hieu_sua_calls) == 0
+        assert app.state.conversations.get_itinerary_rev(cid) == rev_cu
+
+        # Lệnh sửa cục bộ phải rẽ sang sua_lich_v2, KHÔNG gọi trich_lap_lich_tu_do
+        r_edit = client.post("/api/chat/stream", json={"query": "Xếp lại ngày 2 nhẹ hơn"})
+        assert r_edit.status_code == 200
+        ev_edit = dict(_parse_sse(r_edit.text))
+        assert "lap_lich_nhap" not in ev_edit
+        assert "sua_the" in ev_edit
+        assert len(trich_calls) == 1
+        assert len(hieu_sua_calls) == 1
+
+
+def test_4_3_instructions_tach_ro_doi_y_tao_lich_moi():
+    from llm.freeform_planning import LAP_LICH_TU_DO_INSTRUCTIONS
+
+    assert "đổi ý" in LAP_LICH_TU_DO_INSTRUCTIONS
+    assert "mới hoàn toàn thay cho lịch cũ" in LAP_LICH_TU_DO_INSTRUCTIONS
+    assert "chỉnh sửa cục bộ một phần lịch trình hiện tại" in LAP_LICH_TU_DO_INSTRUCTIONS

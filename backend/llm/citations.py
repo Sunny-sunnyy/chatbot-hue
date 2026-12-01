@@ -4,8 +4,9 @@ import unicodedata
 from collections.abc import Sequence
 
 from core.schema import CitationIntegrityError
-from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER
 from retrieval.full_corpus_context import PackedSource
+
+from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER
 
 # Context gắn nhãn mỗi nguồn là "[Nguồn n]" nên model đôi khi trích đúng dạng đó thay vì "[n]";
 # hai dạng cùng nghĩa (C-09, rà code 25/10).
@@ -99,7 +100,12 @@ def _protect_dots(line: str) -> str:
     s = s.replace("...", _DOT_TOKEN * 3)
     s = _LIST_NUM_RE.sub(lambda m: m.group(1) + _DOT_TOKEN + " ", s)
     s = _ABBREV_RE.sub(lambda m: m.group(1).replace(".", _DOT_TOKEN), s)
-    s = re.sub(r"(\b[a-z0-9-]+)\.(vn|com|net|org|gov|edu|io)\b", lambda m: f"{m.group(1)}{_DOT_TOKEN}{m.group(2)}", s, flags=re.IGNORECASE)
+    s = re.sub(
+        r"(\b[a-z0-9-]+)\.(vn|com|net|org|gov|edu|io)\b",
+        lambda m: f"{m.group(1)}{_DOT_TOKEN}{m.group(2)}",
+        s,
+        flags=re.IGNORECASE,
+    )
     return s
 
 

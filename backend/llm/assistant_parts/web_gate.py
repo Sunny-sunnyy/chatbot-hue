@@ -1,0 +1,246 @@
+"""Web search fallback gate, clause decomposition for multi-part queries, and Serper/web section handling."""
+
+import re
+import unicodedata
+
+from core.schema import GenerationError
+
+from llm import weather_forecast as tt
+from llm import web_fallback as tw
+from llm.assistant_parts.flags import AssistantFlags
+from llm.assistant_parts.postprocess import CO_TRICH, co_y_thieu, dong_y_thieu
+from llm.assistant_parts.trace import (
+    ROUTE_TRO_LY_HUE,
+    AnswerTrace,
+    luot_bao_lu,
+    record_llm_calls,
+    vet_tool,
+)
+from llm.freeform_planning import LIEN_TU, la_ve_hoi
+from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER
+from llm.generator_openai_full_corpus import CallLog
+
+TRAN_SO_VE_TIM = 6
+
+_TU_HOI_TIM = re.compile(
+    r"(?<!\w)(không|ko|k|hok|bao nhiêu|bn|mấy|nào|gì|j|đâu|sao|ai|khi nào|"
+    r"bao lâu|bao xa|bao giờ|chưa|hả|nhỉ|à|vậy)(?!\w)|\?",
+    re.IGNORECASE,
+)
+
+_TU_DEM_VE = frozenset(
+    """không ko k hok kh khong bao nhiêu bn mấy nào gì j đâu sao ai khi chưa hả nhỉ à vậy ạ
+    nha nhé nhe á ơi ok oke okie thì là mà có được đc dc phải của cho với và còn hay hoặc ở
+    tại trong ngoài trên dưới ra vào về đi đến tới từ qua lại nữa thôi luôn rồi đã đang sẽ
+    cũng chỉ vẫn rất lắm quá hơn nhất mình tôi em anh chị bạn tớ nhà ta họ nó này đó kia đấy
+    ấy thế nên cần muốn thấy biết xem giúp hộ dùm giùm một hai ba bốn các những vài cái lúc
+    nếu như để vs ủa ừ ờ hỏi nốt tiện""".split()
+)
+
+_TU_CHUNG_VE = frozenset(
+    """giờ mở cửa đóng giá vé tiền phí địa đường xa gần lâu mất xe km phút tiếng ngày hôm nay
+    mai sáng trưa chiều tối đêm tuần tháng năm điểm nơi chỗ tên số thông tin chi tiết cụ thể
+    khác thêm""".split()
+)
+
+_CHU_DE_VE = re.compile(
+    r"(?<!\w)(?:xe buýt|xe bus|xe ôm|xe máy|xe đạp|xe điện|xe khách|xích lô|thuê xe|gửi xe|đỗ xe|đậu xe|"
+    r"vé tàu|tàu hỏa|tàu hoả|máy bay|sân bay|bến xe|nhà ga|taxi|grab|thuyền|chợ đêm|đổi tiền|atm|wifi|"
+    r"homestay|khách sạn|nhà nghỉ|trong nhà|ngoài trời|ăn chay|ăn khuya|ăn sáng|ăn trưa|ăn tối)(?!\w)",
+    re.IGNORECASE,
+)
+
+NGUON_CHINH_THUC = [
+    {
+        "id": "nchmf",
+        "title": "Trung tâm Dự báo khí tượng thủy văn quốc gia — bản tin chính thức",
+        "link": tt.NCHMF_URL,
+        "domain": "nchmf.gov.vn",
+        "ngay": None,
+    },
+    {
+        "id": "lu_quet",
+        "title": "Cổng cảnh báo lũ quét, sạt lở",
+        "link": tt.LU_QUET_URL,
+        "domain": "luquetsatlo.nchmf.gov.vn",
+        "ngay": None,
+    },
+]
+
+
+def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web) -> bool:
+    """Luật mở cổng web dùng chung cho cả non-stream, stream và parallel."""
+    return (
+        flags.tra_web and tim_web is not None and trace.web is None
+        and trace.route == ROUTE_TRO_LY_HUE and trace.emergency_by is None
+        and trace.fixed_outcome in (None, "refusal_no_sources")
+        and trace.citation_error is None and trace.tool_error is None
+        and trace.clarify is None and trace.lich is None and trace.truong is None
+        and (
+            (trace.answer or "").strip() == INSUFFICIENT_ANSWER
+            or (trace.nhieu_y and not flags.web_chi_khi_tu_choi and co_y_thieu(trace.answer or ""))
+        )
+    )
+
+
+def _tach_tu(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.casefold()))
+
+
+def ve_y_thieu(query: str, answer: str) -> str:
+    """Vế của câu người dùng ứng với các dòng `CAU_Y_THIEU` để model viết mục web cho phần thiếu."""
+    thieu = [
+        d[len(CAU_Y_THIEU):]
+        for d in map(dong_y_thieu, answer.splitlines())
+        if d.startswith(CAU_Y_THIEU) and not CO_TRICH.search(d)
+    ]
+    ve = [
+        p.strip()
+        for v in re.split(r"[,;?]", query)
+        if v.strip()
+        for p in LIEN_TU.split(v)
+        if la_ve_hoi(p)
+    ]
+    da_tra_loi = _tach_tu(
+        " ".join(d for d in answer.splitlines() if not dong_y_thieu(d).startswith(CAU_Y_THIEU))
+    )
+    chon: set[int] = set()
+    for t in thieu:
+        tu_thieu = (_tach_tu(t) - da_tra_loi) or _tach_tu(t)
+        diem = [len(_tach_tu(v) & tu_thieu) for v in ve]
+        if diem and max(diem) > 0 and diem.count(max(diem)) == 1:
+            chon.add(diem.index(max(diem)))
+    if len(ve) < 2 or not chon or len(chon) == len(ve):
+        return ""
+    return "; ".join(ve[i].rstrip("?").strip() for i in sorted(chon))
+
+
+def con_la_y_thieu(giu: str) -> bool:
+    """Stream: chữ giữ lại vẫn có thể thành câu chỉ gồm dòng ý thiếu."""
+    *du, do = [dong_y_thieu(d) for d in giu.splitlines()] or [""]
+    return all(not d or d.startswith(CAU_Y_THIEU) for d in du) and (
+        do.startswith(CAU_Y_THIEU) or CAU_Y_THIEU.startswith(do)
+    )
+
+
+def _khong_noi_dung(w: str) -> bool:
+    return w in _TU_DEM_VE or w in _TU_CHUNG_VE or w.isdigit()
+
+
+def ve_cut(ve: str) -> bool:
+    """Vế cụt: không tên riêng viết hoa và còn dưới 2 từ mang nội dung sau khi bỏ từ đệm/chung."""
+    norm = unicodedata.normalize("NFC", ve)
+    tu = re.findall(r"\w+", norm)
+    thuong = [w.casefold() for w in tu]
+    if _CHU_DE_VE.search(norm):
+        return False
+    ten_dau = (
+        tu and tu[0][0].isupper() and len(tu[0]) >= 3
+        and not _khong_noi_dung(thuong[0])
+        and not (len(tu) > 1 and thuong[1] in ("đó", "này", "ấy", "kia", "nào"))
+    )
+    if any(w[0].isupper() for w in tu[1:]) or ten_dau:
+        return False
+    return sum(not _khong_noi_dung(w) for w in thuong) < 2
+
+
+def cac_ve_tim(cau: str, bo_cut: bool = False) -> list[str]:
+    """Các vế hỏi của một tin nhiều ý dùng làm câu tìm riêng (tối đa `TRAN_SO_VE_TIM` vế)."""
+    ve = [
+        p.strip(" ,;.!\n")
+        for v in re.split(r"(?<=[;?!\n])|(?<=[,.])(?!\d)", cau)
+        if v.strip()
+        for p in LIEN_TU.split(v)
+        if len(p.strip(" ,;?.!\n")) >= 8
+    ]
+    return list(dict.fromkeys(
+        v for v in ve if _TU_HOI_TIM.search(v) and not (bo_cut and ve_cut(v))
+    ))[:TRAN_SO_VE_TIM]
+
+
+def cau_cho_web(query: str, trace: AnswerTrace, flags: AssistantFlags | None) -> str:
+    """Câu dùng để tra web: mặc định câu gõ, hoặc câu tìm kho cuối ở lượt nối tiếp một ý."""
+    if flags is not None and flags.web_cau_noi_tiep and trace.history and not trace.nhieu_y and trace.model_queries:
+        cau = trace.model_queries[-1]
+        if tw.cau_tim_web(cau).strip().casefold() != "huế":
+            return cau
+    return query
+
+
+async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: AssistantFlags | None = None) -> None:
+    """Tra web 1 lần, gọi model viết mục web và kiểm cuối khi cổng web mở."""
+    cau_web = cau_cho_web(query, trace, flags)
+    tu_model = cau_web != query
+    xet = f"{cau_web} {query}" if tu_model else query
+    cau_serper = tw.cau_tim_web(cau_web)
+    kq = await tim_web(cau_serper)
+    trace.vet["web"] = {"cau_gui_tra_web": cau_serper, "so_web": list(kq.so_web)}
+    trace.tools.append({
+        "name": "tra_web",
+        "ms": kq.ms,
+        "trang_thai": kq.trang_thai,
+        "loi": kq.loi,
+        "n_ket_qua": len(kq.so_web),
+        "usd": kq.usd,
+        **({"cau_tu_model": True} if tu_model else {}),
+    })
+    vet_tool(
+        trace, "tra_web", tham_so={"cau": cau_serper},
+        ket_qua=f"{kq.trang_thai} ({len(kq.so_web)} kết quả)", ms=kq.ms,
+    )
+    web = {
+        "outcome": "web_loi",
+        "text": tw.WEB_LOI_TEXT,
+        "nguon": [],
+        "n_ket_qua": len(kq.so_web),
+        "n_ma": 0,
+        "kiem": None,
+        "usd_serper": kq.usd,
+    }
+    trace.web = web
+    if kq.trang_thai == "rong":
+        web.update(outcome="web_rong", text=tw.WEB_RONG_TEXT)
+    if kq.trang_thai != "ok":
+        return
+    if tw.la_cau_thien_tai(xet) or luot_bao_lu(xet, trace.history) or (trace.thoi_tiet_ctx or {}).get("bao_lu_model"):
+        web.update(outcome="thien_tai", text=tw.THIEN_TAI_TEXT, nguon=NGUON_CHINH_THUC + list(kq.so_web))
+        return
+    await _generate_web_section(query, cau_web, xet, kq, generator, trace, web)
+
+
+async def _generate_web_section(
+    query: str, cau_web: str, xet: str, kq, generator, trace: AnswerTrace, web: dict
+) -> None:
+    call_log = CallLog()
+    ve = ve_y_thieu(query, trace.answer or "") if trace.nhieu_y else ""
+    hoi_web = f"{cau_web} (chỉ viết cho phần: {ve} — phần còn lại đã có câu trả lời từ kho)" if ve else cau_web
+    try:
+        generated = await generator.generate_web_section(tw.dau_vao_model(hoi_web, kq.so_web), call_log)
+    except GenerationError:
+        web["kiem"] = ["model_loi"]
+        return
+    finally:
+        record_llm_calls(trace, call_log.calls, "tra_web", chi_tiet=getattr(call_log, "chi_tiet", None))
+    trace.vet["web"]["chu_model"] = generated.text
+    if getattr(generator, "noi_dung_dai_gpt6", False):
+        text, suc_khoe = generated.text, bool(getattr(generated, "suc_khoe", False))
+    else:
+        text, suc_khoe = tw.tach_suc_khoe(generated.text)
+    loi = tw.kiem_muc_web(text, kq.so_web, tw.la_cau_luu_tru(xet), tw.la_cau_thoi_gian_thuc(xet), cau_hoi=query)
+    web["kiem"] = loi
+    if loi == ["so_thoi_gian_thuc"]:
+        web.update(outcome="chua_xac_minh", text=tw.CHUA_XAC_MINH_TEXT, nguon=list(kq.so_web))
+    elif loi:
+        web.update(outcome="khong_tin_cay", text=tw.WEB_KHONG_TIN_CAY_TEXT)
+    else:
+        ma = tw.ma_da_dung(text)
+        web.update(outcome="co_muc", text=text.strip(), n_ma=len(ma), nguon=[s for s in kq.so_web if s["id"] in ma])
+    if suc_khoe:
+        web.update(text=f"{web['text']}\n\n{tw.SUC_KHOE_TEXT}", suc_khoe=True)
+
+
+async def web_stream(query: str, generator, trace: AnswerTrace, flags: AssistantFlags, tim_web):
+    """Đường stream của cổng web: phát `tra_web` status rồi gọi `cong_web`."""
+    if web_gate_open(trace, flags, tim_web):
+        yield "status", {"stage": "tra_web"}
+        await cong_web(query, generator, trace, tim_web, flags)

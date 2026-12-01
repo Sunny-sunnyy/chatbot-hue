@@ -8,7 +8,7 @@ import pytest
 from core.schema import point_id_for_chunk_id
 from evaluation import faithfulness_eval as fe
 from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER
-from llm import thoi_tiet as tt
+from llm import weather_forecast as tt
 from retrieval.full_corpus_context import PackedSource
 
 

@@ -616,9 +616,10 @@
   <div class="meta-strip">
     <span class="meta-pill">Kho tri thức: <code>269 bài → 9.540 đoạn</code></span>
     <span class="meta-pill">Chỉ mục: <code>multilingual-e5-small (384d) + BM25 (k1=1.5, b=0.75) + RRF (k=60)</code></span>
+    <span class="meta-pill">Kiến trúc DAG: <code>core → retrieval → llm → api / ops</code> (<code>0</code> cạnh ngược · <code>0</code> private import · <code>C901 ≤ 15</code>)</span>
     <span class="meta-pill">Model chính: <code>gpt-6-luna</code> (OpenAI Responses API)</span>
     <span class="meta-pill">Cấu hình <code>settings.yaml</code>: <code>76 MỞ / 9 TẮT</code></span>
-    <span class="meta-pill">Cập nhật theo code: <code>30/11/2026</code></span>
+    <span class="meta-pill">Cập nhật theo code: <code>02/12/2026</code></span>
   </div>
 </header>
 
@@ -711,7 +712,7 @@
       bands: [
         { x: 20, y: 18, w: 1280, h: 156, title: "LỚP 1 · KHO TRI THỨC, INGESTION & CHỈ MỤC TÌM KIẾM", fill: "#FAF7F2", stroke: "#D8CFC0" },
         { x: 20, y: 194, w: 300, h: 432, title: "LỚP 2 · FRONTEND REACT / VITE", fill: "#F3F8F7", stroke: "#C3D8D5" },
-        { x: 340, y: 194, w: 620, h: 432, title: "LỚP 3 · BACKEND FASTAPI & LÕI RAG / AGENT", fill: "#FCF6F7", stroke: "#DFC8CD" },
+        { x: 340, y: 194, w: 620, h: 432, title: "LỚP 3 · BACKEND DAG (core → retrieval → llm → api / ops · 0 cạnh ngược · C901 ≤ 15)", fill: "#FCF6F7", stroke: "#DFC8CD" },
         { x: 980, y: 194, w: 320, h: 432, title: "LỚP 4 · DỊCH VỤ NGOÀI & CỔNG AN TOÀN", fill: "#F3F6FA", stroke: "#C5D2E0" },
         { x: 20, y: 646, w: 1280, h: 234, title: "LỚP 5 · HẠ TẦNG TRIỂN KHAI AWS (deploy/01 → 05 · ĐÓNG GÓI SẴN, CHƯA APPLY)", fill: "#F4F6FA", stroke: "#C5D0DF" }
       ],
@@ -727,13 +728,13 @@
           id: "runtime", label: "Luồng Web & API", color: "#6B2737",
           nodes: ["t1_fe_app", "t1_fe_chat", "t1_fe_plan", "t1_be_gate", "t1_be_chat", "t1_be_xuat", "t1_be_core", "t1_qdrant", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo"],
           edges: ["e1_fe_gate", "e1_gate_chat", "e1_gate_xuat", "e1_chat_core", "e1_xuat_core", "e1_qd_core", "e1_core_oai", "e1_core_serp", "e1_core_met"],
-          summary: "React/Vite SPA gửi SSE tới FastAPI → qua ChanLuot & CacheTraLoi → lõi assistant/len_ke_hoach → gọi Qdrant, OpenAI gpt-6-luna, Serper & Open-Meteo."
+          summary: "React/Vite SPA gửi SSE tới FastAPI → qua RateLimitMiddleware & AnswerCache → lõi assistant.py / planning_service.py → gọi Qdrant, OpenAI gpt-6-luna, Serper & Open-Meteo."
         },
         {
           id: "ext", label: "Dịch vụ ngoài & Theo dõi", color: "#26466D",
           nodes: ["t1_be_core", "t1_be_anh", "t1_be_obs", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo", "t1_ext_nchmf", "t1_aws_04"],
           edges: ["e1_core_oai", "e1_anh_oai", "e1_core_serp", "e1_core_met", "e1_core_nchmf", "e1_obs_cw"],
-          summary: "ops/preflight.py kiểm 6 nhóm dịch vụ ngoài (timeout 4.5s/đích, 15s tổng); api/theo_doi.py tổng hợp chat_metrics không chữ người dùng."
+          summary: "ops/preflight.py & ops/live_smoke.py kiểm dịch vụ ngoài (timeout 4.5s/đích, 15s tổng); api/monitoring.py tổng hợp chat_metrics không chữ người dùng."
         },
         {
           id: "aws", label: "Triển khai AWS 01 → 05", color: "#26466D",
@@ -756,7 +757,7 @@
           ],
           safety: [
             "Luật cứng: tìm kiếm trong kho từ CLI chỉ dùng scripts/grep_kb.sh; không quét qua bộ câu kín.",
-            "Chặn path traversal và tệp ngoài danh sách trong api/routes/cong.py (_bi_chan)."
+            "Chặn path traversal và tệp ngoài danh sách trong api/routes/portal.py (_is_blocked_article_id)."
           ],
           links: ["t1_chunk", "t1_ops", "t1_be_cong"]
         },
@@ -793,7 +794,7 @@
         {
           id: "t1_qdrant", x: 816, y: 54, w: 226, h: 98, theme: "stone",
           title: "Qdrant Vector Store", sub: "hue_full_corpus_7a2_e5_small_384", meta: "Local :6335 · Docker :6333",
-          files: ["backend/ingestion/full_corpus_pipeline.py", "backend/retrieval/full_corpus.py"],
+          files: ["backend/ingestion/full_corpus_pipeline.py", "backend/retrieval/full_corpus.py", "backend/vectorstore/qdrant.py"],
           desc: "Cơ sở dữ liệu vector lưu 9.540 điểm cùng dense vector 384 chiều và payload chuẩn hoá. Ngoài tìm kiếm gần nhất, hỗ trợ cuộn lọc chính xác theo chunk_id (lay_doan) và theo bài source (doan_cua_bai cho Sổ tay chuyến đi).",
           params: [
             { k: "Cổng kết nối", v: "http://localhost:6335 (local) / http://qdrant:6333 (Docker)" },
@@ -807,9 +808,18 @@
         },
         {
           id: "t1_ops", x: 1072, y: 54, w: 210, h: 98, theme: "stone",
-          title: "Sửa kho & Bảng Lịch", sub: "cap_nhat_rieng · diem_v16", meta: "quan_v5 (467) · luu_tru_v8 (176)",
-          files: ["backend/ops/de_xuat_sua_kho.py", "backend/ops/duyet_sua_kho.py", "backend/ingestion/cap_nhat_rieng.py", "backend/config/settings.yaml"],
-          desc: "Quy trình cập nhật từng bài kho qua đề xuất → duyệt → upsert riêng lẻ không dựng lại toàn bộ. Đồng thời nạp các bảng cấu trúc cho Lên kế hoạch (điểm v16, toạ độ v11, ảnh v10 47/47 điểm, khoảng cách v1, quán v5 467 quán, lưu trú v8_homestay 176 cơ sở gồm 40 homestay, sự kiện v2).",
+          title: "Ops & Sửa kho / Bảng Lịch", sub: "ops/* · ingestion/incremental_update", meta: "quan_v5 (467) · luu_tru_v8 (176)",
+          files: [
+            "backend/ops/propose_corpus_edit.py",
+            "backend/ops/approve_corpus_edit.py",
+            "backend/ops/corpus_price_patch.py",
+            "backend/ops/preflight.py",
+            "backend/ops/live_smoke.py",
+            "backend/ingestion/incremental_update.py",
+            "backend/ingestion/verify_incremental_update.py",
+            "backend/config/settings.yaml"
+          ],
+          desc: "Quy trình cập nhật từng bài kho qua đề xuất → duyệt → upsert riêng lẻ không dựng lại toàn bộ (giữ thin CLI shims de_xuat_sua_kho.py, duyet_sua_kho.py, cap_nhat_rieng.py, kiem_cap_nhat_rieng.py cho runbook/scripts). Đồng thời nạp các bảng cấu trúc cho Lên kế hoạch (điểm v16, toạ độ v11, ảnh v10 47/47 điểm, khoảng cách v1, quán v5 467 quán, lưu trú v8_homestay 176 cơ sở gồm 40 homestay, sự kiện v2).",
           params: [
             { k: "Bảng lưu trú v8_homestay", v: "176 cơ sở (136 KS cũ + 40 homestay huetripo, 70 có ảnh)" },
             { k: "Bảng quán v5", v: "467 quán (41 kho + 4 dữ liệu mở + 422 OSM)" },
@@ -882,28 +892,28 @@
         // Band 3: Backend FastAPI (x = 358..942, y = 230..610)
         {
           id: "t1_be_gate", x: 358, y: 230, w: 584, h: 66, theme: "burgundy",
-          title: "Lớp Cửa vào, Giới hạn lượt & Trạng thái RAM", sub: "api/app.py · ChanLuot · CacheTraLoi · ConversationStore", meta: "TTL 30p · Cache 24h · 500 cuộc",
-          files: ["backend/api/app.py", "backend/api/gioi_han.py", "backend/api/cache_tra_loi.py", "backend/api/conversations.py"],
-          desc: "Tiếp nhận request từ Caddy/trình duyệt. Khi bật HUE_LUOT_MOI_NGAY / HUE_LUOT_TONG_MOI_NGAY, ChanLuot tính trọng số chi phí (chat=1, pptx_ai=3, ho_so=8, so_tay=10; tải file .pptx=30/ngày). Lưu hội thoại, lịch đang sửa và undo 1 bước trong RAM của đúng 1 tiến trình FastAPI.",
+          title: "Lớp Cửa vào, Giới hạn lượt & Trạng thái RAM", sub: "api/app.py · rate_limit · answer_cache · conversations", meta: "TTL 30p · Cache 24h · 500 cuộc · route_deps",
+          files: ["backend/api/app.py", "backend/api/rate_limit.py", "backend/api/answer_cache.py", "backend/api/conversations.py", "backend/api/route_deps.py", "backend/api/concurrency.py"],
+          desc: "Tiếp nhận request từ Caddy/trình duyệt. Khi bật HUE_LUOT_MOI_NGAY / HUE_LUOT_TONG_MOI_NGAY, RateLimitMiddleware (DailyRateLimiter) tính trọng số chi phí (chat=1, pptx_ai=3, ho_so=8, so_tay=10; tải file .pptx=30/ngày). api/route_deps.py gom các helper/Pydantic models dùng chung giữa các route (0 private cross-import). Lưu hội thoại, lịch đang sửa và undo 1 bước trong RAM của đúng 1 tiến trình FastAPI.",
           params: [
             { k: "ConversationStore", v: "TTL 1.800s (30p) · tối đa 500 cuộc · 3 lượt / ≤ 1.500 token" },
-            { k: "CacheTraLoi", v: "TTL 24h · tối đa 500 mục · khớp NFC chính xác ở lượt đầu" },
+            { k: "AnswerCache", v: "TTL 24h · tối đa 500 mục · khớp NFC chính xác ở lượt đầu" },
             { k: "Cookie", v: "conversation_id HttpOnly, SameSite=Strict, path=/api" }
           ],
           safety: [
-            "CacheTraLoi không lưu lượt có công cụ đổi theo giờ, lượt lịch, web, bão/lũ hoặc cảnh báo an toàn.",
+            "AnswerCache không lưu lượt có công cụ đổi theo giờ, lượt lịch, web, bão/lũ hoặc cảnh báo an toàn.",
             "HUE_TAT_DOCS=1 tắt /docs, /redoc, /openapi.json trên môi trường công khai."
           ],
           links: ["t1_fe_app", "t1_be_chat", "t1_be_cong", "t1_be_anh", "t1_be_xuat"]
         },
         {
           id: "t1_be_chat", x: 358, y: 314, w: 282, h: 86, theme: "burgundy",
-          title: "Route Chat & SSE Stream", sub: "api/routes/chat.py", meta: "POST /api/chat · /api/chat/stream",
-          files: ["backend/api/routes/chat.py", "backend/api/feedback.py"],
-          desc: "Xác thực ChatRequest (query 1–500 ký tự, bieu_mau, sua_chon, truong v2). Mở StreamingResponse SSE (Cache-Control: no-cache, X-Accel-Buffering: no), lấy conv_lock cho lượt biểu mẫu/sửa lịch, quản lý ngắt kết nối (anyio.CancelScope(shield=True)) và gọi luoi_cuoi_bao() trước sự kiện done.",
+          title: "Route Chat & SSE Stream", sub: "api/routes/chat.py · chat_stream · chat_metrics", meta: "POST /api/chat · /api/chat/stream",
+          files: ["backend/api/routes/chat.py", "backend/api/routes/chat_stream.py", "backend/api/routes/chat_metrics.py", "backend/api/route_deps.py", "backend/api/feedback.py"],
+          desc: "chat.py & chat_stream.py xác thực ChatRequest (query 1–500 ký tự, bieu_mau, sua_chon, truong v2). Mở StreamingResponse SSE (Cache-Control: no-cache, X-Accel-Buffering: no), lấy conv_lock cho lượt biểu mẫu/sửa lịch, quản lý ngắt kết nối (contextlib.aclosing + anyio.CancelScope(shield=True)) và gọi luoi_cuoi_bao() trước sự kiện done; chat_metrics.py ghi 44+7 trường log chuẩn.",
           params: [
             { k: "Sự kiện SSE", v: "status · delta · thay_chu · sources · web · notice · lich_* · lap_lich_nhap · clarify · sua_the · done" },
-            { k: "Feedback", v: "POST /api/feedback & /api/bao_sai nối theo turn_id ngẫu nhiên" }
+            { k: "Feedback", v: "POST /api/feedback & /api/bao_sai (api/feedback.py) nối theo turn_id ngẫu nhiên" }
           ],
           safety: [
             "Lỗi trước model trả JSON nhất quán giữa /chat và /chat/stream; ngắt giữa chừng vẫn ghi đủ metrics trong finally."
@@ -912,12 +922,12 @@
         },
         {
           id: "t1_be_cong", x: 660, y: 314, w: 282, h: 86, theme: "burgundy",
-          title: "Route Cổng, Khám phá & Thời tiết", sub: "api/routes/cong.py", meta: "GET /api/kham_pha · /tinh_nang · /cho_o",
-          files: ["backend/api/routes/cong.py", "backend/api/health.py"],
-          desc: "Nhóm endpoint chỉ đọc, 0 USD model: trả 269 bài kho cho Khám phá, dự báo thời tiết hôm nay (dùng chung cache 30 phút với công cụ chat), danh sách 76+ cờ tính năng cho UI, lịch mẫu 2 ngày (/api/lich_mau), 45+ điểm trên bản đồ (/api/ban_do) và 176 cơ sở lưu trú (/api/cho_o).",
+          title: "Route Cổng, Khám phá & Thời tiết", sub: "api/routes/portal.py · health.py", meta: "GET /api/kham_pha · /tinh_nang · /cho_o",
+          files: ["backend/api/routes/portal.py", "backend/api/health.py", "backend/core/constants.py"],
+          desc: "Nhóm endpoint chỉ đọc, 0 USD model: trả 269 bài kho cho Khám phá, dự báo thời tiết hôm nay (dùng chung cache 30 phút với công cụ chat), danh sách 76+ cờ tính năng cho UI, lịch mẫu 2 ngày (/api/lich_mau), 45+ điểm trên bản đồ (/api/ban_do, dùng chung TILE_TEMPLATE từ core/constants.py) và 176 cơ sở lưu trú (/api/cho_o).",
           params: [
-            { k: "Nạp lúc boot", v: "nap_kham_pha() giữ Markdown trong RAM sau khi kiểm hash kho" },
-            { k: "Health check", v: "GET /health kiểm trạng thái retrieval, tokenizer, generator" }
+            { k: "Nạp lúc boot", v: "load_explore_articles() giữ Markdown trong RAM sau khi kiểm hash kho" },
+            { k: "Health check", v: "GET /health (api/health.py) kiểm retrieval, tokenizer, generator" }
           ],
           safety: [
             "id bài ở /api/kham_pha/bai phải khớp nguyên chuỗi với tập bài hợp lệ; chặn '..' và tệp niêm phong."
@@ -926,8 +936,8 @@
         },
         {
           id: "t1_be_anh", x: 358, y: 418, w: 282, h: 84, theme: "burgundy",
-          title: "Route Hỏi bằng ảnh (A0)", sub: "api/routes/anh.py · llm/nhan_anh.py", meta: "POST /api/anh/ung_vien · 55 tên",
-          files: ["backend/api/routes/anh.py", "backend/llm/nhan_anh.py"],
+          title: "Route Hỏi bằng ảnh (A0)", sub: "api/routes/images.py · llm/image_recognition.py", meta: "POST /api/anh/ung_vien · 55 tên",
+          files: ["backend/api/routes/images.py", "backend/llm/image_recognition.py", "backend/api/concurrency.py"],
           desc: "Nhận raw image bytes (JPEG/PNG/WEBP), không dùng multipart để chặn CSRF qua preflight. Kiểm tra bom giải nén (max_pixels=40MP), thu nhỏ cạnh dài ≤ 1024px bằng Pillow trong thread được giới hạn bởi PerLoopSemaphore(2), rồi gọi gpt-6-luna đoán ứng viên trong 55 tên địa danh.",
           params: [
             { k: "Giới hạn đầu vào", v: "max_bytes = 10 MB · max_pixels = 40.000.000 · canh_dai = 1024px" },
@@ -940,9 +950,9 @@
         },
         {
           id: "t1_be_xuat", x: 660, y: 418, w: 282, h: 84, theme: "burgundy",
-          title: "Route Xuất, Hoàn tác, Sổ tay, Hồ sơ", sub: "xuat.py · hoan_tac.py · so_tay.py · ho_so.py", meta: ".ics · .pptx (AI/Code) · Undo · SSE",
-          files: ["backend/api/routes/xuat.py", "backend/api/routes/hoan_tac.py", "backend/api/routes/so_tay.py", "backend/api/routes/ho_so.py", "backend/api/lich_ics.py", "backend/api/lich_pptx.py"],
-          desc: "Phục vụ tải lịch .ics v2 (RFC 5545), .pptx nhanh (GET) và .pptx AI (POST, Slide Designer Agent) kiểm soát đồng bộ theo lich_rev (lệch → 409) và PerLoopSemaphore(2). Route hoan_tac khôi phục lịch trước lần sửa cuối. Route so_tay và ho_so stream các mục song song tối đa 4 mục.",
+          title: "Route Xuất, Hoàn tác, Sổ tay, Hồ sơ", sub: "export · undo · handbook · profiles", meta: ".ics · .pptx (AI/Code) · Undo · SSE",
+          files: ["backend/api/routes/export.py", "backend/api/routes/undo.py", "backend/api/routes/handbook.py", "backend/api/routes/profiles.py", "backend/api/ics_export.py", "backend/api/pptx_export.py", "backend/api/pptx_v2.py", "backend/api/pptx_canvas.py", "backend/llm/trip_handbook.py", "backend/llm/topic_profiles.py"],
+          desc: "export.py phục vụ tải lịch .ics v2 (ics_export.py, RFC 5545), .pptx nhanh (GET) và .pptx AI (POST, Slide Designer Agent) kiểm soát đồng bộ theo lich_rev (lệch → 409) và PerLoopSemaphore(2). Route undo.py khôi phục lịch trước lần sửa cuối. Route handbook.py (trip_handbook.py) và profiles.py (topic_profiles.py) stream song song tối đa 4 mục.",
           params: [
             { k: "Slide Designer", v: "3 theme · 9 layout · timeout=30s · max_retries=1" },
             { k: "Sổ tay / Hồ sơ", v: "SONG_SONG = 4 · tắt sẵn trong gói deploy (dong_goi.sh)" }
@@ -954,25 +964,52 @@
         },
         {
           id: "t1_be_core", x: 358, y: 520, w: 368, h: 90, theme: "amber",
-          title: "Lõi Trợ lý & Lập lịch (RAG + Agent)", sub: "llm/assistant.py · retrieval/full_corpus.py · len_ke_hoach.py", meta: "Song song · 8 công cụ · Hậu kiểm đa lớp",
-          files: ["backend/llm/assistant.py", "backend/retrieval/full_corpus.py", "backend/retrieval/full_corpus_context.py", "backend/llm/len_ke_hoach.py", "backend/api/hanh_trinh_chuan.py"],
-          desc: "Điều phối toàn bộ vòng đời câu hỏi và lập lịch: định tuyến song song, tìm kiếm Hybrid RRF, đóng gói 10 đoạn + thẻ nơi, vòng lặp Agent với công cụ, hậu kiểm trích dẫn & số liệu, cổng tra web, xếp khung tất định và chuẩn hoá CanonicalItinerary.",
+          title: "Lõi Trợ lý & Lập lịch (RAG + Agent)", sub: "assistant_parts/* · retrieval/* · planning_service.py", meta: "DAG sạch · 4 package mới · test_boundaries.py",
+          files: [
+            "backend/core/constants.py",
+            "backend/core/prompt_messages.py",
+            "backend/core/pptx_contract.py",
+            "backend/core/pptx_deck.py",
+            "backend/core/schema.py",
+            "backend/core/settings_loader.py",
+            "backend/retrieval/full_corpus.py",
+            "backend/retrieval/full_corpus_context.py",
+            "backend/llm/assistant.py",
+            "backend/llm/assistant_parts/flags.py",
+            "backend/llm/assistant_parts/trace.py",
+            "backend/llm/assistant_parts/retrieval_tools.py",
+            "backend/llm/assistant_parts/tools_trip.py",
+            "backend/llm/assistant_parts/tools_place.py",
+            "backend/llm/assistant_parts/rewrite.py",
+            "backend/llm/assistant_parts/postprocess.py",
+            "backend/llm/assistant_parts/web_gate.py",
+            "backend/llm/assistant_parts/planning_flow.py",
+            "backend/llm/assistant_parts/streaming.py",
+            "backend/llm/assistant_parts/streaming_parallel.py",
+            "backend/llm/planning_service.py",
+            "backend/llm/itinerary_v2/__init__.py",
+            "backend/llm/schedule_edit/__init__.py",
+            "backend/api/canonical_itinerary.py",
+            "backend/tests/test_boundaries.py"
+          ],
+          desc: "Kiến trúc tầng DAG sạch (core → retrieval → llm → api / ops): facade llm/assistant.py điều phối 11 module con trong llm/assistant_parts/, tách 3 file lớn thành 4 package rõ ranh giới (assistant_parts/ 11 module + __init__, schedule_edit/ 7 module thay cho sua_lich_v2.py, generation/ 4 module + facade generator_openai_full_corpus.py, itinerary_v2/ 5 module). Tầng đáy core/{constants,prompt_messages,pptx_contract,pptx_deck,debug_trace,schema,settings_loader,logging_setup}.py cắt sạch mọi cạnh import ngược tầng.",
           params: [
             { k: "Số lần tìm / Vòng", v: "so_lan_tim_kho = 3 · MAX_VONG_CONG_CU_TOI_DA = 6" },
-            { k: "Ngữ cảnh", v: "max_context_documents = 10 (+2 đoạn/vế khi nhiều ý)" }
+            { k: "Ngữ cảnh", v: "max_context_documents = 10 (+2 đoạn/vế khi nhiều ý)" },
+            { k: "Rào tĩnh DAG", v: "0 cạnh ngược tầng · 0 private cross-import (test_boundaries.py) · ruff C901 ≤ 15" }
           ],
           safety: [
-            "Ranh giới sạch (test_assistant_boundary.py): assistant.py không import trực tiếp SDK OpenAI hay httpx."
+            "Ranh giới sạch (test_boundaries.py + test_assistant_boundary.py): assistant không import trực tiếp SDK OpenAI hay httpx; 0 cạnh ngược từ core/retrieval/llm lên api/ops."
           ],
           links: ["t1_be_chat", "t1_be_xuat", "t1_qdrant", "t1_ops", "t1_ext_openai", "t1_ext_serper", "t1_ext_meteo", "t1_ext_nchmf"]
         },
         {
           id: "t1_be_obs", x: 744, y: 520, w: 198, h: 90, theme: "danger",
-          title: "Metrics & Sổ vết", sub: "api/theo_doi.py · so_vet.py", meta: "chat_metrics · HUE_SO_VET=false",
-          files: ["backend/api/theo_doi.py", "backend/core/so_vet.py", "backend/core/logging_setup.py"],
-          desc: "Mỗi lượt ghi 1 dòng JSON chat_metrics vào logs/application.log (chỉ số đếm, thời gian ms, token, USD, git_sha). GET /api/theo_doi yêu cầu X-Khoa-Theo-Doi ≥ 16 ký tự (hmac.compare_digest) để xem tổng hợp 14 ngày. core/so_vet.py chỉ bật local bằng HUE_SO_VET=true.",
+          title: "Metrics & Sổ vết", sub: "api/monitoring.py · core/debug_trace.py", meta: "chat_metrics · HUE_SO_VET=false",
+          files: ["backend/api/monitoring.py", "backend/core/debug_trace.py", "backend/core/logging_setup.py", "backend/api/routes/chat_metrics.py"],
+          desc: "Mỗi lượt ghi 1 dòng JSON chat_metrics vào logs/application.log (44 METRIC_FIELDS + 7 STREAM_METRIC_FIELDS: chỉ số đếm, thời gian ms, token, USD, git_sha). GET /api/theo_doi (api/monitoring.py) yêu cầu X-Khoa-Theo-Doi ≥ 16 ký tự (hmac.compare_digest) để xem tổng hợp 14 ngày. core/debug_trace.py chỉ bật local bằng HUE_SO_VET=true.",
           params: [
-            { k: "METRIC_FIELDS", v: "Khoá cứng tập trường log bởi unit test, 0 nội dung chat" },
+            { k: "METRIC_FIELDS", v: "Khoá cứng 44+7 trường log bởi test_refactor_characterization.py, 0 nội dung chat" },
             { k: "Xoay vòng log", v: "3 bản xoay vòng (application.log.1..3)" }
           ],
           safety: [
@@ -984,23 +1021,23 @@
         // Band 4: External Services (x = 996..1284, y = 230..610)
         {
           id: "t1_ext_openai", x: 996, y: 230, w: 288, h: 86, theme: "navy",
-          title: "OpenAI API (gpt-6-luna)", sub: "llm/generator_openai_full_corpus.py", meta: "Responses API · o200k_base · 45s",
-          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/slide_designer.py", "backend/llm/pricing.py"],
-          desc: "Thực thi mọi lời gọi LLM (router, trợ lý có công cụ, viết lại khi trượt kiểm, lập lịch v2, sửa lịch, lập lịch tự do, mục web, Slide Designer AI, nhận diện ảnh). Tận dụng prompt_cache_key cố định theo biến thể để tối ưu cached_tokens và giảm chi phí.",
+          title: "OpenAI API (gpt-6-luna)", sub: "generator_openai_full_corpus · generation/*", meta: "Responses API · o200k_base · 45s",
+          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/generation/schemas.py", "backend/llm/generation/telemetry.py", "backend/llm/generation/agent_factory.py", "backend/llm/slide_designer.py", "backend/llm/pricing.py", "backend/llm/openai_retry_model.py"],
+          desc: "Thực thi mọi lời gọi LLM (router, trợ lý có công cụ, viết lại khi trượt kiểm, lập lịch v2, sửa lịch, lập lịch tự do, mục web, Slide Designer AI, nhận diện ảnh) qua facade generator_openai_full_corpus.py + gói llm/generation/ (schemas, telemetry, agent_factory). Tận dụng prompt_cache_key cố định theo biến thể để tối ưu cached_tokens và giảm chi phí.",
           params: [
             { k: "Timeout", v: "Router 10s · Sinh/Agent 45s · Slide AI 30s · Ảnh 20s" },
             { k: "Reasoning effort", v: "low cho biểu mẫu/lịch v2/hồ sơ/sửa lịch/lập lịch tự do/web" },
-            { k: "Thử lại SSE", v: "Thử lại 1 lần nếu 5xx trước khi phát sự kiện đầu" }
+            { k: "Thử lại SSE", v: "Thử lại 1 lần nếu 5xx trước khi phát sự kiện đầu (openai_retry_model.py)" }
           ],
           safety: [
-            "Đặt store=False trên mọi Agent; không truyền biến môi trường khoá qua CLI."
+            "Đặt store=False trên mọi Agent; giữ 28/28 SHA-256 instructions bất biến."
           ],
           links: ["t1_be_core", "t1_be_anh"]
         },
         {
           id: "t1_ext_serper", x: 996, y: 336, w: 288, h: 82, theme: "navy",
-          title: "Serper Web Search", sub: "llm/tra_web.py · google.serper.dev", meta: "Timeout 5s · Tối đa 5 nguồn [w1..w5]",
-          files: ["backend/llm/tra_web.py"],
+          title: "Serper Web Search", sub: "llm/web_fallback.py · google.serper.dev", meta: "Timeout 5s · Tối đa 5 nguồn [w1..w5]",
+          files: ["backend/llm/web_fallback.py"],
           desc: "Chỉ mở khi kho trả câu từ chối hoàn toàn (web_chi_khi_tu_choi: true) ở tuyến tro_ly_hue. Gọi Serper đúng 1 lần không thử lại, biến chữ kết quả thành dữ liệu không tin cậy gắn mã [w1..w5] để web_agent tóm tắt và kiểm chặt trước khi gửi UI.",
           params: [
             { k: "Truy vấn", v: "Bỏ email/SĐT, cắt ≤ 120 ký tự, tự nối ' Huế'" },
@@ -1013,8 +1050,8 @@
         },
         {
           id: "t1_ext_meteo", x: 996, y: 438, w: 288, h: 80, theme: "navy",
-          title: "Open-Meteo Weather API", sub: "llm/thoi_tiet.py · open-meteo.com", meta: "16.4637, 107.5909 · Cache 30p · 3s",
-          files: ["backend/llm/thoi_tiet.py"],
+          title: "Open-Meteo Weather API", sub: "llm/weather_forecast.py · open-meteo.com", meta: "16.4637, 107.5909 · Cache 30p · 3s",
+          files: ["backend/llm/weather_forecast.py"],
           desc: "Lấy dự báo 7 ngày cho đúng 1 toạ độ trung tâm TP Huế (không gửi chữ người dùng ra ngoài). Kết quả kiểm miền giá trị hợp lệ (tmax/tmin -10..50°C, xác suất mưa 0..100%) và cache RAM 30 phút dùng chung cho Trang chủ, Lên kế hoạch và Chat.",
           params: [
             { k: "Timeout & Cache", v: "TIMEOUT_S = 3.0s · CACHE_S = 1.800s (30 phút)" },
@@ -1028,7 +1065,7 @@
         {
           id: "t1_ext_nchmf", x: 996, y: 538, w: 288, h: 72, theme: "danger",
           title: "NCHMF & Kênh Khẩn cấp 112", sub: "nchmf.gov.vn · luquetsatlo.nchmf.gov.vn", meta: "Cố định trong code · 0 gọi mạng",
-          files: ["backend/llm/thoi_tiet.py", "backend/llm/tra_web.py", "backend/ops/preflight.py"],
+          files: ["backend/llm/weather_forecast.py", "backend/llm/web_fallback.py", "backend/ops/preflight.py"],
           desc: "Địa chỉ bản tin chính thức và cổng cảnh báo lũ quét/sạt lở được gắn cố định khi câu hỏi hoặc ngữ cảnh chạm lưới bão/lũ/thiên tai, kèm số cứu nạn 112. ops/preflight.py kiểm tra khả năng kết nối tới các dịch vụ ngoài trước khi demo.",
           params: [
             { k: "Pre-flight", v: "TARGET_TIMEOUT_S = 4.5s · TOTAL_DEADLINE_S = 15.0s (6 nhóm)" }
@@ -1157,7 +1194,7 @@
           id: "kho", label: "Hỏi kho chuẩn", color: "#1E5B5A",
           nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_post", "t2_sse"],
           edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_post", "e2_post_sse"],
-          summary: "Hỏi kho chuẩn: CacheTraLoi (nếu lượt đầu trùng NFC) hoặc Router song song (_answer_core) → Hybrid RRF 10 đoạn (+ thẻ nơi nếu nhiều ý hẹp) → Agent trả lời có [n] → Hậu kiểm trích dẫn → SSE + lưu cache 24h."
+          summary: "Hỏi kho chuẩn: AnswerCache (nếu lượt đầu trùng NFC) hoặc Router song song (answer_core) → Hybrid RRF 10 đoạn (+ place_cards nếu nhiều ý hẹp) → Agent trả lời có [n] → Hậu kiểm trích dẫn → SSE + lưu cache 24h."
         },
         {
           id: "cong_cu", label: "Hỏi công cụ", color: "#9A5B13",
@@ -1175,13 +1212,13 @@
           id: "lap_lich", label: "Lập lịch tự do", color: "#6B2737",
           nodes: ["t2_recv", "t2_gate", "t2_lltd", "t2_sse"],
           edges: ["e2_recv_gate", "e2_gate_lltd", "e2_lltd_sse"],
-          summary: "Lập lịch tự do: _co_the_thu_lap_lich (0 USD, 3 rào âm) khớp → lap_lich_tu_do_agent (Structured Output reasoning='low', ~1.4s) trích tham số hoặc hỏi thiếu ngày → phát SSE lap_lich_nhap vẽ LapLichTuDoCard."
+          summary: "Lập lịch tự do: co_the_thu_lap_lich (0 USD, 3 rào âm) khớp → lap_lich_tu_do_agent (Structured Output reasoning='low', ~1.4s) trích tham số hoặc hỏi thiếu ngày → phát SSE lap_lich_nhap vẽ LapLichTuDoCard."
         },
         {
           id: "khan_cap", label: "Khẩn cấp / Bão lũ", color: "#A62B21",
           nodes: ["t2_recv", "t2_gate", "t2_route", "t2_ret", "t2_pack", "t2_agent", "t2_tools", "t2_post", "t2_sse"],
           edges: ["e2_recv_gate", "e2_gate_route", "e2_route_ret", "e2_ret_pack", "e2_pack_agent", "e2_agent_tools", "e2_tools_agent", "e2_agent_post", "e2_post_sse"],
-          summary: "Khẩn cấp / Bão lũ: Router gán emergency_by='router' hoặc lưới _luot_bao_lu khớp → chặn lập lịch tự do & chặn cổng web → thoi_tiet(bao_lu) không trả số liệu → luoi_cuoi_bao gắn CAU_BAO_LU + NCHMF + 112 vào an_toan."
+          summary: "Khẩn cấp / Bão lũ: Router gán emergency_by='router' hoặc lưới la_luot_bao_lu khớp → chặn lập lịch tự do & chặn cổng web → thoi_tiet(bao_lu) không trả số liệu → luoi_cuoi_bao gắn CAU_BAO_LU + NCHMF + 112 vào an_toan."
         }
       ],
       nodes: [
@@ -1189,12 +1226,12 @@
         {
           id: "t2_recv", x: 38, y: 56, w: 236, h: 98, theme: "burgundy",
           title: "1. Nhận câu hỏi & Cache", sub: "POST /api/chat/stream", meta: "ChatRequest · Cache 24h · 3 lượt",
-          files: ["backend/api/routes/chat.py", "backend/api/conversations.py", "backend/api/cache_tra_loi.py"],
-          desc: "Xác thực ChatRequest (query 1–500 ký tự), nạp lịch sử từ ConversationStore (tối đa 3 lượt gần nhất, ≤ 1.500 token; câu trả lời liền trước cắt 4.000 ký tự kèm nhãn 'không phải nguồn'). Nếu là lượt đầu không có lịch/nút và khớp chính xác NFC trong 24h, _tra_cache trả ngay bản lưu (0 USD, bỏ qua mọi bước LLM).",
+          files: ["backend/api/routes/chat.py", "backend/api/routes/chat_stream.py", "backend/api/route_deps.py", "backend/api/conversations.py", "backend/api/answer_cache.py"],
+          desc: "Xác thực ChatRequest (query 1–500 ký tự), nạp lịch sử từ ConversationStore (tối đa 3 lượt gần nhất, ≤ 1.500 token; câu trả lời liền trước cắt 4.000 ký tự kèm nhãn 'không phải nguồn'). Nếu là lượt đầu không có lịch/nút và khớp chính xác NFC trong 24h, AnswerCache trả ngay bản lưu (0 USD, bỏ qua mọi bước LLM).",
           params: [
-            { k: "Giới hạn đầu vào", v: "query: 1..500 ký tự · extra='forbid'" },
-            { k: "CacheTraLoi", v: "TTL 86.400s · 500 mục · khoá dau_phien_ban(kho, lời dặn, model, cờ, git_sha)" },
-            { k: "Cuộc có lịch", v: "Lấy conv_lock khi biểu mẫu hoặc sửa lịch" }
+            { k: "Giới hạn đầu vào", v: "query: 1..500 ký tự · extra='forbid' + Field(alias=...)" },
+            { k: "AnswerCache", v: "TTL 86.400s · 500 mục · khoá version_digest(kho, lời dặn, model, cờ, git_sha)" },
+            { k: "Cuộc có lịch", v: "Lấy conv_lock (needs_conversation_lock) khi biểu mẫu hoặc sửa lịch" }
           ],
           safety: [
             "Lượt có công cụ theo giờ (thời tiết, khoảng cách, ngày, lưu trú) không bao giờ được lưu cache.",
@@ -1204,12 +1241,12 @@
         },
         {
           id: "t2_gate", x: 312, y: 56, w: 256, h: 98, theme: "danger",
-          title: "2. Chặn khẩn cấp & Cổng tự do", sub: "_co_the_thu_lap_lich · _luot_bao_lu", meta: "0 USD trước model · 3 rào âm",
-          files: ["backend/llm/assistant.py", "backend/llm/lap_lich_tu_do.py", "backend/llm/thoi_tiet.py", "backend/llm/lam_thay.py"],
-          desc: "Kiểm tra nhanh 0 USD trước khi gọi bất kỳ model nào: (1) Nếu có dấu hiệu khẩn cấp/bão lũ (_luot_bao_lu, _KHAN_CAP_TU_DO) hoặc nhờ làm thay (nho_lam_thay), chặn hẳn nhánh lập lịch tự do; (2) Kiểm 3 rào âm của lập lịch tự do (chặn hỏi dữ kiện nhiều ý so_y_gpt6 >= 2, chặn ngoài Huế, chặn hỏi giá/ổn không).",
+          title: "2. Chặn khẩn cấp & Cổng tự do", sub: "co_the_thu_lap_lich · la_luot_bao_lu", meta: "0 USD trước model · 3 rào âm",
+          files: ["backend/llm/assistant_parts/planning_flow.py", "backend/llm/freeform_planning.py", "backend/llm/weather_forecast.py", "backend/llm/delegated_action_guard.py"],
+          desc: "Kiểm tra nhanh 0 USD trước khi gọi bất kỳ model nào: (1) Nếu có dấu hiệu khẩn cấp/bão lũ (la_luot_bao_lu, _KHAN_CAP_TU_DO) hoặc nhờ làm thay (delegated_action_guard), chặn hẳn nhánh lập lịch tự do; (2) Kiểm 3 rào âm của lập lịch tự do (chặn hỏi dữ kiện nhiều ý so_y_gpt6 >= 2, chặn ngoài Huế, chặn hỏi giá/ổn không).",
           params: [
             { k: "Tập lưới bão/lũ", v: "_BAO_LU_RONG + _BAO_LU_THEM (sấm, sét, nước sông dâng…)" },
-            { k: "Lưới sửa lịch", v: "Nếu cuộc đã có lịch lưu → ưu tiên _sua_song_song (trừ khi xin tạo mới)" }
+            { k: "Lưới sửa lịch", v: "Nếu cuộc đã có lịch lưu → ưu tiên sua_song_song (trừ khi xin tạo mới)" }
           ],
           safety: [
             "Chống tiêm lệnh gián tiếp: lọc ký tự vô hình Unicode và thẻ user_query trước khi đưa model."
@@ -1219,7 +1256,7 @@
         {
           id: "t2_lltd", x: 312, y: 176, w: 256, h: 80, theme: "amber",
           title: "2b. Trích Lập lịch tự do", sub: "lap_lich_tu_do_agent (low)", meta: "SSE lap_lich_nhap · p50 1.41s",
-          files: ["backend/llm/lap_lich_tu_do.py", "backend/llm/generator_openai_full_corpus.py", "frontend/src/chat.jsx"],
+          files: ["backend/llm/freeform_planning.py", "backend/llm/assistant_parts/planning_flow.py", "backend/llm/generation/schemas.py", "backend/llm/generator_openai_full_corpus.py", "frontend/src/chat.jsx"],
           desc: "Nếu cổng 0 USD cho phép, gọi 1 lần Structured Output (LapLichTuDoOutput, reasoning='low', prompt_cache_key='hue_lap_lich_tu_do_v1'). Nếu câu không phải tạo lịch (ngoai_nhanh) → rẽ về đường định tuyến thường; nếu tạo lịch → phát SSE lap_lich_nhap dựng LapLichTuDoCard (nếu thiếu ngày hỏi 1 lượt rồi ghép 0 USD ở lượt sau).",
           params: [
             { k: "Model & Cache key", v: "gpt-6-luna (low) · hue_lap_lich_tu_do_v1" },
@@ -1232,9 +1269,9 @@
         },
         {
           id: "t2_route", x: 610, y: 56, w: 300, h: 98, theme: "amber",
-          title: "3. Định tuyến + Chạy song song", sub: "_pick_route · _answer_core", meta: "4 tuyến · router 10s · song_song_tra_loi",
-          files: ["backend/llm/assistant.py", "backend/llm/generator_openai_full_corpus.py", "backend/llm/full_corpus_prompt.py"],
-          desc: "Khi song_song_tra_loi=true và lan_tim_dau='v0', chạy song song router (timeout 10s, ROUTER_INSTRUCTIONS_GPT6) cùng lúc với nhánh suy đoán tro_ly_hue (_answer_core). Nếu tuyến ra tro_ly_hue hoặc khan_cap (đặt emergency_by='router' rồi vẫn đi agent Huế), xả hàng đợi và gộp trace; tuyến khác lập tức huỷ nhánh suy đoán.",
+          title: "3. Định tuyến + Chạy song song", sub: "pick_route · answer_core", meta: "4 tuyến · router 10s · song_song_tra_loi",
+          files: ["backend/llm/assistant_parts/rewrite.py", "backend/llm/assistant_parts/streaming_parallel.py", "backend/llm/generator_openai_full_corpus.py", "backend/llm/full_corpus_prompt.py"],
+          desc: "Khi song_song_tra_loi=true và lan_tim_dau='v0', chạy song song router (timeout 10s, ROUTER_INSTRUCTIONS_GPT6) cùng lúc với nhánh suy đoán tro_ly_hue (answer_core). Nếu tuyến ra tro_ly_hue hoặc khan_cap (đặt emergency_by='router' rồi vẫn đi agent Huế), xả hàng đợi và gộp trace; tuyến khác lập tức huỷ nhánh suy đoán (bọc contextlib.aclosing + CancelScope).",
           params: [
             { k: "4 tuyến đầu ra", v: "tro_ly_hue · tro_chuyen · ngoai_pham_vi · khan_cap" },
             { k: "Tốc độ đo", v: "Chạy song song giảm chữ đầu câu về Huế -1.37s" },
@@ -1249,7 +1286,7 @@
         {
           id: "t2_tro_chuyen", x: 954, y: 56, w: 294, h: 98, theme: "burgundy",
           title: "3b. Tuyến Trò chuyện / Ngoài PV", sub: "generate_chat · OUT_OF_SCOPE", meta: "0 tìm kho · 0 tra web",
-          files: ["backend/llm/assistant.py", "backend/llm/full_corpus_prompt.py"],
+          files: ["backend/llm/assistant_parts/streaming.py", "backend/llm/assistant_parts/streaming_parallel.py", "backend/llm/full_corpus_prompt.py", "backend/core/prompt_messages.py"],
           desc: "Tuyến ngoai_pham_vi trả ngay câu từ chối cố định OUT_OF_SCOPE_ANSWER (0 gọi model thêm, không qua kiểm trích dẫn). Tuyến tro_chuyen (chào hỏi, cảm ơn) gọi start_chat_stream với CHAT_INSTRUCTIONS không ngữ cảnh kho và không mở cổng web.",
           params: [
             { k: "Outcomes", v: "fixed_outcome='out_of_scope' hoặc route='tro_chuyen'" }
@@ -1264,12 +1301,12 @@
         {
           id: "t2_ret", x: 38, y: 336, w: 278, h: 118, theme: "stone",
           title: "4. Hybrid Retrieval (RRF)", sub: "Dense e5-small + BM25 + RRF", meta: "e5-small 384d + BM25 → RRF k=60 → 10",
-          files: ["backend/retrieval/full_corpus.py", "backend/llm/assistant.py"],
+          files: ["backend/retrieval/full_corpus.py", "backend/llm/assistant_parts/retrieval_tools.py", "backend/llm/assistant_parts/rewrite.py"],
           desc: "Chuẩn hoá NFC câu hỏi (tránh lỗi NFD tụt MRR -0.204). Chạy song song tìm vector dense e5-small và chấm điểm BM25 sparse trên Qdrant/bộ nhớ, gộp hạng bằng Reciprocal Rank Fusion (k=60, pool=30), lấy top 10 đoạn (reranker=none). Với câu nhiều ý (so_y_gpt6 >= 2), tim_theo_ve tách tối đa 6 vế (bỏ vế cụt) lấy thêm 2 đoạn/vế xoay vòng.",
           params: [
             { k: "Công thức RRF", v: "sum(1 / (60 + rank)), phá hoà theo point_id tăng dần" },
             { k: "tim_theo_ve", v: "SO_DOAN_MOI_VE = 2 · TRAN_SO_VE_TIM = 6 vế (+≤12 đoạn)" },
-            { k: "Phân tích tiền xử lý", v: "_before_model kiểm nho_lam_thay, xin_danh_sach, nho_len_lich" }
+            { k: "Phân tích tiền xử lý", v: "before_model kiểm nho_lam_thay, xin_danh_sach, nho_len_lich (listing_intents, planning_redirect)" }
           ],
           safety: [
             "Nếu ngữ cảnh lần tìm đầu rỗng (packed.sources == 0), trả thẳng INSUFFICIENT_ANSWER (refusal_no_sources) và mở cổng web (nếu hợp lệ)."
@@ -1278,12 +1315,12 @@
         },
         {
           id: "t2_pack", x: 356, y: 336, w: 286, h: 118, theme: "stone",
-          title: "5. Context Packing & Thẻ nơi", sub: "FullCorpusContextBuilder · the_noi.py", meta: "10 đoạn + nguồn code + thẻ địa chỉ/giờ",
-          files: ["backend/retrieval/full_corpus_context.py", "backend/llm/the_noi.py", "backend/llm/ngay_lich.py", "backend/llm/su_kien.py", "backend/llm/khoang_cach.py"],
-          desc: "Định dạng từng đoạn thành [Nguồn n] Tiêu đề / Mục / Bằng chứng, loại trùng theo chunk_id (skip_ids). Trước lần gọi model đầu, code nối thêm nguồn tất định nếu khớp từ khoá: ngay_lich (âm-dương VN), su_kien_theo_ngay (27 sự kiện), khoang_cach_tinh_san (2 điểm bảng OSRM), lich_dang_co (lịch hiện tại) và the_noi_sau_tim (chép địa chỉ/giờ/vé từ bài gốc cho tin nhiều ý hỏi hẹp).",
+          title: "5. Context Packing & Thẻ nơi", sub: "FullCorpusContextBuilder · place_cards.py", meta: "10 đoạn + nguồn code + thẻ địa chỉ/giờ",
+          files: ["backend/retrieval/full_corpus_context.py", "backend/core/prompt_messages.py", "backend/llm/place_cards.py", "backend/llm/lunar_calendar.py", "backend/llm/events_by_date.py", "backend/llm/distances.py"],
+          desc: "Định dạng từng đoạn thành [Nguồn n] Tiêu đề / Mục / Bằng chứng (qua format_source/format_block công khai và prompt_messages.py ở tầng core), loại trùng theo chunk_id (skip_ids). Trước lần gọi model đầu, code nối thêm nguồn tất định nếu khớp từ khoá: lunar_calendar (âm-dương VN), events_by_date (27 sự kiện), distances (2 điểm bảng OSRM), nguon_lich_dang_co (lịch hiện tại) và place_cards (chép địa chỉ/giờ/vé từ bài gốc cho tin nhiều ý hỏi hẹp).",
           params: [
             { k: "Số đoạn nền", v: "max_context_documents = 10 (tắt trần 16k token, đếm thực input_tokens)" },
-            { k: "the_noi", v: "0 USD · kích hoạt khi nhieu_y && HOI_HEP (giờ, địa chỉ, vé...)" }
+            { k: "place_cards", v: "0 USD · kích hoạt khi nhieu_y && HOI_HEP (giờ, địa chỉ, vé...)" }
           ],
           safety: [
             "Lịch sử hội thoại chỉ đưa các lượt cũ; mọi nhận định bắt buộc phải trích [n] từ sổ nguồn lượt hiện tại."
@@ -1293,7 +1330,7 @@
         {
           id: "t2_agent", x: 682, y: 336, w: 288, h: 118, theme: "amber",
           title: "6. Vòng lặp Agent (gpt-6-luna)", sub: "start_tools_stream · max_turns_for", meta: "max_turns ≤ 6 · tim_kho ≤ 3 · linh_hoat",
-          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/assistant.py", "backend/llm/full_corpus_prompt.py"],
+          files: ["backend/llm/generator_openai_full_corpus.py", "backend/llm/generation/agent_factory.py", "backend/llm/generation/schemas.py", "backend/llm/generation/telemetry.py", "backend/llm/assistant_parts/streaming.py", "backend/llm/full_corpus_prompt.py"],
           desc: "Chạy Agents SDK Runner.run_streamed với parallel_tool_calls=False và timeout 45s. Chế độ cong_cong_cu='linh_hoat' giữ cố định mảng tools và prompt_cache_key theo biến thể (tăng cached_tokens lên ~76.9%). StepBudgetReminderHook chèn <nhac_vong> khi còn ≤ 2 lượt; chong_lap_cong_cu chặn gọi trùng tham số; giu_chu_toi_kiem giữ chữ chờ hậu kiểm nếu về 1 cục.",
           params: [
             { k: "Trần vòng & Tìm", v: "MAX_VONG_CONG_CU_TOI_DA = 6 · so_lan_tim_kho = 3 · het_luot_bo_cong_cu = true" },
@@ -1301,16 +1338,16 @@
             { k: "Khuôn đầu ra", v: "AnswerOutput { answer: str }" }
           ],
           safety: [
-            "Nếu chạm max_turns mà đã có bằng chứng, _cuu_max_turns gọi viết lại 1 lần tắt toàn bộ tool.",
+            "Nếu chạm max_turns mà đã có bằng chứng, cuu_max_turns gọi viết lại 1 lần tắt toàn bộ tool.",
             "Nếu model xin tim_kho sau khi đã ẩn công cụ, xin_cong_cu_da_an xử lý êm về từ chối chuẩn."
           ],
           links: ["t2_pack", "t2_tools", "t2_post"]
         },
         {
           id: "t2_tools", x: 682, y: 484, w: 566, h: 100, theme: "amber",
-          title: "6b. Bộ công cụ Agent (Code tất định gắn mã [n])", sub: "tim_kho · thoi_tiet · ngay_lich · su_kien · luu_tru · khoang_cach · so_sanh · liet_ke", meta: "Mọi kết quả công cụ đều vào so_nguon",
-          files: ["backend/llm/thoi_tiet.py", "backend/llm/ngay_lich.py", "backend/llm/su_kien.py", "backend/llm/goi_y_luu_tru.py", "backend/llm/khoang_cach.py", "backend/llm/so_sanh.py", "backend/llm/liet_ke.py", "backend/llm/gan_diem.py", "backend/llm/mua_nang.py"],
-          desc: "Model không tự tính toán hay bịa dữ liệu thời gian/địa lý mà gọi các công cụ Python tất định: tim_kho (tách vế ';' / 'và' / '+' tối đa 3 phần × 2 đoạn), thoi_tiet (Open-Meteo 7 ngày, tách chế độ bao_lu), ngay_lich (đổi dương ↔ âm VN), su_kien_theo_ngay (27 lễ hội/hoạt động), goi_y_luu_tru (176 cơ sở + 3 link OTA), khoang_cach (40 điểm OSRM), gan_diem (quán 2km kèm giờ mở cửa), so_sanh_diem_den, liet_ke_bai (mục lục 269 bài), goi_y_phuong_an_mua_nang (chặn mưa ≥ 100mm/bão). Công cụ tinh_ve_va_gio_tham_quan hiện để TẮT.",
+          title: "6b. Bộ công cụ Agent (Code tất định gắn mã [n])", sub: "tools_trip · tools_place · 9 module công cụ llm/", meta: "Mọi kết quả công cụ đều vào so_nguon",
+          files: ["backend/llm/assistant_parts/tools_trip.py", "backend/llm/assistant_parts/tools_place.py", "backend/llm/weather_forecast.py", "backend/llm/lunar_calendar.py", "backend/llm/events_by_date.py", "backend/llm/lodging_recommendations.py", "backend/llm/distances.py", "backend/llm/place_comparison.py", "backend/llm/corpus_catalog.py", "backend/llm/nearby_places.py", "backend/llm/weather_alternatives.py"],
+          desc: "Model không tự tính toán hay bịa dữ liệu thời gian/địa lý mà gọi các công cụ Python tất định qua tools_trip.py & tools_place.py: tim_kho (tách vế ';' / 'và' / '+' tối đa 3 phần × 2 đoạn), thoi_tiet (weather_forecast.py, Open-Meteo 7 ngày), ngay_lich (lunar_calendar.py), su_kien_theo_ngay (events_by_date.py, 27 sự kiện), goi_y_luu_tru (lodging_recommendations.py, 176 cơ sở + 3 link OTA), khoang_cach (distances.py, 40 điểm OSRM), gan_diem (nearby_places.py), so_sanh_diem_den (place_comparison.py), liet_ke_bai (corpus_catalog.py), goi_y_phuong_an_mua_nang (weather_alternatives.py). ticket_pricing.py hiện để TẮT.",
           params: [
             { k: "Chống lặp (5 tools)", v: "ngay_lich, liet_ke_bai, khoang_cach, gan_diem, thoi_tiet (trả lap: true)" },
             { k: "Cờ tắt", v: "tinh_ve_tham_quan: false · vong_cuoi_chi_viet: false" }
@@ -1324,9 +1361,9 @@
         // Row 3 (y = 666..910)
         {
           id: "t2_post", x: 38, y: 668, w: 394, h: 132, theme: "danger",
-          title: "7. Hậu kiểm Trích dẫn, Số liệu & An toàn", sub: "_finish_generated · check_citations · kiem_so · set_notice", meta: "Đa tầng tự phục hồi trước khi phát người dùng",
-          files: ["backend/llm/citations.py", "backend/llm/assistant.py", "backend/llm/luu_y_nguon.py"],
-          desc: "Chuỗi kiểm soát chất lượng sau khi model viết xong: (1) check_citations kiểm mọi [n] ∈ sổ nguồn, cấm câu từ chối kèm [n]; (2) _cuu_max_turns / _viet_lai_het_luot (Actionable Feedback) / _viet_lai_trich_dan_cau (sửa câu thiếu [n]); (3) kiem_so_sau_khi_viet đối chiếu mọi số thời tiết/km/phút, nếu trượt ở lượt thường gọi _go_so_la gỡ câu (nấc 1) hoặc về từ chối chuẩn (nấc 2); (4) _kiem_tra_luu_tru chặn bịa giá phòng/tình trạng còn phòng; (5) set_notice & luoi_cuoi_bao nối dòng tạm ngừng, kẹt xe, danh sách, dẫn trang và câu 112.",
+          title: "7. Hậu kiểm Trích dẫn, Số liệu & An toàn", sub: "finish_generated · check_citations · kiem_so · set_notice", meta: "Đa tầng tự phục hồi trước khi phát người dùng",
+          files: ["backend/llm/citations.py", "backend/llm/assistant_parts/postprocess.py", "backend/llm/assistant_parts/rewrite.py", "backend/llm/source_warnings.py", "backend/llm/currency_parser.py"],
+          desc: "Chuỗi kiểm soát chất lượng trong postprocess.py & rewrite.py: (1) check_citations kiểm mọi [n] ∈ sổ nguồn, cấm câu từ chối kèm [n]; (2) cuu_max_turns / viet_lai_het_luot (Actionable Feedback) / viet_lai_trich_dan_cau; (3) kiem_so_sau_khi_viet đối chiếu mọi số thời tiết/km/phút, trượt ở lượt thường gọi go_so_la gỡ câu (nấc 1) hoặc về từ chối chuẩn (nấc 2); (4) kiem_tra_luu_tru chặn bịa giá phòng/tình trạng còn phòng; (5) set_notice & luoi_cuoi_bao nối dòng tạm ngừng (source_warnings.py), kẹt xe, danh sách, dẫn trang và câu 112.",
           params: [
             { k: "kiem_trich_dan_cau", v: "cit_cau_flag giảm về 0 trên dev/safety/test; lỗi giữ nguyên bản gốc có trích dẫn" },
             { k: "Hậu kiểm lưu trú", v: "Chặn regex 'còn phòng/hết phòng' & số tiền ngoài KB" }
@@ -1338,23 +1375,23 @@
         },
         {
           id: "t2_web", x: 472, y: 668, w: 386, h: 132, theme: "navy",
-          title: "8. Cổng Tra Web (Serper + WebSection)", sub: "web_gate_open · cong_web · tra_web.py", meta: "web_chi_khi_tu_choi: true · Timeout 5s",
-          files: ["backend/llm/assistant.py", "backend/llm/tra_web.py", "backend/llm/generator_openai_full_corpus.py"],
+          title: "8. Cổng Tra Web (Serper + WebSection)", sub: "web_gate_open · cong_web · web_fallback.py", meta: "web_chi_khi_tu_choi: true · Timeout 5s",
+          files: ["backend/llm/assistant_parts/web_gate.py", "backend/llm/web_fallback.py", "backend/llm/generation/schemas.py"],
           desc: "Chỉ mở khi route=='tro_ly_hue', không khẩn cấp/lịch/nút, và toàn bộ câu trả lời là câu từ chối kho INSUFFICIENT_ANSWER (cờ web_chi_khi_tu_choi: lượt nhiều ý đã trả lời được phần nào thì KHÔNG gọi web). Dựng truy vấn sạch (bỏ SĐT/email, ≤120 ký tự + ' Huế'), gọi Serper 1 lần (5s) lấy w1..w5. Câu thiên tai trả câu cố định + NCHMF; ngược lại gọi web_agent (WebSectionOutput tách cờ suc_khoe) và chạy kiem_muc_web.",
           params: [
             { k: "kiem_muc_web", v: "Cấm URL/thẻ <a>, cấm [n] kho, bắt buộc [w n], cấm số tiền câu lưu trú, cấm số thời gian thực" },
             { k: "Ghi nhớ câu nối tiếp", v: "web_cau_noi_tiep dùng model_queries[-1] nếu câu hỏi tiếp cụt chủ ngữ" }
           ],
           safety: [
-            "Chữ web KHÔNG bao giờ vào ConversationStore hay CacheTraLoi."
+            "Chữ web KHÔNG bao giờ vào ConversationStore hay AnswerCache."
           ],
           links: ["t2_post", "t2_sse"]
         },
         {
           id: "t2_sse", x: 898, y: 668, w: 350, h: 132, theme: "burgundy",
-          title: "9. Trả SSE & Ghi chat_metrics / so_vet", sub: "StreamEvents · _remember · so_vet", meta: "0 chữ người dùng trong log production",
-          files: ["backend/api/routes/chat.py", "backend/core/so_vet.py", "backend/api/theo_doi.py"],
-          desc: "Phát tuần tự các sự kiện cuối: delta/thay_chu → sources (kèm bai_id mở trang Khám phá) → web (nếu có) → notice (tách riêng an_toan mang câu 112 lên nổi) → luu_tru (thẻ 3 link OTA) → done (kèm turn_id). Ghi lượt vào ConversationStore & CacheTraLoi (nếu thuần kho), rồi trong finally ghi 1 dòng JSON chat_metrics và (chỉ khi local bật HUE_SO_VET=true) 1 dòng vào data/debug_trace/YYYY-MM-DD.jsonl.",
+          title: "9. Trả SSE & Ghi chat_metrics / debug_trace", sub: "StreamEvents · remember_turn · debug_trace", meta: "0 chữ người dùng trong log production",
+          files: ["backend/api/routes/chat_stream.py", "backend/api/routes/chat_metrics.py", "backend/api/route_deps.py", "backend/core/debug_trace.py", "backend/api/monitoring.py"],
+          desc: "Phát tuần tự các sự kiện cuối: delta/thay_chu → sources (kèm bai_id mở trang Khám phá) → web (nếu có) → notice (tách riêng an_toan mang câu 112 lên nổi) → luu_tru (thẻ 3 link OTA) → done (kèm turn_id). Ghi lượt vào ConversationStore & AnswerCache (nếu thuần kho), rồi trong finally ghi 1 dòng JSON chat_metrics (chat_metrics.py) và (chỉ khi local bật HUE_SO_VET=true) 1 dòng vào data/debug_trace/YYYY-MM-DD.jsonl qua core/debug_trace.py.",
           params: [
             { k: "STREAM_METRIC_FIELDS", v: "outcome, status_code, refusal, tokens, *_ms, usd, llm_calls, tools, kiem_so_go, loi_kiem, web_*, git_sha..." },
             { k: "Sổ vết debug", v: "so_vet: false mặc định (chỉ bật local bằng HUE_SO_VET=true)" }
@@ -1408,7 +1445,7 @@
           id: "edit", label: "Sửa lịch & Hoàn tác", color: "#9A5B13",
           nodes: ["t3_stream", "t3_edit", "t3_undo", "t3_canon"],
           edges: ["e3_stream_edit", "e3_edit_undo", "e3_edit_stream", "e3_undo_canon", "e3_stream_canon"],
-          summary: "_sua_song_song hiểu hành động sửa bằng lời (hoặc bấm thẻ chọn sua_the) → sua_lich_v2.ap áp trên khung → cập nhật lich_rev + giữ 1 bản trước để POST /api/lich/hoan_tac khôi phục 0 USD."
+          summary: "sua_song_song hiểu hành động sửa bằng lời (hoặc bấm thẻ chọn sua_the) → schedule_edit.ap áp trên khung → cập nhật lich_rev + giữ 1 bản trước để POST /api/lich/hoan_tac khôi phục 0 USD."
         },
         {
           id: "ics_pdf", label: "Xuất .ics & PDF", color: "#26466D",
@@ -1426,7 +1463,7 @@
           id: "sotay", label: "Sổ tay chuyến đi", color: "#8D7F6A",
           nodes: ["t3_stream", "t3_sotay"],
           edges: ["e3_stream_sotay"],
-          summary: "POST /api/so_tay lấy lịch từ ConversationStore, chép địa chỉ/giờ/vé từ the_noi, stream song song tối đa 4 mục qua gpt-6-luna (tắt ở gói deploy)."
+          summary: "POST /api/so_tay lấy lịch từ ConversationStore, chép địa chỉ/giờ/vé từ place_cards.py, stream song song tối đa 4 mục qua gpt-6-luna (tắt ở gói deploy)."
         }
       ],
       nodes: [
@@ -1434,11 +1471,11 @@
         {
           id: "t3_form", x: 36, y: 110, w: 246, h: 164, theme: "teal",
           title: "Biểu mẫu LenKeHoachV2", sub: "frontend/src/LenKeHoach.jsx", meta: "len_ke_hoach_o_hien (8 trường)",
-          files: ["frontend/src/LenKeHoach.jsx", "backend/llm/hoi_lai.py", "backend/api/routes/chat.py"],
+          files: ["frontend/src/LenKeHoach.jsx", "backend/llm/clarify_form.py", "backend/api/route_deps.py", "backend/api/routes/chat.py"],
           desc: "Biểu mẫu 4 nhóm theo cấu hình /api/tinh_nang: số ngày (1–5), thành phần đoàn (người lớn, trẻ em, lớn tuổi), kiểu đi (nhẹ nhàng / cân bằng / khám phá nhiều), sở thích (tối đa SO_THICH_TOI_DA), ngày khởi hành và hạng chỗ ở (1 sao, 2–3 sao, 4–5 sao). Khi bấm gửi, gửi bieu_mau: true và bỏ qua chữ tự do bằng CAU_BIEU_MAU.",
           params: [
             { k: "Ví dụ mẫu", v: "GET /api/lich_mau (2 ngày · 2 người lớn · cân bằng · di tích · 2–3 sao)" },
-            { k: "Xác thực", v: "_kiem_truong_v2 kiểm ngày đi hợp lệ theo giờ Việt Nam (422 nếu sai)" }
+            { k: "Xác thực", v: "validate_v2_form_fields (api/route_deps.py) kiểm ngày đi hợp lệ theo giờ Việt Nam (422 nếu sai)" }
           ],
           safety: [
             "Nhãn hạng chỗ ở ghi rõ theo sao, không dùng chữ 'rẻ/đắt' và không cam kết giá phòng."
@@ -1447,8 +1484,8 @@
         },
         {
           id: "t3_free", x: 36, y: 390, w: 246, h: 176, theme: "amber",
-          title: "Câu tự do (LapLichTuDoCard)", sub: "llm/lap_lich_tu_do.py · chat.jsx", meta: "SSE lap_lich_nhap · Hỏi thiếu ngày",
-          files: ["backend/llm/lap_lich_tu_do.py", "frontend/src/chat.jsx", "backend/api/routes/chat.py"],
+          title: "Câu tự do (LapLichTuDoCard)", sub: "llm/freeform_planning.py · chat.jsx", meta: "SSE lap_lich_nhap · Hỏi thiếu ngày",
+          files: ["backend/llm/freeform_planning.py", "backend/llm/assistant_parts/planning_flow.py", "frontend/src/chat.jsx", "backend/api/routes/chat_stream.py"],
           desc: "Người dùng gõ tự nhiên trong ô chat (vd 'lên lịch đi Huế 3 ngày cho gia đình có trẻ nhỏ'). Cổng 0 USD lọc câu hỏi dữ kiện/ngoài Huế, rồi 1 lần gọi Structured Output trích tham số. Nếu thiếu so_ngay (thieu_ngay), lưu nháp 1 lượt để người dùng gõ '3 ngày' hoặc bấm chip 1–5 ngày, sau đó bấm 'Xếp lịch' để chạy đúng luồng biểu mẫu.",
           params: [
             { k: "Trạng thái nháp", v: "san_sang | thieu_ngay (chỉ giữ nháp ở RAM 1 lượt kế)" },
@@ -1463,9 +1500,9 @@
         // Column 2: Deterministic & Canonical (x = 336, w = 306)
         {
           id: "t3_xep", x: 336, y: 66, w: 306, h: 196, theme: "burgundy",
-          title: "Bộ xếp Tất định xep_v2", sub: "lich_trinh_v2 · quan_lich · luu_tru_lich", meta: "diem_v16 · quan_v5 · luu_tru_v8 (176)",
-          files: ["backend/llm/lich_trinh_v2.py", "backend/llm/quan_lich.py", "backend/llm/luu_tru_lich.py", "backend/llm/len_ke_hoach.py"],
-          desc: "Code tự xếp toàn bộ khung lịch trình theo luật cứng (giờ mở cửa, cụm địa lý, nhịp đoàn có trẻ em/người lớn tuổi, hoạt động tối nhẹ toi_nhe), ghép quán ăn từ bang_quan_lich_v5.json (467 quán; ưu tiên quán có bài kho cho bữa trưa qua quan_trua_kho_truoc), gợi ý khu ở & ≤ 5 cơ sở từ bang_luu_tru_lich_v8_homestay.json (176 cơ sở = 136 khách sạn + 40 homestay sạch + 3 link OTA) và gắn dự báo Open-Meteo + dòng 'Nếu mưa'.",
+          title: "Bộ xếp Tất định xep_v2", sub: "itinerary_v2/* · itinerary_dining · itinerary_lodging", meta: "diem_v16 · quan_v5 · luu_tru_v8 (176)",
+          files: ["backend/llm/itinerary_v2/__init__.py", "backend/llm/itinerary_v2/catalog.py", "backend/llm/itinerary_v2/planner.py", "backend/llm/itinerary_v2/validator.py", "backend/llm/itinerary_v2/presenter.py", "backend/llm/itinerary_dining.py", "backend/llm/itinerary_lodging.py", "backend/llm/planning_service.py"],
+          desc: "Code tự xếp toàn bộ khung lịch trình trong gói 5 module llm/itinerary_v2/ theo luật cứng (giờ mở cửa, cụm địa lý, nhịp đoàn có trẻ em/người lớn tuổi, hoạt động tối nhẹ toi_nhe), ghép quán ăn từ bang_quan_lich_v5.json (itinerary_dining.py, 467 quán; ưu tiên quán có bài kho cho bữa trưa qua quan_trua_kho_truoc), gợi ý khu ở & ≤ 5 cơ sở từ bang_luu_tru_lich_v8_homestay.json (itinerary_lodging.py, 176 cơ sở = 136 KS + 40 homestay + 3 link OTA) và gắn dự báo Open-Meteo + dòng 'Nếu mưa'.",
           params: [
             { k: "Bảng dữ liệu", v: "diem_v16 · toa_do_v11 · anh_v10 (47/47 điểm) · quan_v5 · luu_tru_v8" },
             { k: "Lưu ý homestay", v: "40 homestay mở lọc ở #/cho-o & goi_y_luu_tru; Lên kế hoạch giữ 136 KS" }
@@ -1477,9 +1514,9 @@
         },
         {
           id: "t3_stream", x: 336, y: 292, w: 306, h: 196, theme: "amber",
-          title: "Sinh câu tả & Lưu RAM (lich_rev)", sub: "len_ke_hoach.stream_v2 · ConversationStore", meta: "lich_khung → lich_cau → lich_xong",
-          files: ["backend/llm/len_ke_hoach.py", "backend/llm/lich_trinh_v2.py", "backend/api/routes/chat.py"],
-          desc: "Phát sự kiện lich_khung ra giao diện ngay trước khi gọi model, sau đó gọi 1 lần lich_v2_agent (gpt-6-luna, reasoning='low', prompt_cache_key='hue_lich_v2_gpt6_v1') viết câu mô tả 1–2 câu cho từng id_muc dựa trên đúng đoạn kho của điểm đó (MAX_DOAN=35). Kiểm từng câu qua lt2.kiem_cau (trượt → dùng câu dự phòng, không rút cả lịch). Xong lượt lưu khung, ngày đi, câu tả đã kiểm, lich_id và lich_rev vào ConversationStore.",
+          title: "Sinh câu tả & Lưu RAM (lich_rev)", sub: "planning_service.stream_v2 · ConversationStore", meta: "lich_khung → lich_cau → lich_xong",
+          files: ["backend/llm/planning_service.py", "backend/llm/itinerary_v2/presenter.py", "backend/api/routes/chat_stream.py", "backend/api/route_deps.py"],
+          desc: "Phát sự kiện lich_khung ra giao diện ngay trước khi gọi model, sau đó gọi 1 lần lich_v2_agent (gpt-6-luna, reasoning='low', prompt_cache_key='hue_lich_v2_gpt6_v1', bọc contextlib.aclosing khi huỷ stream) viết câu mô tả 1–2 câu cho từng id_muc dựa trên đúng đoạn kho của điểm đó (MAX_DOAN=35). Kiểm từng câu qua itinerary_v2.kiem_cau (trượt → dùng câu dự phòng, không rút cả lịch). Xong lượt lưu khung, ngày đi, câu tả đã kiểm, lich_id và lich_rev vào ConversationStore.",
           params: [
             { k: "Đầu ra model", v: "CauLichOutput { cau: [{id_muc, cau}] }" },
             { k: "Khả năng chịu lỗi", v: "Model lỗi/timeout → toàn bộ lịch vẫn hiện bằng câu dự phòng" }
@@ -1491,13 +1528,13 @@
         },
         {
           id: "t3_canon", x: 336, y: 520, w: 306, h: 256, theme: "burgundy",
-          title: "CanonicalItinerary (Bất biến)", sub: "api/hanh_trinh_chuan.py", meta: "schema v1.0 · itinerary_hash SHA-256",
-          files: ["backend/api/hanh_trinh_chuan.py"],
-          desc: "Ranh giới chuẩn hoá dùng chung cho mọi kênh xuất (.ics v2 và .pptx v2): chuyển đổi từ lịch lưu trong RAM qua lich_tu_luu() → chuan_hoa_lich(). Gỡ sạch mã trích dẫn [n] khỏi câu tả, xác thực map_url đúng tiền tố Google Maps, xác thực ảnh tự host chỉ nằm ngay dưới /anh/lich/ và /anh/khach_san/ (cấm '..'), giữ an_toan và băm SHA-256 (16 hex) phần cốt lõi làm itinerary_hash ổn định.",
+          title: "CanonicalItinerary (Bất biến)", sub: "api/canonical_itinerary.py", meta: "schema v1.0 · itinerary_hash SHA-256",
+          files: ["backend/api/canonical_itinerary.py", "backend/api/route_deps.py"],
+          desc: "Ranh giới chuẩn hoá dùng chung cho mọi kênh xuất (.ics v2 và .pptx v2): chuyển đổi từ lịch lưu trong RAM qua canonical_from_saved() → normalize_itinerary(). Gỡ sạch mã trích dẫn [n] khỏi câu tả, xác thực map_url đúng tiền tố Google Maps (core/constants.py), xác thực ảnh tự host chỉ nằm ngay dưới /anh/lich/ và /anh/khach_san/ (cấm '..'), giữ an_toan và băm SHA-256 (16 hex) phần cốt lõi làm itinerary_hash ổn định.",
           params: [
             { k: "Định danh duy nhất", v: "itinerary_hash = sha256(cot_loi)[:16]" },
             { k: "Dùng chung", v: "Làm UID ổn định cho .ics và khoá cache (hash, theme_id) cho Slide AI" },
-            { k: "Kiểm phiên bản", v: "kiem_tra_rev() so rev từ UI với lich_rev trong RAM (lệch → 409)" }
+            { k: "Kiểm phiên bản", v: "verify_itinerary_rev() (api/route_deps.py) so rev từ UI với lich_rev trong RAM (lệch → 409)" }
           ],
           safety: [
             "Tuyệt đối không chứa trường ghi công tác giả/giấy phép ảnh và không đọc thông tin từ trình duyệt."
@@ -1508,9 +1545,9 @@
         // Column 3: Edit & Undo (x = 700, w = 260)
         {
           id: "t3_edit", x: 700, y: 120, w: 260, h: 280, theme: "amber",
-          title: "Sửa lịch bằng lời & Thẻ chọn", sub: "assistant._sua_song_song · sua_lich_v2.py", meta: "15+ cờ chỉnh sửa · 0 bịa điểm",
-          files: ["backend/llm/sua_lich_v2.py", "backend/llm/len_ke_hoach.py", "backend/llm/assistant.py"],
-          desc: "Khi cuộc đã có lịch lưu, _sua_song_song chạy sua_lich_agent song song với đường hỏi đáp thường (tuyến khẩn cấp luôn thắng). Model hiểu ý xuất danh sách hành động có cấu trúc (tối đa MAX_HANH_DONG), rồi sua_lich_v2.ap() thực thi tất định: thêm/bỏ/thay điểm, dời buổi (sua_lich_doi_cho_code), đổi ngày (sua_lich_doi_cho_ngay), nới nhịp ngày dày (sua_lich_them_day), qua khu ≤ 60 phút (sua_lich_them_khu), hỏi lại nếu thiếu ngày/buổi (sua_lich_hoi_truoc), chọn hoạt động tối (toi_goi_ten, bo_toi_hoi_lai) hoặc bật thẻ chọn sua_the.",
+          title: "Sửa lịch bằng lời & Thẻ chọn", sub: "streaming_parallel.sua_song_song · schedule_edit/*", meta: "7 module con · C901 ≤ 15 · 0 bịa điểm",
+          files: ["backend/llm/schedule_edit/__init__.py", "backend/llm/schedule_edit/models.py", "backend/llm/schedule_edit/parser.py", "backend/llm/schedule_edit/planner.py", "backend/llm/schedule_edit/apply.py", "backend/llm/schedule_edit/messages.py", "backend/llm/schedule_edit/buttons.py", "backend/llm/planning_service.py", "backend/llm/assistant_parts/streaming_parallel.py"],
+          desc: "Khi cuộc đã có lịch lưu, sua_song_song chạy sua_lich_agent song song với đường hỏi đáp thường (tuyến khẩn cấp luôn thắng). Model hiểu ý xuất danh sách hành động có cấu trúc (tối đa MAX_HANH_DONG), rồi gói 7 module llm/schedule_edit/ (bỏ hẳn sua_lich_v2.py, đạt C901 ≤ 15) thực thi tất định qua schedule_edit.ap(): thêm/bỏ/thay điểm, dời buổi, đổi ngày, nới nhịp ngày dày, qua khu ≤ 60 phút, hỏi lại nếu thiếu ngày/buổi, chọn hoạt động tối hoặc bật thẻ chọn sua_the.",
           params: [
             { k: "Rào an toàn sửa", v: "loc_bo_thay chặn bỏ/thay nếu câu không neo đúng tên điểm" },
             { k: "Sửa kèm hỏi", v: "sua_lich_kem_hoi báo rõ phần câu hỏi gửi riêng, không trả lời lẫn" }
@@ -1523,8 +1560,8 @@
         {
           id: "t3_undo", x: 700, y: 456, w: 260, h: 220, theme: "burgundy",
           title: "Hoàn tác 1 bước (Undo)", sub: "POST /api/lich/hoan_tac", meta: "sua_lich_hoan_tac: true · 0 USD",
-          files: ["backend/api/routes/hoan_tac.py", "backend/api/conversations.py"],
-          desc: "Mỗi lượt sửa lịch thành công lưu kèm bản lịch trước đó (truoc) và các dòng đã sửa (dong) trong ConversationStore. Người dùng bấm nút 'Hoàn tác lần sửa này' gửi mã ma (chính là lich_rev của lịch sau khi sửa). Nếu khớp lịch hiện hành, server phục hồi ngay bản truoc mà không gọi model, sinh lại thẻ lịch bằng lich_tu_luu() và ghi chú vào lịch sử cuộc để các câu hỏi sau hiểu lịch đã quay lại.",
+          files: ["backend/api/routes/undo.py", "backend/api/conversations.py", "backend/api/route_deps.py"],
+          desc: "Mỗi lượt sửa lịch thành công lưu kèm bản lịch trước đó (truoc) và các dòng đã sửa (dong) trong ConversationStore. Người dùng bấm nút 'Hoàn tác lần sửa này' gửi mã ma (chính là lich_rev của lịch sau khi sửa) tới api/routes/undo.py. Nếu khớp lịch hiện hành, server phục hồi ngay bản truoc mà không gọi model, sinh lại thẻ lịch bằng build_saved_itinerary() và ghi chú vào lịch sử cuộc để các câu hỏi sau hiểu lịch đã quay lại.",
           params: [
             { k: "Phạm vi", v: "Đúng 1 bước gần nhất, chỉ khi lịch chưa bị sửa thêm" },
             { k: "Lệch / Hết hạn", v: "Trả 409 khong_hoan_tac_duoc, lịch hiện tại giữ nguyên" }
@@ -1539,7 +1576,7 @@
         {
           id: "t3_ics", x: 1020, y: 66, w: 260, h: 132, theme: "navy",
           title: "Xuất .ics v2 (RFC 5545)", sub: "GET /api/lich/ics?rev=...", meta: "VTIMEZONE Asia/Ho_Chi_Minh · 0 USD",
-          files: ["backend/api/lich_ics.py", "backend/api/routes/xuat.py"],
+          files: ["backend/api/ics_export.py", "backend/api/routes/export.py"],
           desc: "Xuất tệp lịch chuẩn RFC 5545 nhập trực tiếp vào Google/Apple Calendar. Có khối VTIMEZONE Asia/Ho_Chi_Minh (+0700), gấp dòng ≤ 75 byte UTF-8, tự thêm sự kiện nhận phòng (14:00–15:00 ngày 1) & trả phòng (11:00–12:00 ngày cuối) kèm disclaimer lưu trú.",
           params: [
             { k: "Điều kiện bắt buộc", v: "Phải có ngay_di (thiếu → 400 thieu_ngay_di, không tự đoán)" },
@@ -1553,10 +1590,10 @@
         {
           id: "t3_pptx_fast", x: 1020, y: 218, w: 260, h: 126, theme: "navy",
           title: "Xuất .pptx v2 Nhanh", sub: "GET /api/lich/pptx", meta: "Thuần code · p95 ~0.36s · 0 USD",
-          files: ["backend/api/lich_pptx.py", "backend/api/pptx_catalog.py", "backend/api/pptx_fit.py", "backend/api/routes/xuat.py"],
-          desc: "Dựng bộ slide 16:9 bằng python-pptx từ các bố cục tất định (3 bảng màu: Di sản trầm, Sông Hương xanh, Cố đô hiện đại; 9 layout; tự center-crop ảnh bằng Pillow, đo tràn chữ bằng pptx_fit). Có PerLoopSemaphore(2) bảo vệ RAM/CPU khi nhiều người tải cùng lúc.",
+          files: ["backend/api/pptx_export.py", "backend/api/pptx_v2.py", "backend/api/pptx_canvas.py", "backend/api/pptx_catalog.py", "backend/api/pptx_fit.py", "backend/core/pptx_contract.py", "backend/core/pptx_deck.py", "backend/api/routes/export.py"],
+          desc: "Dựng bộ slide 16:9 bằng python-pptx từ các bố cục tất định (pptx_canvas.py, pptx_v2.py, pptx_export.py dùng chung specs trong core/pptx_contract.py & core/pptx_deck.py; 3 bảng màu: Di sản trầm, Sông Hương xanh, Cố đô hiện đại; 9 layout; tự center-crop ảnh bằng Pillow, đo tràn chữ bằng pptx_fit). Có PerLoopSemaphore(2) bảo vệ RAM/CPU khi nhiều người tải cùng lúc.",
           params: [
-            { k: "Giới hạn tải (ChanLuot)", v: "30 lượt tải GET /api/lich/pptx / IP / ngày (khi bật giới hạn)" },
+            { k: "Giới hạn tải (RateLimit)", v: "30 lượt tải GET /api/lich/pptx / IP / ngày (khi bật giới hạn)" },
             { k: "Header phản hồi", v: "X-Slide-Source: code" }
           ],
           safety: [
@@ -1567,14 +1604,14 @@
         {
           id: "t3_pptx_ai", x: 1020, y: 364, w: 260, h: 136, theme: "amber",
           title: "Xuất .pptx v2 AI (Slide Designer)", sub: "POST /api/lich/pptx · slide_designer.py", meta: "gpt-6-luna (low) · ~15–20s · Cache",
-          files: ["backend/llm/slide_designer.py", "backend/api/routes/xuat.py", "backend/api/pptx_fit.py"],
-          desc: "Agent độc lập hoàn toàn với lõi RAG: nhận CanonicalItinerary → sinh SlideDeckPlan (chọn cover_hero/split, chọn layout ngày đa dạng, viết highlights & short_copy ≤ 85/115 ký tự). Chạy kiểm tràn chữ và hậu kiểm regex (cấm URL lạ, giờ lạ, giá tiền, ghi công ảnh); nếu lỗi tự sửa 1 lần (max_retries=1) hoặc fallback êm về bộ dựng code (0 USD).",
+          files: ["backend/llm/slide_designer.py", "backend/core/pptx_contract.py", "backend/core/pptx_deck.py", "backend/api/routes/export.py", "backend/api/pptx_export.py"],
+          desc: "Agent độc lập với lõi RAG và tách sạch ranh giới DAG (dùng core/pptx_contract.py, core/pptx_deck.py và callback DI to_slides_fn thay vì import api.*): nhận CanonicalItinerary → sinh SlideDeckPlan (chọn cover_hero/split, chọn layout ngày đa dạng, viết highlights & short_copy ≤ 85/115 ký tự). Chạy kiểm tràn chữ và hậu kiểm regex (cấm URL lạ, giờ lạ, giá tiền, ghi công ảnh); nếu lỗi tự sửa 1 lần (max_retries=1) hoặc fallback êm về bộ dựng code (0 USD).",
           params: [
             { k: "Cấu hình", v: "model=gpt-6-luna · low · timeout=30s · ~$0.0017/deck" },
             { k: "Trạng thái deploy", v: "dong_goi.sh ép use_llm: false (local bật true)" }
           ],
           safety: [
-            "Cache kết quả deck theo (itinerary_hash, theme_id); trọng số 3 lượt ở ChanLuot."
+            "Cache kết quả deck theo (itinerary_hash, theme_id); trọng số 3 lượt ở RateLimitMiddleware."
           ],
           links: ["t3_canon"]
         },
@@ -1593,11 +1630,11 @@
         },
         {
           id: "t3_sotay", x: 1020, y: 658, w: 260, h: 134, theme: "stone",
-          title: "Sổ tay chuyến đi (#/so-tay)", sub: "POST /api/so_tay · llm/so_tay.py", meta: "SSE song song 4 mục · Tắt ở deploy",
-          files: ["backend/api/routes/so_tay.py", "backend/llm/so_tay.py", "frontend/src/SoTay.jsx"],
-          desc: "Dựng cẩm nang chi tiết từ lịch đang lưu trong ConversationStore (kiểm rev). Code tự chép địa chỉ, giờ mở cửa, giá vé từ bảng the_noi và quán ăn từ lịch; gọi gpt-6-luna song song tối đa 4 mục một lúc (SONG_SONG=4) chỉ để viết các gạch đầu dòng 'Nên xem', 'Lưu ý', 'Đi lại' có trích nguồn từ đúng bài kho của điểm đó.",
+          title: "Sổ tay chuyến đi (#/so-tay)", sub: "POST /api/so_tay · llm/trip_handbook.py", meta: "SSE song song 4 mục · Tắt ở deploy",
+          files: ["backend/api/routes/handbook.py", "backend/llm/trip_handbook.py", "backend/llm/place_cards.py", "frontend/src/SoTay.jsx"],
+          desc: "handbook.py dựng cẩm nang chi tiết từ lịch đang lưu trong ConversationStore (kiểm rev). Code tự chép địa chỉ, giờ mở cửa, giá vé từ place_cards.py và quán ăn từ lịch; gọi gpt-6-luna song song tối đa 4 mục một lúc (SONG_SONG=4) qua trip_handbook.py chỉ để viết các gạch đầu dòng 'Nên xem', 'Lưu ý', 'Đi lại' có trích nguồn từ đúng bài kho của điểm đó.",
           params: [
-            { k: "Chi phí & Cache", v: "9–10 call/sổ tay · prompt_cache_key cố định · trọng số 10 ở ChanLuot" },
+            { k: "Chi phí & Cache", v: "9–10 call/sổ tay · prompt_cache_key cố định · trọng số 10 ở RateLimitMiddleware" },
             { k: "Gói deploy", v: "dong_goi.sh tắt sẵn so_tay: false tới khi có trần riêng" }
           ],
           safety: [
@@ -1610,7 +1647,7 @@
         { id: "e3_form_xep", from: "t3_form", to: "t3_xep", label: "bieu_mau=true", path: "M282 192 L308 192 L308 164 L336 164" },
         { id: "e3_free_xep", from: "t3_free", to: "t3_xep", label: "xác nhận chip", path: "M282 478 L314 478 L314 210 L336 210" },
         { id: "e3_xep_stream", from: "t3_xep", to: "t3_stream", label: "khung + nguồn", path: "M489 262 L489 292" },
-        { id: "e3_stream_canon", from: "t3_stream", to: "t3_canon", label: "lich_tu_luu()", path: "M489 488 L489 520" },
+        { id: "e3_stream_canon", from: "t3_stream", to: "t3_canon", label: "canonical_from_saved()", path: "M489 488 L489 520" },
 
         { id: "e3_stream_edit", from: "t3_stream", to: "t3_edit", label: "lich_luu RAM", path: "M642 350 L670 350 L670 250 L700 250" },
         { id: "e3_edit_stream", from: "t3_edit", to: "t3_stream", label: "cập nhật khung", path: "M700 315 L678 315 L678 380 L642 380", dashed: true },

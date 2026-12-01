@@ -1,4 +1,4 @@
-"""Xem sổ vết debug (core/so_vet.py) cho dễ đọc. Chỉ đọc file private data/debug_trace/<ngày>.jsonl ở máy local.
+"""Xem sổ vết debug (core/debug_trace.py) cho dễ đọc. Chỉ đọc file private data/debug_trace/<ngày>.jsonl ở máy local.
   uv run python scripts/xem_so_vet.py                 # 3 lượt cuối của hôm nay
   uv run python scripts/xem_so_vet.py -n 10 --ngay 2026-11-15
   uv run python scripts/xem_so_vet.py --ma <turn_id>  # một lượt theo mã (turn_id trong chat_metrics)

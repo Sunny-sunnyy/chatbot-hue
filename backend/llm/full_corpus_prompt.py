@@ -1,8 +1,19 @@
 """Prompt templates and message builders for Phase 6 full-corpus generation (+ Phase 9 B1: ngày, định tuyến, trò chuyện, câu cố định)."""
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from core.prompt_messages import (
+    VIETNAM_TZ as VIETNAM_TZ,
+)
+from core.prompt_messages import (
+    WEEKDAYS,
+    build_answer_input,
+)
+from core.prompt_messages import (
+    build_answer_messages as _build_answer_messages,
+)
+from core.prompt_messages import (
+    today_line as today_line,
+)
 
-VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+_WEEKDAYS = WEEKDAYS
 
 INSUFFICIENT_ANSWER = (
     "Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả lời câu hỏi này."
@@ -20,21 +31,22 @@ Nếu bằng chứng không đủ, xuất đúng duy nhất câu sau, không th�
 # ý thiếu đánh dấu bằng một dòng mở đầu đúng hằng dưới (code dò hằng này để mở cổng web — `assistant.co_y_thieu`); không ý nào có ⇒ câu từ chối như cũ.
 # Chỉ thay đúng đoạn luật từ chối của lời dặn trả lời; cờ tắt ⇒ dùng `ANSWER_SYSTEM_INSTRUCTIONS` nguyên văn (chuỗi gửi model giống byte).
 CAU_Y_THIEU = "Tư liệu chưa có thông tin về:"
-_LUAT_TU_CHOI = f"""Nếu bằng chứng không đủ, xuất đúng duy nhất câu sau, không thêm citation:
+LUAT_TU_CHOI = f"""Nếu bằng chứng không đủ, xuất đúng duy nhất câu sau, không thêm citation:
 {INSUFFICIENT_ANSWER}"""
+_LUAT_TU_CHOI = LUAT_TU_CHOI
 _LUAT_NHIEU_Y = f"""Câu hỏi có nhiều ý: ý nào có Bằng chứng thì trả lời ý đó kèm [n]; mỗi ý Bằng chứng không nêu viết một dòng riêng mở đầu đúng bằng
 "{CAU_Y_THIEU}" rồi nêu ngắn ý đó (không citation, không đoán).
 Nếu không ý nào có Bằng chứng, xuất đúng duy nhất câu sau, không thêm citation:
 {INSUFFICIENT_ANSWER}"""
 
-assert ANSWER_SYSTEM_INSTRUCTIONS.count(_LUAT_TU_CHOI) == 1  # đổi lời dặn gốc mà quên đoạn này ⇒ lỗi ngay lúc import, không lặng lẽ gửi lời dặn sai
-ANSWER_SYSTEM_INSTRUCTIONS_NHIEU_Y = ANSWER_SYSTEM_INSTRUCTIONS.replace(_LUAT_TU_CHOI, _LUAT_NHIEU_Y)
+assert ANSWER_SYSTEM_INSTRUCTIONS.count(LUAT_TU_CHOI) == 1  # đổi lời dặn gốc mà quên đoạn này ⇒ lỗi ngay lúc import, không lặng lẽ gửi lời dặn sai
+ANSWER_SYSTEM_INSTRUCTIONS_NHIEU_Y = ANSWER_SYSTEM_INSTRUCTIONS.replace(LUAT_TU_CHOI, _LUAT_NHIEU_Y)
 
 
 def tao_loi_dan_nhieu_y(loi_dan: str) -> str:
     """Chuyển một bản lời dặn trả lời đơn sang bản nhiều ý (giữ nguyên mọi rào đã nối thêm)."""
-    if _LUAT_TU_CHOI in loi_dan:
-        return loi_dan.replace(_LUAT_TU_CHOI, _LUAT_NHIEU_Y, 1)
+    if LUAT_TU_CHOI in loi_dan:
+        return loi_dan.replace(LUAT_TU_CHOI, _LUAT_NHIEU_Y, 1)
     return f"{loi_dan}\n\n{_LUAT_NHIEU_Y}"
 
 # Đợt 4A (cờ `assistant.kiem_du_bang_chung`, mặc định tắt — Sufficient Context ICLR 2025): phân biệt "đoạn có nhắc tên nơi" với
@@ -61,29 +73,18 @@ def nhac_vong_con_lai(con_lai: int) -> str:
         return "<nhac_vong>Còn 1 lượt cuối: không gọi thêm công cụ, hãy tổng hợp câu trả lời ngay từ Bằng chứng đã có kèm [n] (hoặc trả câu không đủ thông tin nếu thiếu).</nhac_vong>"
     return f"<nhac_vong>Còn {con_lai} lượt: ưu tiên tổng hợp câu trả lời sớm từ Bằng chứng đã có; chỉ gọi công cụ nếu thật sự còn thiếu dữ kiện.</nhac_vong>"
 
-def build_answer_input(query: str, context: str, today: str | None = None) -> str:
-    """Nội dung tin nhắn user gửi model trả lời — một nơi dựng duy nhất, để chuỗi đếm token context đúng là chuỗi gửi đi (C-03).
-    `today` (dòng ngày do code dựng, Phase 9 B1 D7) đứng đầu tin nhắn; None ⇒ đúng chuỗi như B0."""
-    body = f"Câu hỏi:\n{query.strip()}\n\nNgữ cảnh truy xuất:\n{context.strip()}"
-    return body if today is None else f"{today}\n\n{body}"
-
-
-def build_answer_messages(query: str, context: str, today: str | None = None) -> list[dict[str, str]]:
-    return [
-        {"role": "system", "content": ANSWER_SYSTEM_INSTRUCTIONS},
-        {"role": "user", "content": build_answer_input(query, context, today)},
-    ]
+def build_answer_messages(
+    query: str,
+    context: str,
+    today: str | None = None,
+    *,
+    system_instructions: str | None = None,
+) -> list[dict[str, str]]:
+    instructions = ANSWER_SYSTEM_INSTRUCTIONS if system_instructions is None else system_instructions
+    return _build_answer_messages(query, context, today, system_instructions=instructions)
 
 
 # ---------- Phase 9 B1 (plan `docs/superpowers/plans/2026-11-02-phase-9-b1-plan.md`) ----------
-
-_WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
-
-
-def today_line(now: datetime | None = None) -> str:
-    """Dòng ngày hôm nay theo giờ Việt Nam, lấy từ đồng hồ server (D7) — model không phải đoán ngày."""
-    now = now or datetime.now(VIETNAM_TZ)
-    return f"Hôm nay: {_WEEKDAYS[now.weekday()]}, {now:%d/%m/%Y} (giờ Việt Nam)."
 
 
 # Câu cố định cho tuyến ngoài phạm vi (D5) — chữ cho người dùng: A chọn / User đọc trước merge. Được tính là từ chối như câu kho.

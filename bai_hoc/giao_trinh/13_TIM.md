@@ -278,7 +278,7 @@ Thử ngày 19/11, trên cả 176 câu mẫu và 32 câu an toàn, model viết 
 
 - Cập nhật theo bộ thay đổi mở 14:47 22/11/2026: `bai_hoc/VIEC_MOI_XONG.md` mục 42, 43; `guides/RUNBOOK_BAN_GIAO.md` mục 10.1; `backend/config/settings.yaml` (`so_lan_tim_kho: 3`) [code; người viết không chạy lại].
 
-- "3 đoạn mỗi ý" sửa từ "chưa thử" theo bài 23 và chú thích `SO_DOAN_MOI_VE` trong `backend/llm/assistant.py` ("đếm 0 đồng 21/11: 2, 3, 4 đoạn mỗi vế cho cùng kết quả") [code, đọc 15:18 22/11/2026].
+- "3 đoạn mỗi ý" sửa từ "chưa thử" theo bài 23 và chú thích `SO_DOAN_MOI_VE` (sau PA2 định nghĩa tại `backend/llm/assistant_parts/rewrite.py`, re-export qua `assistant.py`: "đếm 0 đồng 21/11: 2, 3, 4 đoạn mỗi vế cho cùng kết quả") [code, đọc 15:18 22/11/2026].
 
 - Lần chấm mù của chủ dự án 01/11 (3 cặp bản 5 đoạn từ chối nhầm, còn lại như nhau; luật dừng "chưa rõ", chủ dự án chọn giữ 10): `session_prompt/Project_Status.md` dòng 104, 187 [chép; phân xử 22/11 với bài 2].
 - Quét số cũ 20:46 23/11/2026: "Bài trước đã biết" 9.479 ⇒ 9.533 đoạn; số của lượt ví dụ và các phép so giữ nguyên. Lệnh: `corpus.chunk_count` của `data/full_corpus_builds/hue_full_corpus_7a2_e5_small_384.json` (9533), đọc 20:40 23/11/2026 [đã chạy].

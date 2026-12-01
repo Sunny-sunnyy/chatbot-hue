@@ -2,9 +2,9 @@
 
 Tách biệt 100% khỏi RAG Agent:
 - Không import `llm.assistant`, không tool tìm kho, không web, không OAuth token.
-- Nhận `CanonicalItinerary` + manifest ảnh tự host -> trả `SlideDeckPlan` qua Structured Outputs (`AsyncOpenAI.responses.parse`).
+- Nhận `CanonicalItinerary` + manifest ảnh tự host -> trả `SlideDeckPlan` via Structured Outputs.
 - Ghi đủ `input_tokens`, `cached_tokens`, `output_tokens`, `usd` bằng `llm.pricing.cost_usd`.
-- Hậu kiểm nghiêm ngặt + vòng tự kiểm tràn chữ (`max_retries=2`) + fallback êm về bộ dựng thuần code `trang_lich_v2` (`0 USD`).
+- Hậu kiểm nghiêm ngặt + vòng tự kiểm tràn chữ (`max_retries=2`) + fallback về `trang_lich_v2` (`0 USD`).
 """
 import asyncio
 import json
@@ -15,16 +15,22 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-logger = logging.getLogger("slide_designer")
-
+from core.pptx_contract import (
+    ALLOWED_LAYOUTS_BY_KIND,
+    ALLOWED_THEMES,
+    chon_theme_mac_dinh,
+    kiem_tra_tran_chu,
+)
+from core.pptx_deck import plan_sang_cac_trang, trang_lich_v2
 from openai import AsyncOpenAI
+
+# isort: split
 from openai import OpenAIError
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.hanh_trinh_chuan import MAP_PREFIX
-from api.pptx_catalog import ALLOWED_LAYOUTS_BY_KIND, ALLOWED_THEMES, chon_theme_mac_dinh
-from api.pptx_fit import kiem_tra_tran_chu
 from llm.pricing import cost_usd
+
+logger = logging.getLogger("slide_designer")
 
 _URL_LA = re.compile(r"https?://|www\.|\.(?:vn|com|net|org|io|gov)(?:/|\b)", re.IGNORECASE)
 _MA_NGUON = re.compile(r"\s*\[(?:Nguồn\s*)?\d+\]")
@@ -32,28 +38,35 @@ _GIO_LA = re.compile(r"(?<!\d)\d{1,2}\s*[:hg]\s*\d{2}(?!\d)")
 _GIA_TIEN = re.compile(r"\d[\d.,]*\s*(?:đồng|vnd|vnđ|usd|\$|triệu)\b", re.IGNORECASE)
 _GHI_CONG_ANH = re.compile(r"(?:CC\s*BY|wikimedia|tác giả|giấy phép)", re.IGNORECASE)
 
-SLIDE_DESIGNER_INSTRUCTIONS = """
-Bạn là nhà thiết kế slide trình chiếu cho lịch trình du lịch Huế. Chỉ trả JSON đúng khuôn `SlideDeckPlan`.
-Đầu vào là `CanonicalItinerary` đã chuẩn hoá từ kho tư liệu: mọi tên điểm, giờ, bản đồ, ảnh, ghi chú là DỮ LIỆU CỐ ĐỊNH.
-
-Quy tắc bắt buộc:
-1. Chọn `theme_id` phù hợp phong cách đoàn:
-   - `di_san_tram`: lịch thiên về di tích, lịch sử, cung đình.
-   - `song_huong_xanh`: lịch thiên nhiên, đi nhẹ nhàng, đoàn có trẻ em hoặc người lớn tuổi.
-   - `co_do_hien_dai`: lịch ẩm thực, chụp ảnh, khám phá nhiều.
-2. Chọn `cover_layout` (`cover_hero` hoặc `cover_split`) và `layout_id` cho từng ngày:
-   - `day_photo_feature`: ngày ít điểm (1-2 điểm) có ảnh nổi bật.
-   - `day_cards_2col`: ngày 2 hoặc 4 điểm có ảnh.
-   - `day_timeline`: ngày 3-4 điểm cân đối.
-   - `day_compact_grid`: ngày dày 5-6 điểm trở lên.
-   Cố gắng đa dạng `layout_id` khi lịch có >= 2 ngày khác nhau.
-3. Với mỗi mục trong `days`: giữ nguyên đúng `id_muc` từ đầu vào, không bỏ sót và không tự thêm `id_muc` mới.
-4. `short_copy`: rút gọn câu mô tả của chính mục đó cho gọn khung slide ngay từ lần đầu: `<= 85` ký tự với `day_cards_2col` / `day_compact_grid`, `<= 115` ký tự với các layout khác (không mã [n]).
-   TUYỆT ĐỐI KHÔNG tự bịa địa điểm, KHÔNG đổi/bịa giờ mở cửa hay giờ đi, KHÔNG nêu giá vé/giá phòng, KHÔNG chèn URL/link hay ghi công tác giả ảnh.
-5. `hero_image_id` và `secondary_image_ids` chỉ chọn từ `anh_manifest.diem` có trong đầu vào.
-6. Nếu đầu vào có `o_dau`, luôn đặt `include_lodging: true` và `lodging_indices` chỉ dùng chỉ số hợp lệ (0..N-1) của `o_dau.co_so`.
-7. Nếu nhận danh sách `overflow_errors`, rút gọn đúng các `slot_id`/`id_muc` bị tràn hoặc đổi ngày sang `day_compact_grid`.
-""".strip()
+SLIDE_DESIGNER_INSTRUCTIONS = (
+    "Bạn là nhà thiết kế slide trình chiếu cho lịch trình du lịch Huế. "
+    "Chỉ trả JSON đúng khuôn `SlideDeckPlan`.\n"
+    "Đầu vào là `CanonicalItinerary` đã chuẩn hoá từ kho tư liệu: "
+    "mọi tên điểm, giờ, bản đồ, ảnh, ghi chú là DỮ LIỆU CỐ ĐỊNH.\n\n"
+    "Quy tắc bắt buộc:\n"
+    "1. Chọn `theme_id` phù hợp phong cách đoàn:\n"
+    "   - `di_san_tram`: lịch thiên về di tích, lịch sử, cung đình.\n"
+    "   - `song_huong_xanh`: lịch thiên nhiên, đi nhẹ nhàng, đoàn có trẻ em hoặc người lớn tuổi.\n"
+    "   - `co_do_hien_dai`: lịch ẩm thực, chụp ảnh, khám phá nhiều.\n"
+    "2. Chọn `cover_layout` (`cover_hero` hoặc `cover_split`) và `layout_id` cho từng ngày:\n"
+    "   - `day_photo_feature`: ngày ít điểm (1-2 điểm) có ảnh nổi bật.\n"
+    "   - `day_cards_2col`: ngày 2 hoặc 4 điểm có ảnh.\n"
+    "   - `day_timeline`: ngày 3-4 điểm cân đối.\n"
+    "   - `day_compact_grid`: ngày dày 5-6 điểm trở lên.\n"
+    "   Cố gắng đa dạng `layout_id` khi lịch có >= 2 ngày khác nhau.\n"
+    "3. Với mỗi mục trong `days`: giữ nguyên đúng `id_muc` từ đầu vào, "
+    "không bỏ sót và không tự thêm `id_muc` mới.\n"
+    "4. `short_copy`: rút gọn câu mô tả của chính mục đó cho gọn khung slide ngay từ lần đầu: "
+    "`<= 85` ký tự với `day_cards_2col` / `day_compact_grid`, "
+    "`<= 115` ký tự với các layout khác (không mã [n]).\n"
+    "   TUYỆT ĐỐI KHÔNG tự bịa địa điểm, KHÔNG đổi/bịa giờ mở cửa hay giờ đi, "
+    "KHÔNG nêu giá vé/giá phòng, KHÔNG chèn URL/link hay ghi công tác giả ảnh.\n"
+    "5. `hero_image_id` và `secondary_image_ids` chỉ chọn từ `anh_manifest.diem` có trong đầu vào.\n"
+    "6. Nếu đầu vào có `o_dau`, luôn đặt `include_lodging: true` và `lodging_indices` "
+    "chỉ dùng chỉ số hợp lệ (0..N-1) của `o_dau.co_so`.\n"
+    "7. Nếu nhận danh sách `overflow_errors`, rút gọn đúng các `slot_id`/`id_muc` bị tràn "
+    "hoặc đổi ngày sang `day_compact_grid`."
+)
 
 
 class OverviewDayItem(BaseModel):
@@ -129,19 +142,11 @@ def _chua_url_hoac_tu_cam(text: str | None, gio_cho_phep: set[str]) -> str | Non
     return None
 
 
-def hau_kiem_slide_deck(plan: SlideDeckPlan, canonical: dict) -> list[str]:
-    """Hậu kiểm chặt `SlideDeckPlan` so với `CanonicalItinerary`. Trả danh sách mã lỗi (rỗng = đạt)."""
-    loi: list[str] = []
-    if plan.theme_id not in ALLOWED_THEMES:
-        loi.append("theme_khong_hop_le")
-    if plan.cover_layout not in ALLOWED_LAYOUTS_BY_KIND["cover"]:
-        loi.append("cover_layout_khong_hop_le")
-
+def _collect_canonical_index(canonical: dict) -> tuple[dict[str, dict], dict[str, int], set[int], set[str]]:
     muc_theo_id: dict[str, dict] = {}
     ngay_cua_muc: dict[str, int] = {}
     ngay_hop_le: set[int] = set()
     gio_cho_phep: set[str] = set()
-    ten_cho_phep: set[str] = set()
     for ng in canonical.get("ngay") or []:
         ng_so = ng.get("ngay")
         if ng_so is not None:
@@ -152,27 +157,21 @@ def hau_kiem_slide_deck(plan: SlideDeckPlan, canonical: dict) -> list[str]:
             muc_theo_id[m["id_muc"]] = m
             if ng_so is not None:
                 ngay_cua_muc[m["id_muc"]] = int(ng_so)
-            if m.get("ten"):
-                ten_cho_phep.add(str(m["ten"]))
             for src_gio in (m.get("gio"), m.get("cau"), m.get("ghi_chu")):
                 if src_gio:
                     for g in _GIO_LA.findall(str(src_gio)):
                         gio_cho_phep.add(re.sub(r"\s+", "", g.lower()))
+    return muc_theo_id, ngay_cua_muc, ngay_hop_le, gio_cho_phep
 
-    manifest_diem = (canonical.get("anh_manifest") or {}).get("diem") or {}
-    if plan.hero_image_id is not None and plan.hero_image_id not in manifest_diem:
-        loi.append(f"hero_image_la:{plan.hero_image_id}")
-    for sid in plan.secondary_image_ids:
-        if sid not in manifest_diem:
-            loi.append(f"secondary_image_la:{sid}")
 
-    for ov in plan.overview_summaries:
-        if ngay_hop_le and ov.ngay not in ngay_hop_le:
-            loi.append(f"overview_ngay_la:{ov.ngay}")
-        err = _chua_url_hoac_tu_cam(ov.summary, gio_cho_phep)
-        if err:
-            loi.append(f"overview_{ov.ngay}_{err}")
-
+def _validate_days_plan(
+    plan: SlideDeckPlan,
+    muc_theo_id: dict[str, dict],
+    ngay_cua_muc: dict[str, int],
+    ngay_hop_le: set[int],
+    gio_cho_phep: set[str],
+    loi: list[str],
+) -> None:
     seen_muc: list[str] = []
     seen_days: set[int] = set()
     for d in plan.days:
@@ -194,27 +193,51 @@ def hau_kiem_slide_deck(plan: SlideDeckPlan, canonical: dict) -> list[str]:
             if it.id_muc in ngay_cua_muc and d.day_number != ngay_cua_muc[it.id_muc]:
                 loi.append(f"lech_ngay_muc:{it.id_muc}:{d.day_number}!={ngay_cua_muc[it.id_muc]}")
             seen_muc.append(it.id_muc)
-            # Không cho phép đổi tên sang địa danh bịa (nếu có title_override phải trùng tên gốc hoặc tên rút gọn từ tên gốc)
+            # Không cho phép đổi tên sang địa danh bịa
             if it.title_override and it.title_override.strip() != muc_theo_id[it.id_muc]["ten"]:
                 loi.append(f"doi_ten_muc:{it.id_muc}")
             err = _chua_url_hoac_tu_cam(it.short_copy, gio_cho_phep)
             if err:
                 loi.append(f"{it.id_muc}_{err}")
-
     if set(seen_muc) != set(muc_theo_id) or len(seen_muc) != len(muc_theo_id):
         loi.append("lech_danh_sach_id_muc")
+
+
+def hau_kiem_slide_deck(plan: SlideDeckPlan, canonical: dict) -> list[str]:
+    """Hậu kiểm chặt `SlideDeckPlan` so với `CanonicalItinerary`. Trả danh sách mã lỗi (rỗng = đạt)."""
+    loi: list[str] = []
+    if plan.theme_id not in ALLOWED_THEMES:
+        loi.append("theme_khong_hop_le")
+    if plan.cover_layout not in ALLOWED_LAYOUTS_BY_KIND["cover"]:
+        loi.append("cover_layout_khong_hop_le")
+
+    muc_theo_id, ngay_cua_muc, ngay_hop_le, gio_cho_phep = _collect_canonical_index(canonical)
+
+    manifest_diem = (canonical.get("anh_manifest") or {}).get("diem") or {}
+    if plan.hero_image_id is not None and plan.hero_image_id not in manifest_diem:
+        loi.append(f"hero_image_la:{plan.hero_image_id}")
+    for sid in plan.secondary_image_ids:
+        if sid not in manifest_diem:
+            loi.append(f"secondary_image_la:{sid}")
+
+    for ov in plan.overview_summaries:
+        if ngay_hop_le and ov.ngay not in ngay_hop_le:
+            loi.append(f"overview_ngay_la:{ov.ngay}")
+        err = _chua_url_hoac_tu_cam(ov.summary, gio_cho_phep)
+        if err:
+            loi.append(f"overview_{ov.ngay}_{err}")
+
+    _validate_days_plan(plan, muc_theo_id, ngay_cua_muc, ngay_hop_le, gio_cho_phep, loi)
 
     for txt in (plan.deck_title, plan.deck_subtitle, plan.lodging_header, plan.notes_header, *plan.highlights):
         err = _chua_url_hoac_tu_cam(txt, gio_cho_phep)
         if err:
             loi.append(f"deck_{err}")
 
-    o_dau = canonical.get("o_dau")
-    max_ks = len((o_dau or {}).get("co_so") or [])
+    max_ks = len(((canonical.get("o_dau") or {}).get("co_so")) or [])
     for idx in plan.lodging_indices:
         if idx < 0 or idx >= max_ks:
             loi.append(f"lodging_index_la:{idx}")
-
     return loi
 
 
@@ -294,6 +317,52 @@ def _build_prompt(canonical: dict, theme_hint: str | None, overflow_errors: list
     return json.dumps(payload, ensure_ascii=False)
 
 
+def _log_design_result(res: SlideDesignResult) -> SlideDesignResult:
+    layouts = list(
+        dict.fromkeys(s.get("layout_id", "") for s in (res.deck_plan or {}).get("slides", []) if s.get("layout_id"))
+    )
+    logger.info(
+        "slide_designer %s",
+        json.dumps(
+            {
+                "slide_designer": True,
+                "used_llm": res.used_llm,
+                "fallback_reason": res.fallback_reason,
+                "usd": res.usd,
+                "input_tokens": res.input_tokens,
+                "cached_tokens": res.cached_tokens,
+                "output_tokens": res.output_tokens,
+                "retries": res.retries,
+                "layouts": layouts,
+            },
+            ensure_ascii=False,
+        ),
+    )
+    return res
+
+
+def _extract_slide_plan(resp: Any) -> SlideDeckPlan | None:
+    parsed = getattr(resp, "output_parsed", None)
+    if parsed is not None:
+        return parsed if isinstance(parsed, SlideDeckPlan) else None
+    raw_txt = getattr(resp, "output_text", None)
+    if not raw_txt:
+        return None
+    try:
+        return SlideDeckPlan.model_validate_json(raw_txt)
+    except Exception:
+        return None
+
+
+def _resolve_openai_client(client: AsyncOpenAI | None, timeout_s: float) -> tuple[AsyncOpenAI | None, bool]:
+    if client is not None:
+        return client, False
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return None, False
+    return AsyncOpenAI(api_key=api_key, timeout=timeout_s, max_retries=0), True
+
+
 async def thiet_ke_slide(
     canonical: dict,
     *,
@@ -301,10 +370,12 @@ async def thiet_ke_slide(
     cfg: dict | None = None,
     client: AsyncOpenAI | None = None,
     use_llm: bool = True,
+    plan_to_slides_fn=None,
+    fallback_deck_fn=None,
 ) -> SlideDesignResult:
-    """Thiết kế `SlideDeckPlan` qua LLM có vòng tự kiểm tràn chữ, fallback êm về code thuần nếu lỗi/tắt LLM."""
-    from api.lich_pptx import plan_sang_cac_trang, trang_lich_v2
-
+    """Thiết kế `SlideDeckPlan` qua LLM có vòng tự kiểm tràn chữ, fallback về code thuần nếu lỗi/tắt LLM."""
+    to_slides = plan_to_slides_fn or plan_sang_cac_trang
+    fallback_builder = fallback_deck_fn or trang_lich_v2
     cfg = dict(cfg or {})
     model = str(cfg.get("model") or "gpt-6-luna")
     max_retries = max(0, int(cfg.get("max_retries", 1)))
@@ -313,34 +384,10 @@ async def thiet_ke_slide(
     fallback_code_only = bool(cfg.get("fallback_code_only", True))
     theme_mac_dinh = theme_id if theme_id in ALLOWED_THEMES else chon_theme_mac_dinh(canonical.get("tham_so"))
 
-    def _log_result(res: SlideDesignResult) -> SlideDesignResult:
-        layouts = list(
-            dict.fromkeys(s.get("layout_id", "") for s in (res.deck_plan or {}).get("slides", []) if s.get("layout_id"))
-        )
-        logger.info(
-            "slide_designer %s",
-            json.dumps(
-                {
-                    "slide_designer": True,
-                    "used_llm": res.used_llm,
-                    "fallback_reason": res.fallback_reason,
-                    "usd": res.usd,
-                    "input_tokens": res.input_tokens,
-                    "cached_tokens": res.cached_tokens,
-                    "output_tokens": res.output_tokens,
-                    "retries": res.retries,
-                    "layouts": layouts,
-                },
-                ensure_ascii=False,
-            ),
-        )
-        return res
-
     def fallback(reason: str, calls: list[dict], retries: int, errs: list[dict]) -> SlideDesignResult:
-        deck_code = trang_lich_v2(canonical, theme_id=theme_mac_dinh)
-        return _log_result(
+        return _log_design_result(
             SlideDesignResult(
-                deck_plan=deck_code,
+                deck_plan=fallback_builder(canonical, theme_id=theme_mac_dinh),
                 used_llm=False,
                 fallback_reason=reason,
                 llm_calls=calls,
@@ -356,15 +403,11 @@ async def thiet_ke_slide(
     if not use_llm:
         return fallback("code_only_mode", [], 0, [])
 
-    owned_client = False
+    client, owned_client = _resolve_openai_client(client, timeout_s)
     if client is None:
-        api_key = os.getenv("OPENAI_API_KEY", "").strip()
-        if not api_key:
-            if fallback_code_only:
-                return fallback("missing_api_key", [], 0, [])
-            raise RuntimeError("OPENAI_API_KEY is missing for Slide Designer")
-        client = AsyncOpenAI(api_key=api_key, timeout=timeout_s, max_retries=0)
-        owned_client = True
+        if fallback_code_only:
+            return fallback("missing_api_key", [], 0, [])
+        raise RuntimeError("OPENAI_API_KEY is missing for Slide Designer")
 
     base_prompt = _build_prompt(canonical, theme_mac_dinh, None)
     calls: list[dict] = []
@@ -391,46 +434,31 @@ async def thiet_ke_slide(
                 if fallback_code_only:
                     return fallback(f"llm_error:{type(exc).__name__}", calls, retries, overflow_errors)
                 raise
-            ms = (time.perf_counter() - t0) * 1000
-            calls.append(_usage_tu_response(resp, model, ms))
-            parsed = getattr(resp, "output_parsed", None)
+            calls.append(_usage_tu_response(resp, model, (time.perf_counter() - t0) * 1000))
+            parsed = _extract_slide_plan(resp)
             if parsed is None:
-                raw_txt = getattr(resp, "output_text", None)
-                if raw_txt:
-                    try:
-                        parsed = SlideDeckPlan.model_validate_json(raw_txt)
-                    except Exception:
-                        parsed = None
-            if not isinstance(parsed, SlideDeckPlan):
-                if attempt < max_retries:
-                    retries += 1
-                    messages = [
-                        {"role": "user", "content": base_prompt},
-                        {"role": "user", "content": "Đầu ra trước chưa đúng khuôn SlideDeckPlan; hãy trả lại đúng JSON."},
-                    ]
-                    continue
-                return fallback("invalid_structured_output", calls, retries, overflow_errors)
-
+                if attempt >= max_retries:
+                    return fallback("invalid_structured_output", calls, retries, overflow_errors)
+                retries += 1
+                msg = "Đầu ra trước chưa đúng khuôn SlideDeckPlan; hãy trả lại đúng JSON."
+                messages = [{"role": "user", "content": base_prompt}, {"role": "user", "content": msg}]
+                continue
             if theme_id in ALLOWED_THEMES and parsed.theme_id != theme_id:
                 parsed = parsed.model_copy(update={"theme_id": theme_id})
-
             loi_hk = hau_kiem_slide_deck(parsed, canonical)
             if loi_hk:
-                if attempt < max_retries:
-                    retries += 1
-                    overflow_errors = [{"validation_errors": loi_hk}]
-                    messages = [
-                        {"role": "user", "content": base_prompt},
-                        {"role": "user", "content": f"Sửa các lỗi hậu kiểm sau: {json.dumps(loi_hk, ensure_ascii=False)}"},
-                    ]
-                    continue
-                return fallback(f"post_validation_failed:{','.join(loi_hk[:3])}", calls, retries, overflow_errors)
-
-            deck = plan_sang_cac_trang(parsed.model_dump(), canonical)
+                if attempt >= max_retries:
+                    return fallback(f"post_validation_failed:{','.join(loi_hk[:3])}", calls, retries, overflow_errors)
+                retries += 1
+                overflow_errors = [{"validation_errors": loi_hk}]
+                msg = f"Sửa các lỗi hậu kiểm sau: {json.dumps(loi_hk, ensure_ascii=False)}"
+                messages = [{"role": "user", "content": base_prompt}, {"role": "user", "content": msg}]
+                continue
+            deck = to_slides(parsed.model_dump(), canonical)
             overflow_errors = kiem_tra_tran_chu(deck["slides"])
             if not overflow_errors or attempt >= max_retries:
-                # Kể cả khi còn overflow nhẹ ở lần thử cuối, tầng 3 của `dung_pptx_v2` sẽ co chữ / cắt sạch ở ranh giới từ
-                return _log_result(
+                # Tầng 3 của `build_pptx_v2` sẽ co chữ / cắt sạch ở ranh giới từ nếu còn tràn nhẹ ở lần cuối.
+                return _log_design_result(
                     SlideDesignResult(
                         deck_plan=deck,
                         used_llm=True,
@@ -445,10 +473,12 @@ async def thiet_ke_slide(
                     )
                 )
             retries += 1
-            messages = [
-                {"role": "user", "content": base_prompt},
-                {"role": "user", "content": f"Các ô sau bị tràn chữ khi vẽ slide, hãy rút ngắn `short_copy`/`summary`/`route_summary` đúng các mục này: {json.dumps(overflow_errors, ensure_ascii=False)}"},
-            ]
+            msg = (
+                "Các ô sau bị tràn chữ khi vẽ slide, hãy rút ngắn "
+                "`short_copy`/`summary`/`route_summary` đúng các mục này: "
+                f"{json.dumps(overflow_errors, ensure_ascii=False)}"
+            )
+            messages = [{"role": "user", "content": base_prompt}, {"role": "user", "content": msg}]
         return fallback("max_retries_exhausted", calls, retries, overflow_errors)
     finally:
         if owned_client:

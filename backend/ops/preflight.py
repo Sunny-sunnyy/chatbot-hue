@@ -13,20 +13,18 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from dataclasses import asdict, dataclass
 import json
 import os
-from pathlib import Path
 import re
-import sys
 import time
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import httpx
-
+from core.constants import TILE_TEMPLATE
 from core.settings_loader import BACKEND_DIR, load_settings
-from llm import thoi_tiet as tt
-from llm import tra_web as tw
+from llm import weather_forecast as tt
+from llm import web_fallback as tw
 
 REPO_ROOT = BACKEND_DIR.parent
 BUILD_RECORDS_DIR = REPO_ROOT / "data" / "full_corpus_builds"
@@ -34,9 +32,7 @@ CANDIDATE_BUILD_FILE = {"e5-small-384": "hue_full_corpus_7a2_e5_small_384.json"}
 TARGET_TIMEOUT_S = 4.5
 TOTAL_DEADLINE_S = 15.0
 SLOW_THRESHOLD_MS = 2500.0
-OSM_TILE_DEFAULT = "https://tile.openstreetmap.de/{z}/{x}/{y}.png"
 HUE_TILE_COORDS = (13, 6544, 3715)  # quanh trung tâm Huế (16.4637, 107.5909)
-_BAN_DO_TILE_RE = re.compile(r'"tile"\s*:\s*"(https://[^"]+)"')
 
 
 @dataclass(frozen=True)
@@ -55,17 +51,6 @@ def _elapsed_ms(started: float) -> float:
 
 def _ok_or_slow(elapsed_ms: float) -> str:
     return "SLOW" if elapsed_ms >= SLOW_THRESHOLD_MS else "OK"
-
-
-def _doc_tile_template() -> str:
-    cong_path = BACKEND_DIR / "api" / "routes" / "cong.py"
-    try:
-        m = _BAN_DO_TILE_RE.search(cong_path.read_text(encoding="utf-8"))
-        if m:
-            return m.group(1)
-    except OSError:
-        pass
-    return OSM_TILE_DEFAULT
 
 
 def _load_build_record(candidate_id: str) -> dict | None:
@@ -209,9 +194,10 @@ async def probe_qdrant(
     try:
         info_resp = await client.get(col_url, timeout=TARGET_TIMEOUT_S)
         if info_resp.status_code != 200:
-            return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), info_resp.status_code, f"collection_http_{info_resp.status_code}")
+            code = f"collection_http_{info_resp.status_code}"
+            return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), info_resp.status_code, code)
         info = (info_resp.json() or {}).get("result") or {}
-        params = ((info.get("config") or {}).get("params") or {})
+        params = (info.get("config") or {}).get("params") or {}
         vectors = params.get("vectors") or {}
         sparse_vectors = params.get("sparse_vectors") or {}
         dense_cfg = vectors.get(expected_dense_name) if isinstance(vectors, dict) else None
@@ -225,7 +211,8 @@ async def probe_qdrant(
 
         cnt_resp = await client.post(f"{col_url}/points/count", json={"exact": True}, timeout=TARGET_TIMEOUT_S)
         if cnt_resp.status_code != 200:
-            return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), cnt_resp.status_code, f"count_http_{cnt_resp.status_code}")
+            code = f"count_http_{cnt_resp.status_code}"
+            return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), cnt_resp.status_code, code)
         exact_count = ((cnt_resp.json() or {}).get("result") or {}).get("count")
         if exact_count != expected_count:
             return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), 200, "point_count_mismatch")
@@ -238,14 +225,16 @@ async def probe_qdrant(
             timeout=TARGET_TIMEOUT_S,
         )
         if scroll_resp.status_code != 200:
-            return CheckResult("qdrant", "DEGRADED", required, _elapsed_ms(started), scroll_resp.status_code, f"scroll_http_{scroll_resp.status_code}")
+            code = f"scroll_http_{scroll_resp.status_code}"
+            return CheckResult("qdrant", "DEGRADED", required, _elapsed_ms(started), scroll_resp.status_code, code)
         points = ((scroll_resp.json() or {}).get("result") or {}).get("points") or []
         if not points:
             return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), 200, "empty_points")
         pt = points[0]
         vec = (pt.get("vector") or {}).get(expected_dense_name)
         payload = pt.get("payload") or {}
-        if not isinstance(vec, list) or len(vec) != expected_dim or not str(payload.get("source") or "").endswith(".md"):
+        valid_payload = str(payload.get("source") or "").endswith(".md")
+        if not isinstance(vec, list) or len(vec) != expected_dim or not valid_payload:
             return CheckResult("qdrant", "BLOCKED", required, _elapsed_ms(started), 200, "invalid_point_payload")
 
         search_resp = await client.post(
@@ -255,7 +244,8 @@ async def probe_qdrant(
         )
         ms = _elapsed_ms(started)
         if search_resp.status_code != 200:
-            return CheckResult("qdrant", "DEGRADED", required, ms, search_resp.status_code, f"search_http_{search_resp.status_code}")
+            code = f"search_http_{search_resp.status_code}"
+            return CheckResult("qdrant", "DEGRADED", required, ms, search_resp.status_code, code)
         hits = (search_resp.json() or {}).get("result") or []
         if not hits or not str((hits[0].get("payload") or {}).get("source") or "").endswith(".md"):
             return CheckResult("qdrant", "BLOCKED", required, ms, 200, "search_empty_or_invalid")
@@ -386,7 +376,7 @@ async def probe_osm_tiles(
     if not (settings.get("assistant") or {}).get("ban_do_lich", False):
         return CheckResult("osm_tiles", "SKIPPED", False, _elapsed_ms(started), None, "feature_disabled")
     z, x, y = HUE_TILE_COORDS
-    tile_url = _doc_tile_template().format(z=z, x=x, y=y)
+    tile_url = TILE_TEMPLATE.format(z=z, x=x, y=y)
     try:
         resp = await client.get(tile_url, timeout=TARGET_TIMEOUT_S, headers={"User-Agent": "hue-rag-preflight/1.0"})
     except httpx.TimeoutException:
@@ -403,40 +393,73 @@ async def probe_osm_tiles(
     return CheckResult("osm_tiles", "DEGRADED", required, ms, resp.status_code, "invalid_tile_content")
 
 
+def _check_itinerary_image_assets(assistant_cfg: dict, pub_anh: Any) -> str | None:
+    if not assistant_cfg.get("anh_lich", False):
+        return None
+    anh_path = (BACKEND_DIR / str(assistant_cfg.get("lich_trinh_bang_anh") or "")).resolve()
+    if not anh_path.is_file():
+        return "missing_anh_lich_manifest"
+    try:
+        bang_anh = json.loads(anh_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "invalid_anh_lich_manifest"
+    anh_items = bang_anh.get("anh") if isinstance(bang_anh, dict) else None
+    if not isinstance(anh_items, list) or not anh_items:
+        return "invalid_anh_lich_manifest"
+    for item in anh_items:
+        src = str(item.get("src") or "") if isinstance(item, dict) else ""
+        if not src or not (pub_anh.parent / src.lstrip("/")).is_file():
+            return "missing_anh_lich_file"
+    return None
+
+
+def _check_lodging_image_assets(assistant_cfg: dict, pub_anh: Any) -> str | None:
+    if not assistant_cfg.get("luu_tru_lich", False):
+        return None
+    lt_path = (BACKEND_DIR / str(assistant_cfg.get("lich_trinh_bang_luu_tru") or "")).resolve()
+    if not lt_path.is_file():
+        return "missing_luu_tru_manifest"
+    try:
+        bang_lt = json.loads(lt_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "invalid_luu_tru_manifest"
+    for item in (bang_lt.get("co_so") or []) if isinstance(bang_lt, dict) else []:
+        anh = item.get("anh") if isinstance(item, dict) else None
+        if isinstance(anh, str) and anh and not (pub_anh.parent / anh.lstrip("/")).is_file():
+            return "missing_anh_ks_file"
+    return None
+
+
+def _check_packaging_files(profile: str) -> tuple[str, str] | None:
+    docker_dir = REPO_ROOT / "deploy" / "02_dong_goi_va_day_len" / "docker"
+    if not (docker_dir / "dong_goi.sh").is_file() and not (docker_dir / "compose.yml").is_file():
+        docker_dir = REPO_ROOT / "deploy" / "docker"
+    dong_goi = docker_dir / "dong_goi.sh"
+    compose = docker_dir / "compose.yml"
+    if not (profile == "build-host" or dong_goi.is_file() or compose.is_file()):
+        return None
+    if not dong_goi.is_file() or not compose.is_file():
+        return ("BLOCKED" if profile == "build-host" else "DEGRADED"), "missing_deploy_files"
+    dg_text = dong_goi.read_text(encoding="utf-8")
+    cp_text = compose.read_text(encoding="utf-8")
+    if "so_tay" not in dg_text or "ho_so_chu_de" not in dg_text or "use_llm" not in dg_text:
+        return "BLOCKED", "dong_goi_missing_guards"
+    if "qdrant:" not in cp_text or "app:" not in cp_text or "caddy:" not in cp_text:
+        return "BLOCKED", "compose_missing_services"
+    return None
+
+
 def check_local_assets_and_packaging(settings: dict, profile: str, *, required: bool = True) -> CheckResult:
     """Kiểm ảnh / manifest cục bộ và bất biến cấu hình đóng gói `deploy/docker/dong_goi.sh` + `compose.yml`."""
     started = time.perf_counter()
     pub_anh = REPO_ROOT / "frontend" / "public" / "anh"
     assistant_cfg = settings.get("assistant") or {}
 
-    if assistant_cfg.get("anh_lich", False):
-        anh_path = (BACKEND_DIR / str(assistant_cfg.get("lich_trinh_bang_anh") or "")).resolve()
-        if not anh_path.is_file():
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_anh_lich_manifest")
-        try:
-            bang_anh = json.loads(anh_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "invalid_anh_lich_manifest")
-        anh_items = bang_anh.get("anh") if isinstance(bang_anh, dict) else None
-        if not isinstance(anh_items, list) or not anh_items:
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "invalid_anh_lich_manifest")
-        for item in anh_items:
-            src = str(item.get("src") or "") if isinstance(item, dict) else ""
-            if not src or not (pub_anh.parent / src.lstrip("/")).is_file():
-                return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_anh_lich_file")
-
-    if assistant_cfg.get("luu_tru_lich", False):
-        lt_path = (BACKEND_DIR / str(assistant_cfg.get("lich_trinh_bang_luu_tru") or "")).resolve()
-        if not lt_path.is_file():
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_luu_tru_manifest")
-        try:
-            bang_lt = json.loads(lt_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "invalid_luu_tru_manifest")
-        for item in (bang_lt.get("co_so") or []) if isinstance(bang_lt, dict) else []:
-            anh = item.get("anh") if isinstance(item, dict) else None
-            if isinstance(anh, str) and anh and not (pub_anh.parent / anh.lstrip("/")).is_file():
-                return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "missing_anh_ks_file")
+    err_code = _check_itinerary_image_assets(assistant_cfg, pub_anh) or _check_lodging_image_assets(
+        assistant_cfg, pub_anh
+    )
+    if err_code:
+        return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, err_code)
 
     dist_index = REPO_ROOT / "frontend" / "dist" / "index.html"
     if profile == "aws" and not dist_index.is_file():
@@ -447,21 +470,9 @@ def check_local_assets_and_packaging(settings: dict, profile: str, *, required: 
     if profile == "aws":
         return CheckResult("local_assets", "OK", required, _elapsed_ms(started), None, "assets_and_config_ok")
 
-    docker_dir = REPO_ROOT / "deploy" / "02_dong_goi_va_day_len" / "docker"
-    if not (docker_dir / "dong_goi.sh").is_file() and not (docker_dir / "compose.yml").is_file():
-        docker_dir = REPO_ROOT / "deploy" / "docker"
-    dong_goi = docker_dir / "dong_goi.sh"
-    compose = docker_dir / "compose.yml"
-    if profile == "build-host" or dong_goi.is_file() or compose.is_file():
-        if not dong_goi.is_file() or not compose.is_file():
-            status = "BLOCKED" if profile == "build-host" else "DEGRADED"
-            return CheckResult("local_assets", status, required, _elapsed_ms(started), None, "missing_deploy_files")
-        dg_text = dong_goi.read_text(encoding="utf-8")
-        cp_text = compose.read_text(encoding="utf-8")
-        if "so_tay" not in dg_text or "ho_so_chu_de" not in dg_text or "use_llm" not in dg_text:
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "dong_goi_missing_guards")
-        if "qdrant:" not in cp_text or "app:" not in cp_text or "caddy:" not in cp_text:
-            return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, "compose_missing_services")
+    pkg_err = _check_packaging_files(profile)
+    if pkg_err:
+        return CheckResult("local_assets", pkg_err[0], required, _elapsed_ms(started), None, pkg_err[1])
 
     return CheckResult("local_assets", "OK", required, _elapsed_ms(started), None, "assets_and_config_ok")
 
@@ -527,12 +538,16 @@ async def run_preflight(
 
 def _format_human(report: dict[str, Any]) -> str:
     lines = [
-        f"Pre-flight profile={report['profile']} strict_demo={report['strict_demo']} live={report['live']} elapsed_ms={report['elapsed_ms']} exit_code={report['exit_code']}"
+        f"Pre-flight profile={report['profile']} strict_demo={report['strict_demo']} "
+        f"live={report['live']} elapsed_ms={report['elapsed_ms']} exit_code={report['exit_code']}"
     ]
     for c in report["checks"]:
         req = "REQ" if c["required"] else "OPT"
         http_s = str(c["http_status"]) if c["http_status"] is not None else "-"
-        lines.append(f"  [{c['status']:8s}] {c['name']:14s} ({req}) http={http_s:3s} {c['elapsed_ms']:7.1f}ms code={c['code']}")
+        lines.append(
+            f"  [{c['status']:8s}] {c['name']:14s} ({req}) http={http_s:3s} "
+            f"{c['elapsed_ms']:7.1f}ms code={c['code']}"
+        )
     return "\n".join(lines)
 
 
@@ -540,7 +555,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Hue RAG Pre-flight Check (0 USD mặc định; không in secret/body).")
     parser.add_argument("--profile", choices=("demo-local", "aws", "build-host"), default="demo-local")
     parser.add_argument("--json", action="store_true", dest="as_json", help="In JSON sạch ra stdout.")
-    parser.add_argument("--strict-demo", action="store_true", help="Nâng lỗi dịch vụ demo đang bật thành chưa sẵn sàng.")
+    parser.add_argument(
+        "--strict-demo",
+        action="store_true",
+        help="Nâng lỗi dịch vụ demo đang bật thành chưa sẵn sàng.",
+    )
     parser.add_argument("--live", action="store_true", help="Gọi thử 1 lượt /api/chat/stream công khai.")
     parser.add_argument("--base-url", default=None, help="URL server khi chạy --live.")
     return parser.parse_args(argv)

@@ -137,7 +137,7 @@ def section_texts(payloads: dict[str, dict]) -> dict[str, str]:
 
 def packed_chunk_ids(documents: list[RetrievedDocument], packed_count: int) -> list[str]:
     """chunk_id của các nguồn trong context: builder bỏ đoạn không có bằng chứng và giữ thứ tự (C21 m1, C23 m4)."""
-    kept = [d.id for d in documents if FullCorpusContextBuilder._source(d, 1) is not None]
+    kept = [d.id for d in documents if FullCorpusContextBuilder.format_source(d, 1) is not None]
     return kept[:packed_count]
 
 

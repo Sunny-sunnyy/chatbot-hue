@@ -36,7 +36,8 @@ from llm.assistant import (BOOL_FIELDS as ASSISTANT_BOOL_FIELDS, ROUTE_TRO_LY_HU
                            search_into_trace, tim_kho, tool_for_turn,
                            turn_usd)
 from core.schema import GenerationError
-from llm.ten_goi_y import ghi_chu_goi_y, lich_su_cho_luot
+from llm.full_corpus_prompt import ANSWER_SYSTEM_INSTRUCTIONS
+from llm.suggested_places_memory import ghi_chu_goi_y, lich_su_cho_luot
 from llm.pricing import cost_usd  # giá dời sang `llm.pricing` (Phase 9 B0); `from evaluation.full_corpus_eval import cost_usd` cũ vẫn chạy
 from llm.openai_tokenizer import load_openai_tokenizer
 from retrieval.full_corpus import build_full_corpus_retrieval_service
@@ -277,6 +278,7 @@ def build_context_builder(settings: dict, max_documents: int | None = None) -> F
     return FullCorpusContextBuilder(
         load_openai_tokenizer(),
         max_documents=max_documents or generation["max_context_documents"],
+        default_instructions=ANSWER_SYSTEM_INSTRUCTIONS,
     )
 
 
@@ -481,7 +483,7 @@ async def run_chains(chains: list[dict], side: str) -> list[dict]:
     nhận lịch sử; `doc_lap` — câu gõ thật của lượt, không lịch sử (mốc quyết 2); `tran` — `dung_mot_minh` (câu viết lại đứng một mình), không
     lịch sử (trần, chỉ báo số; lượt không có `dung_mot_minh` bỏ). Cờ = `settings.yaml` + bật `nho_hoi_thoai` ở bên `nho`. Mỗi lượt một dòng:
     câu trả lời (private), tuyến, câu tìm model viết (private), và `usage − builder` của lần gọi viết (Q8)."""
-    from api.conversations import ConversationStore, dap_duoc_nho  # cùng kho + cùng luật giữ đáp với API
+    from api.conversations import ConversationStore, should_retain_answer  # cùng kho + cùng luật giữ đáp với API
     from llm.assistant import _assistant_instructions
     settings = load_settings(validate_private_paths=False)
     flags = dataclasses.replace(AssistantFlags.from_settings(settings), nho_hoi_thoai=side == "nho")
@@ -509,7 +511,7 @@ async def run_chains(chains: list[dict], side: str) -> list[dict]:
                 "fixed_outcome": trace.fixed_outcome, "n_history_turns": len(history), "cau_tim_model": trace.model_queries,
                 # cờ `nho_ten_goi_y`: dòng tên nơi do code dựng — `one_chain` đưa vào lịch sử của lượt sau (như route)
                 "ghi_chu_goi_y": ghi_chu_goi_y(trace) if flags.nho_ten_goi_y and error is None else "",
-                "dap_duoc_nho": dap_duoc_nho(trace, None if error or trace.fixed_outcome or trace.citation_error else "success"),  # như route
+                "dap_duoc_nho": should_retain_answer(trace, None if error or trace.fixed_outcome or trace.citation_error else "success"),  # như route
                 "n_tim_kho_model": trace.model_searches, "usd": turn_usd(trace), "n_llm_calls": len(trace.llm_calls),
                 "viet_input_tokens": writer[-1]["input_tokens"] if writer else None, "builder_tokens": builder,
                 "usage_tru_builder": None if (not writer or builder is None) else writer[-1]["input_tokens"] - builder}

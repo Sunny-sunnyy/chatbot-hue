@@ -238,8 +238,8 @@ def test_starting_a_new_conversation_does_not_take_a_slot_until_the_first_turn()
     s = store(max_conversations=3)
     cid = s.ensure(None)
     s.append(cid, "Lịch 2 ngày", "…")
-    s.luu_lich(cid, {"khung": 1})
+    s.save_itinerary(cid, {"khung": 1})
     ma = [s.reset(None) for _ in range(50)]  # 50 lần tải trang của người khác
-    assert s.lay_lich(cid) == {"khung": 1} and s.history(cid) and len(set(ma)) == 50
+    assert s.get_itinerary(cid) == {"khung": 1} and s.history(cid) and len(set(ma)) == 50
     moi = s.ensure(ma[0])  # lượt hỏi đầu của một người vừa tải trang: mã chưa có trong kho ⇒ được cấp cuộc mới
-    assert moi != cid and s.history(moi) == () and s.lay_lich(cid) == {"khung": 1}
+    assert moi != cid and s.history(moi) == () and s.get_itinerary(cid) == {"khung": 1}

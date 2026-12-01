@@ -331,8 +331,8 @@ def drop(variant: str) -> dict:
 
 def block_tokens(enc, document) -> int | None:
     """Token o200k của khối đoạn đúng như context builder dựng (None = đoạn không có bằng chứng, builder bỏ)."""
-    source = FullCorpusContextBuilder._source(document, 1)
-    return None if source is None else len(enc.encode(FullCorpusContextBuilder._block(source)))
+    source = FullCorpusContextBuilder.format_source(document, 1)
+    return None if source is None else len(enc.encode(FullCorpusContextBuilder.format_block(source)))
 
 
 def budget_context(enc, documents: list, budget: int) -> tuple[list[str], int, bool]:

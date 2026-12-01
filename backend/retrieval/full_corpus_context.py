@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 from typing import Any, Sequence
 
+from core.prompt_messages import build_answer_messages
 from core.schema import RetrievedDocument
-from llm.full_corpus_prompt import build_answer_messages
 
 
 # B3 D5 (plan B3 bản 2, review C142 m-1): phần đệm API của đường trợ lý có công cụ mà phép đếm tin nhắn không thấy (schema công cụ +
@@ -40,17 +40,18 @@ class FullCorpusContextBuilder:
         tokenizer: Any,
         *,
         max_documents: int = 5,
+        default_instructions: str = "",
     ) -> None:
         self._tokenizer = tokenizer
         self._max_documents = max_documents
+        self._default_instructions = default_instructions
 
     def _token_count(self, query: str, context: str, today: str | None = None, instructions: str | None = None,
                      history=(), n_tool_items: int = 0, extra_tool_tokens: int = 0) -> int:
         """Token phần vào của lần gọi trả lời. Đường sinh một lần (`instructions` None, không lịch sử) = đúng phép đếm B1. Đường trợ lý có công cụ
         (B2 / B3 D5): đếm bằng lời dặn trợ lý, cộng các tin lịch sử (câu hỏi / câu trả lời lượt trước) và phần đệm API theo số mục gửi đi."""
-        messages = build_answer_messages(query, context, today)
-        if instructions is not None:  # B2 D5: đường trợ lý có lời dặn riêng (dài hơn) — đếm bằng chính lời dặn gửi đi
-            messages[0]["content"] = instructions
+        system_prompt = instructions if instructions is not None else self._default_instructions
+        messages = build_answer_messages(query, context, today, system_instructions=system_prompt)
         history_messages = [{"role": "user", "content": q} for q, _ in history] + [{"role": "assistant", "content": a} for _, a in history if a]
         messages = [messages[0], *history_messages, *messages[1:]]
         num_tokens = 3
@@ -63,7 +64,7 @@ class FullCorpusContextBuilder:
         return num_tokens
 
     @staticmethod
-    def _source(document: RetrievedDocument, number: int) -> PackedSource | None:
+    def format_source(document: RetrievedDocument, number: int) -> PackedSource | None:
         metadata = document.metadata
         raw_parts = metadata.get("evidence_parts") or []
         excerpts = tuple(
@@ -85,7 +86,7 @@ class FullCorpusContextBuilder:
         )
 
     @staticmethod
-    def _block(source: PackedSource) -> str:
+    def format_block(source: PackedSource) -> str:
         section = " > ".join(source.heading_path)
         evidence = "\n".join(f"- {text}" for text in source.excerpts)
         return (
@@ -94,6 +95,9 @@ class FullCorpusContextBuilder:
             f"Mục: {section}\n"
             f"Bằng chứng:\n{evidence}"
         )
+
+    _source = format_source
+    _block = format_block
 
     def build(
         self, query: str, documents: Sequence[RetrievedDocument], today: str | None = None, *,
@@ -120,12 +124,13 @@ class FullCorpusContextBuilder:
                 break
             if document.id in skip_ids:
                 continue
-            source = self._source(document, first_id + len(sources))
+            source = self.format_source(document, first_id + len(sources))
             if source is None:
                 continue
-            candidate_text = "\n\n".join([*blocks, self._block(source)])
+            block = self.format_block(source)
+            candidate_text = "\n\n".join([*blocks, block])
             candidate_tokens = counted(candidate_text)
-            blocks.append(self._block(source))
+            blocks.append(block)
             sources.append(source)
             ids.append(document.id)
             input_tokens = candidate_tokens

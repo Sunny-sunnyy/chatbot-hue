@@ -163,11 +163,11 @@ def test_khong_loi_goi_model_nao_dat_tran_token_dau_ra():
     from agents import Agent
     from openai import AsyncOpenAI
 
-    from llm import nhan_anh
+    from llm import image_recognition
 
     g = OpenAIFullCorpusGenerator(client=AsyncOpenAI(api_key="x", base_url="http://127.0.0.1:9"), model="gpt-6-luna")
     agents = [a for a in vars(g).values() if isinstance(a, Agent)]
     agents += [a for d in vars(g).values() if isinstance(d, dict) for a in d.values() if isinstance(a, Agent)]
-    agents.append(nhan_anh.tao_agent(g, [{"id": "a", "ten": "A"}]))
+    agents.append(image_recognition.tao_agent(g, [{"id": "a", "ten": "A"}]))
     assert len(agents) >= 7, [a.name for a in agents]
     assert [a.name for a in agents if a.model_settings.max_tokens is not None] == []

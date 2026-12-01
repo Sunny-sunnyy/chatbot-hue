@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from api.routes.chat import STREAM_METRIC_FIELDS, StreamEvents, _answer_events, sse_event
+from api.routes.chat import STREAM_METRIC_FIELDS, StreamEvents, sse_event, stream_answer_events as _answer_events
 from core.schema import GenerationError
 from llm.answer_stream import AnswerTextStream, decode_partial_string, displayable_prefix
 from llm.citations import normalize_citations
@@ -210,7 +210,7 @@ def test_unknown_citation_number_is_retracted():
 def test_luot_bao_bi_rut_lai_van_giu_cau_112_trong_loi_bao():
     """Soát khác hãng 18/11: lượt bão / lũ có chữ model bị rút lại vì lỗi trích dẫn ⇒ giao diện xoá hết chữ, kể cả câu chỉ bản tin chính thức + 112 do
     code nối. Lời báo lỗi phải mang câu đó (giao diện hiện nguyên `message`); lượt thường bị rút lại thì lời báo như cũ."""
-    from llm import thoi_tiet as tt
+    from llm import weather_forecast as tt
     from core.schema import CitationIntegrityError
 
     def loi_bao(noi):
@@ -244,7 +244,7 @@ def test_refusal_without_model_still_goes_through_stream():
 def test_luot_bao_cham_tran_van_la_tu_choi_trong_so_do():
     """Lượt bão / lũ chạm trần lượt: code nối câu chỉ bản tin chính thức + 112 SAU câu từ chối (sửa tích hợp 18/11) ⇒ cờ `refusal` của sổ số đo
     và `tu_choi_kho` của sự kiện `done` phải tính trên chữ trước phần nối — không thì lượt này bị ghi là "đã trả lời" và giao diện mất gợi ý cách hỏi."""
-    from llm import thoi_tiet as tt
+    from llm import weather_forecast as tt
 
     metrics = dict.fromkeys(STREAM_METRIC_FIELDS)
     stream = StreamEvents(metrics, time.perf_counter())
@@ -337,7 +337,7 @@ def test_sse_format_keeps_vietnamese_and_puts_multiline_text_on_one_data_line():
 ])
 def test_metrics_record_which_check_retracted_the_turn_without_changing_the_outcome(chu_model, ma):
     """21/11/2026: số đo `loi_kiem` chỉ GHI loại phép kiểm làm lượt bị rút; lượt vẫn bị rút y như trước (sự kiện `error`, outcome `retracted`)."""
-    from api.routes.chat import _copy_trace_metrics, loai_loi_kiem
+    from api.routes.chat import classify_citation_error as loai_loi_kiem, copy_trace_metrics as _copy_trace_metrics
     from core.schema import CitationIntegrityError
 
     stream, chunks, trace = stream_with_text(chu_model)
@@ -347,3 +347,180 @@ def test_metrics_record_which_check_retracted_the_turn_without_changing_the_outc
     assert [loai_loi_kiem(CitationIntegrityError(loi)) for loi in ("itinerary check failed: gio_chong", "weather numbers without source: 2",
                                                                    "distance numbers without source: 1", "lời lạ")] == [
         "kiem_lich", "so_thoi_tiet", "so_khoang_cach", "khac"]
+
+
+def _mini_v2_table(tmp_path):
+    from llm import itinerary_v2 as v2
+
+    cum = {c: c for c in ("kinh_thanh", "bo_nam", "an_cuu", "thuy_xuan", "kim_long", "lang_xa", "dong_bien", "nam_xa")}
+    diem = [
+        {
+            "id": i, "ten": i, "cum": c, "loai": ["di_tich"], "thoi_luong": "ngan", "gio_mo_cua": None,
+            "nguon": f"x/{i}.md", "buoi": ["sang", "chieu"], "quan_the": False, "luu_y": None,
+            "ten_khac": [], "trong_nha": "ngoai_troi", "bac_thang": None, "uu_tien": {},
+        }
+        for i, c in (("d1", "bo_nam"), ("d2", "kinh_thanh"))
+    ]
+    path = tmp_path / "bang_v2.json"
+    path.write_text(json.dumps({"cum": cum, "diem": diem, "uu_tien_theo_so_thich": {"chung": ["d1", "d2"]}}), encoding="utf-8")
+    return v2.nap_bang_v2(path)
+
+
+class _OfflineRetrieval:
+    def __init__(self):
+        from types import SimpleNamespace
+
+        self._docs = [
+            SimpleNamespace(
+                id=f"doc_{i}",
+                text=f"{i} mở cửa 7 giờ.",
+                metadata={"source": f"x/{i}.md", "title": f"Nguồn {i}", "heading_path": ("Mục",)},
+            )
+            for i in ("d1", "d2")
+        ]
+
+    def search(self, query):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(documents=self._docs, trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+    def search_many(self, queries):
+        return self.search(queries[0])
+
+    def lay_doan(self, ids):
+        return {}
+
+
+class _OfflineContextBuilder:
+    def build(self, cau_hoi, docs, *, first_id=1, **kwargs):
+        sources = tuple(
+            PackedSource(
+                id=first_id + idx,
+                title=d.metadata["title"],
+                heading_path=d.metadata["heading_path"],
+                excerpts=(d.text,),
+            )
+            for idx, d in enumerate(docs)
+        )
+        return PackedContext(
+            text="\n".join(f"[{s.id}] {s.excerpts[0]}" for s in sources),
+            sources=sources,
+            input_tokens=50,
+            document_ids=tuple(d.id for d in docs),
+        )
+
+
+def _make_disconnect_generator(first_muc_id: str | None, *, emit_cau: bool):
+    from types import SimpleNamespace
+    from llm.schedule_edit.models import HanhDong
+
+    state = {"cancelled": False}
+    call_entry = {
+        "kind": ["message"], "ms": 5.0, "usd": 0.001, "input_tokens": 50,
+        "output_tokens": 10, "reasoning_tokens": 0, "cached_tokens": 0, "cache_write_tokens": 0,
+    }
+
+    class _FakeResult:
+        def cancel(self):
+            state["cancelled"] = True
+
+        async def stream_events(self):
+            if emit_cau:
+                payload = json.dumps({"cau": [{"id_muc": first_muc_id, "cau": "Gợi ý ngắn."}]}, ensure_ascii=False)[:-1]
+            else:
+                payload = '{"answer":"Mở cửa 7 giờ [1]."}'[:-1]
+            delta = SimpleNamespace(type="response.output_text.delta", delta=payload)
+            yield SimpleNamespace(type="raw_response_event", data=delta)
+            await asyncio.sleep(10)
+
+    class _FakeGen:
+        timeout = 5.0
+
+        def _start(self):
+            return _FakeResult(), SimpleNamespace(calls=[dict(call_entry)], chi_tiet=[])
+
+        def start_lich_v2_stream(self, prompt):
+            return self._start()
+
+        def start_answer_stream(self, query, context, today=None, history=(), **kwargs):
+            return self._start()
+
+        async def hieu_sua(self, prompt, call_log, **kwargs):
+            call_log.calls.append(dict(call_entry))
+            return [HanhDong(loai="doi_tham_so", kieu_di="nhe_nhang")]
+
+    return _FakeGen(), state
+
+
+@pytest.mark.parametrize("mode", ["form_v2", "sua_song_song", "qa_no_parallel"])
+@pytest.mark.parametrize("disconnect_via", ["aclose", "cancelled_error"])
+def test_stream_disconnect_cancels_inner_stream_and_preserves_metrics(tmp_path, mode, disconnect_via):
+    """Giỏ 1.1: ngắt giữa chừng qua `stream_answer_events(answer_turn_stream_parallel(...))` phải truyền huỷ xuống `result.cancel()` và giữ đủ metrics."""
+    from llm import itinerary_v2 as v2, schedule_edit as sl
+    from llm.assistant import AssistantFlags, answer_turn_stream_parallel
+
+    bang = _mini_v2_table(tmp_path)
+    khung = v2.xep_v2(bang, v2.ThamSoV2(1, kieu_di="can_bang"))
+    lich = v2.dung_lich(bang, khung, {})
+    first_id = v2.moi_muc(lich)[0]["id_muc"]
+    gen, state = _make_disconnect_generator(first_id, emit_cau=(mode != "qa_no_parallel"))
+
+    if mode == "form_v2":
+        flags = AssistantFlags(
+            lich_trinh_bieu_mau=True, bang_lich=object(), len_ke_hoach_v2=True, bang_lich_v2=bang,
+            ban_do_lich=False, anh_lich=False, luu_tru_lich=False, quan_lich=False,
+        )
+        trace = AnswerTrace(bieu_mau=True, truong={"so_ngay": "1", "kieu_di": "can_bang"})
+        target_event = b"event: lich_cau\n"
+    elif mode == "sua_song_song":
+        flags = AssistantFlags(
+            lich_trinh_bieu_mau=True, bang_lich=object(), sua_lich_v2=True, len_ke_hoach_v2=True,
+            bang_lich_v2=bang, router=False, song_song_tra_loi=False,
+            ban_do_lich=False, anh_lich=False, luu_tru_lich=False, quan_lich=False,
+        )
+        luu = sl.luu_tu_lich(khung, None, None)
+        luu.update(lich_id="lich1", lich_rev="rev1", cau={}, loai=[])
+        trace = AnswerTrace(lich_luu=luu)
+        target_event = b"event: lich_cau\n"
+    else:
+        flags = AssistantFlags(router=False, song_song_tra_loi=False, tim_them=False)
+        trace = AnswerTrace()
+        target_event = b"event: delta\n"
+
+    async def exercise():
+        metrics = dict.fromkeys(STREAM_METRIC_FIELDS)
+        turn = answer_turn_stream_parallel("Huế có gì?", _OfflineRetrieval(), _OfflineContextBuilder(), gen, trace, flags)
+        events = _answer_events(turn, trace, metrics, time.perf_counter())
+        seen = []
+        if disconnect_via == "aclose":
+            try:
+                async for chunk in events:
+                    seen.append(chunk)
+                    if chunk.startswith(target_event):
+                        break
+            finally:
+                await events.aclose()
+        else:
+            ready = asyncio.Event()
+
+            async def consume():
+                async for chunk in events:
+                    seen.append(chunk)
+                    if chunk.startswith(target_event):
+                        ready.set()
+
+            task = asyncio.create_task(consume())
+            await ready.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            await events.aclose()
+        assert state["cancelled"] is True
+        return seen, metrics
+
+    seen, metrics = asyncio.run(exercise())
+    assert any(chunk.startswith(target_event) for chunk in seen)
+    assert metrics["outcome"] == "client_disconnected"
+    assert metrics["n_llm_calls"] >= (2 if mode == "sua_song_song" else 1)
+    assert metrics["usd"] > 0
+    assert metrics["generation_ms"] is not None

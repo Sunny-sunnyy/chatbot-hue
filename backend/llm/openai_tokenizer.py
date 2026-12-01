@@ -1,5 +1,6 @@
 """OpenAI tiktoken tokenizer loader for Phase 6 full-corpus budget management."""
 from functools import lru_cache
+
 import tiktoken
 
 OPENAI_GENERATION_MODEL: str = "gpt-6-luna"

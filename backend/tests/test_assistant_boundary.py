@@ -19,17 +19,22 @@ ALLOWED = {
     "llm.generator_openai_full_corpus": {"openai", "agents"},  # OpenAI — mọi lần gọi model
     "llm.bedrock_model": {"httpx"},  # 21/11/2026: lớp nối Claude trên Amazon Bedrock — tự ký yêu cầu rồi gọi `/model/<mã>/invoke`; mang cùng nội dung như lời gọi model ở dòng trên
     "embedding.full_corpus": {"httpx", "huggingface_hub"},  # OpenRouter (candidate Qwen3) + tải model e5 từ HF Hub (không mang chữ người dùng)
-    "llm.tra_web": {"httpx"},  # B6 D3: Serper — module duy nhất gọi web (truy vấn = câu hỏi lượt này, đã bỏ SĐT / email)
-    "llm.thoi_tiet": {"httpx"},  # B5b D2: Open-Meteo — module duy nhất gọi dịch vụ thời tiết (chỉ toạ độ cố định + tham số do code, không chữ người dùng)
+    "llm.web_fallback": {"httpx"},  # B6 D3: Serper — module duy nhất gọi web (truy vấn = câu hỏi lượt này, đã bỏ SĐT / email)
+    "llm.weather_forecast": {"httpx"},  # B5b D2: Open-Meteo — module duy nhất gọi dịch vụ thời tiết (chỉ toạ độ cố định + tham số do code, không chữ người dùng)
 }
-# Module chỉ được import vài TÊN của một gói mạng, không cả gói. Phase 10 A1 (plan D3): `nhan_anh` chỉ DỰNG `Agent` / `ModelSettings`;
+# Module chỉ được import vài TÊN của một gói mạng, không cả gói. Phase 10 A1 (plan D3): `image_recognition` chỉ DỰNG `Agent` / `ModelSettings`;
 # lần gọi model vẫn qua `generator._run` (hạn giờ, lỗi, tiền) — import thêm `Runner` (gọi model thẳng) phải làm test đỏ.
 ALLOWED_NAMES = {
-    "llm.nhan_anh": {"agents": {"Agent", "ModelSettings"}},
+    "llm.image_recognition": {"agents": {"Agent", "ModelSettings"}},
     # Lớp mỏng quanh model OpenAI của SDK (đường `provider: openai`, 23/11/2026): kế thừa ĐÚNG lớp model đó để ghi loại lỗi + gọi lại một lần khi 5xx / rớt
     # kết nối; không tự gọi mạng — lời gọi vẫn là của lớp cha, dựng trong `generator_openai_full_corpus`. Import thêm client của OpenAI hay `Runner` ở
     # file đó phải làm test đỏ (lớp LỖI của `openai` thì module nào cũng được import).
-    "llm.openai_goi_lai": {"agents": {"OpenAIResponsesModel"}},
+    "llm.openai_retry_model": {"agents": {"OpenAIResponsesModel"}},
+    "llm.generation.telemetry": {"agents": {"RunHooks", "RunConfig"}},
+    "llm.generation.agent_factory": {
+        "agents": {"Agent", "ModelSettings", "function_tool", "ToolsToFinalOutputResult"},
+        "openai.types.shared": {"Reasoning"},
+    },
     # Slide Designer Agent (Đợt 5A): tách biệt hoàn toàn khỏi RAG Agent — chỉ dùng AsyncOpenAI cho Structured Outputs (không agents/httpx/web).
     "llm.slide_designer": {"openai": {"AsyncOpenAI"}},
     # Lớp nối Bedrock chỉ mượn KIỂU DỮ LIỆU của Agents SDK / OpenAI để trả kết quả đúng khuôn; lời gọi mạng duy nhất của nó là httpx (ở `ALLOWED`).

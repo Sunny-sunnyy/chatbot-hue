@@ -1,0 +1,449 @@
+"""Vietnamese text matching, place resolution, and intent guards for schedule editing."""
+
+import collections
+import re
+import unicodedata
+
+from llm import itinerary_v2 as v2
+from llm.itinerary_v1 import chuan_ten
+from llm.schedule_edit.models import HanhDong, vi_tri
+
+_TU_XEP = re.compile(
+    r"(?<!\w)(?:(?<!mình )(?<!tôi )(?<!tớ )(?<!em )tự\s+(?:sắp\s+xếp|xếp|chọn|quyết)"
+    r"|(?:sắp\s+xếp|xếp|chọn|quyết)\s+(?:giúp|hộ|dùm|giùm)"
+    r"|(?:bạn|trợ lý)\s+(?:cứ\s+)?(?:sắp\s+xếp|xếp|chọn|quyết)\s+(?:đi|nhé|nha)"
+    r"|để\s+(?:bạn|trợ lý)\s+(?:sắp\s+xếp|xếp|chọn|quyết)"
+    r"|tu[ỳy]\s+bạn|tùy\s+bạn|(?:ngày|hôm|buổi|chỗ|lúc)\s+nào\s+cũng\s+được|đâu\s+cũng\s+được|sao\s+cũng\s+được"
+    r"|sáng\s+hay\s+chiều\s+(?:đều|cũng)\s+được)(?!\w)"
+)
+_KHONG_TU_XEP = re.compile(
+    r"(?<!\w)(?:không|đừng|chớ|khỏi)\s+(?:\w+\s+){0,3}?(?:tự\s+)?(?:sắp\s+xếp|xếp|chọn|quyết)(?!\w)"
+)
+_DONG_Y_DOI_TOI = re.compile(
+    r"(?:(?:ừ+m?|ờ|uh+|ok\w*|được|đồng ý|có|vâng|dạ|ừ thì)"
+    r"(?:[\s,]+(?:được|đồng ý|đổi|đổi chỗ|hai tối|bạn|mình|nhé|đi|luôn|ạ|nha|chứ|đấy|đó))*"
+    r"|(?:cứ\s+|bạn\s+)?đổi(?:\s+chỗ)?(?:\s+hai\s+tối)?"
+    r"(?:\s+(?:đi|nhé|luôn|giúp mình|giúp tôi|nha|ạ|cho mình))*)[\s.!]*",
+)
+_GUI_DOI_TOI = re.compile(r"đổi chỗ hai tối: (.+) sang tối ngày \d+, (.+) sang tối ngày \d+")
+_SO_KHONG_DAU = frozenset("mot hai ba bon tu nam sau bay tam chin muoi".split())
+
+_SO_CHU = {"một": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "sáu": 6}
+_SO = r"(\d+|một|hai|ba|bốn|tư|năm|sáu)"
+_N_NGAY = re.compile(rf"(?<![\w/.-])(?<!thứ\s){_SO}\s*(?:ngày|hôm|n(?=\s*\d+\s*đ))", re.I)
+_THEM = re.compile(rf"(thêm|tăng|kéo dài|nối)\s+(?:thêm\s+)?{_SO}\s*ngày", re.I)
+_BOT = re.compile(rf"(bớt|giảm|rút|cắt|bỏ)\s+(?:bớt\s+|đi\s+)?{_SO}\s*(?:ngày|hôm)", re.I)
+_BO_NGAY = re.compile(r"bỏ\s+(?:bớt\s+|đi\s+)?ngày\s+(cuối|\d+)", re.I)
+
+_VIEC_NGAY = re.compile(
+    r"(?<!\w)(?:đổi chỗ|hoán đổi|hoán vị|hoán|tráo|đảo|gộp|tách|sắp xếp lại|xếp lại|sắp lại|đổi thứ tự)\s+"
+    r"(?:lại\s+)?(?:thứ tự\s+)?(?:của\s+)?(?:các\s+|hai\s+|2\s+)?(?:ngày|buổi của ngày)"
+    r"(?!\s+(?:đi|khởi hành|xuất phát|về))",
+    re.I,
+)
+_MOC_NGAY = re.compile(r"(?<!\w)ngày\s*(?:\d|đầu|cuối)", re.I)
+_DONG_TU_DOI_CHO = re.compile(r"(?<!\w)(?:đổi chỗ|hoán đổi|hoán vị|hoán|tráo|đảo)(?!\w)", re.I)
+_SO_CHU_MOC = {"một": 1, "nhất": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5}
+_MOC_DOI = re.compile(
+    r"(?<!\w)ngày\s+(?:thứ\s+)?(\d|một|nhất|hai|ba|bốn|tư|năm|đầu tiên|đầu|cuối cùng|cuối)(?!\w)", re.I
+)
+_HAI_NGAY = re.compile(r"(?<!\w)(?:hai|2)\s+ngày(?!\w)", re.I)
+_DEM_DOI_NGAY = frozenset(
+    "với và cho nhau giúp hộ dùm giùm mình tôi em bạn ơi hãy nhé nha đi lại thứ tự của lịch trong ạ thì "
+    "luôn nhỉ vị trí sang lên xuống".split()
+)
+_DUOC_KHONG = re.compile(r"(?<!\w)được\s+(?:không|ko|chứ)(?=[\s?.!ạ]*$|\s+(?:ạ|nhỉ|bạn)\b)")
+_TACH_VE = re.compile(
+    r"[,;.?!\n]+|(?<!\w)(?:à mà|mà|còn|nhân tiện|tiện thể|với lại|cho (?:mình|em|tôi) hỏi|cho hỏi)(?!\w)", re.I
+)
+_VE_CON_Y_SUA = re.compile(
+    r"(?<!\w)(?:bỏ|thêm|thay|dời|chuyển|giữ|gộp|tách|xoá|xóa|đổi|hoán|tráo|đảo|xếp)(?!\w)", re.I
+)
+_VE_RUT_LOI = re.compile(
+    r"(?<!\w)(?:thôi|khỏi|không cần|ko cần|k cần|đừng|khoan|huỷ|hủy|nhầm|lộn|quên|không phải|ko phải|bỏ qua)(?!\w)",
+    re.I,
+)
+_MOC_HOM = re.compile(r"(?<!\w)hôm\s+(?:thứ\s+)?(?:\d|một|nhất|hai|ba|bốn|tư|năm|đầu|cuối)(?!\w)", re.I)
+_VE_HOI = re.compile(
+    r"(?<!\w)(?:bao nhiêu|bao lâu|bao xa|bao giờ|mấy|gì|nào|đâu|sao|ai|hỏi|hả|nhỉ"
+    r"|gợi ý|tư vấn|giới thiệu|đề xuất|kể|(?:chỉ|tìm|xem)\s+(?:giúp|giùm|dùm|hộ|cho)"
+    r"|chỉ\s+(?:mình|em|tớ|đường)|cho\s+(?:mình|em|tôi|anh|chị|tớ)\s+(?:biết|xin)"
+    r"|(?:có|đã|được|phải|nên)(?!\w)(?!\s+lẽ).*(?<!\w)(?:không|ko|chưa)(?:\s+(?:ạ|vậy|thế|bạn))*\s*$)(?!\w)",
+    re.I,
+)
+_VE_MO_DAU_PHU_DINH = re.compile(
+    r"^\W*(?:(?:à|ờ|ơ|ừ|ừm|ấy|ý|ui|úi|ôi|ủa|hm+)\W+)*(?:không|ko|k|hông|hem|khum|chưa)"
+    r"(?!\w)(?!\s+(?:biết|rõ)(?!\w))",
+    re.I,
+)
+_SO_VI_TRI = r"(?:\d|một|nhất|hai|ba|bốn|tư|năm|đầu|cuối)"
+_MOC_LICH = re.compile(
+    rf"(?<!\w)(?:(?:ngày|hôm)\s*(?:thứ\s+)?{_SO_VI_TRI}(?![/.-]\d)|buổi\s+(?:sáng|trưa|chiều|tối)"
+    rf"|(?<!du )(?<!âm )(?<!dương )lịch(?!\s+(?:sử|sự|âm|dương))|kế hoạch|chuyến đi)(?!\w)",
+    re.I,
+)
+_CHU_TRO = frozenset(
+    "quán món cái chỗ điểm nơi câu mục dòng ý đầu tiên cuối cùng thứ số đó này kia ấy nãy vừa rồi "
+    "trên dưới nhất một hai ba bốn tư năm".split()
+)
+_VE = re.compile(r"[,;]|\b(?:còn|và)\b")
+_TU_DOI = {"lên", "sang", "để", "về", "xuống", "qua", "vào"}
+_BUOI_DOI = {"sáng": "sang", "chiều": "chieu"}
+_TU_DEM = {"cho", "vậy", "thì", "nhé", "nha", "giúp", "mình", "hãy", "bạn", "ơi", "dời", "chuyển", "đưa", "xếp", "ạ"}
+_DIEM = re.compile(r"\x00(\d+)\x00")
+_DOI_CHO_MO = (("đổi", "chỗ"), ("hoán", "đổi"), ("tráo",), ("đảo",))
+_DOI_CHO_NOI = {"với", "và", "cho"}
+_DOI_CHO_DEM = _TU_DEM | {"chỗ", "nhau", "hai", "điểm", "vị", "trí", "của", "đi", "luôn"}
+_DAT_TRUOC = re.compile(r"(?<!\w)(?:đặt|chèn|xếp)\s+trước(?!\w)")
+_KHONG_DAT_TRUOC = re.compile(r"(?<!\w)(?:không|đừng|chớ|khỏi)\s+(?:\w+\s+){0,3}?(?:đặt|chèn|xếp)\s+trước(?!\w)")
+
+
+def chon_doi_toi(bang: v2.BangV2, cau: str, goi_y) -> dict | None:
+    """Resolve short confirmation right after a two-evening swap prompt."""
+    m = next((x for g in goi_y or () if (x := _GUI_DOI_TOI.fullmatch(g))), None)
+    if any("sang hoạt động tối khác" in g for g in goi_y or ()):
+        return None
+    if m is None or not _DONG_Y_DOI_TOI.fullmatch(unicodedata.normalize("NFC", cau or "").casefold().strip()):
+        return None
+    moi, cu = khop_ten(bang, m.group(1)), khop_ten(bang, m.group(2))
+    return {"cu": cu, "moi": moi} if cu and moi else None
+
+
+def cho_tu_xep(cau: str) -> bool:
+    """Return True if the user explicitly asks the assistant to pick a slot."""
+    c = unicodedata.normalize("NFC", cau or "").casefold()
+    return bool(_TU_XEP.search(c)) and not _KHONG_TU_XEP.search(c)
+
+
+def tu_trong_cau(chu: str) -> list[str]:
+    """Tokenize NFC-normalized text into word tokens."""
+    return re.findall(r"\w+", unicodedata.normalize("NFC", chu))
+
+
+def bo_dau(chu: str) -> str:
+    """Strip Vietnamese diacritics for secondary accentless matching."""
+    nfd = unicodedata.normalize("NFD", chu.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn")
+
+
+def _kieu_goi(khuc: list[str], dau_ten: bool, loai_dau: bool) -> str | None:
+    if len(khuc) >= 2 and any(g[:1].isupper() for g in khuc[1 if dau_ten else 0 :]):
+        return "rieng"
+    if len(khuc) == 1 and sum(c.isupper() for c in khuc[0]) >= 2:
+        return "rieng"
+    return "loai" if dau_ten and loai_dau else None
+
+
+def _match_short_names(
+    bang: v2.BangV2, cc: list[str], trong, kd: bool, dau: collections.Counter
+) -> tuple[list[str], bool] | None:
+    ra: dict[str, str] = {}
+    for d in bang.diem:
+        if trong is not None and d["id"] not in trong:
+            continue
+        for x in v2.ten_cua(d):
+            goc = tu_trong_cau(x)
+            w = [(bo_dau(y) if kd else y).casefold() for y in goc]
+            for k in range(len(w) - len(cc) + 1):
+                if w[k : k + len(cc)] != cc:
+                    continue
+                if kd:
+                    proper = len(cc) == len(w) or (
+                        k > 0 and all(g[:1].isupper() for g in goc[k : k + len(cc)]) and not set(cc) <= _SO_KHONG_DAU
+                    )
+                    kieu = "rieng" if proper else None
+                else:
+                    kieu = _kieu_goi(goc[k : k + len(cc)], k == 0, dau[goc[0].casefold()] >= 2)
+                if kieu:
+                    ra[d["id"]] = "rieng" if "rieng" in (kieu, ra.get(d["id"])) else "loai"
+    if not ra:
+        return None
+    rieng = [i for i, kieu in ra.items() if kieu == "rieng"]
+    return (rieng, False) if rieng else (list(ra), True)
+
+
+def ung_vien(bang: v2.BangV2, ten: str | None, trong=None, khong_dau: bool | None = None) -> tuple[list[str], bool]:
+    """Return `(matching_place_ids, is_generic_category_only)` for `ten`."""
+    if not ten:
+        return [], False
+    if ten in bang.theo_id:
+        return [ten], False
+    t = chuan_ten(ten)
+    dung = next((d["id"] for d in bang.diem if t in (chuan_ten(x) for x in v2.ten_cua(d))), None)
+    if dung is not None:
+        return [dung], False
+    c = tu_trong_cau(t)
+    if not c:
+        return [], False
+    dau = collections.Counter(tu_trong_cau(d["ten"])[0].casefold() for d in bang.diem)
+    thu_khong_dau = len(c) >= 2 and (all(w == bo_dau(w) for w in c) if khong_dau is None else khong_dau)
+    for kd in (False, True)[: 2 if thu_khong_dau else 1]:
+        cc = [bo_dau(w) for w in c] if kd else c
+        hit = _match_short_names(bang, cc, trong, kd, dau)
+        if hit is not None:
+            return hit
+    return [], False
+
+
+def ung_vien_ten(bang: v2.BangV2, ten: str | None, trong=None) -> list[str]:
+    """Return candidate place IDs matching `ten`."""
+    return ung_vien(bang, ten, trong)[0]
+
+
+def tim_diem(bang: v2.BangV2, loai: str, ten: str | None, trong_lich) -> tuple[str | None, list[str]]:
+    """Resolve place ID for an edit action, returning `(place_id, ambiguous_candidates)`."""
+    trong_lich = set(trong_lich)
+    if loai in ("bo_diem", "thay_diem", "doi_buoi"):
+        uv, chi_loai = ung_vien(bang, ten, trong_lich)
+        if not uv:
+            uv, chi_loai = ung_vien(bang, ten)
+            return (uv[0], []) if len(uv) == 1 and not chi_loai else (None, [])
+    else:
+        uv, chi_loai = ung_vien(bang, ten)
+    return (uv[0], []) if len(uv) == 1 and not chi_loai else (None, uv)
+
+
+def khop_ten(bang: v2.BangV2, ten: str | None, trong=None) -> str | None:
+    """Resolve `ten` to a unique non-generic place ID, or None."""
+    uv, chi_loai = ung_vien(bang, ten, trong)
+    return uv[0] if len(uv) == 1 and not chi_loai else None
+
+
+def _so(x: str) -> int:
+    return int(x) if x.isdigit() else _SO_CHU[x.lower()]
+
+
+def so_ngay_co_trong_cau(cau: str, so_ngay: int | None, hien_tai: int) -> bool:
+    """Check whether `so_ngay` has explicit numeric/relative evidence in user text."""
+    if so_ngay is None:
+        return False
+    t = unicodedata.normalize("NFC", cau)
+    if any(_so(m.group(2)) + hien_tai == so_ngay for m in _THEM.finditer(t)) or any(
+        hien_tai - _so(m.group(2)) == so_ngay for m in _BOT.finditer(t)
+    ):
+        return True
+    if so_ngay == hien_tai - 1 and any(
+        m.group(1).lower() == "cuối" or int(m.group(1)) == hien_tai for m in _BO_NGAY.finditer(t)
+    ):
+        return True
+    tuong_doi = {m.start(2) for r in (_THEM, _BOT) for m in r.finditer(t)}
+    return any(_so(m.group(1)) == so_ngay for m in _N_NGAY.finditer(t) if m.start(1) not in tuong_doi)
+
+
+def la_viec_ngay_chua_lam(cau: str) -> bool:
+    """Detect unsupported whole-day swap/merge/split phrasing."""
+    t = unicodedata.normalize("NFC", cau)
+    hai_ngay = len(_MOC_NGAY.findall(t)) >= 2 and not re.search(r"đổi chỗ\s+ở", t, re.I)
+    return bool(_VIEC_NGAY.search(t) or (hai_ngay and _DONG_TU_DOI_CHO.search(t)))
+
+
+def cap_ngay_doi_cho(cau: str, so_ngay: int) -> tuple[int, int] | None:
+    """Parse an allowlisted two-day swap command `(day_a, day_b)` or return None."""
+    t = " ".join(unicodedata.normalize("NFC", cau).casefold().split())
+    if len(_DONG_TU_DOI_CHO.findall(t)) != 1:
+        return None
+    moc = [
+        1 if (c := m.group(1)).startswith("đầu") else so_ngay if c.startswith("cuối") else _SO_CHU_MOC.get(c) or int(c)
+        for m in _MOC_DOI.finditer(t)
+    ]
+    con = _DUOC_KHONG.sub(" ", _MOC_DOI.sub(" ", _DONG_TU_DOI_CHO.sub(" ", t)))
+    if not moc and so_ngay == 2 and len(_HAI_NGAY.findall(con)) == 1:
+        moc, con = [1, 2], _HAI_NGAY.sub(" ", con)
+    if len(moc) != 2 or moc[0] == moc[1] or not all(1 <= n <= so_ngay for n in moc):
+        return None
+    return (min(moc), max(moc)) if not any(tu not in _DEM_DOI_NGAY for tu in re.findall(r"\w+", con)) else None
+
+
+def _la_ve_hoi(ve: str, ket_bang_dau_hoi: bool) -> bool:
+    return not _VE_MO_DAU_PHU_DINH.search(ve) and bool(ket_bang_dau_hoi or _VE_HOI.search(ve))
+
+
+def cap_ngay_doi_cho_kem_hoi(cau: str, so_ngay: int) -> tuple[int, int] | None:
+    """Parse a two-day swap clause paired with a non-edit question clause."""
+    cau = unicodedata.normalize("NFC", cau)
+    ve, dau = [], 0
+    for m in _TACH_VE.finditer(cau):
+        ve.append((cau[dau : m.start()], "?" in m.group()))
+        dau = m.end()
+    ve = [(v, hoi) for v, hoi in ve + [(cau[dau:], False)] if v.strip()]
+    doc = [(v, hoi, cap_ngay_doi_cho(v, so_ngay)) for v, hoi in ve]
+    cap = [c for _, _, c in doc if c]
+    bad = any(
+        c is None
+        and (
+            _MOC_NGAY.search(v) or _MOC_HOM.search(v) or _VE_CON_Y_SUA.search(v)
+            or _VE_RUT_LOI.search(v) or not _la_ve_hoi(v, hoi)
+        )
+        for v, hoi, c in doc
+    )
+    return cap[0] if len(ve) >= 2 and len(cap) == 1 and not bad else None
+
+
+def loc_hanh_dong(hanh_dong: list, cau: str, luu: dict) -> tuple[list, int]:
+    """Filter out `doi_so_ngay` actions lacking explicit number evidence in `cau`."""
+    hien_tai = luu["khung"]["tham_so"]["so_ngay"]
+    giu = [h for h in hanh_dong if h.loai != "doi_so_ngay" or so_ngay_co_trong_cau(cau, h.so_ngay, hien_tai)]
+    return giu, len(hanh_dong) - len(giu)
+
+
+def neo_trong_cau(
+    bang: v2.BangV2, id_: str | None, ten_model: str | None, cau: str, trong=None
+) -> tuple[bool, str | None]:
+    """Check whether `cau` explicitly names `id_` or contains an ambiguous category mention for it."""
+    tu_cau = tu_trong_cau(chuan_ten(cau))
+    if id_ is None:
+        tu = tu_trong_cau(chuan_ten(ten_model or ""))
+        ok = bool(tu) and f" {' '.join(tu)} " in f" {' '.join(tu_cau)} " and not all(
+            w in _CHU_TRO or w.isdigit() for w in tu
+        )
+        return ok, None
+    cau_khong_dau = all(w == bo_dau(w) for w in tu_cau)
+    mo_ho, p = None, 0
+    while p < len(tu_cau):
+        for n in range(min(len(tu_cau) - p, 12), 0, -1):
+            khuc = " ".join(tu_cau[p : p + n])
+            uv, chi_loai = ung_vien(bang, khuc, khong_dau=cau_khong_dau)
+            if not uv:
+                continue
+            if id_ in uv:
+                pham_vi = [j for j in uv if trong is None or id_ not in trong or j in trong]
+                if pham_vi == [id_] and not chi_loai:
+                    return True, None
+                mo_ho = mo_ho or khuc
+            p += n
+            break
+        else:
+            p += 1
+    return False, mo_ho
+
+
+def loc_bo_thay(bang: v2.BangV2, hanh_dong: list, cau: str, trong=None) -> tuple[list, list]:
+    """Guard drop/replace actions so ungrounded list-position references are rejected."""
+    if _MOC_LICH.search(unicodedata.normalize("NFC", cau)):
+        return list(hanh_dong), []
+    giu, bo = [], []
+    for h in hanh_dong:
+        if h.loai not in ("bo_diem", "thay_diem"):
+            giu.append(h)
+            continue
+        co_neo, mo_ho = neo_trong_cau(bang, khop_ten(bang, h.ten, trong) or khop_ten(bang, h.ten), h.ten, cau, trong)
+        if co_neo:
+            giu.append(h)
+        elif mo_ho:
+            giu.append(h.model_copy(update={"ten": mo_ho}))
+        else:
+            bo.append(h)
+    return giu, bo
+
+
+def _doc_ve(ve: str) -> tuple[int, str, int | None] | None:
+    tu = ve.split()
+    diem = [k for k, t in enumerate(tu) if _DIEM.fullmatch(t)]
+    buoi = [k for k, t in enumerate(tu) if t in _BUOI_DOI]
+    doi = [k for k, t in enumerate(tu) if t in _TU_DOI]
+    ngay = [k for k, t in enumerate(tu) if t == "ngày"]
+    if len(diem) != 1 or len(buoi) != 1 or not doi or len(ngay) > 1 or not all(diem[0] < k < buoi[0] for k in doi):
+        return None
+    so = None
+    if ngay:
+        if ngay[0] + 1 >= len(tu) or not tu[ngay[0] + 1].isdecimal():
+            return None
+        so = int(tu[ngay[0] + 1])
+    da_dung = {diem[0], buoi[0], *doi, *(ngay and (ngay[0], ngay[0] + 1))}
+    if any(k not in da_dung and t not in _TU_DEM and not (t == "buổi" and k + 1 == buoi[0]) for k, t in enumerate(tu)):
+        return None
+    return int(_DIEM.fullmatch(tu[diem[0]]).group(1)), _BUOI_DOI[tu[buoi[0]]], so
+
+
+def _doc_doi_cho(chu: str) -> tuple[int, int] | None:
+    tu = [t for t in re.split(r"[\s,;]+", chu) if t]
+    diem = [k for k, t in enumerate(tu) if _DIEM.fullmatch(t)]
+    if len(diem) != 2 or diem[1] != diem[0] + 2 or tu[diem[0] + 1] not in _DOI_CHO_NOI:
+        return None
+    mo = next((m for m in _DOI_CHO_MO for k in range(diem[0] - len(m) + 1) if tuple(tu[k : k + len(m)]) == m), None)
+    if mo is None:
+        return None
+    bad = any(
+        t not in _DOI_CHO_DEM and t not in mo
+        for k, t in enumerate(tu)
+        if k not in (diem[0], diem[0] + 1, diem[1])
+    )
+    return None if bad else (int(_DIEM.fullmatch(tu[diem[0]])[1]), int(_DIEM.fullmatch(tu[diem[1]])[1]))
+
+
+def doi_buoi_tu_cau(bang: v2.BangV2, luu: dict, cau: str) -> list[HanhDong]:
+    """Fallback allowlist parser for two-place swap or two-clause move commands."""
+    if "?" in cau or "？" in cau:
+        return []
+    trong_lich, so_ngay = vi_tri(luu["khung"]), luu["khung"]["tham_so"]["so_ngay"]
+    chu = f" {chuan_ten(re.sub(r'[^\w\s,;]', ' ', unicodedata.normalize('NFC', cau)))} "
+    thu_tu = [d["id"] for d in bang.diem]
+    ten = {
+        (dang, d["id"])
+        for d in bang.diem
+        for x in v2.ten_cua(d)
+        for dang in (chuan_ten(x), " ".join(unicodedata.normalize("NFC", x).casefold().split()))
+    }
+    for t, i in sorted(ten, key=lambda item: (-len(item[0]), item)):
+        chu = re.sub(rf"(?<!\w){re.escape(t)}(?!\w)", f" \x00{thu_tu.index(i)}\x00 ", chu)
+    if (doi := _doc_doi_cho(chu)) is not None:
+        a, b = thu_tu[doi[0]], thu_tu[doi[1]]
+        if a in trong_lich and b in trong_lich and trong_lich[a] != trong_lich[b]:
+            return [HanhDong(loai="doi_buoi", ten=a, ngay=trong_lich[b][0], buoi=trong_lich[b][1])]
+        return []
+    ve = [v for v in (x.strip() for x in _VE.split(chu)) if v]
+    doc = [_doc_ve(v) for v in ve]
+    if len(ve) != 2 or None in doc or doc[0][0] == doc[1][0] or any(thu_tu[d] not in trong_lich for d, _, _ in doc):
+        return []
+    ra, ngay_truoc = [], None
+    for d, buoi, ngay in doc:
+        ngay_truoc = ngay if ngay is not None else ngay_truoc
+        if ngay_truoc is not None and not 1 <= ngay_truoc <= so_ngay:
+            return []
+        ra.append(HanhDong(loai="doi_buoi", ten=thu_tu[d], ngay=ngay_truoc, buoi=buoi))
+    if len({(h.ngay if h.ngay is not None else trong_lich[h.ten][0], h.buoi) for h in ra}) == 1:
+        return []
+    return ra
+
+
+def diem_dong_y_doi_cho(bang: v2.BangV2, cau: str, trong) -> frozenset:
+    """Return IDs of in-schedule places the user explicitly consented to swap."""
+    trong = set(trong)
+    if "?" in cau or "？" in cau:
+        return frozenset()
+
+    def nhac(tu: list[str], q: int) -> tuple[int, list[str], bool]:
+        for n in range(min(len(tu) - q, 12), 0, -1):
+            uv, chi_loai = ung_vien(bang, " ".join(tu[q : q + n]))
+            if uv:
+                return n, uv, chi_loai
+        return 0, [], False
+
+    ra = set()
+    for ve in re.split(r"[,;]", unicodedata.normalize("NFC", cau)):
+        tu = tu_trong_cau(chuan_ten(ve))
+        p, mo = next(
+            ((k, m) for k in range(len(tu)) for m in _DOI_CHO_MO if tuple(tu[k : k + len(m)]) == m),
+            (None, None),
+        )
+        if mo is None or any(t not in _DOI_CHO_DEM for t in tu[:p]):
+            continue
+        q = p + len(mo)
+        if q < len(tu) and tu[q] not in _DOI_CHO_NOI:
+            n, _, _ = nhac(tu, q)
+            if n == 0:
+                continue
+            q += n
+        if q >= len(tu) or tu[q] not in _DOI_CHO_NOI:
+            continue
+        n, uv, chi_loai = nhac(tu, q + 1)
+        uv = [x for x in uv if x in trong]
+        if n and len(uv) == 1 and not chi_loai and all(t in _DOI_CHO_DEM for t in tu[q + 1 + n :]):
+            ra.add(uv[0])
+    return frozenset(ra)
+
+
+def dong_y_chen_cau(cau: str) -> bool:
+    """Return True if the user consented to insert-before placement."""
+    c = unicodedata.normalize("NFC", cau or "").casefold()
+    return bool(_DAT_TRUOC.search(c)) and not _KHONG_DAT_TRUOC.search(c)
