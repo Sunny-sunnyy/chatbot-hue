@@ -1,20 +1,22 @@
-# Việc đang mở (sổ việc — cập nhật `21:59 30/11/2026`: KẾT PHIÊN TỐI `30/11` · ĐÃ XONG ĐỢT `p29` Ở `main @ c7bed740` · CHỜ HIẾU TEST TIẾP E2E `2.4 → 9`)
+# Việc đang mở (sổ việc — cập nhật `15:48 01/12/2026`: KẾT PHIÊN CHIỀU `01/12` · `main @ 4c854a70` · QDRANT `:6335` ĐANG BẬT SẴN · CHỜ HIẾU TEST TỐI `01/12`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Đợt kế tiếp — Hiếu test tiếp E2E `2.4 → 9`, vá gọn (nếu có), đồng bộ giáo trình, chấm Bộ B & Deploy (`main @ c7bed740`)
+## A. Đợt kế tiếp — Đón test tối `01/12`, xử lý mục `4.2–4.3`, đồng bộ guide & giáo trình, chấm Bộ B & Deploy (`main @ 4c854a70`)
 
-- **Đã hoàn tất & gộp `main` trong ngày `30/11` (`0 USD` OpenAI):**
-  1. **Trưa `30/11` (`3221956f`, `03de6b1e`, `ff5be449`):** nâng cấp khung chat nổi (`512px`/`672px`), tiêu đề Trang chủ PA A `"Khám phá Huế"` (`[cách đọc, CHƯA xác nhận]`), cuộn mượt 1 lần (`IntersectionObserver`), Bản đồ tìm không dấu + popup ảnh/link bài `45/45`, tích hợp **40 Homestay sạch** (`v8_homestay.json`: `176` cơ sở), đồng bộ 14 file giáo trình, kiểm `dung_ngu_canh.py --chi-kiem` đủ `9/9` bảng riêng tư.
-  2. **Tối `30/11` — Hiếu test E2E `0 → 2.3` và góp ý `2.png–10.png`; `/swarm` xử lý xong đợt `p29`:**
-     - **`main @ 153bd400` (21 file UI + Backend):** đổi placeholder Trang chủ *"Bạn muốn hỏi gì về Huế?"*, thay bến *Hỏi bằng ảnh* thành **Chỗ ở Huế** (`#/cho-o`), bỏ khối 3 bước *Trợ lý trả lời thế nào*, dọn sạch chữ `"trong kho"`/`"kho tư liệu"`/`"đồ án tốt nghiệp"`/`"có thể sai"`/`"code"` ở mặt tiền & tên nguồn công cụ, đổi footer kiểu sản phẩm, tách `Nguồn tham khảo (N bài)` ↔ `Công cụ đã dùng (N)` ở `SourceLine`, sửa CSS căn đều `justify` cho cả `<li>` (`>= 641 px`), chỉnh lời chào tự nhiên Trợ lý Huế, và nâng cấp `core/so_vet.py` + `scripts/bat_he_thong.sh` in khung log pipeline chi tiết ra terminal khi chạy local (`settings.yaml` giữ `so_vet: false`, `chat_metrics` giữ nguyên).
-     - **`main @ c7bed740` (1 file tự chứa):** dựng sơ đồ kiến trúc & pipeline HTML tương tác (`guides/so_do_kien_truc/kien_truc_va_pipeline_hue_rag.html`, 3 tab: Tổng thể · RAG & Agent drill-down + path-tracing · Lập lịch & Xuất tài liệu).
-     - **Kiểm chứng độc lập (`verifier`, `0 USD`):** `142 passed, 0 failed, 31 errors` (31 error đều do Qdrant `:6335` tắt) + Playwright `1536×695` & `390×844` + kiểm sơ đồ HTML `0` console error.
+- **Đã hoàn tất & gộp `main` trong ngày `01/12` (`0 USD` build/test offline; `$0,02042` E2E Chromium):**
+  1. **Nghiên cứu 3 tuần AI FDE & Review cấu trúc `hue_rag` (`/swarm`, `0 USD`):** lưu 4 báo cáo tại `data/nghien_cuu_fde_2026-12-01/01..04` (`verifier` ĐẠT).
+  2. **`main @ 08ea221a` (`0 USD`, qua `verifier`):** tạo `session_prompt/REVIEWER.md` (thứ tự đọc bối cảnh, tư thế `request changes` + review mù, 10 nhóm đếm được, khuôn 3 giỏ + phản biện 2 chiều) + gắn con trỏ ở `AGENTS.md`, `START_SESSION.md` (kèm quy tắc `/compact` ở `35–50%` khi dùng `/swarm`), `WORKFLOW.md`, `skills/risk-gated-agent-review/SKILL.md`.
+  3. **`main @ 4c854a70` (17 file, `0 USD`, qua `@reviewer` theo `REVIEWER.md`):** vá đủ 5 lỗi Giỏ 1 (`ConversationStore` bọc `_state_lock` 9 hàm + `co_nhap_lap_lich` + chặn cookie lạ lọt `_locks`; `hoan_tac` `async def` giữ `lay_lock`; `_can_khoa_cuoc` khoá `lap_lich_tu_do`; `App.jsx:269` ẩn footer `#/ban-do` khi tắt tính năng; `SuaLichOutput*` thêm `ConfigDict(extra="forbid")`), nâng cấp **Hỏi bằng ảnh đi thẳng kiểu ChatGPT/Gemini web** (bỏ dòng đoán đầu bong bóng, nút `Hỏi lại với`, thẻ chọn tên lúc bận, 3 CSS chết), dọn sạch `"có thể sai"`/`"kho tư liệu"`/`"trong kho"`/`"từ kho"`/`"bài kho"` trên UI mặt tiền & `lich_pptx.py:19`, thêm `backend/tests/test_gio1_fixes.py`, rebuild `frontend/dist/` (`240` passed offline).
+  4. **Kiểm trước cho buổi Hiếu test tối nay:** `ops.preflight 7/7`, `61` pytest Qdrant PASS (`0 USD`), và chạy E2E Chromium thật qua `playwright.sync_api` phủ `0, 1, 2.4 → 9` (`19` lượt, `$0,02042`, `0` lỗi 500/`Traceback`, chi tiết ở `data/e2e_2026-12-01_ket_qua.md`).
 - **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ**, giữ chấm đúng `1` lần trên bản đóng băng cuối.
 
-### A.1. Lộ trình phiên sau (`01/12`)
-1. Hiếu chạy lại `scripts/bat_he_thong.sh` xem giao diện + khung log pipeline terminal mới, mở xem `guides/so_do_kien_truc/kien_truc_va_pipeline_hue_rag.html`, rồi **test tiếp `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` từ mục `2.4 → 9`** (đồng thời chốt giữ/đổi mẫu câu Trang chủ *"Khám phá Huế"* và giữ/bỏ `#34 Nhà nghỉ Mỹ Lem`).
-2. Vá gọn (nếu phát sinh thêm từ `2.4 → 9`) + đồng bộ giáo trình `bai_hoc/giao_trinh/` cho đợt `p29` → chấm **Bộ B niêm phong** đúng `1` lần → Docker local (`02`) → AWS `01 → 05` → duyệt dọn nhánh/worktree cũ.
+### A.1. Lộ trình phiên sau
+1. Nhận phản hồi sau buổi Hiếu tự test tối `01/12` (`scripts/bat_he_thong.sh` — Qdrant `:6335` đã bật sẵn `9.540` điểm; kiểm Hỏi ảnh mới, `Sao chép lịch` trên trình duyệt thường, xem sơ đồ HTML, chốt mẫu câu Trang chủ *"Khám phá Huế"* & `#34 Nhà nghỉ Mỹ Lem`).
+2. **Xử lý mục `4.2–4.3` (Lập lịch câu tự do):**
+   - `4.2`: câu mẫu `"Cuối tuần này mình đi Huế với gia đình có trẻ em"` không khớp regex `co_the_lap_lich` vì thiếu từ `"lịch/kế hoạch"` (thêm `"Lên lịch..."` thì chạy đúng).
+   - `4.3`: câu `"Đổi ý, xếp lại giúp mình lịch..."` hoặc `"Tạo lại lịch đi Huế 3 ngày mới..."` khi đã có lịch rẽ sang `sua_lich_v2` thay vì mở thẻ cảnh báo `Dùng lịch mới này (sẽ thay lịch đang mở)`.
+3. Cập nhật 4 chỗ lệch trong `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (`1.1`, `1.2`, `4.2–4.3`, `7.1`) + đồng bộ `bai_hoc/giao_trinh/` (`p29` + `01/12`) → chấm **Bộ B niêm phong** đúng `1` lần → Docker local (`02`) → AWS `01 → 05` → duyệt dọn nhánh/worktree cũ.
 
 ### A.2. Nhánh Git đang giữ (chờ Hiếu duyệt xoá)
 - Đợt 9 + `deploy/` + `p28-*` + `p29-*` đã `--squash`: `p26-*` (11 nhánh), `p27-*` (9 nhánh), `p28-*` (4 nhánh), `p29-ui-polish`, `p29-backend-trace`, `p29-pipeline-diagrams`, `stash@{0}`, 15 worktree `swarm-*`.
