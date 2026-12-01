@@ -1,16 +1,13 @@
-# Bàn giao hiện tại — hue_rag (`15:48 01/12/2026`, Kết phiên chiều `01/12` — Xong `REVIEWER.md`, vá 5 lỗi Giỏ 1 + Hỏi ảnh đi thẳng & E2E trước ở `main @ 4c854a70`)
+# Bàn giao hiện tại — hue_rag (`17:44 01/12/2026`, Xong mục `4.2–4.3` + đồng bộ Guide E2E & Giáo trình tại `main @ 8e8f2a8b`)
 
 ## Phiên sau đọc trước
-- **Bối cảnh chốt lại tại `main @ 4c854a70` (+ commit kết phiên này):**
-  1. **Quy trình review & ngữ cảnh (`main @ 08ea221a`, `0 USD`, qua `verifier`):** sau khi đọc đủ 15 summary + 20 bản đồ AI FDE và repo `undercover` (`data/nghien_cuu_fde_2026-12-01/01..04`), đã tạo `session_prompt/REVIEWER.md` (review mù, `request changes`, 10 nhóm đếm được, 3 giỏ, phản biện 2 chiều) và gắn con trỏ ở `AGENTS.md`, `START_SESSION.md` (thêm quy tắc `/compact` ở `35–50%` trong `/swarm`), `WORKFLOW.md`, `skills/risk-gated-agent-review/SKILL.md`.
-  2. **Vá 5 lỗi Giỏ 1 + Nâng cấp Hỏi bằng ảnh đi thẳng (`main @ 4c854a70`, 17 file, `0 USD`, qua `@reviewer` theo `REVIEWER.md`):**
-     - **Backend:** `conversations.py` bọc `_state_lock` cho đủ 9 hàm thiếu + `co_nhap_lap_lich` + chặn cookie lạ ghi vào `_locks`; `hoan_tac.py` chuyển `async def` giữ `lay_lock(cid)`; `chat.py` thêm `_can_khoa_cuoc` khoá cả `lap_lich_tu_do`; `generator_openai_full_corpus.py` thêm `ConfigDict(extra="forbid")` vào 6 `SuaLichOutput*`; `lich_pptx.py:19` đổi `DONG_NGUON`; thêm `tests/test_gio1_fixes.py` (`240 passed` offline).
-     - **Frontend & Giao diện (`dist/` đã rebuild):** Hiếu chốt (`14:55 01/12`) đưa **Hỏi bằng ảnh** về thẳng kiểu ChatGPT/Gemini web (`HoiBangAnh.jsx`, `chat.jsx`, `GioiThieu.jsx`, `index.css` — bỏ hẳn dòng `"Mình đoán trong ảnh là… — có thể sai"`, nút `Hỏi lại với:`, thẻ chọn tên lúc bận và 3 CSS chết); dọn sạch chữ sót `p29` trên `GioiThieu.jsx`, `HoSo.jsx`, `KhamPha.jsx`, `LenKeHoach.jsx`, `LichV2.jsx`, `SoTay.jsx`; `App.jsx:269` ẩn footer `#/ban-do` khi tắt tính năng.
-  3. **Kiểm chứng Qdrant + E2E trước cho Hiếu (`$0,02042`, `data/e2e_2026-12-01_ket_qua.md`):**
-     - `ops.preflight --profile demo-local --strict-demo`: **ĐẠT `7/7`** · Pytest phụ thuộc Qdrant: **`61 passed, 1 deselected`** (`0 USD`).
-     - E2E thật trên Chromium (`0, 1, 2.4 → 9`): **`19` lượt `chat_metrics`**, tổng **`$0,02042`** (~`511` đồng), **`0` lỗi `500`**, **`0` `Traceback`**, **`0` `pageerror`**; luồng ảnh mới `7.1–7.3`, `Hoàn tác` `5.2`, `.ics`/`.pptx` nhanh & AI, `Sổ tay`, `Hồ sơ`, `Bản đồ` đều đạt.
+- **Bối cảnh chốt lại tại `main @ 8e8f2a8b` (nối sau `34d60218` và `328694cf`):**
+  1. **Vá mục `4.2–4.3` + Đồng bộ Guide E2E (`main @ 34d60218`, `$0,000323`, qua `@reviewer` `0` Giỏ 1):**
+     - `backend/llm/lap_lich_tu_do.py`: thêm `"hành trình"` vào `_LICH`/`_KHONG` giữ nguyên rào âm không nới câu kể mơ hồ; mở rộng hẹp `_TAO_LICH_MOI` + `LAP_LICH_TU_DO_INSTRUCTIONS` nhận đổi ý / bỏ-huỷ lịch cũ / làm lại từ đầu / `lịch ... mới|khác` / `tạo lại|lập lại` kèm `_DEM`, đồng thời chặn sửa cục bộ về `sua_lich_v2`.
+     - `backend/tests/test_dot9_lap_lich_tu_do.py`: thêm `37` ca mới (`35` đối chứng + `1` SSE stream + `1` instructions). Kiểm trên `main`: `80 + 29 + 19` pytest PASS, `0/176` Golden, `3/3` lượt thật `gpt-6-luna` đạt (`$0,000323`).
+     - `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`: đồng bộ 4 chỗ lệch (`1.1`, `1.2`, `4.2–4.3`, `7.1–7.3`) khớp 100% UI và code mới.
+  2. **Đồng bộ giáo trình (`main @ 8e8f2a8b`, `0 USD`, qua `@reviewer` `0` Giỏ 1):** cập nhật `28` file trong `bai_hoc/giao_trinh/` phủ trọn `p29` + `01/12` (`REVIEWER.md`, 5 lỗi Giỏ 1, Hỏi ảnh đi thẳng, E2E `$0,02042`) + `4.2–4.3`, `0` từ `"cờ"`.
 - **Việc ĐẦU TIÊN khi mở phiên sau:**
-  1. Đón kết quả buổi **Hiếu tự test tối `01/12`** (`scripts/bat_he_thong.sh` — chú ý kiểm thêm nút `Sao chép lịch` trên trình duyệt thường, chốt câu Trang chủ *"Khám phá Huế"* & `#34 Nhà nghỉ Mỹ Lem`).
-  2. **Xử lý mục `4.2–4.3` (Lập lịch câu tự do):** câu `4.2` trong guide thiếu từ `"lịch/kế hoạch"` nên không khớp regex `co_the_lap_lich`; câu `4.3` khi đã có lịch rẽ sang `sua_lich_v2` thay vì thẻ cảnh báo tạo lịch mới. Đồng thời cập nhật 4 chỗ lệch trong `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` (`1.1`, `1.2`, `4.2–4.3`, `7.1`).
-  3. Đồng bộ `bai_hoc/giao_trinh/` cho đợt `p29` + `01/12`, rồi chấm **Bộ B niêm phong (`35` ca / `60` lượt — CHƯA TỪNG MỞ)** đúng `1` lần → Docker local (`02`) → AWS `01 → 05`.
-  4. **Lưu ý máy & dữ liệu:** **Qdrant `:6335` đang bật sẵn (`9.540` điểm)** để Hiếu test tối nay; cổng `8010` trống; đã dọn `/tmp/undercover_study` & `/tmp/ai_fde_summaries/`; giữ nguyên 15 worktree `swarm-*` tới khi Hiếu duyệt xoá và thư mục `report_agent/2026-11-30/nhận xét của hiếu/` untracked ngoài git.
+  1. Đón kết quả buổi **Hiếu tự test tối `01/12`** (`scripts/bat_he_thong.sh` — kiểm Hỏi ảnh mới, `4.2–4.3`, `Sao chép lịch`, sơ đồ HTML, chốt câu Trang chủ *"Khám phá Huế"* & `#34 Nhà nghỉ Mỹ Lem`).
+  2. Chấm **Bộ B niêm phong (`35` ca / `60` lượt — CHƯA TỪNG MỞ)** đúng `1` lần trên bản đóng băng cuối → Docker local (`02`) → AWS `01 → 05`.
+  3. **Lưu ý máy:** cổng `6335` (Qdrant) và `8010` đang trống; bật lại bằng `scripts/bat_he_thong.sh`. Giữ 18 worktree `swarm-*` tới khi Hiếu duyệt xoá và thư mục `report_agent/2026-11-30/nhận xét của hiếu/` untracked ngoài git.
