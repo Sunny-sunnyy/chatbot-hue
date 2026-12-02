@@ -1,26 +1,29 @@
-# Bàn giao hiện tại — hue_rag (`11:12 02/12/2026`, Kết phiên `02/12` — Hoàn tất Refactor 2A+PA2 & 2 đợt vá hậu đối chiếu Codex↔Carbon, đã đẩy GitHub)
+# Bàn giao hiện tại — hue_rag (`13:51 02/12/2026`, Kết phiên sau test tay `02/12`)
 
-## 1. Mốc mã nguồn & hạ tầng local
-- **GitHub (`origin/main`) đang khớp `HEAD` cục bộ:**
-  - `9a666c0b`: Refactor Mức 2A + PA2 tiếng Anh toàn bộ `backend/` (giữ nguyên hợp đồng `/api/...`, JSON FE↔BE, `api.app:app`, `settings.yaml`, `deploy/`, chữ hiển thị tiếng Việt, và tên hàm/hằng nội bộ tiếng Việt trong `llm/assistant.py` & `llm/*.py` theo chốt của chủ dự án `06:40 02/12`). Tag lùi cục bộ **`truoc-refactor-2a-2026-12-01`** tại `e24250dd`.
-  - `bbb0784e` (đã đẩy `c6145e79`): Đợt 1 vá `23` cụm lỗi kỹ thuật/hồi quy hậu đối chiếu 4 báo cáo Codex + Carbon (`ClosingStreamingResponse`, `conv_lock`/`lich_rev`/`undo`, `logging.yaml` `disable_existing_loggers: false` + `httpx`/`httpcore` `WARNING`, khôi phục `9` docstring schema `26/26` SHA-256 khớp `e24250dd`, `postprocess`/`rewrite`/`monitoring`/`export`, `incremental_update`, `test_boundaries` 10 gói; `@reviewer-4` `APPROVE`).
-  - `3b53bec8`: Đợt 2 vá trọn nhóm UI (`chat.jsx`, `App.jsx`, `SoTay.jsx`, `LichV2.jsx`, `TrangBanDo.jsx`, `index.css`, `tl.css`, `so_tay.css`, rebuild `frontend/dist/`), hành vi sửa lịch (`schedule_edit/*`, `planning_service.py`, `undo.py` — đổi hoạt động tối, `ten_mo_ho` ở `ten_moi`, Carbon `#13a` 2 lượt + `#13b`, chặn `"thêm 1 ngày đi Đà Nẵng"`, `"ok"`/`"Xếp giúp mình"` sau `them_hoi`), đồng bộ `thu_o_may.sh`/`Dockerfile`/`RUNBOOK_BAN_GIAO.md` (`limit_from_env`) và bổ sung **`deploy/HUONG_DAN_AGENT_DEPLOY.md`** + link trong `deploy/README.md` (`@reviewer-5` `APPROVE`, `0` Giỏ 1).
-- **Hồ sơ đối chiếu khác hãng:** `data/review_khac_hang/2026-12-02_refactor_2a/TONG_HOP_DOI_CHIEU_CODEX_CARBON.md` (riêng tư ngoài Git).
-- **Trạng thái kiểm chứng trên `main @ 3b53bec8`:**
-  - `ruff check backend/` → `All checks passed!`.
-  - `18` file test offline → `327 passed, 0 failed`; `7` file test tích hợp Qdrant `:6335` + `--env-file .env` → `204 passed, 0 failed`.
-  - `ops.preflight --profile demo-local --strict-demo --live` → `8/8` PASS.
-  - Playwright Chromium + OpenAI E2E thật qua toàn bộ luồng lõi + mới → PASS (`0` `Traceback`, `0` lộ secret, `0` `pageerror`, `0` HTTP `5xx`, `0` `console.error` ngoài ý muốn; xác nhận `so_tay`, `ho_so`, `slide_designer` đều ghi log thật vào `backend/logs/application.log`; tổng chi phí OpenAI của đợt E2E là **`$0,039408 USD`**).
-- **Trạng thái máy khi kết phiên:** server tạm `:8011` đã tắt gọn (`port 8011 empty`); chưa tạo tài nguyên AWS thật nào; 2 thư mục untracked cục bộ của chủ dự án trong `report_agent/` (`nhận xét của hiếu/`, `ảnh của hiếu/`) giữ nguyên không đụng.
+## Phiên sau đọc trước (bắt buộc)
+1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
+2. Đọc trọn hồ sơ chẩn đoán test tay hôm nay: `data/test_tay_2026-12-02/TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md` (kèm `10` ảnh `report_agent/2026-12-02/ảnh hiếu gửi/1.png`–`10.png` và log đã sao lưu tại `data/test_tay_2026-12-02/`).
+3. Chốt **4 quyết định sản phẩm** với chủ dự án ở đầu phiên sau (không tự sửa code trước khi chốt, đặc biệt vì có 2 mục mở lại quyết định cũ ở `HIEN_TRANG.md` mục 4), rồi **nhắc chủ dự án gõ `/swarm`** để sửa gộp 4 cụm trong `1` đợt sạch trước khi đóng băng và chấm Bộ B.
 
-## 2. Quyết định & giới hạn đang giữ (không tự đổi)
-- Giữ nguyên tên hàm/hằng nội bộ tiếng Việt trong `backend/llm/assistant.py` & `llm/*.py` (`06:40 02/12`).
-- Giữ `operationId`/4 tên schema PA2 + `populate_by_name=True`, giữ giới hạn `sua_song_song` đã ghi ở `RUNBOOK_BAN_GIAO.md` §10.3b, giữ rào neo `loc_bo_thay` (lệnh thay điểm cần nêu tên điểm cũ; gõ cộc lốc `"đổi thành ANH KAFE"` không nêu điểm cũ bị rào neo bỏ qua).
-- **Trần OpenAI hiện tại chủ dự án đặt là `$1,00 USD`** (`10:45 02/12`): trước mọi lượt chạy có phí lớn (như chấm trọn Bộ B), phải ước tính chi phí và **báo chủ dự án nạp thêm nếu có nguy cơ vượt trần**.
-- **Chủ dự án đã chốt để phiên mới thực hiện Bộ B:** tối `02/12` chủ dự án sẽ bấm test tay lần cuối trên máy; **chưa mở** `data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl` (`35` ca / `60` lượt).
+## 1. Mốc mã nguồn, log & chi phí thật ngày `02/12`
+- **Bản mã nguồn:** `main @ 6119266d` (cộng bản commit tài liệu bàn giao kết phiên này), tag lùi `truoc-refactor-2a-2026-12-01` tại `e24250dd`.
+- **Trạng thái máy khi kết phiên (`13:51 02/12`):** chủ dự án vẫn giữ nguyên Qdrant `:6335` và uvicorn `:8010` đang chạy từ `scripts/bat_he_thong.sh` (**không** chạy lại script đó khi chưa cần kẻo xoá trắng `/tmp/hue_rag_*_8010.log`).
+- **Bản sao lưu log buổi test tay (`11:24–13:41 02/12`) tại `data/test_tay_2026-12-02/`:**
+  - `hue_rag_pipeline_8010.log` (`1.366` dòng)
+  - `hue_rag_server_8010.log` (`620` dòng)
+  - `application_2026-12-02.log` (`716` dòng)
+  - `application_test_tay_1124_end.log` (`58` dòng: `39` `chat_metrics`, `3` `so_tay`, `3` `slide_designer`, **`$0,041263 USD`**, `0` `Traceback`).
+- **Trần OpenAI hiện tại:** **`$1,00 USD`**.
 
-## 3. Việc ĐẦU TIÊN khi mở phiên sau
-1. Đọc `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, và `data/bo_nho_agent/MEMORY.md`.
-2. Hỏi chủ dự án kết quả buổi test tay tối `02/12` (có cần chỉnh thêm điểm nào không; nếu không → chốt commit đóng băng).
-3. Báo ước tính chi phí OpenAI cho **Bộ B niêm phong** (`35` ca / `60` lượt) so với trần `$1,00 USD`; được gật thì chấm đúng **`1` lần duy nhất** trên bản đóng băng.
-4. Sau Bộ B: kiểm gói Docker local (`deploy/02_dong_goi_va_day_len/guide/2_dong_goi_va_day_len.md`) rồi triển khai AWS (`01 → 05`) từng bước có **STOP & ASK** theo `deploy/HUONG_DAN_AGENT_DEPLOY.md`; xin duyệt dọn các nhánh/worktree `p26`–`p30` cũ.
+## 2. Tóm tắt 4 cụm cần sửa sau test tay & 4 quyết định mở
+
+- **4 cụm đã xác minh nguyên nhân gốc (`TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md` mục 2):**
+  - **Cụm 1 (UI, lưu trú & xuất tệp):** lệch icon `Chỗ ở Huế` (`Song.jsx:44,75-76`); textarea chat cố định `rows={1}` (`chat.jsx:463`); bỏ nút `Chép mẫu hỏi phòng` (`ChoO.jsx:61`, `LichV2.jsx:321,386`); cải tạo trang Lên kế hoạch theo bố cục ngang gọn & câu chữ thân thiện kiểu `6.png` + thêm Homestay + đưa nút sửa yêu cầu lên đầu thẻ lịch (`8.png`); sửa lỗi chung link Agoda/Traveloka/Booking trên `176` cơ sở (`itinerary_lodging.py:76-158`); bỏ `.ics`; gọt câu chữ nội bộ ở `9.png` / Hồ sơ / Sổ tay; bỏ `Dựng lại` & thay `In / Lưu PDF` (`10.png`).
+  - **Cụm 2 (Harness hỏi đáp & tra web):** sửa lỗi câu nhiều đối tượng (`"Kể chi tiết lịch sử 7 lăng tẩm triều Nguyễn ở Huế"`, kho đủ 8 bài nhưng chạm trần 3 lượt `tim_kho` rồi vứt bằng chứng để từ chối trắng và tra web); ẩn khối web khi câu tóm tắt web khẳng định không xác nhận đối tượng hỏi (`Cơm Hến Siêu Nhân` ra `Quán Nở`); siết `ROUTER_INSTRUCTIONS` không kéo `"giá vàng hôm nay bao nhiêu"` vào `tro_ly_hue`.
+  - **Cụm 3 (Bảng điểm & sửa lịch liên mạch):** bổ sung các quán cà phê/điểm nổi bật từ `24` bài kho vào bảng điểm lịch (`CỦI Coffee`, `Đề-Pô Cafe`… chưa có trong `diem_v16.json` gồm 47 điểm / 4 quán cà phê); truyền 1–2 lượt lịch sử chat vào `sua_lich` + đồng bộ gợi ý trong bảng lịch để `"vậy đổi đi"` chạy được; đổi chặn cứng `"quá kín"` (`Đồi Thiên An`) sang hỏi người dùng chọn hướng; từ chối thẳng ngoài Huế cho `"Thêm một ngày đi Nha Trang vào lịch"`.
+  - **Cụm 4 (Mở lại quyết định cũ — hỏi lại khi thiếu thông tin):** bỏ tự mặc định `2 người lớn · đi cân bằng` (`5.png` `"gia đình"`, `"nhóm bạn"`) và câu từ chối ngắn `"Đặt giúp mình 2 phòng..."` để hỏi bổ sung tiêu chí + gợi ý từ dữ liệu thật.
+- **4 câu cần hỏi chủ dự án chốt ở đầu phiên sau (`TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md` mục 3):**
+  1. Định dạng xuất file cho Sổ tay (`pptx` / `pdf` / `docx`) & có áp bỏ `Dựng lại` + `In / Lưu PDF` sang cả Hồ sơ theo chủ đề không?
+  2. Đồng ý thay Agoda/Traveloka lỗi bằng `Bản đồ` + `Tìm giá & đặt phòng` (Google Search/Hotels) + `Trang web` chính chủ (nếu có) không?
+  3. Chốt bố cục ngang mới của trang Lên kế hoạch (`6.png` kết hợp bản sắc Sông Hương, giữ 5 sở thích kho + Homestay + chọn nhóm đi) — có thêm/bớt ô nào không?
+  4. Chốt cách hỏi lại khi thiếu thông tin (Cụm 4) & hỏi chủ dự án có test thêm Phần 6 (Bản đồ) / Phần 7 (Hỏi bằng ảnh) trước khi bật `/swarm` không?

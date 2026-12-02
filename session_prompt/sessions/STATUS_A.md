@@ -1,23 +1,14 @@
-# Trạng thái Session A (`Điều phối`, `19:00 01/12/2026` — Đã chốt trọn Refactor Mức 2A + PA2 tiếng Anh `backend/`, sẵn sàng mở phiên mới)
+# STATUS_A — ghi đè `13:51 02/12/2026`
 
-## 1. Đang ở đâu
-- Đã hoàn tất toàn bộ việc `01/12` (`34d60218` `4.2–4.3` + guide E2E, `8e8f2a8b` 28 file giáo trình, `d687216b` hồ sơ bàn giao sau nghiên cứu AI SDLC + AI FDE) và vừa nhận chốt cuối từ Hiếu (`18:59 01/12`):
-  - Thực hiện **Refactor Mức 2A + PA2** (chuẩn hoá tiếng Anh toàn bộ tên file `.py` và mã nội bộ `backend/`, `~2,5–3` ngày, trần OpenAI `$5`, chưa chạy song song Session B ngay).
-
-## 2. Thứ đang chạy & Vệ sinh máy (`WORKFLOW.md §8`)
-- `main @ d687216b`, đã dọn `/tmp/ai_sdlc_docs` & `/tmp/ai_sdlc_accountable`, cổng `:6335` & `:8010` trống.
-
-## 3. Việc giao / trạng thái worker `/swarm`
-- Toàn bộ 8 member `/swarm` ở trạng thái `waiting`; các nhánh `p30-*` đã `--squash` lên `origin/main`.
-
-## 4. Thay đổi cấu hình & chi phí
-- `backend/config/settings.yaml`: không đổi (`76` mở / `9` tắt, `gpt-6-luna`). Tổng phí OpenAI cả ngày `01/12`: `$0,020743`.
-
-## 5. Bẫy ghi nhận
-- Khi thực hiện PA2 đổi tên tiếng Anh toàn bộ `backend/`, giữ nguyên đường dẫn `/api/...`, khoá JSON FE↔BE, `api.app:app` (để không vỡ `scripts/bat_he_thong.sh` & `deploy/`), `settings.yaml` và chữ tiếng Việt cho người dùng; đồng thời cập nhật tương ứng `guides/so_do_kien_truc/` & `bai_hoc/giao_trinh/` ở Chặng 4.
-
-## 6. Việc dở / Tồn đọng sang phiên sau
-- Mở Session A mới → nhắc `/swarm` → gắn tag mốc `main` → dựng bảng ánh xạ PA2 + chạy Chặng 0 → Chặng 4 (không còn câu hỏi mở).
-
-## 7. Ghi chú mở phiên mới
-- Mở Session A bằng `START_SESSION.md` + đọc `data/nghien_cuu_sdlc_2026-12-01/03_tong_hop_fde_sdlc_cho_refactor_2a.md` + `VIEC_DANG_MO.md`; bắt tay vào Chặng 0 + bảng ánh xạ PA2 ngay.
+1. Đang dở: tổng hợp kết quả test tay ngày `02/12` của chủ dự án (trên `main @ 6119266d`) và lưu toàn bộ log + chẩn đoán trước đợt sửa hậu test tay (`VIEC_DANG_MO.md` mục `A.1`).
+2. Đã soạn / đã review, chưa gộp: không có nhánh code mở; đã lưu trọn log & chẩn đoán tại `data/test_tay_2026-12-02/TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md` và báo cáo `report_agent/2026-12-02/TONG_HOP.md`.
+3. Việc kế + "xong khi": đầu phiên sau trình lại 4 câu hỏi chốt sản phẩm với chủ dự án (`VIEC_DANG_MO.md` mục `A.1`) → nhắc bật `/swarm` sửa gộp 4 cụm + review chéo + kiểm chứng thật → khoá bản đóng băng → chấm Bộ B → Docker → AWS.
+4. Ai chờ mình ↔ mình chờ ai: chờ chủ dự án chốt 4 quyết định sản phẩm ở đầu phiên sau (và cho biết đã test nốt Bản đồ / Hỏi bằng ảnh hay chưa).
+5. Câu treo: (1) Định dạng xuất file cho Sổ tay (`pptx` / `pdf` / `docx`) và có áp bỏ `Dựng lại` + `In / Lưu PDF` cho Hồ sơ theo chủ đề không; (2) Đồng ý thay Agoda/Traveloka lỗi bằng Bản đồ + Tìm giá & đặt phòng (Google Search/Hotels) + Trang web chính chủ; (3) Bố cục ngang mới trang Lên kế hoạch tham khảo `6.png` giữ 5 sở thích kho + Homestay; (4) Kiểu hỏi lại khi thiếu thông tin cho lập lịch tự do & câu đặt phòng.
+6. Thứ đang chạy / rác:
+   - Máy chủ dự án vẫn giữ nguyên Qdrant `:6335` và uvicorn `:8010` đang chạy từ `scripts/bat_he_thong.sh` (chủ dự án yêu cầu giữ nguyên không tắt; trong sandbox cô lập `ss -ltn` không thấy socket host).
+   - Thư mục log sao lưu mới: `data/test_tay_2026-12-02/` (`2.760` dòng log; không vào git). Ảnh test của chủ dự án: `report_agent/2026-12-02/ảnh hiếu gửi/` (`1.png`–`10.png`).
+   - `git worktree list`: cây chính `/home/minhhieu/hue_rag` (`6119266d [main]`) + `18` worktree `/swarm` cũ của các đợt `p26`–`p30` chờ chủ dự án duyệt xoá ở cuối đợt.
+7. Bẫy của phiên:
+   - Không chạy lại `scripts/bat_he_thong.sh` nếu chưa cần vì script sẽ xoá trắng `/tmp/hue_rag_*_8010.log` (bản log của buổi test `11:24–13:41` đã được sao lưu an toàn sang `data/test_tay_2026-12-02/`).
+   - Chủ dự án yêu cầu mở lại 2 quyết định cũ trong `HIEN_TRANG.md` mục 4 (`freeform_planning` mặc định `2 người lớn`, `noi_that_lam_thay` từ chối ngắn, và bỏ `.ics` / `In / Lưu PDF` ở Sổ tay): không tự xây trước khi chủ dự án chốt đủ 4 câu hỏi ở đầu phiên sau.
