@@ -1,7 +1,7 @@
 # Guide 5 — Bật giám sát CloudWatch, Dashboard & 5 truy vấn Logs Insights (`04_giam_sat_va_quan_sat`)
 
 - **Vị trí trong bộ deploy:** Tầng `04` (Terraform State 3). Guide trước: [`4_keo_goi_va_bat_he_thong.md`](../../03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md). Guide kế: [`6_van_hanh_va_nang_cap.md`](../../05_van_hanh_va_pha_sach/guide/6_van_hanh_va_nang_cap.md).
-- **Trạng thái kiểm chứng:** mã Terraform trong `deploy/04_giam_sat_va_quan_sat/terraform/` và mẫu `cw_agent_config.json.tftpl` đã qua kiểm tra `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` và đối chiếu khớp cấu trúc dòng log `chat_metrics` của `backend/api/routes/chat.py`; chưa chạy `plan`/`apply` hoặc `aws logs test-metric-filter` lên tài khoản AWS thật.
+- **Trạng thái kiểm chứng:** mã Terraform trong `deploy/04_giam_sat_va_quan_sat/terraform/` và mẫu `cw_agent_config.json.tftpl` đã qua kiểm tra `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` và đối chiếu khớp cấu trúc dòng log `chat_metrics` của `backend/api/routes/chat_metrics.py`; chưa chạy `plan`/`apply` hoặc `aws logs test-metric-filter` lên tài khoản AWS thật.
 
 ---
 

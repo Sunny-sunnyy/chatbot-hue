@@ -129,3 +129,42 @@ def test_old_refusals_no_longer_advise_removing_when_removing_now_asks():
                  [s.HanhDongToiHoiBo(loai="them_diem", ten=B.theo_id[khac]["ten"])]):
         dong = s.thay_doi(B, s.ap(B, luu, lenh, them_khong_the=True, bo_toi_hoi_lai=True))
         assert dong and "tự chọn một" not in dong[0]["cau"] and "đổi" in dong[0]["cau"] and "hoi" not in dong[0]
+
+
+def test_replacing_evening_without_ten_moi_auto_swaps_and_prefers_coffee_when_asked():
+    """`bo_toi_hoi_lai` + `toi_goi_ten` cùng bật: `thay_diem` hoạt động tối không nêu `ten_moi` tự đổi sang hoạt động tối hợp lệ khác (ưu tiên cà phê nếu hỏi cà phê); hết lựa chọn ⇒ báo thật không chứa 'theo tên bạn nêu'."""
+    assert "theo tên bạn nêu" not in s.CAU_KHONG_DOI["toi_chua_thay_hoi"]
+    k = v2.xep_v2(B, v2.ThamSoV2(3, kieu_di="can_bang"))
+    luu = s.luu_tu_lich(k, None, None)
+    toi = _toi(k)
+    d_cf, id_cf = next((d_idx, t[0]) for d_idx, t in enumerate(toi, start=1) if t and B.theo_id[t[0]].get("la_quan"))
+    kq_cf = s.ap(
+        B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=B.theo_id[id_cf]["ten"], ngay=d_cf)],
+        them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True,
+        cau=f"đổi {B.theo_id[id_cf]['ten']} thành quán cà phê khác",
+    )
+    assert kq_cf["da_ap"] and _ban_ngay(kq_cf["khung"]) == _ban_ngay(k)
+    moi_cf = _toi(kq_cf["khung"])[d_cf - 1][0]
+    assert moi_cf != id_cf and B.theo_id[moi_cf].get("la_quan")
+    assert all(_toi(kq_cf["khung"])[i] == toi[i] for i in range(3) if i != d_cf - 1)
+
+    # Không nêu nhóm cà phê ⇒ vẫn tự đổi sang hoạt động tối hợp lệ khác còn trống
+    d_other, id_other = next((d_idx, t[0]) for d_idx, t in enumerate(toi, start=1) if t and d_idx != d_cf)
+    kq_other = s.ap(
+        B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=B.theo_id[id_other]["ten"], ngay=d_other)],
+        them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True,
+        cau=f"đổi {B.theo_id[id_other]['ten']} sang hoạt động tối khác",
+    )
+    assert kq_other["da_ap"] and _toi(kq_other["khung"])[d_other - 1][0] != id_other
+
+    # Hết mọi lựa chọn hợp lệ khác (loại hết mọi hoạt động tối khác) ⇒ lịch giữ nguyên + câu trung thực không có "theo tên bạn nêu"
+    da_toi = {j for ng in toi for j in ng}
+    luu_het = {**luu, "loai": [d["id"] for d in B.diem if "toi" in d["buoi"] and d["id"] not in da_toi]}
+    kq_het = s.ap(
+        B, luu_het, [s.HanhDongToiHoiBo(loai="thay_diem", ten=B.theo_id[id_cf]["ten"], ngay=d_cf)],
+        them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True,
+        cau=f"đổi {B.theo_id[id_cf]['ten']} sang hoạt động tối khác",
+    )
+    assert not kq_het["da_ap"] and kq_het["khung"] == k
+    cau_het = s.thay_doi(B, kq_het)[0]["cau"]
+    assert "theo tên bạn nêu" not in cau_het and B.theo_id[id_cf]["ten"] in cau_het

@@ -189,3 +189,51 @@ def test_new_itinerary_with_same_signature_clears_undo_and_hints_while_safety_ke
         client.cookies.set(r.CONVERSATION_COOKIE, cid)
         resp = client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b)})
         assert resp.status_code == 409 and resp.json()["error"]["code"] == "khong_hoan_tac_duoc"
+
+
+def test_hoan_tac_returns_van_ban_notice_and_nguon_for_copy_and_sources():
+    """Carbon 2 #3 nửa backend: `/api/lich/hoan_tac` trả `van_ban` (gồm câu hoàn tác + trọn lịch), `notice`, và `nguon` theo mục lục."""
+    from llm.corpus_catalog import Bai
+    from llm.full_corpus_prompt import MAY_HAVE_CHANGED_NOTICE
+
+    _, a = _lich()
+    a["cau"] = {j: f"{B.theo_id[j]['ten']} là điểm đẹp ở Huế [1]." for j in lt2.diem_v2(a["khung"])}
+    b, dong = _bo(a)
+    sample_bai = tuple(
+        Bai(rel=d["nguon"], tieu_de=d["ten"], dong=(f"Giới thiệu {d['ten']}.",), dong_chuan=(), tom_tat=f"Tóm tắt {d['ten']}.")
+        for d in B.diem
+    )
+    app = _app(dataclasses.replace(MO, muc_luc=sample_bai))
+    app.state.kham_pha = {bai.rel: {"id": bai.rel} for bai in sample_bai}
+    kho = app.state.conversations
+    cid = kho.ensure(None)
+    kho.save_itinerary(cid, copy.deepcopy(a))
+    kho.save_itinerary(cid, copy.deepcopy(b), truoc=copy.deepcopy(a), dong=dong)
+
+    with TestClient(app) as client:
+        client.cookies.set(r.CONVERSATION_COOKIE, cid)
+        resp = client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b)})
+        assert resp.status_code == 200
+        du = resp.json()
+        assert du["notice"] == MAY_HAVE_CHANGED_NOTICE
+        assert du["van_ban"].startswith(du["cau"] + "\n\n")
+        assert "**Ngày 1**" in du["van_ban"]
+        for j in lt2.diem_v2(a["khung"]):
+            assert B.theo_id[j]["ten"] in du["van_ban"]
+        expected_rels = list(dict.fromkeys(B.theo_id[j]["nguon"] for j in lt2.diem_v2(a["khung"])))
+        assert len(du["nguon"]) == len(expected_rels)
+        assert [src["bai_id"] for src in du["nguon"]] == expected_rels
+        assert all(src["id"] == idx for idx, src in enumerate(du["nguon"], start=1))
+
+    # Không có `muc_luc` hay `saved["cau"]`: không lỗi, `nguon` rỗng, `van_ban` vẫn đủ ngày + điểm
+    _, a_rong = _lich()
+    b_rong, dong_rong = _bo(a_rong)
+    app_no_idx = _app(dataclasses.replace(MO, muc_luc=None, liet_ke_bai=False, ho_so_chu_de=False))
+    kho2 = app_no_idx.state.conversations
+    cid2 = kho2.ensure(None)
+    kho2.save_itinerary(cid2, copy.deepcopy(a_rong))
+    kho2.save_itinerary(cid2, copy.deepcopy(b_rong), truoc=copy.deepcopy(a_rong), dong=dong_rong)
+    with TestClient(app_no_idx) as client:
+        client.cookies.set(r.CONVERSATION_COOKIE, cid2)
+        du2 = client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b_rong)}).json()
+        assert du2["nguon"] == [] and du2["notice"] == MAY_HAVE_CHANGED_NOTICE and "**Ngày 1**" in du2["van_ban"]

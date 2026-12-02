@@ -127,3 +127,49 @@ def test_adding_a_daytime_place_already_in_the_plan_to_an_evening_is_answered_ab
     for buoi in (None, "sang"):  # đối chứng: không xin buổi tối ⇒ vẫn "đã có trong lịch"
         kq = s.ap(B, luu, [s.HanhDongToi(loai="them_diem", ten=ten, ngay=1, buoi=buoi)])
         assert kq["khung"] == k and kq["khong_doi"][0]["ma_luat"] == "da_co_trong_lich", buoi
+
+
+def test_replacing_evening_activity_with_unknown_same_daytime_or_ambiguous_name():
+    """Lỗi 25/11: thay hoạt động tối bằng tên lạ / điểm ban ngày / chính nó / tên mơ hồ khi `toi_goi_ten` bật."""
+    k, luu = _lich()
+    x, t = _ban_ngay_va_toi(k)
+    ngay_t = se_models.ngay_toi(k)[t][0]
+    ten_t = B.theo_id[t]["ten"]
+    kw = dict(them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True, them_hoi_truoc=True)
+
+    # 1. Tên mới không có trong bảng ⇒ `ngoai_bang` nguyên tên mới
+    kq_la = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi="ANH KAFE")], **kw)
+    assert kq_la["khung"] == k and kq_la["khong_doi"] == [{"diem": "ANH KAFE", "ma_luat": "ngoai_bang"}]
+    assert s.thay_doi(B, kq_la)[0]["cau"] == "“ANH KAFE” chưa có trong danh sách điểm của lịch."
+
+    # 2. Tên mới là điểm chỉ đi ban ngày ⇒ `toi_ten_ban_ngay`
+    kq_ngay = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi=B.theo_id[x]["ten"])], **kw)
+    assert kq_ngay["khung"] == k and kq_ngay["khong_doi"] == [{"diem": B.theo_id[x]["ten"], "ma_luat": "toi_ten_ban_ngay"}]
+
+    # 3. Tên mới là chính hoạt động đang ở tối đó ⇒ `toi_dang_o` kèm ngày thật
+    kq_cung = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi=ten_t)], **kw)
+    assert kq_cung["khung"] == k and kq_cung["khong_doi"] == [{"diem": ten_t, "ma_luat": "toi_dang_o", "ngay": ngay_t}]
+    assert s.thay_doi(B, kq_cung)[0]["cau"] == f"{ten_t} đang ở buổi tối ngày {ngay_t} rồi."
+
+    # 4. Tên mới mơ hồ ("phố") ⇒ `ten_mo_ho` và nút giữ nguyên `ten_cu` (điểm bị thay)
+    kq_mh = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi="phố")], **kw)
+    assert kq_mh["khung"] == k and kq_mh["khong_doi"][0]["ma_luat"] == "ten_mo_ho"
+    nut = s.thay_doi(B, kq_mh)[0]["nut"]
+    assert nut and all(n["gui"] == f"thay {ten_t} bằng {n['nhan']}" for n in nut)
+
+
+def test_replacing_daytime_place_with_ambiguous_ten_moi_asks_ten_mo_ho_keeping_old_place():
+    """`thay_diem` ban ngày với `ten_moi` mơ hồ ("thay Chùa Thiên Mụ bằng lăng") ⇒ hỏi `ten_mo_ho`, nút giữ nguyên điểm bị thay."""
+    k, luu = _lich()
+    vt = se_models.vi_tri(k)
+    cu = next(j for j in sorted(vt) if not B.theo_id[j]["ten"].startswith("Lăng "))
+    ten_cu = B.theo_id[cu]["ten"]
+    kq = s.ap(B, luu, [s.HanhDong(loai="thay_diem", ten=ten_cu, ten_moi="lăng")], them_hoi_truoc=True)
+    assert kq["khung"] == k and kq["khong_doi"][0]["ma_luat"] == "ten_mo_ho"
+    dong = s.thay_doi(B, kq)[0]
+    assert dong["hoi"] is True and dong["nut"]
+    assert all(n["gui"] == f"thay {ten_cu} bằng {n['nhan']}" for n in dong["nut"])
+    # bấm một nút ⇒ thay đúng `cu` bằng ứng viên đã chọn
+    chon = dong["nut"][0]["nhan"]
+    sau = s.ap(B, luu, [s.HanhDong(loai="thay_diem", ten=ten_cu, ten_moi=chon)], them_hoi_truoc=True)
+    assert sau["da_ap"] and cu not in se_models.vi_tri(sau["khung"])

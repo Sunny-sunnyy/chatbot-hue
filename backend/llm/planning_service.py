@@ -30,6 +30,7 @@ from llm.assistant_parts.trace import (
 from llm.citations import CITATION_PATTERN
 from llm.generator_openai_full_corpus import CallLog
 from llm.schedule_edit.models import ngay_toi, vi_tri
+from llm.schedule_edit.parser import chon_goi_y_them
 
 # Một đoạn nguồn mỗi điểm: trần phủ lịch dày nhất (3 điểm × 2 buổi + 1 tối) × 5 ngày = 35.
 MAX_DOAN = (lt2.TOI_DA_BUOI + 1) * 2 * lt2.SO_NGAY_TOI_DA + lt2.SO_NGAY_TOI_DA
@@ -391,7 +392,7 @@ async def _parse_edit_actions(
         )
         hoi_them = any(h.loai == sl.HOI_THEM for h in ra)
         ra = [h for h in ra if h.loai != sl.HOI_THEM]
-        hanh_dong, bi_chan = sl.loc_hanh_dong([h for h in ra if h.loai != sl.CHUA_HO_TRO], query, luu)
+        hanh_dong, bi_chan = sl.loc_hanh_dong([h for h in ra if h.loai != sl.CHUA_HO_TRO], query, luu, bang)
         hanh_dong, khong_neo = (
             (hanh_dong, [])
             if goi_y
@@ -451,16 +452,22 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         )
         kq = sl.ap(bang, luu, [], sua_chon=chon, luu_tru=luu_tru, **extra)
     else:
-        ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = await _parse_edit_actions(
-            query, generator, trace, flags, bang, luu
-        )
-        doc_cau = (
-            sl.doi_buoi_tu_cau(bang, luu, query)
-            if flags.sua_lich_doi_cho_code and cht and not hanh_dong and not bi_chan
-            else []
-        )
-        if doc_cau:
-            hanh_dong = doc_cau
+        goi_y_them = chon_goi_y_them(bang, query, trace.goi_y_sua) if flags.sua_lich_hoi_truoc else None
+        if goi_y_them is not None:
+            hanh_dong, tu_xep_goi_y = goi_y_them
+            ra, bi_chan, cht, hoi_them, khong_neo, doc_cau = hanh_dong, 0, 0, False, [], []
+        else:
+            tu_xep_goi_y = False
+            ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = await _parse_edit_actions(
+                query, generator, trace, flags, bang, luu
+            )
+            doc_cau = (
+                sl.doi_buoi_tu_cau(bang, luu, query)
+                if flags.sua_lich_doi_cho_code and cht and not hanh_dong and not bi_chan
+                else []
+            )
+            if doc_cau:
+                hanh_dong = doc_cau
         trace.vet["sua"] = {
             "hanh_dong": [h.model_dump(exclude_none=True) for h in hanh_dong],
             "bi_chan": bi_chan,
@@ -484,7 +491,7 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         hoi_truoc_kw = (
             {
                 "them_hoi_truoc": True,
-                "tu_xep": sl.cho_tu_xep(query),
+                "tu_xep": sl.cho_tu_xep(query) or tu_xep_goi_y,
                 "dong_y_chen": sl.dong_y_chen_cau(query),
                 "chen_da_hoi": tuple(trace.goi_y_sua or ()),
                 "dong_y_doi_cho": sl.diem_dong_y_doi_cho(
@@ -500,6 +507,7 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
             hanh_dong,
             luu_tru=luu_tru,
             ngay_moi=ngay_moi,
+            cau=query,
             **({"them_khong_the": True} if flags.sua_lich_them_khong_the else {}),
             **({"them_day": True} if flags.sua_lich_them_day else {}),
             **({"them_khu": True} if flags.sua_lich_them_khu else {}),
@@ -516,7 +524,8 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
     if flags.sua_lich_them_khong_the:
         trace.goi_y_moi = sl.cau_goi_y(bang, kq)
     thay_doi = sl.thay_doi(bang, kq)
-    if kq["the"] is None:  # các dòng của lượt sửa ⇒ ô lịch sử (`api.conversations.format_schedule_edit_note`)
+    if kq["the"] is None or kq["da_ap"]:
+        # các dòng của lượt sửa ⇒ ô lịch sử (`api.conversations.format_schedule_edit_note`)
         trace.sua_dong = tuple(d["cau"] for d in thay_doi)
     trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
     trace.sua = {
@@ -540,7 +549,7 @@ async def stream_sua(
 ):
     """Lượt sửa: thẻ chọn ⇒ một sự kiện `sua_the`; còn lại ⇒ stream sự kiện lịch v2 trên khung mới."""
     bang = flags.bang_lich_v2
-    if kq["the"] is not None:
+    if kq["the"] is not None and not kq["da_ap"]:
         trace.answer = f"Bạn muốn thay {kq['the']['ten_cu']} bằng điểm nào?"
         trace.fixed_outcome = "sua_the"
         yield "sua_the", {**kq["the"], "thay_doi": sl.thay_doi(bang, kq), "sua_ap": sl.sua_ap(kq)}
@@ -564,6 +573,8 @@ async def stream_sua(
         async for event in stream:
             yield event
     trace.lich_v2["loai"] = kq["luu"]["loai"]
+    if kq["the"] is not None:
+        yield "sua_the", {**kq["the"], "thay_doi": thay_doi, "sua_ap": sua["sua_ap"]}
 
 
 def _today_v2(flags: AssistantFlags, trace: AnswerTrace) -> str | None:

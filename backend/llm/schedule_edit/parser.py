@@ -5,8 +5,9 @@ import re
 import unicodedata
 
 from llm import itinerary_v2 as v2
+from llm.freeform_planning import co_dia_danh_ngoai_hue
 from llm.itinerary_v1 import chuan_ten
-from llm.schedule_edit.models import HanhDong, vi_tri
+from llm.schedule_edit.models import CAU_TU_XEP, HanhDong, vi_tri
 
 _TU_XEP = re.compile(
     r"(?<!\w)(?:(?<!mình )(?<!tôi )(?<!tớ )(?<!em )tự\s+(?:sắp\s+xếp|xếp|chọn|quyết)"
@@ -96,6 +97,20 @@ _DOI_CHO_NOI = {"với", "và", "cho"}
 _DOI_CHO_DEM = _TU_DEM | {"chỗ", "nhau", "hai", "điểm", "vị", "trí", "của", "đi", "luôn"}
 _DAT_TRUOC = re.compile(r"(?<!\w)(?:đặt|chèn|xếp)\s+trước(?!\w)")
 _KHONG_DAT_TRUOC = re.compile(r"(?<!\w)(?:không|đừng|chớ|khỏi)\s+(?:\w+\s+){0,3}?(?:đặt|chèn|xếp)\s+trước(?!\w)")
+_GOI_Y_THEM_CHO = re.compile(r"thêm (.+?) vào buổi (sáng|chiều) ngày (\d+)")
+_GOI_Y_THEM_TU_XEP = re.compile(rf"thêm (.+?), {re.escape(CAU_TU_XEP)}")
+_BUOI_NHAN_VE = {"sáng": "sang", "chiều": "chieu"}
+_DONG_Y_THEM = re.compile(
+    r"(?:(?:ừ+m?|ờ|uh+|ok\w*|được|đồng ý|có|vâng|dạ|ừ thì)"
+    r"(?:[\s,]+(?:được|đồng ý|thêm|đặt|vào|chỗ đó|chỗ đấy|chỗ ấy|gợi ý|bạn|mình|nhé|đi|luôn|ạ|nha"
+    r"|giúp mình|giúp tôi|cho mình))*"
+    r"|(?:cứ\s+|bạn\s+)?(?:thêm|đặt)(?:\s+(?:vào|chỗ đó|chỗ đấy|gợi ý))?"
+    r"(?:\s+(?:đi|nhé|luôn|giúp mình|giúp tôi|nha|ạ|cho mình))+)[\s.!]*",
+)
+_TU_XEP_DEM = frozenset(
+    "bạn mình tôi em anh chị ơi hãy nhé nha đi luôn ạ với cứ để thêm giúp hộ dùm giùm "
+    "ừ ừm ờ ok được vâng dạ có".split()
+)
 
 
 def chon_doi_toi(bang: v2.BangV2, cau: str, goi_y) -> dict | None:
@@ -107,6 +122,46 @@ def chon_doi_toi(bang: v2.BangV2, cau: str, goi_y) -> dict | None:
         return None
     moi, cu = khop_ten(bang, m.group(1)), khop_ten(bang, m.group(2))
     return {"cu": cu, "moi": moi} if cu and moi else None
+
+
+def chon_goi_y_them(bang: v2.BangV2, cau: str, goi_y) -> tuple[list[HanhDong], bool] | None:
+    """Resolve short confirmation or auto-arrange reply right after a `them_hoi` prompt."""
+    items = list(goi_y or ())
+    if not items:
+        return None
+    slots: list[tuple[int, str]] = []
+    tu_xep_ten: str | None = None
+    names: set[str] = set()
+    for g in items:
+        if m_cho := _GOI_Y_THEM_CHO.fullmatch(g):
+            names.add(m_cho.group(1))
+            slots.append((int(m_cho.group(3)), _BUOI_NHAN_VE[m_cho.group(2)]))
+        elif m_tx := _GOI_Y_THEM_TU_XEP.fullmatch(g):
+            names.add(m_tx.group(1))
+            tu_xep_ten = m_tx.group(1)
+        else:
+            return None
+    if len(names) != 1:
+        return None
+    ten = next(iter(names))
+    if not khop_ten(bang, ten):
+        return None
+    norm = unicodedata.normalize("NFC", cau or "").casefold().strip()
+    if not norm:
+        return None
+    if tu_xep_ten is not None and cho_tu_xep(cau):
+        ten_cf = unicodedata.normalize("NFC", ten).casefold()
+        con = _TU_XEP.sub(" ", norm.replace(ten_cf, " ", 1) if ten_cf in norm else norm)
+        if not re.search(r"(?<!\w)ngày\s+\d", con) and all(t in _TU_XEP_DEM for t in re.findall(r"\w+", con)):
+            return [HanhDong(loai="them_diem", ten=ten)], True
+        return None
+    if _DONG_Y_THEM.fullmatch(norm):
+        if slots:
+            ngay, buoi = slots[0]
+            return [HanhDong(loai="them_diem", ten=ten, ngay=ngay, buoi=buoi)], False
+        if tu_xep_ten is not None:
+            return [HanhDong(loai="them_diem", ten=ten)], True
+    return None
 
 
 def cho_tu_xep(cau: str) -> bool:
@@ -279,10 +334,25 @@ def cap_ngay_doi_cho_kem_hoi(cau: str, so_ngay: int) -> tuple[int, int] | None:
     return cap[0] if len(ve) >= 2 and len(cap) == 1 and not bad else None
 
 
-def loc_hanh_dong(hanh_dong: list, cau: str, luu: dict) -> tuple[list, int]:
-    """Filter out `doi_so_ngay` actions lacking explicit number evidence in `cau`."""
+def loc_hanh_dong(hanh_dong: list, cau: str, luu: dict, bang: v2.BangV2 | None = None) -> tuple[list, int]:
+    """Filter out `doi_so_ngay` actions lacking explicit evidence or tied to outside-Hue day additions."""
     hien_tai = luu["khung"]["tham_so"]["so_ngay"]
-    giu = [h for h in hanh_dong if h.loai != "doi_so_ngay" or so_ngay_co_trong_cau(cau, h.so_ngay, hien_tai)]
+    ngoai_hue = co_dia_danh_ngoai_hue(cau)
+    co_them_la = bang is not None and any(
+        h.loai == "them_diem" and not ung_vien(bang, h.ten)[0]
+        for h in hanh_dong
+    )
+
+    def _giu(h) -> bool:
+        if h.loai != "doi_so_ngay":
+            return True
+        if not so_ngay_co_trong_cau(cau, h.so_ngay, hien_tai):
+            return False
+        if h.so_ngay is not None and h.so_ngay > hien_tai and (ngoai_hue or co_them_la):
+            return False
+        return True
+
+    giu = [h for h in hanh_dong if _giu(h)]
     return giu, len(hanh_dong) - len(giu)
 
 

@@ -15,7 +15,7 @@ import "./so_tay.css";
 // Nguồn của từng mục hiện thành khối "Nguồn đã dùng" dưới mục (dùng chung `SourceLine`), không có số chen trong chữ.
 
 const KHONG_CO_LICH = "khong_co_lich";
-const BAN_DAU = { pha: "chua", danY: null, muc: {}, xong: null, loi: null };
+const BAN_DAU = { pha: "chua", danY: null, muc: {}, xong: null, loi: null, revDaTao: null };
 
 // Trạng thái sổ tay sống ở App ⇒ rời trang rồi quay lại vẫn còn; bấm nút ở thẻ lịch thì dựng lại (lịch có thể vừa được sửa).
 export function useSoTay() {
@@ -25,11 +25,12 @@ export function useSoTay() {
     huy.current?.abort();
     const dk = new AbortController();
     huy.current = dk;
+    const revDung = typeof rev === "string" && rev ? rev : null;
     setSt({ ...BAN_DAU, pha: "dang" });
     const loi = (ma, cau) => setSt(s => ({ ...s, pha: "loi", loi: { ma, cau } }));
     try {
-      const url = typeof rev === "string" && rev
-        ? `/api/so_tay?rev=${encodeURIComponent(rev)}`
+      const url = revDung
+        ? `/api/so_tay?rev=${encodeURIComponent(revDung)}`
         : "/api/so_tay";
       const r = await fetch(url, { method: "POST", credentials: "same-origin", signal: dk.signal });
       if (!r.ok) {
@@ -38,9 +39,9 @@ export function useSoTay() {
       }
       let ket = false;
       const doc = createSseParser((ten, du) => {
-        if (ten === "dan_y") setSt(s => ({ ...s, danY: du }));
+        if (ten === "dan_y") setSt(s => ({ ...s, danY: du, revDaTao: revDung }));
         else if (ten === "muc") setSt(s => ({ ...s, muc: { ...s.muc, [du.id]: du } }));
-        else if (ten === "xong") { ket = true; setSt(s => ({ ...s, pha: "xong", xong: du })); }
+        else if (ten === "xong") { ket = true; setSt(s => ({ ...s, pha: "xong", xong: du, revDaTao: revDung })); }
         else if (ten === "error") { ket = true; loi(du?.code || "loi", du?.message || null); }
       });
       const luong = r.body.getReader();
@@ -55,7 +56,12 @@ export function useSoTay() {
       if (e.name !== "AbortError") loi("mang", null);
     }
   }, []);
-  return { ...st, tao };
+  const xoa = useCallback(() => {
+    huy.current?.abort();
+    huy.current = null;
+    setSt(BAN_DAU);
+  }, []);
+  return { ...st, tao, xoa };
 }
 
 const NHAN_BUOI = { sang: "Sáng", chieu: "Chiều", toi: "Tối" };
@@ -246,9 +252,13 @@ export function useBenDangDoc(ds) {
 
 const DONG_CUOI = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 
-export function SoTay({ soTay }) {
-  const { pha, danY, muc, xong, loi, tao } = soTay;
-  useEffect(() => { if (pha === "chua") tao(); }, [pha, tao]);  // mở thẳng / tải lại `#/so-tay` ⇒ tự dựng từ lịch đang lưu của cuộc
+export function SoTay({ soTay, lichRevHienHanh = null }) {
+  const { pha, danY, muc, xong, loi, revDaTao, tao } = soTay;
+  useEffect(() => {
+    if (pha === "chua" || (pha === "loi" && loi?.ma === KHONG_CO_LICH && lichRevHienHanh)) {
+      tao(lichRevHienHanh);
+    }
+  }, [pha, loi?.ma, tao, lichRevHienHanh]);  // mở thẳng / tải lại `#/so-tay` (hoặc vừa lập lịch sau khi thấy báo chưa có lịch) ⇒ tự dựng từ lịch đang lưu của cuộc
 
   const ds = danY?.muc || [];
   const dangDoc = useBenDangDoc(ds);
@@ -307,11 +317,20 @@ export function SoTay({ soTay }) {
             {pha === "xong" && <button type="button" className="nut st-nut-sang" onClick={inSoTay}>In / Lưu PDF</button>}
             {!(pha === "loi" && loi?.ma === KHONG_CO_LICH) && <a className="nut st-nut-vien" href="#/len-ke-hoach">Về lịch</a>}
             {(pha === "xong" || pha === "loi") && loi?.ma !== KHONG_CO_LICH && loi?.ma !== "lich_da_cu" && (
-              <button type="button" className="nut st-nut-vien" onClick={() => tao()}>Dựng lại</button>
+              <button type="button" className="nut st-nut-vien" onClick={() => tao(lichRevHienHanh)}>Dựng lại</button>
             )}
           </div>
         </div>
       </header>
+
+      {pha === "xong" && lichRevHienHanh && revDaTao !== lichRevHienHanh && (
+        <div className="khung">
+          <div className="st-bao st-bao-lich-moi" role="status">
+            <p>Lịch trình của bạn đã thay đổi sau khi dựng sổ tay này.</p>
+            <button type="button" className="nut nut-chinh" onClick={() => tao(lichRevHienHanh)}>Cập nhật theo lịch mới</button>
+          </div>
+        </div>
+      )}
 
       {pha === "loi" && (
         <div className="khung">

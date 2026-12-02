@@ -131,6 +131,8 @@
 .st-cuoi { margin-top: 22px; font-size: var(--text-nho); color: var(--color-muted); }
 .st-bao { margin: 28px 0 8px; padding: 20px 24px; border-radius: var(--radius-l); background: var(--color-surface); border-left: 5px solid var(--color-sun-deep); box-shadow: var(--shadow-1); }
 .st-bao .nut { margin-top: 14px; text-decoration: none; }
+.st-bao-lich-moi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.st-bao-lich-moi .nut { margin-top: 0; }
 
 @media (max-width: 1060px) {
   .st-hai-cot { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }
@@ -164,7 +166,7 @@
   /* `html:not(.in-lich)`: đang ở trang này mà bấm "In / Lưu PDF" của THẺ LỊCH trong khung trợ lý nổi thì bản in là của thẻ lịch (lkh.css) — không ẩn khung đó */
   html:not(.in-lich) .cong:has(.st) .hd, html:not(.in-lich) .cong:has(.st) .ft, html:not(.in-lich) .cong:has(.st) .noi,
   html:not(.in-lich) .cong:has(.st) .td, html:not(.in-lich) .cong:has(.st) .chat { display: none !important; }
-  .st-song, .st-chip-ngay, .st-nut, .st-tien, .st .vet { display: none !important; }
+  .st-song, .st-chip-ngay, .st-nut, .st-tien, .st .vet, .st-bao-lich-moi { display: none !important; }
   .st-dau { background: none !important; color: #0C2426 !important; padding: 0 0 10px; }
   .st-song-dau, .st-anh figcaption { display: none; }
   .st-p { color: #46605F !important; font-size: 13px; }

@@ -486,3 +486,41 @@ def test_swap_two_named_places_is_read_by_code_and_applied_without_asking():
     for cau in (f"đổi chỗ {T[a]['ten']} với {T[b]['ten']} được không?", f"đổi chỗ {T[a]['ten']} với {ngoai}", f"đổi chỗ {T[a]['ten']} với {T[b]['ten']} rồi bỏ Đại Nội Huế",
                 f"đừng đổi chỗ {T[a]['ten']} với {T[b]['ten']}", f"{T[a]['ten']} với {T[b]['ten']} cái nào đẹp hơn"):
         assert s.doi_buoi_tu_cau(B, luu, cau) == [], cau
+
+
+def test_short_yes_and_auto_arrange_after_them_hoi_apply_without_calling_model():
+    """Carbon 2 #5: sau câu hỏi `them_hoi`, gõ 'ok'/'được'/'thêm đi' chọn gợi ý đầu tiên; gõ 'Xếp giúp mình'/'bạn xếp giúp mình' áp `tu_xep=True` (0 USD, không gọi model)."""
+    import asyncio
+
+    from llm import planning_service as lkh
+    from llm.assistant import AnswerTrace
+    from test_portal_routes import flags_from
+
+    k, luu = _mac_dinh()
+    kq_hoi = _them(luu, "Hổ Quyền", **MOI)
+    goi_y = s.cau_goi_y(B, kq_hoi)
+    g0 = kq_hoi["khong_doi"][0]["cho"][0]
+    flags = flags_from(
+        lich_trinh_bieu_mau=True, len_ke_hoach_v2=True, sua_lich_v2=True,
+        sua_lich_chua_ho_tro=True, sua_lich_them_khong_the=True, sua_lich_them_day=True,
+        sua_lich_them_khu=True, sua_lich_them_han_che=True, sua_lich_hoi_truoc=True,
+    )
+
+    class FailIfCalledGen:
+        async def hieu_sua(self, prompt, call_log, **kw):
+            raise AssertionError(f"model không được gọi khi đã khớp gợi ý: {prompt}")
+
+    for cau in ("ok", "được", "đồng ý", "ừ", "ừm", "vâng", "dạ", "thêm đi", "thêm luôn", "đặt luôn"):
+        tr = AnswerTrace(history=(("Lên kế hoạch", "(lịch)"),))
+        tr.lich_luu, tr.sua_chon, tr.goi_y_sua = luu, None, goi_y
+        kq = asyncio.run(lkh.hieu_va_ap(cau, FailIfCalledGen(), tr, flags))
+        assert kq is not None and [(a["diem"], a["ngay"], a["buoi"]) for a in kq["da_ap"]] == [("ho_quyen", g0["ngay"], g0["buoi"])], cau
+
+    for cau in ("Xếp giúp mình", "bạn xếp giúp mình", "tự xếp đi", f"thêm Hổ Quyền, {s.CAU_TU_XEP}"):
+        tr = AnswerTrace(history=(("Lên kế hoạch", "(lịch)"),))
+        tr.lich_luu, tr.sua_chon, tr.goi_y_sua = luu, None, goi_y
+        kq = asyncio.run(lkh.hieu_va_ap(cau, FailIfCalledGen(), tr, flags))
+        assert kq is not None and kq["da_ap"] and kq["da_ap"][0]["diem"] == "ho_quyen", cau
+
+    for cau in ("không", "được rồi", "thêm Đàn Nam Giao, hôm nào cũng được"):
+        assert se_parser.chon_goi_y_them(B, cau, goi_y) is None, cau

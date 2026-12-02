@@ -454,3 +454,177 @@ def test_goi_y_doi_calls_thu_cho_once_per_candidate_slot(monkeypatch):
     assert len(calls) == len(expected_candidates)
     assert len(calls) == len(set(calls))
     assert len(goi_y) > 0
+
+
+def test_replace_card_after_prior_applied_action_uses_updated_frame_13a():
+    """Carbon 1 #13a: lượt có hành động trước đã đổi khung rồi mới tới `thay_diem(ten_moi=None)` ⇒ thẻ chọn đọc khung mới `luu_hien`."""
+    k, luu = _lich()
+    vt0 = se_models.vi_tri(k)
+    for a in sorted(vt0):
+        bo = s.ap(B, luu, [s.HanhDong(loai="bo_diem", ten=a)])
+        lap = [x["diem"] for x in (bo["da_ap"][0].get("lap") or ()) if x["diem"] in se_models.vi_tri(bo["khung"])]
+        if not lap:
+            continue
+        b = lap[0]
+        assert b not in vt0
+        kq = s.ap(B, luu, [s.HanhDong(loai="bo_diem", ten=a), s.HanhDong(loai="thay_diem", ten=b)])
+        assert kq["the"] is not None and kq["the"]["cu"] == b
+        assert a not in se_models.vi_tri(kq["khung"]) and a in kq["luu"]["loai"]
+        return
+    raise AssertionError("cần ít nhất một điểm bỏ xong được lấp điểm mới để kiểm #13a")
+
+
+def test_move_out_of_schedule_place_rejects_khong_co_trong_lich_13b():
+    """Carbon 1 #13b: `doi_buoi` cho điểm chưa có trong lịch bị từ chối `khong_co_trong_lich` (không tự thêm lén vào lịch)."""
+    k, luu = _lich()
+    vt = se_models.vi_tri(k)
+    toi = se_models.ngay_toi(k)
+    ngoai_ngay = next(d["id"] for d in B.diem if d["id"] not in vt and d["id"] not in toi and "sang" in d["buoi"])
+    kq = s.ap(B, luu, [s.HanhDong(loai="doi_buoi", ten=ngoai_ngay, ngay=1, buoi="sang")])
+    assert kq["da_ap"] == [] and kq["khung"] == k
+    assert kq["khong_doi"] == [{"diem": B.theo_id[ngoai_ngay]["ten"], "ma_luat": "khong_co_trong_lich"}]
+    ngoai_toi = next(d["id"] for d in B.diem if d["id"] not in vt and d["id"] not in toi and set(d["buoi"]) == {"toi"})
+    kq_toi = s.ap(B, luu, [s.HanhDongToi(loai="doi_buoi", ten=ngoai_toi, ngay=1, buoi="toi")], toi_goi_ten=True)
+    assert kq_toi["da_ap"] == [] and kq_toi["khung"] == k
+    assert kq_toi["khong_doi"] == [{"diem": B.theo_id[ngoai_toi]["ten"], "ma_luat": "khong_co_trong_lich"}]
+
+
+def test_adding_day_for_outside_hue_place_is_blocked_without_changing_days():
+    """Carbon 2 #2: 'thêm 1 ngày đi Đà Nẵng vào lịch' không được tăng số ngày của lịch Huế."""
+    import asyncio
+    from llm import planning_service as lkh
+    from llm.assistant import AnswerTrace
+
+    k, luu = _lich(n=3)
+    # 1. loc_hanh_dong trực tiếp: cùng lúc có tăng ngày + điểm ngoài bảng hoặc địa danh ngoài Huế ⇒ chặn doi_so_ngay
+    giu, bi_chan = s.loc_hanh_dong(
+        [s.HanhDong(loai="doi_so_ngay", so_ngay=4), s.HanhDong(loai="them_diem", ten="Đà Nẵng")],
+        "thêm 1 ngày đi Đà Nẵng vào lịch", luu, B,
+    )
+    assert [h.loai for h in giu] == ["them_diem"] and bi_chan == 1
+
+    # 2. Qua hieu_va_ap: dù model trả kèm them_diem("Đà Nẵng") hay chỉ doi_so_ngay(4) đều không tăng số ngày
+    for ra in (
+        [s.HanhDong(loai="doi_so_ngay", so_ngay=4), s.HanhDong(loai="them_diem", ten="Đà Nẵng")],
+        [s.HanhDong(loai="doi_so_ngay", so_ngay=4)],
+    ):
+        class Gen:
+            async def hieu_sua(self, prompt, call_log, **kw):
+                return list(ra)
+
+        tr = AnswerTrace()
+        tr.lich_luu, tr.sua_chon = luu, None
+        kq = asyncio.run(lkh.hieu_va_ap("thêm 1 ngày đi Đà Nẵng vào lịch", Gen(), tr, V2))
+        assert kq is not None and len(kq["khung"]["ngay"]) == 3 and kq["khung"] == k
+
+    # 3. Đối chứng: câu hợp lệ ("từ Đà Nẵng vào Huế, thêm 1 ngày", "thêm 1 ngày nữa", "rút xuống 2 ngày") vẫn cho qua
+    for cau, so in (("Mình từ Đà Nẵng vào Huế, thêm 1 ngày nữa nhé", 4), ("Thêm 1 ngày nữa", 4), ("Rút xuống 2 ngày", 2)):
+        giu_ok, chan_ok = s.loc_hanh_dong([s.HanhDong(loai="doi_so_ngay", so_ngay=so)], cau, luu, B)
+        assert len(giu_ok) == 1 and chan_ok == 0, cau
+
+
+def test_replace_card_two_turn_e2e_with_prior_applied_action_13a():
+    """Giỏ 1 #1: khi lượt 1 có `bo_diem(a)` áp trước rồi ra `sua_the` cho điểm mới `b`, `stream_sua` + `save_turn_itinerary` lưu khung mới để lượt 2 bấm thẻ chọn thay `b` thành công."""
+    import asyncio
+    from types import SimpleNamespace
+    from api.conversations import ConversationStore
+    from api.route_deps import save_turn_itinerary
+    from llm import planning_service as lkh
+    from llm.assistant import AnswerTrace
+    from llm.generation import CallLog
+    from retrieval.full_corpus_context import PackedSource
+
+    k, luu = _lich()
+    vt0 = se_models.vi_tri(k)
+    chosen = None
+    for a in sorted(vt0):
+        bo = s.ap(B, luu, [s.HanhDong(loai="bo_diem", ten=a)])
+        lap = [x["diem"] for x in (bo["da_ap"][0].get("lap") or ()) if x["diem"] in se_models.vi_tri(bo["khung"])]
+        if lap:
+            chosen = (a, lap[0])
+            break
+    assert chosen is not None
+    a, b = chosen
+
+    flags = flags_from(
+        lich_trinh_bieu_mau=True, len_ke_hoach_v2=True, sua_lich_v2=True, sua_lich_hoan_tac=True, anh_lich=False
+    )
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+    store.save_itinerary(cid, luu, reset_undo=True)
+
+    class _RS:
+        def lay_doan(self, chunk_ids):
+            return {
+                cid: SimpleNamespace(
+                    id=f"doc-{cid}",
+                    text="Thông tin điểm tham quan Huế.",
+                    metadata={"source": f"travel/{cid}.md", "bai_id": cid, "title": cid},
+                )
+                for cid in chunk_ids
+            }
+
+        def search(self, query, *args, **kwargs):
+            docs = [
+                SimpleNamespace(
+                    id=f"fb-{d['id']}",
+                    text=f"{d['ten']} kiến trúc Huế",
+                    metadata={"source": d["nguon"], "bai_id": d["id"], "title": d["ten"]},
+                )
+                for d in B.diem
+            ]
+            return SimpleNamespace(documents=docs)
+
+    class _CB:
+        def build(self, query, docs, **kw):
+            ids = [d.id for d in docs]
+            srcs = tuple(
+                PackedSource(n, f"title-{n}", (), (d.id,), d.metadata["source"])
+                for n, d in enumerate(docs, 1)
+            )
+            return SimpleNamespace(document_ids=ids, sources=srcs, text="")
+
+    class _StreamRes:
+        async def stream_events(self):
+            if False:
+                yield None
+
+        def cancel(self):
+            return None
+
+    class _Gen:
+        timeout = 5
+
+        async def hieu_sua(self, prompt, call_log, **kw):
+            return [s.HanhDong(loai="bo_diem", ten=a), s.HanhDong(loai="thay_diem", ten=b)]
+
+        def start_lich_v2_stream(self, prompt):
+            return _StreamRes(), CallLog()
+
+        def finish_lich_v2_stream(self, result, call_log, started):
+            return SimpleNamespace(text="", cited=(), usd=0.0), []
+
+    async def _run_turns():
+        tr1 = AnswerTrace()
+        tr1.lich_luu = store.get_itinerary(cid)
+        kq1 = await lkh.hieu_va_ap(f"bỏ {B.theo_id[a]['ten']} và thay {B.theo_id[b]['ten']}", _Gen(), tr1, flags)
+        ev1 = [ev async for ev in lkh.stream_sua("sửa", _RS(), _CB(), _Gen(), tr1, flags, kq1)]
+        save_turn_itinerary(store, cid, tr1, flags)
+
+        saved1 = store.get_itinerary(cid)
+        assert saved1 is not None and a not in se_models.vi_tri(saved1["khung"]) and b in se_models.vi_tri(saved1["khung"])
+        the_payload = dict(ev1)[next(kind for kind, _ in ev1 if kind == "sua_the")]
+        moi = next(c["gia_tri"] for c in the_payload["lua_chon"] if c["gia_tri"] != "bo")
+
+        tr2 = AnswerTrace()
+        tr2.lich_luu = saved1
+        tr2.sua_chon = {"cu": b, "moi": moi}
+        kq2 = await lkh.hieu_va_ap(f"thay {B.theo_id[b]['ten']}", _Gen(), tr2, flags)
+        assert [(x["diem"], x["moi"]) for x in kq2["da_ap"] if x["loai"] == "thay_diem"] == [(b, moi)]
+        assert moi in se_models.vi_tri(kq2["khung"]) and b not in se_models.vi_tri(kq2["khung"])
+        assert kq2["khong_doi"] == []
+        return ev1, kq2
+
+    ev1, _ = asyncio.run(_run_turns())
+    kinds = [k for k, _ in ev1]
+    assert "lich_khung" in kinds and "sua_the" in kinds

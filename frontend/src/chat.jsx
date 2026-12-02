@@ -80,12 +80,13 @@ function ghiChuCoLink(chu) {
   return <>{chu.slice(0, i)}<a href="#/len-ke-hoach">{TEN_TRANG_LKH}</a>{chu.slice(i + TEN_TRANG_LKH.length)}</>;
 }
 
-export function useChat() {
+export function useChat({ onNew } = {}) {
   const [turns, setTurns] = useState([]);
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
-  // Bắt đầu ở trạng thái "đang đặt lại": xem effect ngay dưới (tải trang ⇒ cuộc mới ở server); nút Hỏi mở khi lệnh đó xong (vài chục ms).
-  const [resetting, setResetting] = useState(true);
+  // Chờ người dùng gửi lượt ĐẦU TIÊN mới đặt lại phiên ở server (mở tab 2 xem trang khác hoặc F5 không xoá phiên tab 1 dùng chung cookie).
+  const [resetting, setResetting] = useState(false);
+  const needsResetRef = useRef(true);
   const keyRef = useRef(0);
   const bufferRef = useRef("");
   const lastSeqRef = useRef(0);
@@ -134,6 +135,10 @@ export function useChat() {
     setTurns(all => [...all.filter(turn => turn.key !== retryKey), newTurn(key, query, truong, summary, bieuMau, hienThi)]);
     setResetError("");
     try {
+      if (needsResetRef.current) {
+        await fetch("/api/conversation/new", { method: "POST" }).catch(() => {});
+        needsResetRef.current = false;
+      }
       await streamAnswer(query, {
         signal: controller.signal,
         truong,
@@ -234,12 +239,6 @@ export function useChat() {
     abortRef.current?.abort();
   }
 
-  // Tải (lại) trang ⇒ màn hình trống ⇒ server cũng phải quên cuộc cũ. Lịch sử nằm ở server theo cookie 30 phút, nên trước đây F5 xong hỏi lại
-  // câu đầu thì model vẫn đọc nó như câu hỏi tiếp của cuộc cũ (User gặp 15/11: câu vừa trả lời đúng bị từ chối). Lỗi mạng ⇒ bỏ qua, vẫn cho hỏi.
-  useEffect(() => {
-    fetch("/api/conversation/new", { method: "POST" }).catch(() => {}).finally(() => setResetting(false));
-  }, []);
-
   // "Cuộc trò chuyện mới": server xoá lịch sử trước rồi trang mới xoá màn hình — lỗi ⇒ giữ nguyên màn hình, để thứ người dùng thấy khớp thứ
   // trợ lý còn nhớ.
   async function startNewConversation() {
@@ -249,8 +248,10 @@ export function useChat() {
     try {
       const response = await fetch("/api/conversation/new", { method: "POST" });
       if (!response.ok) throw new Error(String(response.status));
+      needsResetRef.current = false;
       setTurns([]);
       setDraft("");
+      onNew?.();
     } catch {
       setResetError(NEW_CONVERSATION_ERROR);
     } finally {
@@ -271,8 +272,18 @@ export function useChat() {
         return { ok: false, hetHieuLuc: r.status === 409, cau: du?.error?.message || "Chưa hoàn tác được — thử lại sau." };
       }
       const key = ++keyRef.current;
-      setTurns(all => [...all, { ...newTurn(key, "Hoàn tác lần sửa lịch vừa rồi", null, "", false), phase: "done", text: du.cau, sources: [], numbers: new Map(),
-                                 noticeAnToan: du.an_toan || "", lichV2: { ...du.lich, thay_doi: [{ cau: du.cau, duoc: true }] }, cauV2: du.cau_muc || {} }]);
+      const nguon = Array.isArray(du.nguon) ? du.nguon : [];
+      setTurns(all => [...all, {
+        ...newTurn(key, "Hoàn tác lần sửa lịch vừa rồi", null, "", false),
+        phase: "done",
+        text: du.van_ban || du.cau,
+        notice: du.notice || "",
+        sources: nguon,
+        numbers: new Map(nguon.map(s => [String(s.id), s.id])),
+        noticeAnToan: du.an_toan || "",
+        lichV2: { ...du.lich, thay_doi: [{ cau: du.cau, duoc: true }] },
+        cauV2: du.cau_muc || {},
+      }]);
       return { ok: true };
     } catch {
       return { ok: false, hetHieuLuc: false, cau: "Chưa hoàn tác được — kiểm tra mạng rồi thử lại." };
@@ -281,7 +292,7 @@ export function useChat() {
 
   function chonNgayNhap(turnKey, soNgay, nhan) {
     setTurns(all => {
-      const coLichHienHanh = all.some(t => t.lichV2 && t.phase !== "error");
+      const coLichHienHanh = all.some(laLuotLichHienHanh);
       return all.map(t => {
         if (t.key !== turnKey || !t.lapLichNhap) return t;
         const nhap = t.lapLichNhap;
@@ -363,6 +374,10 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
   );
 }
 
+export function laLuotLichHienHanh(t) {
+  return t.phase === "done" && Boolean(t.lichV2) && !(Array.isArray(t.lichV2.thay_doi) && t.lichV2.thay_doi.length > 0 && !t.lichV2.thay_doi.some(d => d.duoc));
+}
+
 // Khung trò chuyện (dùng ở khung nổi và trang trợ lý). `onEditPlan(chon)`: "Sửa" của lịch từ biểu mẫu ⇒ quay lại biểu mẫu (D3: sửa lịch bằng chat
 // chưa có).
 export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false, nhacAnh = false }) {
@@ -402,9 +417,8 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
   const hoiAnh = useHoiBangAnh({ bat: anh, draft, disabled: pending || resetting, onAsk: (query, hienThi) => { ask(query, { hienThi }); setDraft(""); },
                                  onGoTen: () => queryRef.current?.focus(), nhacChonAnh: nhacAnh && turns.length === 0 });
   hoiAnhRef.current = hoiAnh;  // `submit` khai báo phía trên dùng bản mới nhất của hook
-  const viTriLichHienHanh = turns.findLastIndex(
-    t => t.phase === "done" && t.lichV2 && !(Array.isArray(t.lichV2.thay_doi) && t.lichV2.thay_doi.length > 0 && !t.lichV2.thay_doi.some(d => d.duoc))
-  );
+  const viTriLichHienHanh = turns.findLastIndex(laLuotLichHienHanh);
+  const coLichHienHanh = viTriLichHienHanh !== -1;
 
   return (
     <div className="chat-view">
@@ -424,7 +438,8 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
           <section aria-label="Cuộc trò chuyện">
             {turns.map((turn, index) => (
               <Turn key={turn.key} turn={turn} turnRef={index === turns.length - 1 ? lastTurnRef : null} laCuoi={index === turns.length - 1}
-                    laLichHienHanh={index === viTriLichHienHanh} chatPending={pending}
+                    laLichHienHanh={index === viTriLichHienHanh} sauLichHienHanh={viTriLichHienHanh !== -1 && index > viTriLichHienHanh}
+                    coLichHienHanh={coLichHienHanh} chatPending={pending}
                     onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
                     onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan}
                     onChonNgay={(soNgay, nhan) => chonNgayNhap(turn.key, soNgay, nhan)}
@@ -476,7 +491,7 @@ const ICON_GHI_CHU = (  // chữ "i" trong vòng tròn, đứng trước ghi ch�
   </svg>
 );
 
-function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCuoi = false, laLichHienHanh = true, chatPending = false, truongGoc = null }) {
+function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCuoi = false, laLichHienHanh = true, sauLichHienHanh = false, coLichHienHanh = false, chatPending = false, truongGoc = null }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
@@ -521,7 +536,7 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCu
                 /* nút "mở biểu mẫu" của một dòng chưa làm được (điểm khu xa): về biểu mẫu với đúng giá trị của lượt biểu mẫu gần nhất */
                 onMo={laCuoi && turn.phase === "done" && onEditPlan ? () => onEditPlan(null, truongGoc ?? turn.truong) : null}
                 gon={gon || ((turn.lichV2.thay_doi || []).length > 0 && !turn.lichV2.thay_doi.some(d => d.duoc))}
-                laLichHienHanh={laLichHienHanh} />
+                laLichHienHanh={laLichHienHanh} sauLichHienHanh={sauLichHienHanh} />
       )}
       {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (  /* thẻ chọn đã hỏi đúng câu đó — không vẽ lần hai */
         <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
@@ -547,10 +562,10 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCu
       )}
       {turn.phase === "done" && turn.clarify && <ClarifyCard clarify={turn.clarify} onAsk={onAsk} />}
       {turn.phase === "done" && turn.lapLichNhap && (
-        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} onChonNgay={onChonNgay} pending={chatPending} />
+        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} onChonNgay={onChonNgay} pending={chatPending} laCuoi={laCuoi} coLichHienHanh={coLichHienHanh} />
       )}
       {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
-      {turn.phase === "done" && turn.suaThe && <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>}
+      {turn.phase === "done" && turn.suaThe && !turn.lichV2 && <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>}
       {turn.phase === "done" && turn.lich && !turn.lichV2 && (
         <LichExtras lich={turn.lich} truong={turn.truong} onAsk={onAsk} onEditPlan={turn.bieuMau ? onEditPlan : null}
                     getText={() => vanBanLich(turn, answerRef.current?.innerText ?? "", turn.lich.ban_do || [])} />
@@ -654,9 +669,11 @@ function SuaTheCard({ the, onAsk, nutMoi = false }) {
   );
 }
 
-function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false }) {
+function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false, laCuoi = true, coLichHienHanh = false }) {
   const [daDung, setDaDung] = useState(false);
-  const khoa = pending || daDung || !onAsk;
+  const khoa = pending || daDung || !laCuoi || !onAsk;
+  const khoaNgay = pending || daDung || !laCuoi || !onChonNgay;
+  const khoaSua = pending || daDung || !laCuoi;
   const luaChon = Array.isArray(nhap.lua_chon_ngay) ? nhap.lua_chon_ngay : [];
 
   if (nhap.trang_thai === "thieu_ngay") {
@@ -666,9 +683,9 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false 
         <p className="mb-2 font-semibold text-accent-deep">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
         <div className="flex flex-wrap gap-2 pt-1">
           {luaChon.map(c => (
-            <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={pending || daDung || !onChonNgay}
+            <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={khoaNgay}
                     onClick={() => {
-                      if (pending || daDung || !onChonNgay) return;
+                      if (khoaNgay) return;
                       onChonNgay(c.so_ngay, c.nhan);
                     }}>
               {c.nhan}
@@ -683,7 +700,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false 
     <div className="clarify bubble lap-lich-nhap">
       <p className="mb-1 font-semibold text-accent-deep">Xác nhận thông tin lịch trình</p>
       {nhap.tom_tat && <p className="mb-2">{nhap.tom_tat}</p>}
-      {nhap.co_lich_cu === true && (
+      {(nhap.co_lich_cu === true || coLichHienHanh) && (
         <p className="mb-2 text-sm text-muted">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -696,7 +713,12 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false 
           Xếp lịch
         </button>
         {onEditPlan && (
-          <button type="button" className="retry mt-0" disabled={pending} onClick={() => onEditPlan(null, nhap.truong || {})}>
+          <button type="button" className="retry mt-0" disabled={khoaSua}
+                  onClick={() => {
+                    if (khoaSua) return;
+                    setDaDung(true);
+                    onEditPlan(null, nhap.truong || {});
+                  }}>
             Sửa thông tin
           </button>
         )}

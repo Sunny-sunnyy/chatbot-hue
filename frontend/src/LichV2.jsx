@@ -194,7 +194,7 @@ function ThayDoi({ thayDoi, onAsk, onMo = null, hoanTac = null }) {
 
 // `gon` (khung trợ lý nổi): lượt sửa bằng lời chỉ hiện khối thay đổi + nút mở cả lịch — khung nổi hẹp, vẽ lại cả lịch mỗi lượt đẩy khối
 // "Đã đổi" xuống dưới mép (tự thử 16/11); trang Lên kế hoạch đã có cột lịch theo bản sửa.
-export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true }) {
+export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true, sauLichHienHanh = false }) {
   const [moRong, setMoRong] = useState(false);
   const lich = turn.lichV2;
   if (gon && !moRong && Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0) {
@@ -275,7 +275,9 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
           ) : (
             <>
               {XUAT_LICH && turn.key !== "mau" && <NutInLich />}
-              <p className="text-sm text-muted lkh-lich-cu">Lịch cũ — xem lịch đang dùng ở cuối</p>
+              <p className="text-sm text-muted lkh-lich-cu">
+                {sauLichHienHanh ? "Lịch chưa thay đổi — dùng nút xuất ở lịch phía trên" : "Lịch cũ — xem lịch đang dùng ở cuối"}
+              </p>
             </>
           )}
           {onEditPlan && <button type="button" className="retry" onClick={() => onEditPlan(null, turn.truong)}>Sửa — điền lại biểu mẫu</button>}

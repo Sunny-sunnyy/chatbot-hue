@@ -1,12 +1,20 @@
 """Schedule edit turn coordinator (`ap`) and 6 action-type handlers."""
 
 import copy
+import re
 
 from llm import itinerary_v2 as v2
 from llm.schedule_edit import buttons as btn
 from llm.schedule_edit import models as m
 from llm.schedule_edit import parser as p
 from llm.schedule_edit import planner as pl
+
+_GENERIC_OTHER_EVENING_RE = re.compile(
+    r"(?:quán|điểm|chỗ|nơi|hoạt động(?:\s+buổi)?\s+tối|hoạt động)"
+    r"(?:\s+(?:cà\s+phê|cafe|kafe|coffee|tối|buổi\s+tối))?\s+khác",
+    re.I,
+)
+_COFFEE_KW = ("ca phe", "cafe", "kafe", "coffee")
 
 
 def _handle_ambiguous_name(s: m.EditState, h: m.HanhDong, vt: dict, mo_ho: list[str]) -> None:
@@ -80,6 +88,37 @@ def _apply_lodging_tier(s: m.EditState, h: m.HanhDong) -> None:
     s.kq["da_ap"].append({"loai": "doi_hang_o"})
 
 
+def _is_coffee_place(d: dict) -> bool:
+    return bool(d.get("la_quan") or any(kw in p.bo_dau(d["ten"]).casefold() for kw in _COFFEE_KW))
+
+
+def _wants_coffee(cau: str | None, ten_moi: str | None) -> bool:
+    return any(kw in p.bo_dau(txt).casefold() for txt in (cau or "", ten_moi or "") if txt for kw in _COFFEE_KW)
+
+
+def _is_generic_other_evening(ten_moi: str | None) -> bool:
+    if ten_moi is None:
+        return True
+    cleaned = " ".join(ten_moi.strip().split())
+    return not cleaned or bool(_GENERIC_OTHER_EVENING_RE.fullmatch(cleaned))
+
+
+def _pick_coffee_evening(
+    s: m.EditState, vt: dict, i: str, o_ngay: list[int], n: int,
+) -> tuple[tuple, str] | None:
+    exclude = {*m.ngay_toi(s.khung), *vt, *s.loai, i}
+    order = list(s.bang.thu_tu_toi) + [d["id"] for d in s.bang.diem if d["id"] not in s.bang.thu_tu_toi]
+    loai_moi = s.loai if len(o_ngay) > 1 else [*s.loai, i]
+    for cand in order:
+        d = s.bang.theo_id[cand]
+        if "toi" not in d["buoi"] or cand in exclude or not _is_coffee_place(d):
+            continue
+        dat, _, roi, _ = pl.dat_toi(s.bang, s.luu, s.ts, s.khung, vt, loai_moi, cand, n)
+        if dat is not None and roi is None:
+            return dat, cand
+    return None
+
+
 def _drop_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> bool:
     cach = getattr(h, "cach_toi", None) if s.opts.bo_toi_hoi_lai else None
     o_ngay = m.ngay_toi(s.khung)[i]
@@ -89,6 +128,16 @@ def _drop_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> bool
         return True
     if cach != "doi" and not (s.opts.bo_toi_de_trong or cach == "de_trong"):
         return False
+    if cach == "doi" and len(bo_ngay) == 1 and _wants_coffee(s.opts.cau, None):
+        if picked := _pick_coffee_evening(s, vt, i, o_ngay, bo_ngay[0]):
+            dat, cand = picked
+            xep_toi = pl.toi_xep_lai(s.khung, dat[0])
+            s.khung, s.ts, s.loai = dat
+            s.kq["da_ap"].append({
+                "loai": "bo_diem", "diem": i, "toi_doi": [{"ngay": bo_ngay[0], "diem": cand}],
+                **({"toi_xep_lai": xep_toi} if xep_toi else {}),
+            })
+            return True
     ghim = {**dict(s.ts.toi_chon), **{ng["ngay"]: ng["buoi"]["toi"][0] for ng in s.khung["ngay"] if ng["buoi"]["toi"]}}
     extra_ts = ({"toi_chon": tuple(sorted((n, j) for n, j in ghim.items() if n not in bo_ngay))}
                 if cach == "doi" else {"toi_trong": tuple(sorted(set(s.ts.toi_trong) | set(bo_ngay)))})
@@ -317,25 +366,111 @@ def _apply_move_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int
     _commit_place_change(s, h, k, vt, i, None, kia_doi)
 
 
-def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> dict | None:
-    can_j_toi = s.opts.toi_goi_ten and h.ten_moi and i is not None and i not in vt and i in m.ngay_toi(s.khung)
-    j_toi = p.khop_ten(s.bang, h.ten_moi) if can_j_toi else None
-    if j_toi is not None and "toi" in s.bang.theo_id[j_toi]["buoi"] and j_toi != i:
-        o_ngay = m.ngay_toi(s.khung)[i]
-        _pin_evening(s, vt, j_toi, h.ngay if h.ngay in o_ngay else o_ngay[0], "thay_diem", i, None)
-        return None
-    if i is None or i not in vt:
+def _reject_ambiguous_replace_target(
+    s: m.EditState, h: m.HanhDong, i: str, mo_ho: list[str], co: set[str], empty_ma: str,
+) -> None:
+    if not (ung := [j for j in mo_ho if j not in co]):
+        extra = ({"ngay": h.ngay if h.ngay in m.ngay_toi(s.khung)[i] else m.ngay_toi(s.khung)[i][0]}
+                 if empty_ma == "toi_dang_o" else {})
+        diem = s.name(mo_ho[0]) if len(mo_ho) == 1 else h.ten_moi
+        s.reject(diem, empty_ma, **extra)
+        return
+    khoa_mh = ("thay_diem_moi", i, tuple(ung[: m.MAX_CHO_HOI]))
+    if khoa_mh in s.da_hoi_mo_ho:
+        return
+    s.da_hoi_mo_ho.add(khoa_mh)
+    s.reject(
+        h.ten_moi, "ten_mo_ho", hoi_truoc=True, ung_vien=ung[: m.MAX_CHO_HOI],
+        con=max(0, len(ung) - m.MAX_CHO_HOI), da_co=[s.name(j) for j in mo_ho if j in co],
+        lenh={**h.model_dump(exclude_none=True), "ten_cu": s.name(i)},
+    )
+
+
+def _replace_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> None:
+    if not s.opts.toi_goi_ten:
         toi_ma = ("toi_chua_thay_hoi" if s.opts.bo_toi_hoi_lai
                   else "toi_chua_thay_trong" if s.opts.bo_toi_de_trong else "toi_chua_thay")
-        ma = "ngoai_bang" if i is None else (toi_ma if i in m.ngay_toi(s.khung) else "khong_co_trong_lich")
-        s.reject(h.ten if i is None else s.name(i), ma)
+        s.reject(s.name(i), toi_ma)
+        return
+    o_ngay = m.ngay_toi(s.khung)[i]
+    n = h.ngay if h.ngay in o_ngay else o_ngay[0]
+    if not _is_generic_other_evening(h.ten_moi):
+        j_toi, mo_ho_moi = p.tim_diem(s.bang, "them_diem", h.ten_moi, {*vt, *m.ngay_toi(s.khung)})
+        if mo_ho_moi and s.opts.them_hoi_truoc:
+            _reject_ambiguous_replace_target(s, h, i, mo_ho_moi, {i}, "toi_dang_o")
+            return
+        if j_toi is None:
+            s.reject(h.ten_moi, "ngoai_bang")
+            return
+        if "toi" not in s.bang.theo_id[j_toi]["buoi"]:
+            s.reject(s.name(j_toi), "toi_ten_ban_ngay" if s.opts.toi_goi_ten else "ban_ngay_khong_toi")
+            return
+        if j_toi == i:
+            s.reject(s.name(j_toi), "toi_dang_o", ngay=n)
+            return
+        _pin_evening(s, vt, j_toi, n, "thay_diem", i, None)
+        return
+    if s.opts.bo_toi_hoi_lai:
+        if _wants_coffee(s.opts.cau, h.ten_moi):
+            if picked := _pick_coffee_evening(s, vt, i, o_ngay, n):
+                dat, cand = picked
+                xep_toi = pl.toi_xep_lai(s.khung, dat[0])
+                s.khung, s.ts, s.loai = dat
+                s.kq["da_ap"].append({
+                    "loai": "thay_diem", "diem": i, "moi": cand, "toi_ngay": n,
+                    **({"toi_xep_lai": xep_toi} if xep_toi else {}),
+                })
+                return
+        ghim = {
+            **dict(s.ts.toi_chon),
+            **{ng["ngay"]: ng["buoi"]["toi"][0] for ng in s.khung["ngay"] if ng["buoi"]["toi"]},
+        }
+        ts_moi = v2.ThamSoV2(**{
+            **s.ts.__dict__, "toi_chon": tuple(sorted((ng_i, j) for ng_i, j in ghim.items() if ng_i != n)),
+        })
+        loai_moi = s.loai if len(o_ngay) > 1 else s.loai + [i]
+        k = pl.thu_giu(s.bang, s.luu, ts_moi, dict(vt), loai_moi)
+        moi_n = (
+            next((ng["buoi"]["toi"][0] for ng in k["ngay"] if ng["ngay"] == n and ng["buoi"]["toi"]), None)
+            if k is not None else None
+        )
+        if k is not None and moi_n is not None and moi_n != i and moi_n not in m.ngay_toi(s.khung):
+            ts_sau = v2.ThamSoV2(**{
+                **ts_moi.__dict__, "toi_chon": tuple(sorted({**dict(ts_moi.toi_chon), n: moi_n}.items())),
+            })
+            xep_toi = pl.toi_xep_lai(s.khung, k)
+            s.khung, s.loai, s.ts = k, loai_moi, ts_sau
+            s.kq["da_ap"].append({
+                "loai": "thay_diem", "diem": i, "moi": moi_n, "toi_ngay": n,
+                **({"toi_xep_lai": xep_toi} if xep_toi else {}),
+            })
+            return
+        s.reject(s.name(i), "toi_chua_thay_trong")
+        return
+    s.reject(s.name(i), "toi_chua_thay_trong" if s.opts.bo_toi_de_trong else "toi_chua_thay")
+
+
+def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> dict | None:
+    if i is not None and i not in vt and i in m.ngay_toi(s.khung):
+        _replace_evening_place(s, h, vt, i)
+        return None
+    if i is None or i not in vt:
+        s.reject(h.ten if i is None else s.name(i), "ngoai_bang" if i is None else "khong_co_trong_lich")
         return None
     if h.ten_moi is None:
-        if not (lua_chon := pl.lua_chon_thay(s.bang, s.luu, s.ts, s.khung, s.loai, i)):
+        luu_hien = (
+            {**s.luu, "khung": copy.deepcopy(s.khung), "loai": list(s.loai),
+             "tham_so": copy.deepcopy(s.khung["tham_so"])}
+            if s.kq["da_ap"] else s.luu
+        )
+        if not (lua_chon := pl.lua_chon_thay(s.bang, luu_hien, s.ts, s.khung, s.loai, i)):
             s.reject(s.name(i), "het_diem_thay")
             return None
-        return btn.build_replace_card(s.bang, s.luu, s.kq, i, lua_chon)
-    j = p.khop_ten(s.bang, h.ten_moi)
+        return btn.build_replace_card(s.bang, luu_hien, s.kq, i, lua_chon)
+    j, mo_ho_moi = p.tim_diem(s.bang, "them_diem", h.ten_moi, vt)
+    if mo_ho_moi and s.opts.them_hoi_truoc:
+        _reject_ambiguous_replace_target(s, h, i, mo_ho_moi, set(vt), "da_co_trong_lich")
+        return None
     if j is None or j in vt:
         s.reject(h.ten_moi if j is None else s.name(j), "ngoai_bang" if j is None else "da_co_trong_lich")
         return None
@@ -369,6 +504,12 @@ def _dispatch_add_or_move(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None
     if h.loai == "doi_buoi" and h.buoi is None:
         s.reject(s.name(i), "thieu_cho")
         return
+    if h.loai == "doi_buoi" and i not in vt and i not in m.ngay_toi(s.khung):
+        if h.buoi == "toi" and "toi" not in s.bang.theo_id[i]["buoi"]:
+            s.reject(s.name(i), "ban_ngay_khong_toi")
+            return
+        s.reject(s.name(i), "khong_co_trong_lich")
+        return
     ngay = h.ngay if h.ngay is not None else (vt[i][0] if h.loai == "doi_buoi" and i in vt else None)
     if h.buoi == "toi" or (h.loai == "them_diem" and h.buoi is None and set(s.bang.theo_id[i]["buoi"]) == {"toi"}):
         _apply_evening_request(s, h, vt, i, ngay)
@@ -399,6 +540,7 @@ def ap(
     bo_toi_de_trong: bool = False, bo_toi_hoi_lai: bool = False, toi_goi_ten: bool = False,
     them_hoi_truoc: bool = False, tu_xep: bool = False, dong_y_doi_toi: bool = False,
     dong_y_chen: bool = False, chen_da_hoi: tuple = (), dong_y_doi_cho=frozenset(),
+    cau: str | None = None,
 ) -> dict:
     """Apply up to `MAX_AP` schedule edit actions on a deep copy of `luu`."""
     luu = copy.deepcopy(luu)
@@ -414,7 +556,8 @@ def ap(
     kq["chua_lam"] = [h.loai for h in hanh_dong[m.MAX_AP :]]
     opts = m.EditOptions(
         luu_tru, ngay_moi, them_khong_the, them_day, them_khu, them_han_che, bo_toi_de_trong,
-        bo_toi_hoi_lai, toi_goi_ten, them_hoi_truoc, tu_xep, dong_y_doi_toi, dong_y_chen, chen_da_hoi, dong_y_doi_cho)
+        bo_toi_hoi_lai, toi_goi_ten, them_hoi_truoc, tu_xep, dong_y_doi_toi, dong_y_chen, chen_da_hoi,
+        dong_y_doi_cho, cau)
     slots0 = {*m.vi_tri(khung), *m.ngay_toi(khung)}
     tu_doi = {j for h in hanh_dong[: m.MAX_AP] if h.loai == "doi_buoi"
               for j in [p.tim_diem(bang, h.loai, h.ten, slots0)[0]] if j}

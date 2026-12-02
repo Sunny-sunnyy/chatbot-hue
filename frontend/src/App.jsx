@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ChatView, TrangTroLy, useChat } from "./chat.jsx";
+import { ChatView, laLuotLichHienHanh, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
 import { giamChuyenDong } from "./hieuUng.js";
 import { TrangChu } from "./TrangChu.jsx";
@@ -31,8 +31,8 @@ function getJson(url) {
 
 export default function App() {
   const route = useRoute();
-  const chat = useChat();
   const soTay = useSoTay();  // bản thử "Sổ tay cho chuyến đi" (công tắc server `so_tay`)
+  const chat = useChat({ onNew: soTay.xoa });
   const hoSo = useHoSo();    // bản thử "Hồ sơ theo chủ đề" (công tắc server `ho_so_chu_de`)
   const [tinhNang, setTinhNang] = useState(TINH_NANG_TAT);
   const [daCoTinhNang, setDaCoTinhNang] = useState(false);  // H1: chưa biết cờ ⇒ trang Lên kế hoạch giữ chỗ (không vẽ biểu mẫu cũ rồi đổi — C đo CLS 0,22)
@@ -182,6 +182,7 @@ export default function App() {
     : lichTot
       ? (loiXepSau ? { ...lichTot, canhBaoMoi: "Chưa xếp được lịch mới. Lịch trước vẫn đang dùng." } : lichTot)
       : bieuMauMoi;
+  const lichRevHienHanh = chat.turns.findLast(laLuotLichHienHanh)?.lichV2?.lich_rev || null;
 
   // `chon` = lựa chọn bộ xếp đã dùng (biểu mẫu cũ); `truong` = giá trị đã gửi — biểu mẫu bản 2 điền lại từ đây (server đổi giá trị mới về trường cũ)
   function editPlan(chon, truong) {
@@ -250,7 +251,7 @@ export default function App() {
         )}
         {route.page === "cho-o" && <ChoO khu={route.khu} />}
         {route.page === "so-tay" && daCoTinhNang && (tinhNang.so_tay === true
-          ? <SoTay soTay={soTay} />
+          ? <SoTay soTay={soTay} lichRevHienHanh={lichRevHienHanh} />
           : <div className="khung"><p>Trang sổ tay chưa bật. <a href="#/len-ke-hoach">Về trang Lên kế hoạch</a></p></div>)}
         {route.page === "theo-doi" && <Suspense fallback={<div className="khung co-cho" aria-busy="true" />}><TheoDoi /></Suspense>}
         {route.page === "ban-do" && daCoTinhNang && (tinhNang.ban_do_lich

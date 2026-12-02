@@ -101,8 +101,16 @@ export default function TrangBanDo() {
     markersRef.current = markers;
     L.tileLayer(nguon.tile, { maxZoom: 18 }).addTo(map);
     const bieuTuong = L.divIcon({ className: "ghim ghim-diem", html: "", iconSize: [18, 18], iconAnchor: [9, 9] });
+    const uuTienGhim = dsLoai => {
+      if (Array.isArray(dsLoai)) {
+        if (dsLoai.includes("di_tich")) return 300;
+        if (dsLoai.includes("thien_nhien")) return 200;
+        if (dsLoai.includes("am_thuc")) return 0;
+      }
+      return 100;
+    };
     hien.forEach(d => {
-      const marker = L.marker(d.toa_do, { icon: bieuTuong, title: d.ten, alt: d.ten, keyboard: true })
+      const marker = L.marker(d.toa_do, { icon: bieuTuong, title: d.ten, alt: d.ten, keyboard: true, zIndexOffset: uuTienGhim(d.loai) })
         .bindPopup(oGhim(d), { autoPanPaddingTopLeft: [16, 20], autoPanPaddingBottomRight: [16, 20] })
         .addTo(map);
       markers.set(d.id ?? d.ten, marker);

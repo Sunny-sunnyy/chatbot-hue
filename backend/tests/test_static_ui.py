@@ -197,3 +197,53 @@ def test_dot9_nhip2_lap_lich_nhap_and_minors():
     # 2 minor Nhịp 1
     assert 'r.status === 409' in lich_v2
     assert 'className="retry lkh-nut-so-tay" disabled={!!dang}' in lich_v2
+
+
+def test_frontend_ui_batch_fixes():
+    """Khóa 7 vá Frontend UI: mở tab 2, hoàn tác, sổ tay rev, LapLichTuDoCard, LichV2 nhãn chưa đổi, zIndexOffset bản đồ, scroll-padding mobile."""
+    src_dir = REPO_ROOT / "frontend/src"
+    chat_jsx = (src_dir / "chat.jsx").read_text(encoding="utf-8")
+    app_jsx = (src_dir / "App.jsx").read_text(encoding="utf-8")
+    so_tay = (src_dir / "SoTay.jsx").read_text(encoding="utf-8")
+    lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
+    ban_do = (src_dir / "TrangBanDo.jsx").read_text(encoding="utf-8")
+    index_css = (src_dir / "index.css").read_text(encoding="utf-8")
+    tl_css = (src_dir / "tl.css").read_text(encoding="utf-8")
+    so_tay_css = (src_dir / "so_tay.css").read_text(encoding="utf-8")
+
+    # 1. Mở tab 2 không reset cookie tab 1 khi mount; chỉ reset khi gửi lượt đầu
+    assert "useRef(true)" in chat_jsx
+    assert "useState(false)" in chat_jsx
+    assert "if (needsResetRef.current)" in chat_jsx
+    assert "needsResetRef.current = false" in chat_jsx
+    assert "finally(() => setResetting(false))" not in chat_jsx
+
+    # 2. Hoàn tác khôi phục text, notice và nguồn tham khảo
+    assert "du.van_ban || du.cau" in chat_jsx
+    assert 'notice: du.notice || ""' in chat_jsx
+    assert "Array.isArray(du.nguon)" in chat_jsx
+
+    # 3. Trang sổ tay cảnh báo khi lịch đổi rev + xoá sạch khi tạo cuộc trò chuyện mới
+    assert "revDaTao" in so_tay and "xoa" in so_tay
+    assert "onNew: soTay.xoa" in app_jsx
+    assert "onNew?.()" in chat_jsx
+    assert "revDaTao !== lichRevHienHanh" in so_tay
+    assert "lichRevHienHanh" in app_jsx and "lichRevHienHanh" in so_tay
+    assert "Lịch trình của bạn đã thay đổi sau khi dựng sổ tay này." in so_tay
+    assert "Cập nhật theo lịch mới" in so_tay
+    assert ".st-bao-lich-moi" in so_tay_css
+
+    # 4 & 5. LapLichTuDoCard khoá cũ + cảnh báo ghi đè; LichV2 nhãn lịch chưa thay đổi
+    assert "coLichHienHanh = viTriLichHienHanh !== -1" in chat_jsx
+    assert "!laCuoi" in chat_jsx
+    assert "!turn.lichV2" in chat_jsx
+    assert "nhap.co_lich_cu === true || coLichHienHanh" in chat_jsx
+    assert "sauLichHienHanh" in chat_jsx and "sauLichHienHanh" in lich_v2
+    assert "Lịch chưa thay đổi — dùng nút xuất ở lịch phía trên" in lich_v2
+
+    # 6. Ghim Đại Nội không bị che trên bản đồ
+    assert "zIndexOffset" in ban_do and 'includes("di_tich")' in ban_do
+
+    # 7. Mobile scroll-padding-bottom & scroll-margin-bottom
+    assert "scroll-padding-bottom: 140px" in index_css and "scroll-margin-bottom: 140px" in index_css
+    assert "scroll-padding-bottom: 140px" in tl_css and "scroll-margin-bottom: 140px" in tl_css

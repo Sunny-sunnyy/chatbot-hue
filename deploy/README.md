@@ -1,7 +1,8 @@
 # `deploy/` — Cổng tra nhanh triển khai `hue_rag` lên AWS (`01 → 05`)
 
-- **Cập nhật:** `30/11/2026`
-- **Trạng thái:** bộ tài liệu & hạ tầng chuẩn hoá `01 → 05` cho `hue_rag` (model `gpt-6-luna` qua OpenAI, `269` bài kho / `9.540` điểm Qdrant, `76` tính năng mở / `9` tắt, mặc định khoá mật khẩu chung tại `/srv/hue/config/auth.caddy` kèm hướng dẫn mở tự do ~1 phút sát ngày demo). **Nhóm agent chưa tạo tài nguyên AWS nào thật**; bạn tự chạy từng bước theo hướng dẫn dưới đây.
+- **Cập nhật:** `02/12/2026`
+- **Trạng thái:** bộ tài liệu & hạ tầng chuẩn hoá `01 → 05` cho `hue_rag` (model `gpt-6-luna` qua OpenAI, `269` bài kho / `9.540` điểm Qdrant, `76` tính năng mở / `9` tắt, mặc định khoá mật khẩu chung tại `/srv/hue/config/auth.caddy` kèm hướng dẫn mở tự do ~1 phút sát ngày demo). **Nhóm agent chưa tạo tài nguyên AWS nào thật**; bạn tự chạy từng bước theo hướng dẫn dưới đây (hoặc phối hợp cùng AI coding agent theo sổ tay phân vai).
+- **Dành cho phiên deploy cùng AI Agent (Gemini 4 Hydrogen (High), Claude Code, Codex…):** đọc thêm [`HUONG_DAN_AGENT_DEPLOY.md`](./HUONG_DAN_AGENT_DEPLOY.md) để tách rõ bước bạn tự làm (tạo khoá, SSM, mật khẩu cửa vào), bước agent chạy qua WSL / `aws ssm send-command`, và các cổng bắt buộc hỏi duyệt trước khi phát sinh chi phí hoặc huỷ tài nguyên.
 
 ---
 

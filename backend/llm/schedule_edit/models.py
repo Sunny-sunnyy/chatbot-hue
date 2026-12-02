@@ -115,7 +115,7 @@ CAU_KHONG_DOI = {
         "hoặc lịch chưa có ngày đi."
     ),
     "toi_chua_thay_hoi": (
-        "Mình chưa thay được hoạt động buổi tối theo tên bạn nêu — hoạt động buổi tối do lịch tự chọn. "
+        "Mình chưa thay được hoạt động buổi tối theo ý bạn — hoạt động buổi tối do lịch tự chọn. "
         "Bạn có thể bấm một nút dưới đây, hoặc nhắn “đổi {diem} sang hoạt động tối khác” để lịch chọn "
         "một hoạt động khác cho tối đó, hoặc “bỏ {diem}, để trống”."
     ),
@@ -231,6 +231,7 @@ class EditOptions:
     dong_y_chen: bool = False
     chen_da_hoi: tuple = ()
     dong_y_doi_cho: frozenset = frozenset()
+    cau: str | None = None
 
 
 @dataclass

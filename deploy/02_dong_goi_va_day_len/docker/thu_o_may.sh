@@ -40,8 +40,38 @@ len)
   docker run --rm --network none -v "$THU":/x -u 0 --entrypoint chown "$HUE_IMAGE" 10001:10001 /x/logs
   PHU=""; [ "$DUONG" = bedrock ] && { cp "$GOI"/compose.thu.yml "$THU/"; PHU=compose.thu.yml; }
   mkdir -p "$THU/cau_hinh" && docker run --rm --network none --entrypoint tar "$HUE_IMAGE" -C /app/backend/config -cf - . | tar -xf - -C "$THU/cau_hinh"
-  sed -i "s/^\(  provider: \)[a-z]*/\1$DUONG/" "$THU/cau_hinh/settings.yaml"
-  grep -q "^  provider: $DUONG\b" "$THU/cau_hinh/settings.yaml" || dung "không ghi được dòng provider vào cau_hinh/settings.yaml"
+  sed -i "/^full_corpus_generation:/,/^[^ #]/ s/^\(  provider: \)[a-z]*/\1$DUONG/" "$THU/cau_hinh/settings.yaml"
+
+  MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-0}
+  if [ "$MO_SO_TAY_HO_SO" != "1" ]; then
+    for cong_tac in so_tay ho_so_chu_de; do
+      sed -i "/^assistant:/,/^[^ #]/ s/^\(  $cong_tac: \)[a-z]*/\1false/" "$THU/cau_hinh/settings.yaml"
+    done
+  fi
+
+  # Bản thử Docker giống máy đích luôn dùng .pptx v2 thuần code (`slide_designer_cfg.use_llm: false`, 0 USD).
+  sed -i "/^slide_designer_cfg:/,/^[^ #]/ s/^\(  use_llm: \)[a-z]*/\1false/" "$THU/cau_hinh/settings.yaml"
+
+  # Kiểm tra lại toàn bộ cây YAML bằng yaml.safe_load trong chính ảnh app để không bỏ sót sai lệch cấu trúc/indentation.
+  docker run --rm --network none -v "$THU/cau_hinh:/c:ro" --entrypoint python "$HUE_IMAGE" -c "
+import yaml
+with open('/c/logging.yaml', encoding='utf-8') as f:
+    log_cfg = yaml.safe_load(f)
+assert isinstance(log_cfg, dict) and 'handlers' in log_cfg, 'logging.yaml khong hop le'
+with open('/c/settings.yaml', encoding='utf-8') as f:
+    cfg = yaml.safe_load(f)
+assert isinstance(cfg, dict), 'settings.yaml khong hop le'
+gen = cfg.get('full_corpus_generation') or {}
+assert gen.get('provider') == '$DUONG', f'provider lech: {gen.get(\"provider\")!r}'
+sd = cfg.get('slide_designer_cfg') or {}
+assert sd.get('use_llm') is False, f'slide_designer_cfg.use_llm phai la False: {sd.get(\"use_llm\")!r}'
+asst = cfg.get('assistant') or {}
+if '$MO_SO_TAY_HO_SO' != '1':
+    assert asst.get('so_tay') is False, f'assistant.so_tay phai la False: {asst.get(\"so_tay\")!r}'
+    assert asst.get('ho_so_chu_de') is False, f'assistant.ho_so_chu_de phai la False: {asst.get(\"ho_so_chu_de\")!r}'
+else:
+    assert isinstance(asst.get('so_tay'), bool) and isinstance(asst.get('ho_so_chu_de'), bool)
+" || dung "kiểm tra cấu hình YAML cau_hinh/*.yaml thất bại"
   if [ "$DUONG" = openai ]; then
     if [ -n "${HUE_KHOA_ENV:-}" ]; then ln -s "$(realpath "$HUE_KHOA_ENV")" "$THU/hue.khoa.env"
     else echo "CA THIẾU KHOÁ: không đặt HUE_KHOA_ENV ⇒ mong app KHÔNG sẵn sàng (/health degraded, generator not_ready) và lệnh này báo đỏ."; fi

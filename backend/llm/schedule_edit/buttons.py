@@ -49,6 +49,8 @@ def cau_lenh(lenh: dict, ten: str) -> str:
     ngay_part = f" ngày {lenh['ngay']}" if lenh.get("ngay") else ""
     cho = (buoi_part + ngay_part).strip()
     if lenh["loai"] == "thay_diem":
+        if lenh.get("ten_cu"):
+            return f"thay {lenh['ten_cu']} bằng {ten}"
         return f"thay {ten}" + (f" bằng {lenh['ten_moi']}" if lenh.get("ten_moi") else "")
     if lenh["loai"] == "doi_buoi":
         return f"dời {ten} sang {cho}" if cho else f"dời {ten}"

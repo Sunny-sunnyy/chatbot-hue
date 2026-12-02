@@ -43,7 +43,7 @@ COPY knowledge-base-hue/ /app/knowledge-base-hue/
 COPY data/ /app/data/
 COPY DANH_SACH.txt lam_moi_khoa.py /app/
 COPY --from=web /w/dist /app/frontend/dist
-# Lúc khởi động code kiểm file ảnh của lịch có thật dưới `frontend/public/` (`llm/lich_trinh_v2.FRONTEND_PUBLIC`, `api/routes/xuat.THU_MUC_ANH`); Vite đã
+# Lúc khởi động code kiểm file ảnh của lịch có thật dưới `frontend/public/` (`llm/itinerary_v2/catalog.py`: `FRONTEND_PUBLIC`, `api/routes/export.py`: `IMAGE_ASSETS_DIR`); Vite đã
 # chép `public/` vào `dist/` ⇒ trỏ public về dist. Thiếu dòng này: uvicorn thoát mã 3, không in lỗi (thử thật 15/11).
 RUN ln -s dist /app/frontend/public
 
