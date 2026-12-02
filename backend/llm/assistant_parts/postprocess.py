@@ -472,7 +472,7 @@ def finish_generated(
     text = _apply_itinerary_check(trace, flags, text)
     text = _drop_lodging_on_storm(trace, query, text)
     kiem_so_sau_khi_viet(trace, text, flags, query)
-    kiem_tra_luu_tru(trace, text)
+    kiem_tra_luu_tru(trace, trace.answer or "")
     if trace.citation_error is not None and lam_thay_hop_le(trace):
         dat_ket_thuc_lam_thay(trace)
         return

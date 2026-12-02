@@ -7,7 +7,6 @@ import anyio
 from agents.exceptions import AgentsException
 from core.schema import GenerationError, GeneratorNotReadyError, RetrievalDependencyError
 from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
 from llm import weather_forecast as tt
 from llm.assistant import (
     AnswerTrace,
@@ -29,6 +28,7 @@ from api.route_deps import (
     INTERNAL_ERROR_MESSAGE,
     RETRIEVAL_UNAVAILABLE_MESSAGE,
     ChatRequest,
+    ClosingStreamingResponse,
     apply_safety_to_notice,
     build_model_query,
     citation_error_message,
@@ -67,6 +67,24 @@ from api.routes.chat_metrics import (
 
 logger = logging.getLogger("chat")
 router = APIRouter()
+
+
+def refresh_turn_history(
+    store,
+    conversation_id: str | None,
+    trace: AnswerTrace,
+    metrics: dict,
+    raw_query: str,
+) -> None:
+    """Refresh history, retracted-retry history, and history metrics after acquiring `conv_lock`."""
+    trace.history = lich_su_cho_luot(store.history(conversation_id), raw_query)
+    no_ans_history = (
+        store.history_without_last_answer(conversation_id)
+        if getattr(store, "chi_dap_lien_truoc", False)
+        else None
+    )
+    trace.lich_su_khong_dap = None if no_ans_history is None else lich_su_cho_luot(no_ans_history, raw_query)
+    metrics["n_history_turns"], metrics["history_tokens"] = len(trace.history), store.tokens_of(trace.history)
 
 
 async def cached_turn_stream():
@@ -139,10 +157,12 @@ class StreamEvents:
             data["turn_id"] = self.metrics["turn_id"] = self.new_turn_id()
         return sse_event("done", data)
 
-    def fixed(self, trace: AnswerTrace) -> list[bytes]:
+    def fixed(self, trace: AnswerTrace, before_emit=None) -> list[bytes]:
         self.metrics["outcome"] = trace.fixed_outcome
         self.metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS
         self.metrics["delta_matches_final"] = "".join(self.shown).strip() == trace.answer.strip()
+        if before_emit is not None:
+            before_emit()
         if trace.lap_lich_nhap is not None:
             return [sse_event("lap_lich_nhap", trace.lap_lich_nhap), self.done()]
         if trace.clarify is not None:
@@ -165,14 +185,16 @@ class StreamEvents:
             return [self.delta(final[len(shown_raw):])] if len(final) > len(shown_raw) else []
         return [self.replace_text(final)]
 
-    def finish(self, trace: AnswerTrace) -> list[bytes]:
+    def finish(self, trace: AnswerTrace, before_emit=None) -> list[bytes]:
         final = normalize_citations(trace.answer)
         self.metrics["refusal"] = normalize_citations(chu_cua_model(trace)).strip() in REFUSAL_ANSWERS
         catchup = self._catchup_events(final, trace.citation_error is not None)
         self.metrics["delta_matches_final"] = "".join(self.shown).strip() == final.strip()
+        self.metrics["outcome"] = "retracted" if trace.citation_error is not None else "success"
+        if before_emit is not None:
+            before_emit()
         if trace.citation_error is not None:
             logger.error("Citation integrity failed")
-            self.metrics["outcome"] = "retracted"
             err = {
                 "code": "citation_integrity_error",
                 "message": self.fix_error(citation_error_message(trace)),
@@ -180,7 +202,6 @@ class StreamEvents:
             }
             events = [sse_event("error", err)]
         else:
-            self.metrics["outcome"] = "success"
             sources = [src.model_dump(by_alias=True) for src in source_responses(trace.cited, self.article_ids)]
             events = catchup + [sse_event("sources", sources)]
             if trace.notice is not None:
@@ -251,8 +272,9 @@ async def stream_answer_events(
             fn()
 
     lock_cm = conv_lock if conv_lock is not None else contextlib.nullcontext()
-    async with lock_cm:
-        try:
+    failed = False
+    try:
+        async with lock_cm:
             if prep_turn is not None:
                 turn = prep_turn()
             async for kind, data in turn:
@@ -260,36 +282,42 @@ async def stream_answer_events(
             if luoi_cuoi is not None:
                 luoi_cuoi()
             apply_safety_to_notice(trace)
-            tail = stream.fixed(trace) if trace.fixed_outcome is not None else stream.finish(trace)
+            tail = (
+                stream.fixed(trace, before_emit=_commit_once)
+                if trace.fixed_outcome is not None
+                else stream.finish(trace, before_emit=_commit_once)
+            )
             _commit_once()
             for event in tail:
                 yield event
-        except (asyncio.CancelledError, GeneratorExit):
-            metrics["outcome"] = "client_disconnected"
-            raise
-        except Exception as exc:
-            trace.vet["loi"] = repr(exc)[:500]
-            for event in stream.failure(exc):
-                yield event
+    except (asyncio.CancelledError, GeneratorExit):
+        metrics["outcome"] = "client_disconnected"
+        raise
+    except Exception as exc:
+        failed = True
+        trace.vet["loi"] = repr(exc)[:500]
+        for event in stream.failure(exc):
+            yield event
+    finally:
+        metrics["total_ms"] = elapsed_ms(started)
+        try:
+            if turn is not None:
+                with anyio.CancelScope(shield=True):
+                    await turn.aclose()
         finally:
-            metrics["total_ms"] = elapsed_ms(started)
+            copy_trace_metrics(trace, metrics)
+            metrics.update(
+                n_tra_loi_bo=trace.n_tra_loi_bo,
+                usd_bo=trace.usd_bo,
+                bo_huy_giua=trace.bo_huy_giua,
+            )
+            log_chat_metrics(metrics)
             try:
-                if turn is not None:
-                    with anyio.CancelScope(shield=True):
-                        await turn.aclose()
-            finally:
-                copy_trace_metrics(trace, metrics)
-                metrics.update(
-                    n_tra_loi_bo=trace.n_tra_loi_bo,
-                    usd_bo=trace.usd_bo,
-                    bo_huy_giua=trace.bo_huy_giua,
-                )
-                log_chat_metrics(metrics)
-                try:
+                if not failed and metrics.get("outcome") != "client_disconnected":
                     _commit_once()
-                finally:
-                    if ghi_vet is not None:
-                        ghi_vet()
+            finally:
+                if ghi_vet is not None:
+                    ghi_vet()
 
 
 def _prestream_error_response(body: ChatRequest, request: Request, metrics: dict):
@@ -338,7 +366,7 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
         def prep_turn():
             nonlocal cache_store, cache_hit
             if need_lock and store is not None:
-                trace.history = lich_su_cho_luot(store.history(conversation_id), raw_query)
+                refresh_turn_history(store, conversation_id, trace, metrics, raw_query)
             load_conversation_state(request, conversation_id, body, trace, flags)
             cache_store, cache_hit = lookup_answer_cache(state, body, query, trace, metrics)
             if cache_hit is not None:
@@ -372,7 +400,7 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
             commit_truoc_done=remember, conv_lock=conv_lock,
             prep_turn=prep_turn if conv_lock is not None else None,
         )
-        response = StreamingResponse(
+        response = ClosingStreamingResponse(
             sse_gen,
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

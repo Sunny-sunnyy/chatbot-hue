@@ -145,7 +145,10 @@ SoThich = Literal["di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat", "chu
 
 
 class HanhDong(BaseModel):
-    """Structured schedule edit action returned by the intent-extraction model."""
+    """Một hành động sửa. `ten` = điểm bị chạm (bỏ / thêm / thay / dời); `ten_moi` = điểm thay vào; `ngay` / `buoi` = chỗ muốn đặt.
+    `doi_tham_so` chỉ mang trường người dùng nói muốn đổi. `doi_hang_o` (plan 2026-11-15-sua-lich-hang-cho-o): `ngan_sach` = mức hạng chỗ ở
+    người dùng NÊU RÕ; xin đổi hạng mà không nêu hạng ⇒ để trống ⇒ code nói "bạn nói rõ hạng" (không đoán mức).
+    `doi_ngay_di` (plan 2026-11-15-sua-lich-ngay-di) KHÔNG có trường: ngày do code đọc từ chữ người dùng (`ngay_di_moi`) — model không viết ngày."""
 
     model_config = ConfigDict(extra="forbid")
     loai: Literal[
@@ -164,7 +167,8 @@ class HanhDong(BaseModel):
 
 
 class HanhDongCHT(HanhDong):
-    """Edit action schema with `chua_ho_tro` when `sua_lich_chua_ho_tro` is enabled."""
+    """Cờ `sua_lich_chua_ho_tro` (plan 2026-11-17-chua-ho-tro-plan.md): thêm `chua_ho_tro` — MODEL nhận "câu sửa lịch mà bộ hành động chưa làm
+    được" (đổi chỗ / gộp / tách ngày, dời giờ cả lịch…). Không trường nào: câu hiện ra do code viết. Cờ tắt ⇒ khuôn `HanhDong` cũ (giống byte)."""
 
     loai: Literal[
         "bo_diem", "them_diem", "thay_diem", "doi_buoi", "doi_so_ngay",
@@ -173,13 +177,17 @@ class HanhDongCHT(HanhDong):
 
 
 class HanhDongToi(HanhDongCHT):
-    """Edit action schema allowing `buoi='toi'` when `sua_lich_buoi_toi` is enabled."""
+    """Cờ `sua_lich_buoi_toi` (21/11/2026): `buoi` có thêm "toi" để model NÓI LẠI ĐƯỢC điều người dùng nói. Khuôn chỉ có sáng / chiều ⇒ câu "dời X sang
+    buổi tối" không có cách ghi đúng: Sonnet để trống buổi (người dùng thấy "Chưa rõ ngày / buổi" dù họ nói rõ — 5 / 9 lượt thật), luna đổi thành
+    "chiều" (2 / 9). Xếp được vào buổi tối hay không vẫn do CODE quyết và trả lời (`ap`). Cờ tắt ⇒ khuôn `HanhDongCHT` cũ (giống byte)."""
 
     buoi: Literal["sang", "chieu", "toi"] | None = None
 
 
 class HanhDongHoi(HanhDongCHT):
-    """Edit action schema adding `hoi_them` when `sua_lich_kem_hoi` is enabled."""
+    """Cờ `sua_lich_kem_hoi` (21/11/2026): thêm `hoi_them` — MODEL báo "ngoài ý sửa lịch, tin này còn hỏi một thông tin". Không trường nào: hành động này
+    không sửa gì, code chỉ dùng nó để thêm MỘT dòng cố định vào khối thay đổi (`CAU_HOI_THEM`). Vì sao: người dùng mô phỏng 21/11 — 4 / 4 tin vừa sửa
+    lịch vừa hỏi, cả hai model: lịch được sửa, phần hỏi bị bỏ không một lời, người dùng phải hỏi tới lần ba. Cờ tắt ⇒ khuôn `HanhDongCHT` cũ (giống byte)."""
 
     loai: Literal[
         "bo_diem", "them_diem", "thay_diem", "doi_buoi", "doi_so_ngay",
@@ -188,7 +196,7 @@ class HanhDongHoi(HanhDongCHT):
 
 
 class HanhDongToiHoi(HanhDongToi):
-    """Edit action schema combining evening support and `hoi_them`."""
+    """Hai cờ `sua_lich_buoi_toi` + `sua_lich_kem_hoi` cùng bật: khuôn buổi tối có thêm `hoi_them`."""
 
     loai: Literal[
         "bo_diem", "them_diem", "thay_diem", "doi_buoi", "doi_so_ngay",
@@ -197,7 +205,9 @@ class HanhDongToiHoi(HanhDongToi):
 
 
 class HanhDongToiHoiBo(HanhDongToiHoi):
-    """Edit action schema adding `cach_toi` when `bo_toi_hoi_lai` is enabled."""
+    """Công tắc `bo_toi_hoi_lai` (23/11/2026; chủ dự án: bỏ hoạt động tối thì "nên hỏi lại người dùng đổi hoạt động hay là để trống"): `cach_toi` để
+    model NÓI LẠI ĐƯỢC người dùng muốn gì với BUỔI TỐI vừa bị bỏ — "doi" = đổi sang hoạt động tối khác, "de_trong" = để trống tối đó; họ không nói ⇒
+    trường để trống ⇒ CODE hỏi lại (`ap`), không tự chọn. Chỉ có nghĩa với `bo_diem` một hoạt động buổi tối. Công tắc tắt ⇒ khuôn cũ (giống byte)."""
 
     cach_toi: Literal["doi", "de_trong"] | None = None
 

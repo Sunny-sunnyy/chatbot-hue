@@ -78,7 +78,7 @@ ROUTER_OUTPUTS = {"v1": (RouteSearchOutput, ROUTER_SEARCH_V1), "v3": (RouteSplit
 
 
 class YSoTay(StrictOutput):
-    """Công tắc `so_tay` (bản thử): một ý của sổ tay + số các nguồn đỡ nó (`llm/so_tay.loc_y`)."""
+    """Công tắc `so_tay` (bản thử): một ý của sổ tay + số các nguồn đỡ nó — code kiểm số nguồn, độ dài, giờ / giá (`llm/so_tay.loc_y`)."""
 
     chu: str
     nguon: list[int]
@@ -99,7 +99,7 @@ class MucDanYHoSo(StrictOutput):
 
 
 class DanYHoSoOutput(StrictOutput):
-    """Công tắc `ho_so_chu_de`: dàn ý — model gom các bài đã chọn thành mục; code kiểm lại."""
+    """Công tắc `ho_so_chu_de` (bản thử): dàn ý — model gom các bài đã chọn thành mục; code kiểm lại (`llm/ho_so_chu_de.kiem_dan_y`)."""
 
     muc: list[MucDanYHoSo]
 
@@ -135,7 +135,8 @@ class SuaLichOutputToi(StrictOutput):
 
 
 class SuaLichOutputHoi(StrictOutput):
-    """Cờ `sua_lich_kem_hoi`: như `SuaLichOutputCHT`, thêm hành động `hoi_them`."""
+    """Cờ `sua_lich_kem_hoi`: như `SuaLichOutputCHT`, thêm hành động `hoi_them` (không tính vào `MAX_HANH_DONG` ⇒ danh sách dài hơn một phần tử;
+    số hành động SỬA vẫn bị chặn ở `hieu_sua`)."""
 
     hanh_dong: list[HanhDongHoi] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 

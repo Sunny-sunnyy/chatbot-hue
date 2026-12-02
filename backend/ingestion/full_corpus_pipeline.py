@@ -93,7 +93,7 @@ def build_record_path(candidate: FullCorpusCandidate) -> Path:
     return BUILD_RECORD_ROOT / f"{candidate.collection_name}.json"
 
 
-def _phase4_settings() -> dict[str, Any]:
+def phase4_settings() -> dict[str, Any]:
     settings = load_settings()
     database = settings.get("vector_database", {})
     if database.get("url") != "http://localhost:6335":
@@ -101,6 +101,9 @@ def _phase4_settings() -> dict[str, Any]:
     if database.get("timeout") != QDRANT_TIMEOUT:
         raise ValueError("Full-corpus Qdrant timeout must remain 30 seconds")
     return settings
+
+
+_phase4_settings = phase4_settings
 
 
 def prepare_full_corpus_input(
@@ -114,7 +117,7 @@ def prepare_full_corpus_input(
     trong settings.yaml (harness Phase 8.1 dùng để thử bỏ bớt tokenizer).
     chunks: danh sách đoạn đã chia sẵn (harness Phase 8.1 G3 thử cách chia khác); None = chunker production.
     """
-    settings = _phase4_settings()
+    settings = phase4_settings()
     if embedding_models is not None:
         settings = {
             **settings,
@@ -173,7 +176,7 @@ def build_candidate(
         first_chunk_by_domain.setdefault(domain_for_source(chunk.source), chunk.chunk_id)
     sample_chunk_ids = tuple(first_chunk_by_domain.values())
 
-    settings = _phase4_settings()
+    settings = phase4_settings()
     client = client_from_settings(settings)
     if record_path is None:
         record_path = build_record_path(candidate)

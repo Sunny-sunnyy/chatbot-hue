@@ -119,6 +119,28 @@ class PriceOccurrence:
             )
         return None
 
+    def to_wire_dict(self) -> dict[str, Any]:
+        """Serialize with legacy Vietnamese `vet.json` keys for backward-compatible readers."""
+        return {
+            "ma": self.code,
+            "bai": self.article_path,
+            "tieu_de": self.title,
+            "muc": list(self.headings),
+            "so_dong": self.line_no,
+            "dong": self.line,
+            "bat_dau": self.start,
+            "ket_thuc": self.end,
+            "het_don_vi": self.unit_end,
+            "so": self.number_text,
+            "dv": self.unit,
+            "truoc": list(self.prior_lines),
+            "dau_bang": self.table_header,
+            "trong_chi_muc": self.in_index,
+            "la_tieu_de": self.is_heading,
+            "phan_doan": self.judgment,
+            "ly_do": self.reason,
+        }
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PriceOccurrence:
         """Deserialize from either English or legacy Vietnamese `vet.json` dict keys."""
@@ -273,16 +295,20 @@ JUDGE_INSTRUCTIONS = (
 )
 
 
-class PlaceJudgmentItem(BaseModel):
+class PhanDoanMotCho(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ma: str
     phan_doan: Literal["dung", "khong", "khong_ro"]
     ly_do: str
 
 
-class PriceJudgmentResult(BaseModel):
+class KetQuaPhanDoan(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    cac_cho: list[PlaceJudgmentItem]
+    cac_cho: list[PhanDoanMotCho]
+
+
+PlaceJudgmentItem = PhanDoanMotCho
+PriceJudgmentResult = KetQuaPhanDoan
 
 
 def _truncate_text(text: str, limit: int = 320) -> str:

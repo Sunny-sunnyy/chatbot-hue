@@ -146,7 +146,8 @@ async def chuan_bi(
         flags.toa_do_lich if flags.ban_do_lich else None, flags.anh_lich_bang if flags.anh_lich else None,
     )
     lich_id = (sua.get("lich_id") if sua else None) or secrets.token_hex(8)
-    lich_rev = secrets.token_hex(6)
+    sua_khong_doi = sua is not None and not any(d.get("duoc") for d in (sua.get("thay_doi") or ()))
+    lich_rev = trace.rev_lich_cu if (sua_khong_doi and trace.rev_lich_cu) else secrets.token_hex(6)
     lich["lich_id"] = lich_id
     lich["lich_rev"] = lich_rev
     gan_o_an(lich, bang, khung, flags)

@@ -17,7 +17,6 @@ from llm.assistant import (
 from llm.citations import normalize_citations
 from llm.evidence_recorder import get_current_recorder
 from llm.full_corpus_prompt import REFUSAL_ANSWERS
-from llm.suggested_places_memory import lich_su_cho_luot
 
 from api.route_deps import (
     CONVERSATION_COOKIE,
@@ -76,6 +75,7 @@ from api.routes.chat_stream import (
     StreamEvents,
     cached_turn_stream,
     notice_event,
+    refresh_turn_history,
     stream_answer_events,
     stream_chat_turn,
 )
@@ -220,7 +220,7 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
 
     async with lock_context_for(store, conversation_id, need_lock):
         if need_lock and store is not None:
-            trace.history = lich_su_cho_luot(store.history(conversation_id), raw_query)
+            refresh_turn_history(store, conversation_id, trace, metrics, raw_query)
         load_conversation_state(request, conversation_id, body, trace, flags, load_edit=False)
         trace_box.update(trace=trace, query=query)
 

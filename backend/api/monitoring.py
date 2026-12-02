@@ -23,7 +23,9 @@ MIN_KEY_LENGTH = 16
 SUMMARY_DAYS = 14
 ROTATED_BACKUP_COUNT = 3
 PROBE_MODEL = "probe"
-NON_ERROR_OUTCOMES = frozenset({"success", "out_of_scope", "emergency", "hoi_lai", "sua_the", "lam_thay"})
+NON_ERROR_OUTCOMES = frozenset({
+    "success", "out_of_scope", "emergency", "hoi_lai", "sua_the", "lam_thay", "lap_lich_nhap",
+})
 FIXED_REFUSAL_OUTCOMES = frozenset({"max_turns", "refusal_no_sources"})
 CLIENT_DISCONNECT_OUTCOME = "client_disconnected"
 SUMMARY_COLUMNS = ("tra_loi", "tu_choi", "ngoai_pham_vi", "web", "lich", "cache", "ngat", "loi")
@@ -45,7 +47,7 @@ def _classify_turn(metric: dict) -> str:
         return "loi"
     if metric.get("cache") == "trung":
         return "cache"
-    if metric.get("lich_trinh_ok") is not None or metric.get("sua_lich") is not None:
+    if outcome == "lap_lich_nhap" or metric.get("lich_trinh_ok") is not None or metric.get("sua_lich") is not None:
         return "lich"
     if outcome in ("out_of_scope", "emergency"):
         return "ngoai_pham_vi"

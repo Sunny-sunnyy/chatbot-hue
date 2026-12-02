@@ -254,3 +254,31 @@ def test_gia_nam_trong_bang_ma_file_dieu_kien_chep_thi_de_xuat_bao_va_duyet_dung
     _, ra, _ = de_xuat(repo, monkeypatch)
     assert "full_corpus_conditions.json" in (ra / "DE_XUAT.md").read_text(encoding="utf-8").split("## 4.")[1]
     assert approve_corpus_edit.main([str(ra), "--goc", str(repo)]) == 2
+
+
+def test_vet_json_uses_legacy_wire_keys_and_reader_supports_both(repo, monkeypatch):
+    """Codex 1 #5: `vet.json.cac_lan` xuất khoá wire cũ (`ma`, `bai`, `phan_doan`…) và `from_dict` đọc được cả hai dạng."""
+    import dataclasses
+    import json
+
+    _, ra, _ = de_xuat(repo, monkeypatch)
+    vet = json.loads((ra / "vet.json").read_text(encoding="utf-8"))
+    assert vet["cac_lan"]
+    first = vet["cac_lan"][0]
+    assert {"ma", "bai", "tieu_de", "muc", "so_dong", "dong", "phan_doan", "ly_do"} <= set(first)
+    assert "article_path" not in first
+
+    from_legacy = corpus_price_patch.PriceOccurrence.from_dict(first)
+    from_english = corpus_price_patch.PriceOccurrence.from_dict(dataclasses.asdict(from_legacy))
+    assert from_english == from_legacy
+
+
+def test_corpus_price_patch_agent_output_schema_preserves_legacy_names():
+    """Codex 1 #8: tên schema gửi LLM giữ nguyên `KetQuaPhanDoan` / `PhanDoanMotCho`."""
+    from agents import AgentOutputSchema
+
+    schema_obj = AgentOutputSchema(corpus_price_patch.PriceJudgmentResult)
+    schema = schema_obj.json_schema()
+    assert schema_obj.name() == "KetQuaPhanDoan"
+    assert schema.get("title") == "KetQuaPhanDoan"
+    assert "PhanDoanMotCho" in schema.get("$defs", {})

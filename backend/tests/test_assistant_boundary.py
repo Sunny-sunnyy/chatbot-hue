@@ -56,14 +56,41 @@ def _module_file(name: str) -> Path | None:
     return None
 
 
-def _imports(path: Path) -> list[tuple[str, list[str]]]:
-    """(module, tên được import) của mọi câu import trong file, ở mọi độ sâu (kể cả trong hàm)."""
+def _resolve_import_from(src_mod: str, is_init: bool, node: ast.ImportFrom) -> str:
+    mod = node.module or ""
+    if node.level == 0:
+        return mod
+    parts = src_mod.split(".") if src_mod else []
+    pkg_parts = parts if is_init else parts[:-1]
+    up = node.level - 1
+    base = pkg_parts[: len(pkg_parts) - up] if up < len(pkg_parts) else []
+    return ".".join([*base, mod] if mod else base)
+
+
+def _module_identity(path: Path, module_name: str | None = None) -> tuple[str, bool]:
+    if module_name is not None:
+        return module_name, path.name == "__init__.py"
+    if path.is_relative_to(BACKEND):
+        rel = path.relative_to(BACKEND).as_posix()
+        is_init = rel.endswith("/__init__.py") or rel == "__init__.py"
+        mod = rel[:-3].replace("/", ".")
+        if is_init:
+            mod = mod[: -len(".__init__")]
+        return mod, is_init
+    return path.stem, path.name == "__init__.py"
+
+
+def _imports(path: Path, module_name: str | None = None) -> list[tuple[str, list[str]]]:
+    """(module, tên được import) của mọi câu import trong file, ở mọi độ sâu (kể cả trong hàm và relative import)."""
+    src_mod, is_init = _module_identity(path, module_name)
     found = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             found.extend((alias.name, []) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            found.append((node.module, [alias.name for alias in node.names]))
+        elif isinstance(node, ast.ImportFrom):
+            resolved = _resolve_import_from(src_mod, is_init, node)
+            if resolved:
+                found.append((resolved, [alias.name for alias in node.names]))
     return found
 
 
@@ -81,14 +108,22 @@ def import_tree(root: str = "api.app") -> dict[str, list[tuple[str, list[str]]]]
         name = todo.pop()
         if name in tree:
             continue
-        tree[name] = _imports(_module_file(name))
+        tree[name] = _imports(_module_file(name), module_name=name)
         for module, names in tree[name]:
             todo.extend(_project_targets(module, names))
     return tree
 
 
-def _network_package(module: str) -> str | None:
-    return next((p for p in NETWORK_PACKAGES if module == p or module.startswith(p + ".")), None)
+def _network_package(module: str, names: list[str] | tuple[str, ...] = ()) -> str | None:
+    direct = next((p for p in NETWORK_PACKAGES if module == p or module.startswith(p + ".")), None)
+    if direct is not None:
+        return direct
+    for name in names:
+        sub = f"{module}.{name}"
+        hit = next((p for p in NETWORK_PACKAGES if sub == p or sub.startswith(p + ".")), None)
+        if hit is not None:
+            return hit
+    return None
 
 
 def _only_error_classes(module: str, names: list[str]) -> bool:
@@ -103,22 +138,54 @@ def test_tree_follows_lazy_imports():
     assert {"api.routes.chat", "llm.assistant", "llm.generator_openai_full_corpus", "embedding.full_corpus", "ingestion.preview"} <= set(tree)
 
 
-def test_only_allowed_modules_import_network_clients():
+def _find_network_violations(tree: dict[str, list[tuple[str, list[str]]]]) -> list[str]:
     violations = []
-    for name, imports in import_tree().items():
+    for name, imports in tree.items():
         for module, names in imports:
-            package = _network_package(module)
+            package = _network_package(module, names)
             if package is None or package in ALLOWED.get(name, set()) or _only_error_classes(module, names):
                 continue
             if names and set(names) <= ALLOWED_NAMES.get(name, {}).get(module, set()):
                 continue
             violations.append(f"{name}: {module} {names}")
-    assert violations == []
+    return violations
+
+
+def test_only_allowed_modules_import_network_clients():
+    assert _find_network_violations(import_tree()) == []
 
 
 def test_assistant_core_imports_no_network_or_sdk():
-    imports = import_tree()["llm.assistant"]
-    assert [m for m, _ in imports if _network_package(m)] == []
+    tree = import_tree()
+    parts = [k for k in sorted(tree) if k.startswith("llm.assistant_parts.")]
+    assert parts  # không được pass rỗng khi đổi cấu trúc package
+    for mod in ("llm.assistant", *parts):
+        assert [
+            (m, names) for m, names in tree[mod] if _network_package(m, names)
+        ] == [], f"Unexpected network/SDK import in {mod}"
+
+
+def test_boundary_scanner_catches_assistant_parts_relative_and_submodule_imports(tmp_path: Path):
+    """Carbon 1 #16 + Codex 1 #12: chứng minh bắt được 3 lỗ hổng: `llm.assistant_parts.*`, relative import, `from urllib import request` / `from http import client`."""
+    # 1. `from urllib import request` và `from http import client` phải bị bắt (trong khi `from urllib import parse` hợp lệ)
+    assert _network_package("urllib", ["request"]) == "urllib.request"
+    assert _network_package("http", ["client"]) == "http.client"
+    assert _network_package("urllib", ["parse"]) is None
+    assert _find_network_violations({"llm.sample": [("urllib", ["request"]), ("http", ["client"])]}) == [
+        "llm.sample: urllib ['request']",
+        "llm.sample: http ['client']",
+    ]
+
+    # 2. Relative import (`node.level > 0`) được phân giải chính xác sang module đích
+    sample_file = tmp_path / "flags.py"
+    sample_file.write_text("from ..web_fallback import search_web\nfrom . import tools_place\n", encoding="utf-8")
+    resolved = _imports(sample_file, module_name="llm.assistant_parts.flags")
+    assert ("llm.web_fallback", ["search_web"]) in resolved
+    assert ("llm.assistant_parts", ["tools_place"]) in resolved
+
+    # 3. `llm.assistant_parts.*` nhập gói mạng phải bị lộ khi quét
+    fake_tree = {"llm.assistant_parts.flags": [("httpx", [])]}
+    assert _find_network_violations(fake_tree) == ["llm.assistant_parts.flags: httpx []"]
 
 
 def test_tools_take_only_declared_parameters_and_no_url():

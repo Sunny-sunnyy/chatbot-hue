@@ -399,8 +399,63 @@ def test_so_tay_done_logs_json_with_tokens_and_usd(caplog):
         asyncio.run(run())
     line = next(rec.message for rec in caplog.records if rec.message.startswith("so_tay done "))
     payload = json.loads(line.split("so_tay done ", 1)[1])
+    assert payload["status"] == "hoan_tat"
     assert payload["llm_calls"] == 2
     assert payload["input_tokens"] == 2000
     assert payload["output_tokens"] == 400
     assert payload["cached_tokens"] == 800
     assert payload["usd"] == pytest.approx(0.000328)
+
+
+def test_so_tay_early_close_after_first_event_and_midstream_logs_summary(caplog):
+    """Codex 1 #10: đóng iterator sớm sau event đầu tiên hoặc giữa chừng vẫn ghi đúng 1 log tổng hợp kèm trạng thái & USD."""
+    import logging
+    from api.routes import handbook as r
+
+    class Kho:
+        def search(self, cau):
+            return SimpleNamespace(documents=[THAC[0], THAC[1]])
+
+        def doan_cua_bai(self, rel):
+            return list(THAC)
+
+    lich = {"ngay": [{"ngay": 1, "muc": [{"id_muc": "n1-sang-1", "buoi": "sang", "id_diem": "thac", "ten": "Thác", "gio": "8:00 – 10:00",
+                                         "bai_id": "travel/places/Thác.md", "anh": None}]}], "ghi_chu": []}
+
+    class MayNgatSom:
+        provider = "openai"
+
+        async def viet_so_tay(self, loai, prompt, log):
+            if loai == "diem":
+                log.calls.append({"input_tokens": 1000, "output_tokens": 200, "cached_tokens": 0, "usd": 0.000164})
+                return {"nen_xem": [{"chu": "Thác nước trong xanh", "nguon": [1]}], "luu_y": [], "di_lai": []}
+            await asyncio.sleep(10)
+            return {}
+
+    async def close_after_first():
+        gen = r.stream_handbook_events(st.dan_y(lich), lich, "an toàn", SimpleNamespace(retrieval_service=Kho()),
+                                       SimpleNamespace(the_noi_bang=None, bang_lich_v2=None), MayNgatSom())
+        first = await gen.__anext__()
+        assert b"event: dan_y" in first
+        await gen.aclose()
+
+    with caplog.at_level(logging.INFO, logger="so_tay"):
+        asyncio.run(close_after_first())
+    logs = [json.loads(rec.message.split("so_tay done ", 1)[1]) for rec in caplog.records if rec.message.startswith("so_tay done ")]
+    assert len(logs) == 1
+    assert logs[0]["status"] == "bi_ngat" and logs[0]["llm_calls"] == 0 and logs[0]["usd"] == 0.0
+
+    caplog.clear()
+
+    async def close_midstream():
+        gen = r.stream_handbook_events(st.dan_y(lich), lich, "an toàn", SimpleNamespace(retrieval_service=Kho()),
+                                       SimpleNamespace(the_noi_bang=None, bang_lich_v2=None), MayNgatSom())
+        assert b"event: dan_y" in await gen.__anext__()
+        assert b"event: muc" in await gen.__anext__()
+        await gen.aclose()
+
+    with caplog.at_level(logging.INFO, logger="so_tay"):
+        asyncio.run(close_midstream())
+    logs = [json.loads(rec.message.split("so_tay done ", 1)[1]) for rec in caplog.records if rec.message.startswith("so_tay done ")]
+    assert len(logs) == 1
+    assert logs[0]["status"] == "bi_ngat" and logs[0]["llm_calls"] == 1 and logs[0]["usd"] == pytest.approx(0.000164)

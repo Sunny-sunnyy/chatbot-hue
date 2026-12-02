@@ -107,9 +107,11 @@ def goi_y_doi(bang, luu: dict, ts, khung: dict, vt: dict, loai, i: str) -> list[
     """Find valid alternative slots that place `i` can move to."""
     goi_y = []
     for cho in sorted(cho_thu(bang, khung, i, None, None), key=lambda c: (c[0], v2.BUOI_NGAY.index(c[1]))):
-        if cho != vt[i] and thu_cho(bang, luu, ts, vt, loai, i, cho, True)[0] is not None:
-            kia = thu_cho(bang, luu, ts, vt, loai, i, cho, True)[2]
-            goi_y.append({"ngay": cho[0], "buoi": cho[1], "doi_voi": kia})
+        if cho == vt[i]:
+            continue
+        res = thu_cho(bang, luu, ts, vt, loai, i, cho, True)
+        if res[0] is not None:
+            goi_y.append({"ngay": cho[0], "buoi": cho[1], "doi_voi": res[2]})
     return goi_y
 
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import copy
-import dataclasses
 import datetime as dt
 import hashlib
 import json
@@ -206,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
                 "xem_lai": proposal.review_lines,
                 "bang_lech": drifted_tables,
                 "bang_co_gia_cu": external_counts,
-                "cac_lan": [dataclasses.asdict(x) for x in occurrences],
+                "cac_lan": [x.to_wire_dict() for x in occurrences],
             },
             ensure_ascii=False,
             indent=1,

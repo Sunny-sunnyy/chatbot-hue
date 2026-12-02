@@ -374,3 +374,112 @@ def test_real_semaphores_and_conv_lock_survive_contention_across_two_asyncio_run
 
     assert asyncio.run(_contend_conv()) == [1, 2, 3]
     assert asyncio.run(_contend_conv()) == [1, 2, 3]
+
+
+def test_is_locked_and_needs_conversation_lock_waits_for_turn1():
+    from api.route_deps import ChatRequest, needs_conversation_lock
+
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+    assert store.is_locked(cid) is False
+    req = ChatRequest(query="Huế có gì vui?")
+
+    async def _check():
+        assert needs_conversation_lock(store, cid, req, FLAGS, req.query) is False
+        async with store.get_lock(cid):
+            assert store.is_locked(cid) is True
+            assert needs_conversation_lock(store, cid, req, FLAGS, req.query) is True
+        assert store.is_locked(cid) is False
+        assert needs_conversation_lock(store, cid, req, FLAGS, req.query) is False
+
+    asyncio.run(_check())
+
+
+def test_noop_edit_with_safety_notice_preserves_lich_rev_and_chuan_bi_reuses_rev_lich_cu():
+    from api.conversations import itinerary_signature
+    from api.route_deps import save_turn_itinerary
+    from llm import itinerary_v2 as lt2
+    from llm import planning_service as ps
+    from llm import schedule_edit as sl
+    from llm import weather_forecast as tt
+    from retrieval.full_corpus_context import PackedContext
+
+    _, a = _lich(ngay=dt.date(2026, 12, 10))
+    ten = B.theo_id[lt2.diem_v2(a["khung"])[0]]["ten"]
+    kq = sl.ap(B, a, [sl.HanhDong(loai="bo_diem", ten=ten)])
+    assert kq["da_ap"]
+    b = kq["luu"]
+    dong = tuple(d["cau"] for d in sl.thay_doi(B, kq) if d["duoc"])
+
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+    store.save_itinerary(cid, copy.deepcopy(a))
+    rev2 = store.save_itinerary(cid, copy.deepcopy(b), truoc=copy.deepcopy(a), dong=dong)
+    store.save_slide_cache(cid, "hash-cu", "di_san_tram", {"slides": []})
+
+    saved_b, got_rev2 = store.get_itinerary_and_rev(cid)
+    assert got_rev2 == rev2
+
+    lich_noop = {
+        **lt2.dung_lich(B, saved_b["khung"], {}),
+        "thay_doi": [{"cau": "Không đổi được.", "duoc": False}],
+        "lich_rev": rev2,
+    }
+    trace = AnswerTrace(
+        lich_luu=saved_b,
+        rev_lich_cu=rev2,
+        notice=tt.CAU_BAO_LU,
+        lich_v2={
+            "lich": lich_noop,
+            "cau": {},
+            "loi_khung": [],
+            "khung": saved_b["khung"],
+            "ngay_di": saved_b["ngay_di"],
+            "mua": None,
+            "loai": [],
+            "lich_rev": rev2,
+        },
+    )
+    save_turn_itinerary(store, cid, trace, FLAGS)
+    assert store.get_itinerary_rev(cid) == rev2
+    assert trace.lich_v2["lich"]["lich_rev"] == rev2
+    assert store.get_itinerary(cid)["an_toan"] == tt.CAU_BAO_LU
+    assert store.get_slide_cache(cid, "hash-cu", "di_san_tram") is None
+    ra = store.undo_with_rev(cid, itinerary_signature(b))
+    assert ra is not None and ra[0]["an_toan"] == tt.CAU_BAO_LU
+
+    # `chuan_bi()` giữ `trace.rev_lich_cu` khi lượt sửa không áp thay đổi nào, và phát mã mới khi có thay đổi
+    fake_retrieval = SimpleNamespace(
+        lay_doan=lambda ids: {},
+        search=lambda *a, **kw: SimpleNamespace(documents=[], search_ms=0.0, dense_ms=0.0),
+    )
+    fake_builder = SimpleNamespace(
+        build=lambda *a, **kw: PackedContext(text="", sources=(), input_tokens=0),
+    )
+
+    async def _run_chuan_bi(sua_payload):
+        tr = AnswerTrace(truong={"so_ngay": 2, "nguoi_lon": 2}, rev_lich_cu=rev2)
+        await ps.chuan_bi("Sửa lịch", fake_retrieval, fake_builder, tr, FLAGS, None, sua=sua_payload)
+        return tr
+
+    tr_noop = asyncio.run(_run_chuan_bi({
+        "khung": b["khung"],
+        "ngay_di": b["ngay_di"],
+        "thay_doi": [{"cau": "Không đổi được.", "duoc": False}],
+        "cau_cu": {},
+        "sua_ap": {},
+        "lich_id": b.get("lich_id"),
+    }))
+    assert tr_noop.lich_v2["lich_rev"] == rev2
+    assert tr_noop.lich_v2["lich"]["lich_rev"] == rev2
+
+    tr_changed = asyncio.run(_run_chuan_bi({
+        "khung": b["khung"],
+        "ngay_di": b["ngay_di"],
+        "thay_doi": [{"cau": "Đã bỏ điểm.", "duoc": True}],
+        "cau_cu": {},
+        "sua_ap": {},
+        "lich_id": b.get("lich_id"),
+    }))
+    assert tr_changed.lich_v2["lich_rev"] != rev2
+    assert tr_changed.lich_v2["lich"]["lich_rev"] == tr_changed.lich_v2["lich_rev"]

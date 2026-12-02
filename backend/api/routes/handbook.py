@@ -7,7 +7,6 @@ import time
 import anyio
 from core.schema import GenerationError, RetrievalDependencyError
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import StreamingResponse
 from llm import trip_handbook as st
 from llm.generator_openai_full_corpus import CallLog
 from retrieval.full_corpus_context import FullCorpusContextBuilder
@@ -15,6 +14,7 @@ from retrieval.full_corpus_context import FullCorpusContextBuilder
 from api.route_deps import (
     CONVERSATION_COOKIE,
     SECTION_CONCURRENCY,
+    ClosingStreamingResponse,
     accumulate_usage,
     build_evidence_context,
     build_saved_itinerary,
@@ -187,66 +187,75 @@ async def stream_handbook_events(
     """Stream SSE events (`dan_y`, `muc`*, `xong`) for the trip handbook."""
     started = time.perf_counter()
     counters = {"goi_model": 0, "bo_khong_nguon": 0, "bo_qua_dai": 0, "bo_gio_gia": 0, "bo_qua_tran": 0}
-    yield sse_event(
-        "dan_y",
-        {
-            "tieu_de": f"Sổ tay cho chuyến đi Huế {len(itinerary['ngay'])} ngày",
-            "so_ngay": len(itinerary["ngay"]),
-            "muc": [st.ra_giao_dien(sec) for sec in outline],
-        },
-    )
-    sem = asyncio.Semaphore(SECTION_CONCURRENCY)
-
-    async def run_one(sec: dict) -> dict:
-        async with sem:
-            try:
-                return await _build_section(sec, itinerary, safety_notice, state, flags, generator, counters)
-            except Exception:
-                logger.exception("so_tay section crashed")
-                return {"id": sec["id"], "trang_thai": "loi", "doan": [], "nguon": [], "giay": 0.0}
-
-    tasks = [asyncio.create_task(run_one(sec)) for sec in outline]
+    tasks: list[asyncio.Task] = []
     failed = 0
+    stream_status = "loi"
     try:
+        yield sse_event(
+            "dan_y",
+            {
+                "tieu_de": f"Sổ tay cho chuyến đi Huế {len(itinerary['ngay'])} ngày",
+                "so_ngay": len(itinerary["ngay"]),
+                "muc": [st.ra_giao_dien(sec) for sec in outline],
+            },
+        )
+        sem = asyncio.Semaphore(SECTION_CONCURRENCY)
+
+        async def run_one(sec: dict) -> dict:
+            async with sem:
+                try:
+                    return await _build_section(sec, itinerary, safety_notice, state, flags, generator, counters)
+                except Exception:
+                    logger.exception("so_tay section crashed")
+                    return {"id": sec["id"], "trang_thai": "loi", "doan": [], "nguon": [], "giay": 0.0}
+
+        tasks = [asyncio.create_task(run_one(sec)) for sec in outline]
         for fut in asyncio.as_completed(tasks):
             result = await fut
             failed += result["trang_thai"] == "loi"
             yield sse_event("muc", result)
+        seconds = round(time.perf_counter() - started, 1)
+        stream_status = "hoan_tat"
+        yield sse_event(
+            "xong",
+            {
+                "giay": seconds,
+                "so_muc": len(outline),
+                "so_muc_loi": failed,
+                "so_loi_goi_model": counters["goi_model"],
+                "y_bi_bo": {k[3:]: v for k, v in counters.items() if k.startswith("bo_")},
+                "so_dong_tro_an_toan": counters.get("tro_an_toan", 0),
+            },
+        )
+    except (asyncio.CancelledError, GeneratorExit):
+        stream_status = "bi_ngat"
+        raise
     finally:
         for task in tasks:
             if not task.done():
                 task.cancel()
-        with anyio.CancelScope(shield=True):
-            await asyncio.gather(*tasks, return_exceptions=True)
-    seconds = round(time.perf_counter() - started, 1)
-    logger.info(
-        "so_tay done %s",
-        json.dumps(
-            {
-                "sections": len(outline),
-                "failed": failed,
-                "seconds": seconds,
-                "llm_calls": counters["goi_model"],
-                "input_tokens": counters.get("input_tokens", 0),
-                "output_tokens": counters.get("output_tokens", 0),
-                "cached_tokens": counters.get("cached_tokens", 0),
-                "usd": round(counters.get("usd", 0.0), 6),
-                "dropped": {k: v for k, v in counters.items() if k.startswith("bo_") and v},
-            },
-            ensure_ascii=False,
-        ),
-    )
-    yield sse_event(
-        "xong",
-        {
-            "giay": seconds,
-            "so_muc": len(outline),
-            "so_muc_loi": failed,
-            "so_loi_goi_model": counters["goi_model"],
-            "y_bi_bo": {k[3:]: v for k, v in counters.items() if k.startswith("bo_")},
-            "so_dong_tro_an_toan": counters.get("tro_an_toan", 0),
-        },
-    )
+        if tasks:
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
+        seconds = round(time.perf_counter() - started, 1)
+        logger.info(
+            "so_tay done %s",
+            json.dumps(
+                {
+                    "status": stream_status,
+                    "sections": len(outline),
+                    "failed": failed,
+                    "seconds": seconds,
+                    "llm_calls": counters["goi_model"],
+                    "input_tokens": counters.get("input_tokens", 0),
+                    "output_tokens": counters.get("output_tokens", 0),
+                    "cached_tokens": counters.get("cached_tokens", 0),
+                    "usd": round(counters.get("usd", 0.0), 6),
+                    "dropped": {k: v for k, v in counters.items() if k.startswith("bo_") and v},
+                },
+                ensure_ascii=False,
+            ),
+        )
 
 
 @router.post("/api/so_tay")
@@ -277,7 +286,7 @@ async def generate_handbook(request: Request, rev: str | None = Query(default=No
     if generator is None:
         return error_response(503, "generator_not_ready", "Không thể tạo sổ tay vào lúc này.")
     itinerary, _ = build_saved_itinerary(saved, flags)
-    return StreamingResponse(
+    return ClosingStreamingResponse(
         stream_handbook_events(st.dan_y(itinerary), itinerary, saved.get("an_toan"), state, flags, generator),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

@@ -283,9 +283,58 @@ def test_ho_so_done_logs_json_with_tokens_and_usd(caplog):
         asyncio.run(run())
     line = next(rec.message for rec in caplog.records if rec.message.startswith("ho_so done "))
     payload = json.loads(line.split("ho_so done ", 1)[1])
+    assert payload["status"] == "hoan_tat"
     assert payload["topic"] == hs.CHU_DE[0].ma
     assert payload["llm_calls"] == 2
     assert payload["input_tokens"] == 2000
     assert payload["output_tokens"] == 400
     assert payload["cached_tokens"] == 500
     assert payload["usd"] > 0.000255
+
+
+def test_ho_so_early_close_after_first_event_and_midstream_logs_summary(caplog):
+    """Codex 1 #10: đóng iterator sớm sau event đầu tiên hoặc giữa chừng vẫn ghi đúng 1 log tổng hợp kèm trạng thái & USD."""
+    import logging
+    from api.routes import profiles as r
+
+    class MayNgatSom:
+        provider = "openai"
+
+        async def viet_so_tay(self, loai, prompt, log):
+            if loai == "ho_so_dan_y":
+                log.calls.append({"input_tokens": 500, "output_tokens": 100, "cached_tokens": 0, "usd": 0.0001})
+                return {"muc": [{"tieu_de": "Đầu triều", "bai": [1, 2, 3]}, {"tieu_de": "Cuối triều", "bai": [4, 5]}]}
+            if "Đầu triều" in prompt:
+                log.calls.append({"input_tokens": 1000, "output_tokens": 200, "cached_tokens": 0, "usd": 0.0002})
+                return {"y": [{"chu": "Lăng Gia Long yên tĩnh", "nguon": [1]}]}
+            await asyncio.sleep(10)
+            return {"y": []}
+
+    async def close_after_first():
+        gen = r.stream_profile_events(hs.CHU_DE[0], LANG, SimpleNamespace(retrieval_service=_Kho()),
+                                      SimpleNamespace(the_noi_bang=None, muc_luc=ML), MayNgatSom(), {})
+        first = await gen.__anext__()
+        assert b"event: chu_de" in first
+        await gen.aclose()
+
+    with caplog.at_level(logging.INFO, logger="ho_so"):
+        asyncio.run(close_after_first())
+    logs = [json.loads(rec.message.split("ho_so done ", 1)[1]) for rec in caplog.records if rec.message.startswith("ho_so done ")]
+    assert len(logs) == 1
+    assert logs[0]["status"] == "bi_ngat" and logs[0]["llm_calls"] == 0 and logs[0]["usd"] == 0.0
+
+    caplog.clear()
+
+    async def close_midstream():
+        gen = r.stream_profile_events(hs.CHU_DE[0], LANG, SimpleNamespace(retrieval_service=_Kho()),
+                                      SimpleNamespace(the_noi_bang=None, muc_luc=ML), MayNgatSom(), {})
+        assert b"event: chu_de" in await gen.__anext__()
+        assert b"event: dan_y" in await gen.__anext__()
+        assert b"event: muc" in await gen.__anext__()
+        await gen.aclose()
+
+    with caplog.at_level(logging.INFO, logger="ho_so"):
+        asyncio.run(close_midstream())
+    logs = [json.loads(rec.message.split("ho_so done ", 1)[1]) for rec in caplog.records if rec.message.startswith("ho_so done ")]
+    assert len(logs) == 1
+    assert logs[0]["status"] == "bi_ngat" and logs[0]["llm_calls"] == 2 and logs[0]["usd"] == pytest.approx(0.0003)

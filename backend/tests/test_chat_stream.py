@@ -524,3 +524,251 @@ def test_stream_disconnect_cancels_inner_stream_and_preserves_metrics(tmp_path, 
     assert metrics["n_llm_calls"] >= (2 if mode == "sua_song_song" else 1)
     assert metrics["usd"] > 0
     assert metrics["generation_ms"] is not None
+
+
+@pytest.mark.parametrize("while_sending", [True, False])
+def test_asgi_closing_streaming_response_closes_iterator_without_manual_aclose(caplog, while_sending):
+    """Codex 1 #1: ASGI ngắt kết nối cả khi `send()` đang chờ lẫn khi đang chờ iterator đều phải đóng sạch `stream_answer_events`."""
+    import logging
+    from api.route_deps import ClosingStreamingResponse
+
+    state = {"closed": False}
+
+    async def core(trace: AnswerTrace):
+        try:
+            yield "delta", "Mở cửa"
+            await asyncio.sleep(10)
+        finally:
+            trace.llm_calls.append({"route": "tro_ly_hue", "usd": 0.0001})
+            state["closed"] = True
+
+    async def run():
+        metrics = dict.fromkeys(STREAM_METRIC_FIELDS)
+        trace = AnswerTrace()
+        events = _answer_events(core(trace), trace, metrics, time.perf_counter())
+        response = ClosingStreamingResponse(events, media_type="text/event-stream")
+        scope = {"type": "http", "asgi": {"spec_version": "2.3"}, "method": "POST", "path": "/api/chat/stream", "headers": []}
+
+        trigger_disconnect = asyncio.Event()
+        sent_bodies = []
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                sent_bodies.append(message)
+                trigger_disconnect.set()
+                if while_sending:
+                    await asyncio.sleep(10)
+
+        async def receive():
+            await trigger_disconnect.wait()
+            if not while_sending:
+                await asyncio.sleep(0.01)
+            return {"type": "http.disconnect"}
+
+        await response(scope, receive, send)
+        return metrics, sent_bodies
+
+    with caplog.at_level(logging.INFO, logger="chat"):
+        metrics, sent_bodies = asyncio.run(run())
+
+    assert len(sent_bodies) == 1
+    assert state["closed"] is True
+    assert metrics["outcome"] == "client_disconnected"
+    assert metrics["n_llm_calls"] == 1 and metrics["usd"] == 0.0001
+    metric_logs = [r.getMessage() for r in caplog.records if r.name == "chat" and r.getMessage().startswith("chat_metrics ")]
+    assert len(metric_logs) == 1
+
+
+def test_cancel_while_waiting_on_conv_lock_logs_single_chat_metrics_without_remember(caplog):
+    """Codex 1 #9 + Carbon 1 #8: huỷ khi đang chờ `conv_lock` vẫn ghi đúng 1 dòng `chat_metrics` và không gọi `remember()`."""
+    import logging
+    from api.conversations import ConversationStore
+
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+    remember_calls = []
+    prep_calls = []
+
+    async def run():
+        conv_lock = store.get_lock(cid)
+        metrics = dict.fromkeys(STREAM_METRIC_FIELDS)
+        trace = AnswerTrace()
+        events = _answer_events(
+            None,
+            trace,
+            metrics,
+            time.perf_counter(),
+            remember=lambda: remember_calls.append(True),
+            conv_lock=conv_lock,
+            prep_turn=lambda: prep_calls.append(True),
+        )
+        async with conv_lock:
+            task = asyncio.create_task(anext(events))
+            await asyncio.sleep(0.01)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        return metrics
+
+    with caplog.at_level(logging.INFO, logger="chat"):
+        metrics = asyncio.run(run())
+
+    assert prep_calls == []
+    assert remember_calls == []
+    assert metrics["outcome"] == "client_disconnected"
+    assert isinstance(metrics["total_ms"], float)
+    metric_logs = [
+        json.loads(r.getMessage().removeprefix("chat_metrics "))
+        for r in caplog.records
+        if r.name == "chat" and r.getMessage().startswith("chat_metrics ")
+    ]
+    assert len(metric_logs) == 1
+    assert metric_logs[0]["outcome"] == "client_disconnected"
+    assert isinstance(metric_logs[0]["total_ms"], float)
+
+
+@pytest.mark.parametrize("endpoint", ["/api/chat/stream", "/api/chat"])
+def test_concurrent_turns_refresh_lich_su_khong_dap_and_history_tokens_after_conv_lock(monkeypatch, caplog, endpoint):
+    """Codex 1 #3 + Carbon 1 #7b: 2 lượt tranh `conv_lock`, lượt 2 sau khi qua lock phải thấy `lich_su_khong_dap` mới và `history_tokens` khớp `len(trace.history)`."""
+    import logging
+    import httpx
+    from fastapi import FastAPI
+    from api.conversations import NHAN_LOI_TRUOC, ConversationStore
+    from api.route_deps import CONVERSATION_COOKIE
+    from api.routes import chat as chat_mod
+    from api.routes import chat_stream as chat_stream_mod
+    from llm.assistant import AssistantFlags
+
+    store = ConversationStore(len, chi_dap_lien_truoc=True)
+    cid = store.ensure(None)
+    turn1_entered = asyncio.Event()
+    release_turn1 = asyncio.Event()
+    observed_traces = []
+
+    async def fake_stream(query, retrieval, ctx_builder, generator, trace, flags, recorder=None, web_fn=None):
+        observed_traces.append((query, trace.history, trace.lich_su_khong_dap))
+        if len(observed_traces) == 1:
+            turn1_entered.set()
+            await release_turn1.wait()
+        trace.answer = "Đại Nội mở cửa từ 7 giờ [1]."
+        trace.cited = (PackedSource(id=1, title="Nguồn d1", heading_path=("Mục",), excerpts=("d1 mở cửa 7 giờ.",)),)
+        yield "delta", trace.answer
+
+    async def fake_answer(query, retrieval, ctx_builder, generator, trace, flags, recorder=None, web_fn=None):
+        observed_traces.append((query, trace.history, trace.lich_su_khong_dap))
+        if len(observed_traces) == 1:
+            turn1_entered.set()
+            await release_turn1.wait()
+        trace.answer = "Đại Nội mở cửa từ 7 giờ [1]."
+        trace.cited = (PackedSource(id=1, title="Nguồn d1", heading_path=("Mục",), excerpts=("d1 mở cửa 7 giờ.",)),)
+
+    monkeypatch.setattr(chat_stream_mod, "needs_conversation_lock", lambda *a: True)
+    monkeypatch.setattr(chat_mod, "needs_conversation_lock", lambda *a: True)
+    monkeypatch.setattr(chat_stream_mod, "answer_turn_stream_parallel", fake_stream)
+    monkeypatch.setattr(chat_mod, "answer_turn", fake_answer)
+
+    app = FastAPI()
+    app.include_router(chat_mod.router)
+    app.state.retrieval_ready = True
+    app.state.generator_ready = True
+    app.state.generator = object()
+    app.state.retrieval_service = _OfflineRetrieval()
+    app.state.context_builder = _OfflineContextBuilder()
+    app.state.conversations = store
+    app.state.assistant_flags = AssistantFlags(
+        router=False, song_song_tra_loi=False, tim_them=False, nho_hoi_thoai=True, nho_cau_tra_loi=True,
+    )
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver", cookies={CONVERSATION_COOKIE: cid},
+        ) as client:
+            t1 = asyncio.create_task(client.post(endpoint, json={"query": "Đại Nội Huế mở cửa lúc nào?"}))
+            await turn1_entered.wait()
+            t2 = asyncio.create_task(client.post(endpoint, json={"query": "Vé trẻ em bao nhiêu?"}))
+            await asyncio.sleep(0.02)
+            release_turn1.set()
+            r1, r2 = await asyncio.gather(t1, t2)
+            return r1, r2
+
+    with caplog.at_level(logging.INFO, logger="chat"):
+        r1, r2 = asyncio.run(run())
+
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert len(observed_traces) == 2
+    _, turn2_history, turn2_no_ans = observed_traces[1]
+    assert len(turn2_history) == 1
+    assert turn2_history[0][0] == "Đại Nội Huế mở cửa lúc nào?"
+    assert turn2_history[0][1].startswith(NHAN_LOI_TRUOC)
+    assert turn2_no_ans == (("Đại Nội Huế mở cửa lúc nào?", ""),)
+
+    metric_logs = [
+        json.loads(r.getMessage().removeprefix("chat_metrics "))
+        for r in caplog.records
+        if r.name == "chat" and r.getMessage().startswith("chat_metrics ")
+    ]
+    assert len(metric_logs) == 2
+    turn2_metrics = metric_logs[1]
+    assert turn2_metrics["n_history_turns"] == len(turn2_history) == 1
+    assert turn2_metrics["history_tokens"] == store.tokens_of(turn2_history) > 0
+
+
+def test_stream_commits_and_sets_outcome_before_emitting_lich_trinh_rev(monkeypatch, tmp_path):
+    """Carbon 1 #1 / Codex 1 #2: `metrics['outcome'] == 'success'` phải được đặt trước `remember()`, và SSE `lich_trinh` mang đúng `lich_rev` sau commit."""
+    import httpx
+    from fastapi import FastAPI
+    from api.conversations import ConversationStore
+    from api.route_deps import CONVERSATION_COOKIE
+    from api.routes import chat_stream as chat_stream_mod
+    from llm import itinerary_v2 as v2
+    from llm.assistant import AssistantFlags
+
+    bang = _mini_v2_table(tmp_path)
+    khung = v2.xep_v2(bang, v2.ThamSoV2(1, kieu_di="can_bang"))
+    lich = v2.dung_lich(bang, khung, {})
+
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+
+    async def fake_stream(query, retrieval, ctx_builder, generator, trace, flags, recorder=None, web_fn=None):
+        trace.lich_v2 = {"khung": khung, "ngay_di": None, "mua": None, "lich": lich, "cau": {}, "loi_khung": []}
+        trace.answer = "Đã lập lịch [1]."
+        trace.cited = ()
+        yield "delta", trace.answer
+
+    monkeypatch.setattr(chat_stream_mod, "answer_turn_stream_parallel", fake_stream)
+
+    app = FastAPI()
+    app.include_router(chat_stream_mod.router)
+    app.state.retrieval_ready = True
+    app.state.generator_ready = True
+    app.state.generator = object()
+    app.state.retrieval_service = _OfflineRetrieval()
+    app.state.context_builder = _OfflineContextBuilder()
+    app.state.conversations = store
+    app.state.assistant_flags = AssistantFlags(
+        lich_trinh_bieu_mau=True, bang_lich=object(), sua_lich_v2=True, len_ke_hoach_v2=True,
+        bang_lich_v2=bang, router=False, song_song_tra_loi=False, tim_them=False,
+        ban_do_lich=False, anh_lich=False, luu_tru_lich=False, quan_lich=False, nho_hoi_thoai=True,
+    )
+
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://testserver", cookies={CONVERSATION_COOKIE: cid},
+        ) as client:
+            return await client.post("/api/chat/stream", json={"query": "Lên lịch Huế 1 ngày"})
+
+    resp = asyncio.run(run())
+    assert resp.status_code == 200
+    events = parse_sse([block.encode() + b"\n\n" for block in resp.text.split("\n\n") if block.strip()])
+    by_name = dict(events)
+    assert by_name["done"]["outcome"] == "success"
+    assert "lich_trinh" in by_name
+
+    saved_lich, committed_rev = store.get_itinerary_and_rev(cid)
+    assert saved_lich is not None and committed_rev
+    assert by_name["lich_trinh"]["lich_rev"] == committed_rev
+    assert by_name["lich_trinh"]["lich"]["lich_rev"] == committed_rev
+    assert len(store.history(cid)) == 1

@@ -5,6 +5,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from llm.itinerary_v1 import BUOI, CUM_KE, LOAI_DIEM
 
@@ -20,7 +21,7 @@ TRAN_PHUT_KHU = 60
 # "a|b" ⇒ phút đi giữa hai ĐIỂM, lấy từ bảng khoảng cách (`khoang_cach.bang_phut`);
 # nơi dựng cờ nạp lúc khởi động khi công tắc `sua_lich_them_khu` bật.
 # None ⇒ dấu `khu_them` của khung không có tác dụng (`phut_di` trả None cho hai khu không kề).
-PHUT_KHU: dict[str, int] | None = None
+_PHUT_KHU: dict[str, int] | None = None
 
 GIO_KET_SANG_DAY = 13 * 60 + 30  # công tắc `sua_lich_them_day`: buổi sáng kết muộn nhất lúc này
 GIO_KET_CHIEU_DAY = 18 * 60  # công tắc `sua_lich_them_day`: buổi chiều kết muộn nhất lúc này
@@ -116,13 +117,30 @@ DONG_TIEN_VE_CHUA_CO = (
 _KHOANG_GIO = re.compile(r"(\d{1,2}):(\d{2}) – (\d{1,2}):(\d{2})")
 
 
+def phut_khu() -> dict[str, int] | None:
+    """Đọc bảng phút đi giữa các khu không kề hiện hành (tôn trọng cả monkeypatch trực tiếp lên `PHUT_KHU`)."""
+    pkg = sys.modules.get("llm.itinerary_v2")
+    if pkg is not None and "PHUT_KHU" in pkg.__dict__:
+        return pkg.__dict__["PHUT_KHU"]
+    if "PHUT_KHU" in globals():
+        return globals()["PHUT_KHU"]
+    return _PHUT_KHU
+
+
+def __getattr__(name: str) -> Any:
+    if name == "PHUT_KHU":
+        return phut_khu()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def dat_phut_khu(bang_phut: dict[str, int] | None) -> None:
-    """Cập nhật bảng phút đi giữa các khu không kề ở mức module và trên facade package."""
-    global PHUT_KHU
-    PHUT_KHU = bang_phut
+    """Cập nhật bảng phút đi giữa các khu không kề ở một nguồn duy nhất."""
+    global _PHUT_KHU
+    _PHUT_KHU = bang_phut
+    globals().pop("PHUT_KHU", None)
     pkg = sys.modules.get("llm.itinerary_v2")
     if pkg is not None:
-        pkg.PHUT_KHU = bang_phut
+        pkg.__dict__.pop("PHUT_KHU", None)
 
 
 @dataclass(frozen=True)
@@ -306,8 +324,9 @@ def phut_di(a: dict, b: dict) -> int | None:
 def phut_noi(a: dict, b: dict, khu: bool) -> int | None:
     """Phút đi giữa hai điểm liền nhau; ngày `khu` lấy từ bảng khoảng cách nếu không kề."""
     di = phut_di(a, b)
-    if di is None and khu and PHUT_KHU is not None:
-        return PHUT_KHU.get(f"{a['id']}|{b['id']}")
+    pk = phut_khu()
+    if di is None and khu and pk is not None:
+        return pk.get(f"{a['id']}|{b['id']}")
     return di
 
 

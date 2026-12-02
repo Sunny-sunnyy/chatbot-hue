@@ -419,3 +419,38 @@ def test_replacing_a_daytime_stop_with_an_evening_place_reports_the_evenings_tha
                         khong += 1
                         assert cau == dau, cau
     assert co > 0 and khong > 0
+
+
+def test_changing_so_thich_and_lon_tuoi_together_keeps_field_order():
+    """Carbon 1 #11a: đổi đồng thời `so_thich` và `lon_tuoi` giữ nguyên thứ tự khoá cũ (`so_thich` trước `lon_tuoi`)."""
+    _, luu = _lich(2, "can_bang", ("di_tich",))
+    kq = s.ap(B, luu, [s.HanhDong(loai="doi_tham_so", so_thich=["am_thuc"], lon_tuoi=True)])
+    assert kq["da_ap"]
+    assert [f for f, _, _ in kq["doi_truong"]] == ["so_thich", "lon_tuoi"]
+    assert [d["cau"] for d in s.thay_doi(B, kq) if d["cau"].startswith("Đã đổi")] == [
+        "Đã đổi sở thích: di tích → ẩm thực.",
+        "Đã đổi người lớn tuổi: không → có.",
+    ]
+
+
+def test_goi_y_doi_calls_thu_cho_once_per_candidate_slot(monkeypatch):
+    """Codex 1 #11: `goi_y_doi` chỉ gọi `thu_cho` đúng 1 lần cho mỗi ứng viên (không gọi lặp khi hợp lệ)."""
+    from llm.schedule_edit import planner as se_planner
+
+    k, luu = _lich()
+    vt = se_models.vi_tri(k)
+    ts = se_models.ts_from_dict(k["tham_so"])
+    target = sorted(vt)[0]
+    calls: list[tuple[int, str]] = []
+    orig = se_planner.thu_cho
+
+    def counted_thu_cho(bang, luu_arg, ts_arg, vt_arg, loai, i, cho, *args, **kwargs):
+        calls.append(cho)
+        return orig(bang, luu_arg, ts_arg, vt_arg, loai, i, cho, *args, **kwargs)
+
+    monkeypatch.setattr(se_planner, "thu_cho", counted_thu_cho)
+    goi_y = se_planner.goi_y_doi(B, luu, ts, k, vt, [], target)
+    expected_candidates = [c for c in se_planner.cho_thu(B, k, target, None, None) if c != vt[target]]
+    assert len(calls) == len(expected_candidates)
+    assert len(calls) == len(set(calls))
+    assert len(goi_y) > 0

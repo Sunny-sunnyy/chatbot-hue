@@ -33,8 +33,11 @@ def test_flag_defaults_off_needs_its_parents_and_loads_no_table_when_off():
     with pytest.raises(ValueError, match="sua_lich_them_khu needs"):
         AssistantFlags(sua_lich_them_khu=True)
     v2.dat_phut_khu({"a|b": 1})
-    flags_from(lich_trinh_bieu_mau=True, len_ke_hoach_v2=True)  # cờ tắt ⇒ nơi dựng cờ trả biến bảng phút về None
-    assert v2.PHUT_KHU is None
+    try:
+        flags_from(lich_trinh_bieu_mau=True, len_ke_hoach_v2=True)  # cờ tắt ⇒ nơi dựng cờ trả biến bảng phút về None
+        assert v2.PHUT_KHU is None
+    finally:
+        v2.dat_phut_khu(None)
 
 
 def test_minutes_table_uses_the_distance_tool_formula_rounded_up_to_five():
@@ -202,3 +205,23 @@ def test_replace_or_move_on_a_day_that_already_crosses_areas_is_accepted_and_say
             co_doi += 1
             assert f" Ngày {ngay} vẫn đi qua " in s.thay_doi(B, kq)[0]["cau"]
     assert co_thay > 0 and co_doi > 0
+
+
+def test_monkeypatch_phut_khu_on_package_stays_in_sync_with_catalog_and_validator(monkeypatch):
+    """Carbon 1 #11b: `PHUT_KHU` là thuộc tính động; monkeypatch trực tiếp lên `v2.PHUT_KHU` vẫn đồng bộ với `catalog` và `validator`."""
+    from llm.itinerary_v2 import catalog as v2_catalog
+
+    v2.dat_phut_khu(None)
+    assert "PHUT_KHU" not in v2.__dict__
+    assert v2.PHUT_KHU is None and v2_catalog.PHUT_KHU is None
+
+    phut = v2.bu_phut_khu(B, kc.bang_phut(KC))
+    monkeypatch.setattr(v2, "PHUT_KHU", phut)
+    assert v2.PHUT_KHU is phut and v2_catalog.PHUT_KHU is phut
+    k, luu = _lich(2, "can_bang", so_thich=())
+    ten = {d["ten"]: i for i, d in T.items()}
+    kq = _them(luu, ten["Trường Quốc Học Huế"], them_day=True, them_khu=True)
+    assert kq["da_ap"] and kq["khung"].get("khu_them") and v2.kiem_khung_v2(B, kq["khung"]) == []
+
+    monkeypatch.undo()
+    assert v2.PHUT_KHU is None and v2_catalog.PHUT_KHU is None

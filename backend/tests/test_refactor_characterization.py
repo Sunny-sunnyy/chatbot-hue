@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 
+from agents import AgentOutputSchema
 from api.app import app
 from api.routes.chat import METRIC_FIELDS
 from core.settings_loader import load_settings
@@ -12,6 +13,8 @@ from llm import generator_openai_full_corpus as gen_mod
 from llm import itinerary_lodging as ltl
 from llm import itinerary_v2 as v2
 from llm import schedule_edit as sl
+from llm.freeform_planning import LapLichTuDoOutput
+from llm.generation import schemas as gen_schemas
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from openai import AsyncOpenAI
 
@@ -132,6 +135,56 @@ EXPECTED_GOD_PUBLIC_SYMBOLS: dict[str, tuple[str, ...]] = {
         "input_cache_tokens", "max_turns_for", "parse_cau_lich", "parse_structured_output",
         "with_history",
     ),
+    "llm/itinerary_v2/__init__.py": (
+        "ANH_SRC", "ANH_TRANG", "BUOI", "BUOI_NGAY", "BangV2", "CAU_CHUA_DU_BAO",
+        "CAU_GHI_CHU", "CAU_MUC_TOI_DA", "CAU_TOI", "COT_V8", "CUM_KE", "CUM_TOI",
+        "CUM_XA", "CauStream", "DI_CUM_KE", "DI_CUNG_CUM", "DONG_TIEN_VE_CHUA_CO",
+        "FRONTEND_PUBLIC", "GHI_CHU_TOI_NHE", "GIO_BAT_DAU", "GIO_KET_CHIEU_DAY",
+        "GIO_KET_SANG_DAY", "HAN_CHE_BUOI_DAY", "HAN_CHE_KET_CHIEU", "HAN_CHE_KET_SANG",
+        "HAN_CHE_NGAY_DAY", "KHE_TOI", "KIEU_DI_MAC_DINH", "LOAI_DIEM_THU_TU",
+        "MM_MUA_XEP", "MUC_HAN_CHE", "MUC_NGUON_LICH", "NGHI_TRUA", "NGUONG_LOAI",
+        "NGUONG_MUA", "NGUON_LICH_SOURCE", "NHAN_BUOI", "NHAN_KIEU_DI", "NHAN_LOAI",
+        "NHAN_MUC", "PHUT", "PHUT_KHU", "QUY", "SO_NGAY_TOI_DA", "TEN_CHANG",
+        "THU_TU_MUA", "TIEU_DE_NGUON_LICH", "TOI_DA_BUOI", "TRAN_PHUT_KHU", "TRONG_NHA",
+        "ThamSoV2", "bai_cua_diem", "bu_phut_khu", "cau_du_phong", "cau_ngay_day",
+        "cau_ngay_khu", "cau_sat_toi", "chang_khu", "chieu_sat_toi", "chon_cau",
+        "chuan_ten", "co_suat_dien", "dat_gio", "dat_phut_khu", "diem_ban_ngay",
+        "diem_v2", "doc_gio", "dong_lich_dang_co", "dong_minh_hieu_v2", "dt",
+        "dung_lich", "dung_thu", "ghep_chu", "gio_ngay_day", "gio_toi_nhe", "in_gio",
+        "in_thoi_luong", "kiem_cau", "kiem_doan_mo_ta", "kiem_khung_v2", "ltl",
+        "moi_muc", "nap_bang_anh", "nap_bang_v2", "ngay_vuot_khu", "ngay_vuot_nhip",
+        "o_dau_khung", "phut_di", "ql", "ra_phut", "tam_dung", "ten_cua",
+        "thu_tu_xet", "tin_nhan_model", "tu_truong", "xep_v2",
+    ),
+}
+
+EXPECTED_OUTPUT_SCHEMA_SHA256: dict[str, str] = {
+    "HanhDong": "0af47a57e91054dd599d08e369458b7dd2aa55e5d6e12009fbf2837708aee0d5",
+    "HanhDongCHT": "aa5611bbac6a06913e27c8935c60bcf4ef0381a6874c4f28cc3031182aa67904",
+    "HanhDongToi": "55802fbc2cd36aa466ae0486911d9ed0993f26349a626d002bbe3f2f92ceac36",
+    "HanhDongHoi": "281454a4a531fc902828f0df02c0ddba76d663aa4e00e64fcb853861236dded0",
+    "HanhDongToiHoi": "43b030bb3d3bf37b8febad03aa859eeae5f2da939380c5d1fee73bb43302a94c",
+    "HanhDongToiHoiBo": "c1e5917bdd0946db0743eda05b7288e09d7fff8a23a4749159aabb2db58049e1",
+    "AnswerOutput": "23064a38bcd731655ee822a56868fa2bb1ad7d912d44186e1eb04d01f383c668",
+    "WebSectionOutput": "fdb8fa33611b9975abc7611db551f927831f4e94c5b79a5375a338ba43fd68fb",
+    "CauMuc": "f1914f0785c56ecfefd5b1d1c5574bcf723233b3da80299d897bedfd622f981d",
+    "CauLichOutput": "27ba59f79fec3aacbf89db1413bad5d6a842cf51f3e2bf095b6395af78bebfc3",
+    "RouteOutput": "3dcb1b27dbafc9a8e69f13683391153e75aae8ff0d719e3cd33f6bec3eab337f",
+    "RouteSearchOutput": "6aba5a47253cf12ab88cad43cc679f54bc8bea768a0e7676cb087377ba79563f",
+    "RouteSplitOutput": "9259c5808958a17b645e7ef23d9326c61ae6de7b1401828ffd7a984b0a1da2ee",
+    "YSoTay": "6837dd635df8c689d8f952f8f6a77df1150cf30328fc7737cf7d6b0d0f9ea2a4",
+    "MucDiemSoTayOutput": "9d0f0fe14407cdf496e20fe70a5f2e3ef9c03967f54fe0d45948030e7180ad1b",
+    "DiLaiSoTayOutput": "b38ac61b57c03d1f7b3778ef291e9e05ce08fecf662781b29f786790668193dc",
+    "MucDanYHoSo": "9913aeddc6245949b6295e2b9c8b9a47f658274086a8f949c45c7b685e2bfdd6",
+    "DanYHoSoOutput": "849e5804ffc9e0e373b8a51fd9403030c96b0f796b09deeb9e61ce2953f9b785",
+    "MucHoSoOutput": "604c8b97e0b89a66e20f4440a210317e178dc3233934721fb7f1476867e08c5a",
+    "SuaLichOutput": "c0f225d7d48de3ed5371c1cf6942f6a59eb989350c6fd26dfca07742d4339165",
+    "SuaLichOutputCHT": "9565b0cc3b4086557f6eb7788cde4d5735d457733c6f2dc588dde09f44c20556",
+    "SuaLichOutputToi": "feb88f8287f1537f4251f437bfc2420baa08169f01644e0526304364f1a65afc",
+    "SuaLichOutputHoi": "37b2b8847192b7eed5c7bf95862db7e3d73bce17c8aec42b1074f5529813dddd",
+    "SuaLichOutputToiHoi": "7dee1958c14e6ceec28d45d9af7000e6ca86adb28af5d6b1fd45d685ba56f6a2",
+    "SuaLichOutputToiHoiBo": "46e341133fd73f3b457e7395e836d8a6ab48d7118f813f1342f7154daad8580f",
+    "LapLichTuDoOutput": "e5c75aac485e142f830b8c01ba0a5214dd9a0e9ec4cfe7f10b2e4aa0ebeb41ee",
 }
 
 EXPECTED_CALLER_REEXPORTS: dict[str, tuple[str, ...]] = {
@@ -377,6 +430,7 @@ def test_external_contracts_routes_metrics_and_god_symbols():
         "llm/assistant.py": ast_mod,
         "llm/schedule_edit/__init__.py": sl,
         "llm/generator_openai_full_corpus.py": gen_mod,
+        "llm/itinerary_v2/__init__.py": v2,
     }
     for rel_path, expected_syms in EXPECTED_GOD_PUBLIC_SYMBOLS.items():
         mod = modules[rel_path]
@@ -384,3 +438,38 @@ def test_external_contracts_routes_metrics_and_god_symbols():
             assert hasattr(mod, sym), f"Missing public symbol {sym} on {rel_path}"
         for sym in EXPECTED_CALLER_REEXPORTS.get(rel_path, ()):
             assert hasattr(mod, sym), f"Missing re-export {sym} on {rel_path}"
+
+
+def test_pydantic_output_schemas_byte_identical_sha256_offline():
+    models = {
+        "HanhDong": sl.HanhDong,
+        "HanhDongCHT": sl.HanhDongCHT,
+        "HanhDongToi": sl.HanhDongToi,
+        "HanhDongHoi": sl.HanhDongHoi,
+        "HanhDongToiHoi": sl.HanhDongToiHoi,
+        "HanhDongToiHoiBo": sl.HanhDongToiHoiBo,
+        "AnswerOutput": gen_schemas.AnswerOutput,
+        "WebSectionOutput": gen_schemas.WebSectionOutput,
+        "CauMuc": gen_schemas.CauMuc,
+        "CauLichOutput": gen_schemas.CauLichOutput,
+        "RouteOutput": gen_schemas.RouteOutput,
+        "RouteSearchOutput": gen_schemas.RouteSearchOutput,
+        "RouteSplitOutput": gen_schemas.RouteSplitOutput,
+        "YSoTay": gen_schemas.YSoTay,
+        "MucDiemSoTayOutput": gen_schemas.MucDiemSoTayOutput,
+        "DiLaiSoTayOutput": gen_schemas.DiLaiSoTayOutput,
+        "MucDanYHoSo": gen_schemas.MucDanYHoSo,
+        "DanYHoSoOutput": gen_schemas.DanYHoSoOutput,
+        "MucHoSoOutput": gen_schemas.MucHoSoOutput,
+        "SuaLichOutput": gen_schemas.SuaLichOutput,
+        "SuaLichOutputCHT": gen_schemas.SuaLichOutputCHT,
+        "SuaLichOutputToi": gen_schemas.SuaLichOutputToi,
+        "SuaLichOutputHoi": gen_schemas.SuaLichOutputHoi,
+        "SuaLichOutputToiHoi": gen_schemas.SuaLichOutputToiHoi,
+        "SuaLichOutputToiHoiBo": gen_schemas.SuaLichOutputToiHoiBo,
+        "LapLichTuDoOutput": LapLichTuDoOutput,
+    }
+    assert set(models) == set(EXPECTED_OUTPUT_SCHEMA_SHA256)
+    for name, cls in models.items():
+        raw = json.dumps(AgentOutputSchema(cls).json_schema(), ensure_ascii=False, sort_keys=True)
+        assert _sha256(raw) == EXPECTED_OUTPUT_SCHEMA_SHA256[name], f"JSON schema drift in {name}"

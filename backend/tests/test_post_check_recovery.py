@@ -226,3 +226,92 @@ def test_turn_with_a_removed_sentence_is_not_saved_to_the_answer_cache():
     from api.answer_cache import is_cacheable_turn as luot_luu_duoc
     assert luot_luu_duoc(luot("Chùa nằm bên sông [1].", "Chùa ở đâu?"), False) is True  # đối chứng: lượt kho thường vẫn lưu được
     assert luot_luu_duoc(luot("Chùa nằm bên sông [1]. Mùa này trời khoảng 30 °C [1].", "Chùa ở đâu?"), False) is False  # m3
+
+
+def test_lodging_check_runs_on_cleaned_answer_after_go_so_la():
+    from llm.generator_openai_full_corpus import GeneratedText
+
+    def _gen(text: str) -> GeneratedText:
+        return GeneratedText(
+            text=text, response_id="r1", model="fake", input_tokens=0, output_tokens=0, total_tokens=0, latency_ms=0
+        )
+
+    he_thong = PackedSource(2, "Khoảng cách", (), DONG, kc.NGUON_SOURCE)
+    trace = AnswerTrace(
+        generated=_gen(
+            "Khách sạn X ở trung tâm Huế [1]. Đi bộ mất 45 phút và còn 2 phòng trống giá 500k [2]."
+        ),
+        so_nguon=[KHO, he_thong],
+        khoang_cach=[{"diem_a": "a", "diem_b": "b", "dong": DONG}],
+        goi_y_luu_tru=[{"du_lieu": {"co_so": [{"ten": "Khách sạn X"}]}}],
+    )
+    at.finish_generated(trace, WEATHER, "Từ A sang B bao xa?")
+    assert trace.citation_error is None
+    assert trace.answer == "Khách sạn X ở trung tâm Huế [1]."
+
+    # Đối chứng: nếu phần chữ CÒN LẠI vẫn có giá phòng bịa ⇒ vẫn bị bắt
+    trace_con_gia = AnswerTrace(
+        generated=_gen("Khách sạn X giá 500k [1]. Đi bộ mất 45 phút [2]."),
+        so_nguon=[KHO, he_thong],
+        khoang_cach=[{"diem_a": "a", "diem_b": "b", "dong": DONG}],
+        goi_y_luu_tru=[{"du_lieu": {"co_so": [{"ten": "Khách sạn X"}]}}],
+    )
+    at.finish_generated(trace_con_gia, WEATHER, "Từ A sang B bao xa?")
+    assert trace_con_gia.citation_error is not None
+    assert "lodging price without source" in str(trace_con_gia.citation_error)
+
+
+def test_sentence_rewrite_rollback_preserves_lodging_notice_tools_and_weather():
+    import asyncio
+    from llm import lodging_recommendations as gylt
+    from llm.assistant import AssistantFlags
+    from llm.assistant_parts.rewrite import viet_lai_trich_dan_cau
+    from llm.generator_openai_full_corpus import GeneratedText
+
+    flags = AssistantFlags(
+        kiem_trich_dan_cau=True,
+        tim_them=True,
+        thoi_tiet=True,
+        du_bao=du_bao_ok,
+        noi_that_lam_thay=True,
+        goi_y_luu_tru=True,
+        luu_tru_bang=object(),
+    )
+    goi_y_goc = [{"du_lieu": {"co_so": [{"ten": "Khách sạn X"}]}}]
+    thoi_tiet_goc = {"trang_thai": "ok", "khoi": KHOI, "bao_lu": False}
+    ans_goc = "Khách sạn X gần sông Hương [1]. Rất thuận tiện đi lại."
+    trace = AnswerTrace(
+        answer=ans_goc,
+        cited=(KHO,),
+        so_nguon=[KHO],
+        context_parts=["[Nguồn 1] Chùa nằm bên sông [1]."],
+        lam_thay="dat_cho",
+        goi_y_luu_tru=list(goi_y_goc),
+        thoi_tiet=dict(thoi_tiet_goc),
+        tools=[{"name": "goi_y_luu_tru", "ms": 1.0}],
+    )
+
+    class _FakeGenerator:
+        async def generate_answer(self, *args, **kwargs):
+            return GeneratedText(
+                text=INSUFFICIENT_ANSWER,
+                response_id="r2",
+                model="fake",
+                input_tokens=0,
+                output_tokens=0,
+                total_tokens=0,
+                latency_ms=0,
+            )
+
+    ok = asyncio.run(
+        viet_lai_trich_dan_cau("Đặt phòng khách sạn X giúp mình?", _FakeGenerator(), trace, flags, None, None)
+    )
+    assert ok is False
+    assert trace.fixed_outcome is None
+    assert trace.answer == ans_goc
+    assert trace.goi_y_luu_tru == goi_y_goc
+    assert trace.thoi_tiet == thoi_tiet_goc and "thay_tu_choi" not in trace.thoi_tiet
+    assert not any(t["name"] == "lam_thay" for t in trace.tools)
+    assert trace.tools[-1]["name"] == at.TEN_VIET_LAI_CAU and trace.tools[-1]["restored"] is True
+    at.set_notice(trace, flags)
+    assert gylt.NHAN in (trace.notice or "")

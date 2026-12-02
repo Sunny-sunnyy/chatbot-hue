@@ -162,6 +162,18 @@ class ConversationStore:
                 by_loop[loop] = lock
             return lock
 
+    def is_locked(self, conversation_id: str | None) -> bool:
+        """Return True if any per-loop lock for `conversation_id` is currently held."""
+        if not conversation_id:
+            return False
+        with self._state_lock:
+            if conversation_id not in self._items:
+                return False
+            by_loop = self._locks.get(conversation_id)
+            if not by_loop:
+                return False
+            return any(lock.locked() for lock in list(by_loop.values()))
+
     def ensure(self, conversation_id: str | None) -> str:
         """Return existing valid conversation ID or allocate a new one."""
         self._drop_expired()
@@ -289,12 +301,24 @@ class ConversationStore:
             if conversation is not None and conversation.expires_at > self._clock():
                 conversation.nhap_lap_lich = copy.deepcopy(nhap) if isinstance(nhap, dict) else None
 
+    def attach_safety_notice(self, conversation_id: str | None, safety: str) -> None:
+        """Attach storm/flood safety notice to active itinerary without rotating `lich_rev`."""
+        if not conversation_id or not safety:
+            return
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
+                return
+            conversation.lich = {**conversation.lich, "an_toan": safety}
+            conversation.slide_cache.clear()
+
     def save_itinerary(
         self,
         conversation_id: str | None,
         lich: dict,
         truoc: dict | None = None,
         dong: tuple = (),
+        reset_undo: bool = False,
     ) -> str | None:
         """Persist latest itinerary for conversation and update undo snapshot + `lich_rev`."""
         with self._state_lock:
@@ -303,8 +327,14 @@ class ConversationStore:
                 return None
             if truoc is not None:
                 conversation.lich_truoc, conversation.sua_truoc = truoc, tuple(dong)
-            elif conversation.lich is None or itinerary_signature(conversation.lich) != itinerary_signature(lich):
+            elif (
+                reset_undo
+                or conversation.lich is None
+                or itinerary_signature(conversation.lich) != itinerary_signature(lich)
+            ):
                 conversation.lich_truoc, conversation.sua_truoc = None, ()
+                if reset_undo:
+                    conversation.goi_y_sua = ()
             rev = lich.get("lich_rev") if isinstance(lich, dict) else None
             if not isinstance(rev, str) or not rev or rev == conversation.lich_rev:
                 rev = secrets.token_hex(6)

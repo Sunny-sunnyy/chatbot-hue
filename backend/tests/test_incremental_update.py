@@ -239,3 +239,44 @@ def test_closed_port_reads_as_no_server(monkeypatch):
         cong = o.getsockname()[1]
     monkeypatch.setattr(inc, "SERVER_PORT", cong)  # cổng vừa đóng
     assert not inc.is_server_running()
+
+
+@pytest.mark.parametrize("fail_on", ["embed", "upsert"])
+def test_upsert_error_closes_dense_runner_before_propagating(moi_truong, monkeypatch, fail_on):
+    """Codex 1 #7 + Carbon 1 #10: lỗi khi tính dense hoặc upsert không được làm rò `runner.close()`."""
+    _chay(moi_truong)
+    _sua(moi_truong, BAI_LANG, "150.000 đồng", "190.000 đồng")
+    closed = []
+
+    class FailingRunner(RunnerGia):
+        def close(self) -> None:
+            closed.append(True)
+
+        def embed_documents_matrix(self, texts):
+            if fail_on == "embed":
+                raise RuntimeError("embed failed")
+            return super().embed_documents_matrix(texts)
+
+    monkeypatch.setattr(inc, "create_dense_runner", lambda spec: FailingRunner())
+    if fail_on == "upsert":
+        monkeypatch.setattr(
+            inc,
+            "upsert_full_corpus_batch",
+            lambda *a, **k: (_ for _ in ()).throw(RuntimeError("upsert failed")),
+        )
+    with pytest.raises(RuntimeError, match=f"{fail_on} failed"):
+        _chay(moi_truong)
+    assert closed == [True]
+
+
+def test_cap_nhat_rieng_server_dang_chay_respects_cong_server(monkeypatch):
+    """Carbon 1 #15: gán `cap_nhat_rieng.CONG_SERVER` truyền đúng cổng sang `is_server_running`."""
+    from ingestion import cap_nhat_rieng
+
+    with socket.socket() as o:
+        o.bind(("127.0.0.1", 0))
+        o.listen()
+        port = o.getsockname()[1]
+        monkeypatch.setattr(cap_nhat_rieng, "CONG_SERVER", port)
+        assert cap_nhat_rieng.server_dang_chay() is True
+    assert cap_nhat_rieng.server_dang_chay() is False

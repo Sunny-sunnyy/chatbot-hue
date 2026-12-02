@@ -25,8 +25,9 @@ def _handle_ambiguous_name(s: m.EditState, h: m.HanhDong, vt: dict, mo_ho: list[
 
 
 def _apply_trip_params(s: m.EditState, h: m.HanhDong, vt: dict) -> None:
-    moi = {"so_ngay": h.so_ngay, "kieu_di": h.kieu_di, "tre_em": h.tre_em, "lon_tuoi": h.lon_tuoi,
-           "so_thich": None if h.so_thich is None else tuple(h.so_thich)}
+    moi = {"so_ngay": h.so_ngay, "kieu_di": h.kieu_di,
+           "so_thich": None if h.so_thich is None else tuple(h.so_thich),
+           "tre_em": h.tre_em, "lon_tuoi": h.lon_tuoi}
     doi = {f: v for f, v in moi.items() if v is not None and v != getattr(s.ts, f)}
     chon_kieu = {"kieu_chua_chon": False} if h.kieu_di is not None and s.ts.kieu_chua_chon else {}
     if not doi and not (chon_kieu and s.ts.han_che):

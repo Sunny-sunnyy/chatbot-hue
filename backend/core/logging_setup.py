@@ -15,5 +15,6 @@ def setup_logging():
     LOGS_DIR.mkdir(exist_ok=True)
     with LOGGING_CONFIG_PATH.open() as file:
         config = yaml.safe_load(file)
+    config.setdefault("disable_existing_loggers", False)
     config["handlers"]["file"]["filename"] = str(LOGS_DIR / LOG_FILE_NAME)
     logging.config.dictConfig(config)

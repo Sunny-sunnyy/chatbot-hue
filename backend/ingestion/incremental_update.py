@@ -37,8 +37,8 @@ from ingestion.full_corpus_pipeline import (
     BUILD_RECORD_ROOT,
     QDRANT_TIMEOUT,
     SPARSE_STATE_PATH,
-    _phase4_settings,
     candidate_by_id,
+    phase4_settings,
 )
 from ingestion.source_state import (
     compute_corpus_state,
@@ -55,9 +55,10 @@ class ServerRunningError(RuntimeError):
     """Server port is open when a real index write is about to start."""
 
 
-def is_server_running() -> bool:
+def is_server_running(port: int | None = None) -> bool:
+    target_port = SERVER_PORT if port is None else port
     try:
-        with socket.create_connection(("127.0.0.1", SERVER_PORT), timeout=0.3):
+        with socket.create_connection(("127.0.0.1", target_port), timeout=0.3):
             return True
     except OSError:
         return False
@@ -179,19 +180,23 @@ def _upsert_changed_chunks(
     if not changed_chunks:
         return None
     runner = create_dense_runner(candidate.dense_spec)
-    runner.load()
-    dense_matrix = runner.embed_documents_matrix([chunk.search_text for chunk in changed_chunks])
-    validate_full_corpus_point_inputs(
-        changed_chunks, dense_matrix, candidate.dense_spec.dimension, sparse_state, vocab
-    )
-    for start in range(0, len(changed_chunks), FULL_CORPUS_BATCH_SIZE):
-        end = start + FULL_CORPUS_BATCH_SIZE
-        batch = build_full_corpus_point_batch(
-            changed_chunks[start:end], dense_matrix[start:end], sparse_state, vocab
+    try:
+        runner.load()
+        dense_matrix = runner.embed_documents_matrix([chunk.search_text for chunk in changed_chunks])
+        validate_full_corpus_point_inputs(
+            changed_chunks, dense_matrix, candidate.dense_spec.dimension, sparse_state, vocab
         )
-        upsert_full_corpus_batch(client, collection, batch, QDRANT_TIMEOUT)
-    if isinstance(runner, OpenRouterDenseRunner):
-        providers |= set(runner.providers_seen)
+        for start in range(0, len(changed_chunks), FULL_CORPUS_BATCH_SIZE):
+            end = start + FULL_CORPUS_BATCH_SIZE
+            batch = build_full_corpus_point_batch(
+                changed_chunks[start:end], dense_matrix[start:end], sparse_state, vocab
+            )
+            upsert_full_corpus_batch(client, collection, batch, QDRANT_TIMEOUT)
+        if isinstance(runner, OpenRouterDenseRunner):
+            providers |= set(runner.providers_seen)
+    except BaseException:
+        runner.close()
+        raise
     return runner
 
 
@@ -225,7 +230,7 @@ def sync_incremental_index(
 ) -> dict[str, Any]:
     """Synchronize Qdrant collection with the current markdown corpus on disk."""
     started = time.perf_counter()
-    settings = _phase4_settings()
+    settings = phase4_settings()
     candidate = candidate_by_id(settings["full_corpus_runtime"]["candidate_id"])
     settings, target_collection, record_root = _resolve_sync_target(
         settings, candidate, dry_run, corpus_dir, collection, build_record_dir

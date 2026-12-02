@@ -6,7 +6,6 @@ import time
 
 import anyio
 from fastapi import APIRouter, Request
-from fastapi.responses import StreamingResponse
 from llm import topic_profiles as hs
 from llm import trip_handbook as st
 from llm.generator_openai_full_corpus import CallLog
@@ -15,6 +14,7 @@ from retrieval.full_corpus_context import FullCorpusContextBuilder
 
 from api.route_deps import (
     SECTION_CONCURRENCY,
+    ClosingStreamingResponse,
     accumulate_usage,
     build_evidence_context,
     error_response,
@@ -205,105 +205,119 @@ async def stream_profile_events(topic: "hs.ChuDe", articles: list, state, flags,
         "bo_qua_tran": 0,
         "tro_an_toan": 0,
     }
-    topic_payload = {
-        "ma": topic.ma,
-        "ten": topic.ten,
-        "so_bai": len(articles),
-        "bai": [_format_article_item(a) for a in articles],
-    }
-    emitted = [sse_event("chu_de", topic_payload)]
-    yield emitted[-1]
-    outline_fallback = False
-    try:
-        log = CallLog()
-        try:
-            prompt = (
-                f"Chủ đề: {topic.ten}\n\nDanh sách bài đã chọn:\n"
-                + "\n".join(f"{i} | {art.tieu_de} | {(art.tom_tat or '')[:110]}" for i, art in enumerate(articles, 1))
-            )
-            raw = await generator.viet_so_tay("ho_so_dan_y", prompt, log)
-        finally:
-            accumulate_usage(counters, log.calls, getattr(generator, "provider", "openai"))
-        groups, outline_fallback = hs.kiem_dan_y_co_co(raw.get("muc") or [], len(articles))
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        logger.exception("ho_so outline failed")
-        groups, outline_fallback = hs.chia_muc_du_phong(len(articles)), True
-    sections = [
-        {
-            "id": f"m{k}",
-            "ten": (
-                grp["tieu_de"]
-                or ", ".join(articles[n - 1].tieu_de for n in grp["bai"][:3]) + ("…" if len(grp["bai"]) > 3 else "")
-            ),
-            "bai_goc": [articles[n - 1] for n in grp["bai"]],
-        }
-        for k, grp in enumerate(groups, 1)
-    ]
-    outline_payload = {
-        "tieu_de": topic.ten,
-        "muc": [
-            {"id": s["id"], "ten": s["ten"], "bai": [_format_article_item(a) for a in s["bai_goc"]]}
-            for s in sections
-        ],
-    }
-    emitted.append(sse_event("dan_y", outline_payload))
-    yield emitted[-1]
-    sem = asyncio.Semaphore(SECTION_CONCURRENCY)
-
-    async def run_one(sec: dict) -> dict:
-        async with sem:
-            return await build_profile_section(sec, topic.ten, state, flags, generator, counters)
-
-    tasks = [asyncio.create_task(run_one(sec)) for sec in sections]
+    sections: list[dict] = []
+    tasks: list[asyncio.Task] = []
     failed = full_count = 0
+    outline_fallback = False
+    stream_status = "loi"
     try:
+        topic_payload = {
+            "ma": topic.ma,
+            "ten": topic.ten,
+            "so_bai": len(articles),
+            "bai": [_format_article_item(a) for a in articles],
+        }
+        emitted = [sse_event("chu_de", topic_payload)]
+        yield emitted[-1]
+        try:
+            log = CallLog()
+            try:
+                prompt = (
+                    f"Chủ đề: {topic.ten}\n\nDanh sách bài đã chọn:\n"
+                    + "\n".join(
+                        f"{i} | {art.tieu_de} | {(art.tom_tat or '')[:110]}"
+                        for i, art in enumerate(articles, 1)
+                    )
+                )
+                raw = await generator.viet_so_tay("ho_so_dan_y", prompt, log)
+            finally:
+                accumulate_usage(counters, log.calls, getattr(generator, "provider", "openai"))
+            groups, outline_fallback = hs.kiem_dan_y_co_co(raw.get("muc") or [], len(articles))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("ho_so outline failed")
+            groups, outline_fallback = hs.chia_muc_du_phong(len(articles)), True
+        sections = [
+            {
+                "id": f"m{k}",
+                "ten": (
+                    grp["tieu_de"]
+                    or ", ".join(articles[n - 1].tieu_de for n in grp["bai"][:3])
+                    + ("…" if len(grp["bai"]) > 3 else "")
+                ),
+                "bai_goc": [articles[n - 1] for n in grp["bai"]],
+            }
+            for k, grp in enumerate(groups, 1)
+        ]
+        outline_payload = {
+            "tieu_de": topic.ten,
+            "muc": [
+                {"id": s["id"], "ten": s["ten"], "bai": [_format_article_item(a) for a in s["bai_goc"]]}
+                for s in sections
+            ],
+        }
+        emitted.append(sse_event("dan_y", outline_payload))
+        yield emitted[-1]
+        sem = asyncio.Semaphore(SECTION_CONCURRENCY)
+
+        async def run_one(sec: dict) -> dict:
+            async with sem:
+                return await build_profile_section(sec, topic.ten, state, flags, generator, counters)
+
+        tasks = [asyncio.create_task(run_one(sec)) for sec in sections]
         for fut in asyncio.as_completed(tasks):
             result = await fut
             failed += result["trang_thai"] == "loi"
             full_count += result["trang_thai"] == "xong" and result["muc_do"] == "du"
             emitted.append(sse_event("muc", result))
             yield emitted[-1]
+        seconds = round(time.perf_counter() - started, 1)
+        summary = {
+            "giay": seconds,
+            "so_muc": len(sections),
+            "so_muc_loi": failed,
+            "so_muc_du": full_count,
+            "ban_ngan": full_count * 2 < len(sections),
+            "dan_y_do_code": outline_fallback,
+            "so_loi_goi_model": counters["goi_model"],
+            "y_bi_bo": {k[3:]: v for k, v in counters.items() if k.startswith("bo_")},
+            "so_dong_tro_an_toan": counters["tro_an_toan"],
+        }
+        if not failed and not outline_fallback:
+            profile_cache[topic.ma] = [*emitted, sse_event("xong", {**summary, "tu_dem": True})]
+        stream_status = "hoan_tat"
+        yield sse_event("xong", {**summary, "tu_dem": False})
+    except (asyncio.CancelledError, GeneratorExit):
+        stream_status = "bi_ngat"
+        raise
     finally:
         for task in tasks:
             if not task.done():
                 task.cancel()
-        with anyio.CancelScope(shield=True):
-            await asyncio.gather(*tasks, return_exceptions=True)
-    seconds = round(time.perf_counter() - started, 1)
-    logger.info(
-        "ho_so done %s",
-        json.dumps(
-            {
-                "topic": topic.ma,
-                "sections": len(sections),
-                "failed": failed,
-                "outline_fallback": outline_fallback,
-                "seconds": seconds,
-                "llm_calls": counters["goi_model"],
-                "input_tokens": counters.get("input_tokens", 0),
-                "output_tokens": counters.get("output_tokens", 0),
-                "cached_tokens": counters.get("cached_tokens", 0),
-                "usd": round(counters.get("usd", 0.0), 6),
-            },
-            ensure_ascii=False,
-        ),
-    )
-    summary = {
-        "giay": seconds,
-        "so_muc": len(sections),
-        "so_muc_loi": failed,
-        "so_muc_du": full_count,
-        "ban_ngan": full_count * 2 < len(sections),
-        "dan_y_do_code": outline_fallback,
-        "so_loi_goi_model": counters["goi_model"],
-        "y_bi_bo": {k[3:]: v for k, v in counters.items() if k.startswith("bo_")},
-        "so_dong_tro_an_toan": counters["tro_an_toan"],
-    }
-    if not failed and not outline_fallback:
-        profile_cache[topic.ma] = [*emitted, sse_event("xong", {**summary, "tu_dem": True})]
-    yield sse_event("xong", {**summary, "tu_dem": False})
+        if tasks:
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
+        seconds = round(time.perf_counter() - started, 1)
+        logger.info(
+            "ho_so done %s",
+            json.dumps(
+                {
+                    "status": stream_status,
+                    "topic": topic.ma,
+                    "sections": len(sections),
+                    "failed": failed,
+                    "outline_fallback": outline_fallback,
+                    "seconds": seconds,
+                    "llm_calls": counters["goi_model"],
+                    "input_tokens": counters.get("input_tokens", 0),
+                    "output_tokens": counters.get("output_tokens", 0),
+                    "cached_tokens": counters.get("cached_tokens", 0),
+                    "usd": round(counters.get("usd", 0.0), 6),
+                },
+                ensure_ascii=False,
+            ),
+        )
 
 
 async def _replay_events(events: list[bytes]):
@@ -327,7 +341,7 @@ async def generate_topic_profile(body: TopicProfileRequest, request: Request):
     if profile_cache is None:
         profile_cache = state.ho_so_dem = {}
     if topic.ma in profile_cache:
-        return StreamingResponse(
+        return ClosingStreamingResponse(
             _replay_events(profile_cache[topic.ma]),
             media_type="text/event-stream",
             headers=headers,
@@ -338,7 +352,7 @@ async def generate_topic_profile(body: TopicProfileRequest, request: Request):
     generator = get_ready_generator(state)
     if generator is None:
         return error_response(503, "generator_not_ready", "Không thể tạo hồ sơ vào lúc này.")
-    return StreamingResponse(
+    return ClosingStreamingResponse(
         stream_profile_events(topic, articles, state, flags, generator, profile_cache),
         media_type="text/event-stream",
         headers=headers,

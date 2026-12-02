@@ -138,3 +138,54 @@ def test_duong_hoan_tac_tra_lich_ve_dung_ban_truoc_roi_tu_choi_lan_bam_lai():
         assert client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b)}).status_code == 409                     # bấm lại nút cũ
     with TestClient(_app(TAT)) as client:
         assert client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b)}).status_code == 404                     # công tắc tắt
+
+
+def test_new_itinerary_with_same_signature_clears_undo_and_hints_while_safety_keeps_undo():
+    from llm import weather_forecast as tt
+
+    _, a = _lich()
+    b, dong_b = _bo(a)
+    app = _app(MO)
+    kho = app.state.conversations
+    cid = kho.ensure(None)
+
+    kho.save_itinerary(cid, copy.deepcopy(a))
+    kho.save_itinerary(cid, copy.deepcopy(b), truoc=copy.deepcopy(a), dong=dong_b)
+    kho.save_suggested_edits(cid, ("Gợi ý cũ",))
+
+    # Gắn cảnh báo bão không đổi khung ⇒ vẫn giữ snapshot undo
+    trace_bao = _trace_sua(b, b, (), MO)
+    trace_bao.lich_v2["lich"]["thay_doi"] = [{"cau": "Không đổi được.", "duoc": False}]
+    trace_bao.notice = tt.CAU_BAO_LU
+    r.save_turn_itinerary(kho, cid, trace_bao, MO)
+    assert kho.get_itinerary(cid)["an_toan"] == tt.CAU_BAO_LU
+    assert kho.undo_with_rev(cid, itinerary_signature(b)) is not None
+
+    # Xếp lịch mới trùng khung + ngày ⇒ phải xoá sạch snapshot undo và gợi ý sửa cũ
+    kho.save_itinerary(cid, copy.deepcopy(a))
+    kho.save_itinerary(cid, copy.deepcopy(b), truoc=copy.deepcopy(a), dong=dong_b)
+    kho.save_suggested_edits(cid, ("Gợi ý cũ",))
+    trace_moi = SimpleNamespace(
+        bieu_mau=True,
+        sua=None,
+        lich_luu=copy.deepcopy(b),
+        lich=None,
+        notice=None,
+        weather_note=None,
+        lich_v2={
+            "lich": lt2.dung_lich(B, b["khung"], {}),
+            "cau": {},
+            "loi_khung": [],
+            "khung": b["khung"],
+            "ngay_di": b["ngay_di"],
+            "mua": None,
+            "loai": [],
+        },
+    )
+    r.save_turn_itinerary(kho, cid, trace_moi, MO)
+    assert kho.undo_with_rev(cid, itinerary_signature(b)) is None
+    assert kho.get_suggested_edits(cid) == ()
+    with TestClient(app) as client:
+        client.cookies.set(r.CONVERSATION_COOKIE, cid)
+        resp = client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(b)})
+        assert resp.status_code == 409 and resp.json()["error"]["code"] == "khong_hoan_tac_duoc"

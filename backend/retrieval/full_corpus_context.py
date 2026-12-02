@@ -48,8 +48,9 @@ class FullCorpusContextBuilder:
 
     def _token_count(self, query: str, context: str, today: str | None = None, instructions: str | None = None,
                      history=(), n_tool_items: int = 0, extra_tool_tokens: int = 0) -> int:
-        """Token phần vào của lần gọi trả lời. Đường sinh một lần (`instructions` None, không lịch sử) = đúng phép đếm B1. Đường trợ lý có công cụ
-        (B2 / B3 D5): đếm bằng lời dặn trợ lý, cộng các tin lịch sử (câu hỏi / câu trả lời lượt trước) và phần đệm API theo số mục gửi đi."""
+        """Token phần vào của lần gọi trả lời. Khi `instructions` là None, dùng `self._default_instructions` (mặc định `""`;
+        nơi gọi đường sinh một lần truyền `ANSWER_SYSTEM_INSTRUCTIONS` qua `default_instructions` để khớp phép đếm B1).
+        Đường trợ lý có công cụ (B2 / B3 D5): đếm bằng `instructions`, cộng lịch sử và phần đệm API theo số mục gửi đi."""
         system_prompt = instructions if instructions is not None else self._default_instructions
         messages = build_answer_messages(query, context, today, system_instructions=system_prompt)
         history_messages = [{"role": "user", "content": q} for q, _ in history] + [{"role": "assistant", "content": a} for _, a in history if a]

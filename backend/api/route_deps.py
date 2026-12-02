@@ -4,10 +4,11 @@ import json
 import logging
 import os
 
+import anyio
 from core.schema import GeneratorNotReadyError, RetrievalDependencyError
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.sse import format_sse_event
 from llm import itinerary_v2 as lt2
 from llm import lunar_calendar as nl
@@ -103,6 +104,33 @@ def error_response(status_code: int, code: str, message: str) -> JSONResponse:
 def sse_event(event: str, data: dict | list) -> bytes:
     """Serialize one UTF-8 JSON SSE event frame."""
     return format_sse_event(event=event, data_str=json.dumps(data, ensure_ascii=False))
+
+
+class ClosingStreamingResponse(StreamingResponse):
+    """Ensure `body_iterator.aclose()` runs in a shielded cancel scope when ASGI streaming ends."""
+
+    _body_closed = False
+
+    async def _close_body_iterator(self) -> None:
+        if self._body_closed:
+            return
+        self._body_closed = True
+        aclose = getattr(self.body_iterator, "aclose", None)
+        if aclose is not None:
+            with anyio.CancelScope(shield=True):
+                await aclose()
+
+    async def stream_response(self, send) -> None:
+        try:
+            await super().stream_response(send)
+        finally:
+            await self._close_body_iterator()
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._close_body_iterator()
 
 
 def get_flags(state) -> AssistantFlags:
@@ -238,7 +266,12 @@ def save_turn_itinerary(store, conversation_id: str, trace: AnswerTrace, flags: 
         and trace.lich_v2 is not None
         and "thay_doi" in trace.lich_v2["lich"]
     ):
-        saved = dict(trace.lich_luu)
+        store.attach_safety_notice(conversation_id, safety)
+        rev = store.get_itinerary_rev(conversation_id) if hasattr(store, "get_itinerary_rev") else None
+        if rev and isinstance(trace.lich_v2.get("lich"), dict):
+            trace.lich_v2["lich_rev"] = rev
+            trace.lich_v2["lich"]["lich_rev"] = rev
+        return
     if saved is None:
         return
     if safety:
@@ -246,7 +279,15 @@ def save_turn_itinerary(store, conversation_id: str, trace: AnswerTrace, flags: 
     if lines:
         rev = store.save_itinerary(conversation_id, saved, truoc=trace.lich_luu, dong=lines)
     else:
-        rev = store.save_itinerary(conversation_id, saved)
+        lich_ui = trace.lich_v2.get("lich") if isinstance(trace.lich_v2, dict) else None
+        is_edit_turn = getattr(trace, "sua", None) is not None or (
+            isinstance(lich_ui, dict) and "thay_doi" in lich_ui
+        )
+        reset_undo = bool(
+            getattr(trace, "bieu_mau", False)
+            or (trace.lich_v2 is not None and not is_edit_turn)
+        )
+        rev = store.save_itinerary(conversation_id, saved, reset_undo=reset_undo)
     if rev and trace.lich_v2 and isinstance(trace.lich_v2.get("lich"), dict):
         trace.lich_v2["lich_rev"] = rev
         trace.lich_v2["lich"]["lich_rev"] = rev
@@ -375,7 +416,8 @@ def needs_conversation_lock(
             return True
         if co_the_lap_lich(query, co_lich_cu=False):
             return True
-    return False
+    is_locked = getattr(store, "is_locked", None)
+    return bool(callable(is_locked) and is_locked(conversation_id))
 
 
 def load_conversation_state(

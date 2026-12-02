@@ -121,3 +121,44 @@ def test_the_openai_path_of_the_generator_uses_this_model(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "khong-dung-key-that")
     generator = OpenAIFullCorpusGenerator.from_environment(openai_settings())
     assert type(generator.responses_model) is OpenAIGoiLaiModel and generator.client.max_retries == 0
+
+
+def test_stream_aclose_closes_underlying_parent_stream_on_first_and_retry_attempts(monkeypatch):
+    """Carbon 1 #9: đóng sớm stream ngoài qua `aclose()` phải đóng sạch stream cha bên dưới ở cả lần đầu lẫn lần gọi lại."""
+    closed = []
+    attempts = []
+    scenarios = []
+
+    async def stream_response(self, *a, **k):
+        idx = len(attempts)
+        attempts.append(idx)
+        try:
+            if idx == 0 and scenarios[0] == "fail_first":
+                raise _ma(503)
+            yield "first"
+            yield "second"
+        finally:
+            closed.append(idx)
+
+    monkeypatch.setattr(OpenAIResponsesModel, "stream_response", stream_response)
+
+    async def run_first_attempt():
+        scenarios[:] = ["ok"]
+        attempts.clear()
+        closed.clear()
+        gen = _model().stream_response()
+        assert await anext(gen) == "first"
+        await gen.aclose()
+        assert closed == [0]
+
+    async def run_retry_attempt():
+        scenarios[:] = ["fail_first"]
+        attempts.clear()
+        closed.clear()
+        gen = _model().stream_response()
+        assert await anext(gen) == "first"
+        await gen.aclose()
+        assert closed == [0, 1]
+
+    asyncio.run(run_first_attempt())
+    asyncio.run(run_retry_attempt())

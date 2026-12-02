@@ -59,7 +59,7 @@ def _load_itinerary_and_check_rev(store, cid: str | None, rev: str | None):
 
 
 def _attach_created_date(deck: dict, created_date: str) -> dict:
-    slides = deck.get("slides") or []
+    slides = list(deck.get("slides") or [])
     if slides and slides[0].get("kieu") == "bia" and not slides[0].get("ngay_tao"):
         slides[0] = {**slides[0], "ngay_tao": created_date}
     return {**deck, "ngay_tao": created_date, "slides": slides}
@@ -72,6 +72,7 @@ async def _build_pptx_v2_response(
     *,
     theme_id: str | None = None,
     use_llm: bool | None = None,
+    expected_rev: str | None = None,
 ) -> Response:
     state = request.app.state
     store = state.conversations
@@ -102,6 +103,9 @@ async def _build_pptx_v2_response(
             plan_to_slides_fn=plan_to_slides,
             fallback_deck_fn=build_v2_fallback_deck,
         )
+        rev_err = verify_itinerary_rev(store, cookie, expected_rev)
+        if rev_err is not None:
+            return rev_err
         deck = res.deck_plan
         slide_source = "ai" if res.used_llm else "code"
         if res.used_llm and hasattr(store, "save_slide_cache") and deck is not None:
@@ -163,7 +167,9 @@ async def export_pptx(
     if rev_err is not None:
         return rev_err
     if getattr(flags, "slide_designer", False):
-        return await _build_pptx_v2_response(request, saved, flags, theme_id=theme, use_llm=False)
+        return await _build_pptx_v2_response(
+            request, saved, flags, theme_id=theme, use_llm=False, expected_rev=rev
+        )
     itinerary, descriptions = build_saved_itinerary(saved, flags)
     today = tt.hom_nay_vn()
     slides = build_v1_slides(
@@ -210,10 +216,13 @@ async def export_smart_pptx(request: Request, rev: str | None = Query(default=No
         theme_id = None
     store = getattr(state, "conversations", None)
     cid = request.cookies.get(CONVERSATION_COOKIE)
-    saved, rev_err = _load_itinerary_and_check_rev(store, cid, body_rev if body_rev is not None else rev)
+    effective_rev = body_rev if body_rev is not None else rev
+    saved, rev_err = _load_itinerary_and_check_rev(store, cid, effective_rev)
     if rev_err is not None:
         return rev_err
-    return await _build_pptx_v2_response(request, saved, flags, theme_id=theme_id)
+    return await _build_pptx_v2_response(
+        request, saved, flags, theme_id=theme_id, expected_rev=effective_rev
+    )
 
 
 @router.get("/api/lich/ics")

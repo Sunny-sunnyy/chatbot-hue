@@ -5,7 +5,7 @@ strict readiness, dense/sparse retrieval treatments, and service composition.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 import hashlib
 import json

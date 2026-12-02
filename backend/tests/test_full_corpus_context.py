@@ -63,3 +63,30 @@ def test_packed_context_excludes_metadata_v2_private_fields(full_corpus_document
         chunk_id = doc.metadata.get("chunk_id")
         if chunk_id:
             assert chunk_id not in packed.text
+
+
+def test_default_instructions_defaults_to_empty_and_respects_override():
+    """Carbon 1 #17b: `default_instructions` mặc định `""` khi `instructions=None`, và dùng chuỗi truyền vào khi đặt."""
+    from core.schema import RetrievedDocument
+
+    tok = load_openai_tokenizer()
+    empty_default = FullCorpusContextBuilder(tok, max_documents=1)
+    custom_default = FullCorpusContextBuilder(tok, max_documents=1, default_instructions="Lời dặn mặc định")
+    docs = [
+        RetrievedDocument(
+            id="heritages/dai-noi.md#0",
+            score=1.0,
+            text="Đại Nội Huế mở cửa hằng ngày.",
+            metadata={
+                "source": "heritages/dai-noi.md",
+                "title": "Đại Nội Huế",
+                "heading_path": ["Giới thiệu"],
+                "evidence_parts": [{"role": "body", "start": 0, "end": 28, "text": "Đại Nội Huế mở cửa hằng ngày."}],
+            },
+        )
+    ]
+    p_empty = empty_default.build("Huế", docs)
+    p_custom = custom_default.build("Huế", docs)
+    assert p_custom.input_tokens > p_empty.input_tokens
+    p_explicit = empty_default.build("Huế", docs, instructions="Lời dặn trợ lý")
+    assert p_explicit.input_tokens > p_empty.input_tokens

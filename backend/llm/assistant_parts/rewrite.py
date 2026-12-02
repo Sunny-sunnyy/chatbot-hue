@@ -245,7 +245,7 @@ async def cuu_max_turns(
 _SENTENCE_SNAP_FIELDS = (
     "answer", "cited", "citation_error", "generated", "fixed_outcome",
     "thoi_tiet_noi", "thoi_tiet_dau", "chi_y_thieu", "thoi_tiet_kiem",
-    "khoang_cach_kiem", "kiem_so_go", "lich_kiem", "clarify",
+    "khoang_cach_kiem", "kiem_so_go", "lich_kiem", "clarify", "notice",
 )
 
 
@@ -277,6 +277,9 @@ async def viet_lai_trich_dan_cau(
     if cc["passed"]:
         return False
     snap = tuple(getattr(trace, f) for f in _SENTENCE_SNAP_FIELDS)
+    goi_y_luu_tru_snap = list(trace.goi_y_luu_tru) if trace.goi_y_luu_tru is not None else None
+    thoi_tiet_snap = dict(trace.thoi_tiet) if isinstance(trace.thoi_tiet, dict) else trace.thoi_tiet
+    tools_len = len(trace.tools)
     started = time.perf_counter()
     n_src = len(trace.so_nguon)
     chan_doan = (
@@ -300,6 +303,9 @@ async def viet_lai_trich_dan_cau(
     if bad_rewrite:
         for f, val in zip(_SENTENCE_SNAP_FIELDS, snap):
             setattr(trace, f, val)
+        trace.goi_y_luu_tru = goi_y_luu_tru_snap
+        trace.thoi_tiet = thoi_tiet_snap
+        del trace.tools[tools_len:]
         restored = True
         cc2 = cc
     else:

@@ -112,3 +112,53 @@ def test_wrong_key_five_times_in_a_row_locks_the_address_for_a_while(tmp_path, m
     assert r.status_code == 429 and "ngay" not in r.json()                             # đang khoá: khoá đúng cũng không vào, không kèm số nào
     gio[0] += td.LOCKOUT_SECONDS + 1
     assert client.get("/api/theo_doi", headers=dung).status_code == 200                # hết thời gian khoá ⇒ vào lại được
+
+
+def test_setup_logging_keeps_existing_loggers_enabled_and_writes_to_file(tmp_path, monkeypatch):
+    import logging
+    import api.app  # noqa: F401
+    from core import logging_setup
+
+    logging.getLogger("ops.live_smoke")
+    monkeypatch.setattr(logging_setup, "LOGS_DIR", tmp_path)
+    logging_setup.setup_logging()
+
+    names = ("api", "chat", "so_tay", "ho_so", "slide_designer", "ops.live_smoke")
+    try:
+        for name in names:
+            log = logging.getLogger(name)
+            assert log.disabled is False
+            log.info("probe-msg-%s", name)
+        for h in list(logging.getLogger().handlers) + [h for n in names for h in logging.getLogger(n).handlers]:
+            h.flush()
+        log_text = (tmp_path / logging_setup.LOG_FILE_NAME).read_text(encoding="utf-8")
+        for name in names:
+            assert f"probe-msg-{name}" in log_text
+        assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+        assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+    finally:
+        for h in list(logging.getLogger().handlers) + [h for n in names for h in logging.getLogger(n).handlers]:
+            if isinstance(h, logging.FileHandler):
+                h.close()
+
+
+def test_freeform_planning_draft_outcome_counts_as_lich_with_latency():
+    kq = td.summarize_metrics_logs([
+        _dong("2026-11-22", outcome="lap_lich_nhap", total_ms=1234, usd=0.002),
+    ])
+    assert kq["ngay"] == [{
+        "ngay": "2026-11-22",
+        "luot": 1,
+        "tra_loi": 0,
+        "tu_choi": 0,
+        "ngoai_pham_vi": 0,
+        "web": 0,
+        "lich": 1,
+        "cache": 0,
+        "ngat": 0,
+        "loi": 0,
+        "usd": 0.002,
+        "p50_ms": 1234,
+        "p95_ms": 1234,
+        "git_sha": "aaaa1111",
+    }]

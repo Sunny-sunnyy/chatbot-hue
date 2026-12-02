@@ -4,15 +4,53 @@ import ast
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-PROD_PACKAGES = ("core", "retrieval", "llm", "api", "ops")
-LAYER_RANK = {"core": 0, "retrieval": 1, "llm": 2, "api": 3, "ops": 4}
+PROD_PACKAGES = (
+    "core",
+    "scoring",
+    "embedding",
+    "reranking",
+    "vectorstore",
+    "ingestion",
+    "retrieval",
+    "llm",
+    "api",
+    "ops",
+)
+LAYER_RANK = {
+    "core": 0,
+    "scoring": 0,
+    "embedding": 1,
+    "reranking": 1,
+    "vectorstore": 2,
+    "ingestion": 3,
+    "retrieval": 4,
+    "llm": 5,
+    "api": 6,
+    "ops": 7,
+}
 FORBIDDEN_ALWAYS = frozenset({"evaluation", "experiments"})
 
-# Both upward layer violations and private cross-imports are now 0 across the entire production tree
-# (exact equality check prevents bloat and catches any new boundary regression).
-ALLOWED_LAYER_VIOLATIONS: frozenset[tuple[str, str]] = frozenset()
+# Only upward layer edge across all 10 prod packages is the offline verification CLI
+# `ingestion/verify_incremental_update.py` instantiating `FullCorpusRetrievalService` to compare search parity.
+ALLOWED_LAYER_VIOLATIONS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("ingestion/verify_incremental_update.py", "retrieval.full_corpus"),
+    }
+)
 
-ALLOWED_PRIVATE_IMPORTS: frozenset[tuple[str, str, str]] = frozenset()
+# Pre-existing `alias._priv` accesses in unowned `llm/` modules; exact equality catches any new private access.
+ALLOWED_PRIVATE_IMPORTS: frozenset[tuple[str, str, str]] = frozenset(
+    {
+        ("llm/nearby_places.py", "llm.distances", "_km"),
+        ("llm/nearby_places.py", "llm.distances", "_phut"),
+        ("llm/place_comparison.py", "llm.distances", "_km"),
+        ("llm/place_comparison.py", "llm.distances", "_phut"),
+        ("llm/topic_profiles.py", "llm.trip_handbook", "_NHAN_GIO"),
+        ("llm/topic_profiles.py", "llm.trip_handbook", "_ve_chu"),
+        ("llm/weather_alternatives.py", "llm.distances", "_km"),
+        ("llm/weather_alternatives.py", "llm.distances", "_phut"),
+    }
+)
 
 
 def _resolve_import_from(src_mod: str, is_init: bool, node: ast.ImportFrom) -> str:
@@ -39,8 +77,17 @@ def _is_private_name(name: str) -> bool:
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
+def _resolve_attr_module(node: ast.AST, mod_aliases: dict[str, str]) -> str | None:
+    if isinstance(node, ast.Name):
+        return mod_aliases.get(node.id)
+    if isinstance(node, ast.Attribute):
+        parent = _resolve_attr_module(node.value, mod_aliases)
+        return f"{parent}.{node.attr}" if parent else None
+    return None
+
+
 def scan_source(source: str, rel_path: str) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:
-    """Scan one Python source file for layer violations and private cross-imports."""
+    """Scan one Python source file for layer violations and private cross-imports (including module aliases)."""
     src_pkg = rel_path.split("/", 1)[0]
     is_init = rel_path.endswith("/__init__.py") or rel_path == "__init__.py"
     src_mod = rel_path[:-3].replace("/", ".")
@@ -49,25 +96,36 @@ def scan_source(source: str, rel_path: str) -> tuple[set[tuple[str, str]], set[t
     tree = ast.parse(source, filename=rel_path)
     layer_hits: set[tuple[str, str]] = set()
     private_hits: set[tuple[str, str, str]] = set()
+    mod_aliases: dict[str, str] = {}
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if _is_layer_violation(src_pkg, alias.name):
                     layer_hits.add((rel_path, alias.name))
+                local_name = alias.asname or alias.name.split(".", 1)[0]
+                mod_aliases[local_name] = alias.name if alias.asname else alias.name.split(".", 1)[0]
         elif isinstance(node, ast.ImportFrom):
             full_mod = _resolve_import_from(src_mod, is_init, node)
             if _is_layer_violation(src_pkg, full_mod):
                 layer_hits.add((rel_path, full_mod))
-            if full_mod and full_mod != src_mod:
-                for alias in node.names:
-                    if _is_private_name(alias.name):
+            for alias in node.names:
+                if _is_private_name(alias.name):
+                    if full_mod and full_mod != src_mod:
                         private_hits.add((rel_path, full_mod, alias.name))
+                elif full_mod and alias.name != "*":
+                    mod_aliases[alias.asname or alias.name] = f"{full_mod}.{alias.name}"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and _is_private_name(node.attr):
+            target_mod = _resolve_attr_module(node.value, mod_aliases)
+            if target_mod and target_mod != src_mod:
+                private_hits.add((rel_path, target_mod, node.attr))
     return layer_hits, private_hits
 
 
 def scan_backend_tree(root: Path = BACKEND_DIR) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:
-    """Scan all product modules under core/retrieval/llm/api/ops."""
+    """Scan all product modules across all 10 production packages."""
     all_layers: set[tuple[str, str]] = set()
     all_privates: set[tuple[str, str, str]] = set()
     for pkg in PROD_PACKAGES:
@@ -135,3 +193,19 @@ def test_boundary_scanner_positive_self_check(tmp_path: Path):
     init_layers, init_privates = scan_source("from .flags import _helper\n", "llm/assistant_parts/__init__.py")
     assert init_layers == set()
     assert init_privates == {("llm/assistant_parts/__init__.py", "llm.assistant_parts.flags", "_helper")}
+
+    # Verify expanded lower/pipeline layers and alias-based private accesses are caught.
+    _, alias_priv = scan_source(
+        "import llm.other as mod_a\nfrom . import sibling as mod_b\nimport llm.third\n"
+        "mod_a._secret()\nmod_b._internal()\nllm.third._hidden()\n",
+        "llm/caller.py",
+    )
+    assert alias_priv == {
+        ("llm/caller.py", "llm.other", "_secret"),
+        ("llm/caller.py", "llm.sibling", "_internal"),
+        ("llm/caller.py", "llm.third", "_hidden"),
+    }
+    emb_layers, _ = scan_source("from retrieval.full_corpus import FullCorpusResult\n", "embedding/bad_emb.py")
+    assert ("embedding/bad_emb.py", "retrieval.full_corpus") in emb_layers
+    vec_layers, _ = scan_source("import ingestion.source_state\n", "vectorstore/bad_vec.py")
+    assert ("vectorstore/bad_vec.py", "ingestion.source_state") in vec_layers

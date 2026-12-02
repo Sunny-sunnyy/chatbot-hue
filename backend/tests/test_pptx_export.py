@@ -221,3 +221,79 @@ def test_download_carries_the_saved_storm_sentence(may_chu):
     assert tt.CAU_BAO_LU in trang[0]                                                    # bìa
     luu_y = next(t for t in trang if "Lưu ý trước khi đi" in t)
     assert [d for d in luu_y if d.startswith("•")][0] == "•  " + tt.CAU_BAO_LU           # dòng ĐẦU của trang lưu ý
+
+
+def test_attach_created_date_does_not_mutate_cached_slides():
+    from api.routes.export import _attach_created_date
+
+    cached_deck = {
+        "slides": [
+            {"kieu": "bia", "tieu_de": "Huế"},
+            {"kieu": "ngay", "so": 1},
+        ],
+    }
+    out = _attach_created_date(cached_deck, "02/12/2026")
+    assert "ngay_tao" not in cached_deck
+    assert "ngay_tao" not in cached_deck["slides"][0]
+    assert out["ngay_tao"] == "02/12/2026"
+    assert out["slides"][0]["ngay_tao"] == "02/12/2026"
+
+
+def test_post_pptx_rechecks_rev_after_thiet_ke_slide_and_skips_stale_cache(monkeypatch):
+    import asyncio
+    import copy
+    import datetime as dt
+    from types import SimpleNamespace
+
+    import httpx
+    from fastapi import FastAPI
+
+    from api.canonical_itinerary import normalize_itinerary
+    from api.conversations import ConversationStore
+    from api.routes import export as r_xuat
+    from api.route_deps import CONVERSATION_COOKIE, build_saved_itinerary
+    from core.settings_loader import load_settings
+    from llm import itinerary_v2 as lt2
+    from llm import schedule_edit as sl
+    from llm.assistant import AssistantFlags
+
+    s = copy.deepcopy(load_settings(validate_private_paths=False))
+    s["assistant"]["slide_designer"] = True
+    s["slide_designer_cfg"]["use_llm"] = True
+    flags = AssistantFlags.from_settings(s)
+
+    app = FastAPI()
+    app.include_router(r_xuat.router)
+    app.state.assistant_flags = flags
+    store = ConversationStore(len)
+    app.state.conversations = store
+
+    khung_a = lt2.xep_v2(flags.bang_lich_v2, lt2.tu_truong({"so_ngay": 2, "nguoi_lon": 2}), ngay_bat_dau=dt.date(2026, 12, 10))
+    khung_b = lt2.xep_v2(flags.bang_lich_v2, lt2.tu_truong({"so_ngay": 2, "nguoi_lon": 2}), ngay_bat_dau=dt.date(2026, 12, 11))
+    luu_a = sl.luu_tu_lich(khung_a, "2026-12-10", None)
+    luu_b = sl.luu_tu_lich(khung_b, "2026-12-11", None)
+    cid = store.ensure(None)
+    rev1 = store.save_itinerary(cid, copy.deepcopy(luu_a))
+
+    itinerary_a, desc_a = build_saved_itinerary(luu_a, flags)
+    hash_a = normalize_itinerary(itinerary_a, desc_a, assets_dir=r_xuat.IMAGE_ASSETS_DIR)["itinerary_hash"]
+
+    async def _mutating_thiet_ke(canonical, **kwargs):
+        # Trong lúc model đang chạy, lịch bị sửa/hoàn tác sang rev mới
+        store.save_itinerary(cid, copy.deepcopy(luu_b))
+        return SimpleNamespace(
+            deck_plan={"slides": [{"kieu": "bia", "layout_id": "cover"}]},
+            used_llm=True,
+        )
+
+    monkeypatch.setattr(r_xuat, "thiet_ke_slide", _mutating_thiet_ke)
+
+    async def _go():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={CONVERSATION_COOKIE: cid}) as client:
+            return await client.post("/api/lich/pptx", json={"theme_id": "di_san_tram", "rev": rev1})
+
+    resp = asyncio.run(_go())
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "lich_da_cu"
+    assert store.get_slide_cache(cid, hash_a, "di_san_tram") is None

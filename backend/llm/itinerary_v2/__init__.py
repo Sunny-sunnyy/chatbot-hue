@@ -4,6 +4,7 @@ import datetime as dt
 from llm import itinerary_dining as ql
 from llm import itinerary_lodging as ltl
 from llm.itinerary_v1 import BUOI, CUM_KE, CUM_XA
+from llm.itinerary_v2 import catalog as _catalog
 from llm.itinerary_v2.catalog import (
     ANH_SRC,
     ANH_TRANG,
@@ -41,7 +42,6 @@ from llm.itinerary_v2.catalog import (
     NHAN_LOAI,
     NHAN_MUC,
     PHUT,
-    PHUT_KHU,
     QUY,
     SO_NGAY_TOI_DA,
     TEN_CHANG,
@@ -203,3 +203,13 @@ __all__ = [
     "tu_truong",
     "xep_v2",
 ]
+
+
+def __getattr__(name: str):
+    if name == "PHUT_KHU":
+        return _catalog.phut_khu()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

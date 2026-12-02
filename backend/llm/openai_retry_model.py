@@ -1,4 +1,5 @@
 """Lớp mỏng quanh model OpenAI của SDK cho `provider: openai`: log mã lỗi & retry 1 lần khi 5xx/lỗi kết nối."""
+import contextlib
 import logging
 
 from agents import OpenAIResponsesModel
@@ -36,9 +37,10 @@ class OpenAIGoiLaiModel(OpenAIResponsesModel):
     async def stream_response(self, *args, **kwargs):
         da_phat = False
         try:
-            async for su_kien in super().stream_response(*args, **kwargs):
-                da_phat = True
-                yield su_kien
+            async with contextlib.aclosing(super().stream_response(*args, **kwargs)) as inner:
+                async for su_kien in inner:
+                    da_phat = True
+                    yield su_kien
             return
         except Exception as exc:
             if da_phat or not goi_lai_duoc(exc):
@@ -46,8 +48,9 @@ class OpenAIGoiLaiModel(OpenAIResponsesModel):
                 raise
             _ghi("openai_goi_lai", exc)
         try:
-            async for su_kien in super().stream_response(*args, **kwargs):
-                yield su_kien
+            async with contextlib.aclosing(super().stream_response(*args, **kwargs)) as inner:
+                async for su_kien in inner:
+                    yield su_kien
         except Exception as exc:
             _ghi("openai_loi", exc)
             raise
