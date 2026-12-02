@@ -1,6 +1,6 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `10:56 02/12/2026` (giờ `date`) — **ĐÃ ĐẨY `c6145e79` & GỘP TIẾP ĐỢT 2 (`3b53bec8`) VÀO `main` (tag lùi `e24250dd`):** hoàn tất Refactor 2A+PA2 (`9a666c0b`) + vá 23 lỗi hậu Codex↔Carbon (`bbb0784e`, đã push `c6145e79`) + **Đợt 2 (`3b53bec8`)**: vá đủ UI/đa tab/hoàn tác-sao chép/sổ tay rev/`LapLichTuDoCard`/`LichV2`/`#/ban-do` `zIndexOffset`/mobile, sửa lịch buổi tối/`Đà Nẵng`/`ok` sau `them_hoi`/`#13a-b` 2 lượt, đồng bộ `thu_o_may.sh`/`Dockerfile`/runbook & thêm `deploy/HUONG_DAN_AGENT_DEPLOY.md`. Đã qua `@reviewer-5` `APPROVE` (`0` Giỏ 1), `ruff` 0 lỗi, `327` offline + `204` Qdrant `:6335` PASS, `preflight --live` `8/8`, E2E Playwright+OpenAI sạch (`$0,039408`, `0` `Traceback`). Chờ chủ dự án test tay nhanh rồi sang Bộ B niêm phong (`35` ca/`60` lượt — chưa mở).
+Cập nhật: `11:12 02/12/2026` (giờ `date`) — **ĐÃ ĐẨY GITHUB `e4042919` (`c6145e79` Đợt 1 + `3b53bec8` Đợt 2, tag lùi `e24250dd`):** hoàn tất 100% ở local Refactor 2A+PA2 (`9a666c0b`) + vá 23 lỗi hậu Codex↔Carbon (`bbb0784e`) + **Đợt 2 (`3b53bec8`)** (UI/đa tab/hoàn tác-sao chép/sổ tay rev/`LapLichTuDoCard`/`LichV2`/`#/ban-do` `zIndexOffset`/mobile, sửa lịch buổi tối/`Đà Nẵng`/`ok` sau `them_hoi`/`#13a-b` 2 lượt, đồng bộ `thu_o_may.sh`/`Dockerfile`/runbook & thêm `deploy/HUONG_DAN_AGENT_DEPLOY.md`). Đã qua `@reviewer-4` & `@reviewer-5` `APPROVE` (`0` Giỏ 1), `ruff` 0 lỗi, `327` offline + `204` Qdrant `:6335` PASS, `preflight --live` `8/8`, E2E Playwright+OpenAI sạch (`$0,039408`, `0` `Traceback`). Chốt để session mới chấm Bộ B (`35` ca/`60` lượt — chưa mở) sau khi chủ dự án test tay tối `02/12` (trần OpenAI hiện tại `$1`).
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 28/11: `git show 646d247:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho BẤT KỲ coding agent nào vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Thứ tự mở phiên: `session_prompt/START_SESSION.md`; mục lục bộ nhớ riêng tư nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở, ai làm, bước kế, quyết định đang chờ: CHỈ ở `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và file cấu hình thắng trang này — thấy lệch thì báo để sửa trang.
@@ -44,8 +44,8 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 - **Đã xong (`02/12/2026`):** Refactor 2A+PA2 + Đợt 1 (`c6145e79`) + Đợt 2 (`3b53bec8`) vá UX/UI, sửa lịch, đồng bộ `deploy/`, bổ sung `deploy/HUONG_DAN_AGENT_DEPLOY.md` và kiểm chứng E2E thật.
 - **Đang chờ chủ dự án (xem `VIEC_DANG_MO.md`):**
-  1. Test tay nhanh lần cuối trên trình duyệt (server `8011` đã tắt gọn).
-  2. Chấm **Bộ B niêm phong** (`35` ca / `60` lượt — chưa mở) `1` lần → Docker (`02`) → AWS (`01 → 05`, dùng `deploy/HUONG_DAN_AGENT_DEPLOY.md`) → duyệt dọn nhánh cũ.
+  1. Test tay nhanh tối `02/12` (bật bằng `scripts/bat_he_thong.sh`; `:8011` đã tắt; **trần OpenAI hiện tại `$1`**, vượt thì báo nạp thêm).
+  2. Sang session mới: chấm **Bộ B niêm phong** (`35` ca / `60` lượt — chưa mở) `1` lần trên bản đóng băng → Docker (`02`) → AWS (`01 → 05`, dùng `deploy/HUONG_DAN_AGENT_DEPLOY.md`) → duyệt dọn nhánh cũ.
 - **Gác tới khi User TỰ mở lại (không nhắc):** tín dụng AWS, ngày 5/12, quyền stream Bedrock, **tiền Bedrock**, buổi tự test, **bảo vệ đồ án / trình bày**, Codex thay Claude, giọng nói, 11 quán thiếu giờ / quán ngoài kho, ngắt dòng PPTX, dòng "có thể đã thay đổi". **ĐÃ ĐÓNG HẲN:** thuê GPU fine-tune ảnh (`27/11`), Đợt 5B Google OAuth (`28/11`), Google Cloud Vision (`28/11`), **MCP Server ngoài** (`29/11`).
 - **Chưa hỏi, không tự mở:** giá phòng cụ thể · bổ sung kho loại khác (SĐT…) · vị trí người dùng.
 

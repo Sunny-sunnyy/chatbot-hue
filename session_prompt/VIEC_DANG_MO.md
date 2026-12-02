@@ -1,17 +1,19 @@
-# Việc đang mở (sổ việc — cập nhật `10:56 02/12/2026`: ĐÃ HOÀN TẤT ĐỢT 2 `3b53bec8`, E2E PLAYWRIGHT+OPENAI & SẴN SÀNG ĐẨY GITHUB)
+# Việc đang mở (sổ việc — cập nhật `11:12 02/12/2026`: KẾT PHIÊN `02/12`, ĐÃ ĐẨY GITHUB & SẴN SÀNG TEST TAY TỐI NAY + SESSION MỚI CHẤM BỘ B)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Hiện trạng sau Đợt 2 hậu Codex ↔ Carbon (`3b53bec8`)
+## A. Hiện trạng khi kết phiên `02/12/2026` (`origin/main` đã đẩy `c6145e79`, `3b53bec8`, `e4042919`)
 
-- **Đã hoàn tất & gộp `--squash` vào `main` (`c6145e79` Đợt 1 đã push + `3b53bec8` Đợt 2, tag lùi `e24250dd`):**
-  - Vá sạch toàn bộ nhóm UI/UX (lazy `/api/conversation/new` đa tab, hoàn tác khôi phục `van_ban`/`notice`/`nguon` cho `Sao chép lịch`, `#/so-tay` cảnh báo `rev` mới & tự xoá khi `"Cuộc trò chuyện mới"`, `LapLichTuDoCard` khoá thẻ cũ & cảnh báo ghi đè, `LichV2` tách nhãn `"Lịch chưa thay đổi…"`, `#/ban-do` `zIndexOffset`, mobile `scroll-padding-bottom`), nhóm sửa lịch (đổi hoạt động tối, `ten_mo_ho` ở `ten_moi`, Carbon `#13a` 2 lượt + `#13b`, chặn `"thêm 1 ngày đi Đà Nẵng"`, `"ok"`/`"Xếp giúp mình"` sau `them_hoi`), đồng bộ `thu_o_may.sh`/`Dockerfile`/`RUNBOOK_BAN_GIAO.md` (`limit_from_env`), và bổ sung sổ tay cho AI agent `deploy/HUONG_DAN_AGENT_DEPLOY.md`.
-  - **Kiểm chứng trên `main @ 3b53bec8`:** `@reviewer-5` `APPROVE` (`0` Giỏ 1); `ruff` `All checks passed!`; `327 passed` (18 file offline) + `204 passed` (7 file Qdrant `:6335`); `ops.preflight --live` `8/8`; Playwright Chromium + OpenAI E2E thật qua toàn bộ luồng lõi + mới (`$0,039408`, `0` `Traceback`, `0` lỗi ngoài ý muốn, `so_tay`/`ho_so`/`slide_designer` ghi log thật). Server tạm `:8011` đã tắt gọn.
+- **Đã hoàn tất 100% ở local & đẩy GitHub (tag lùi `truoc-refactor-2a-2026-12-01` tại `e24250dd`):**
+  - Refactor 2A+PA2 (`9a666c0b`) + Đợt 1 vá `23` lỗi backend/hồi quy hậu Codex↔Carbon (`bbb0784e`, `@reviewer-4` `APPROVE`) + Đợt 2 (`3b53bec8`, `@reviewer-5` `APPROVE`, `0` Giỏ 1) vá trọn nhóm UI/đa tab/hoàn tác-sao chép/`#/so-tay`/`LapLichTuDoCard`/`LichV2`/`#/ban-do`/mobile, sửa lịch tối/`#13a-b`/`Đà Nẵng`/`ok` sau `them_hoi`, đồng bộ `deploy/` & thêm `deploy/HUONG_DAN_AGENT_DEPLOY.md`.
+  - **Kiểm chứng trên `main @ 3b53bec8`:** `ruff` `All checks passed!`; `327` test offline + `204` test Qdrant `:6335` PASS; `ops.preflight --live` `8/8`; Playwright Chromium + OpenAI E2E thật qua toàn bộ luồng lõi + mới (`$0,039408`, `0` `Traceback`, `0` lỗi ngoài ý muốn, `so_tay`/`ho_so`/`slide_designer` ghi log thật). Server tạm `:8011` đã tắt sạch.
+- **Trần OpenAI hiện tại (`10:45 02/12`):** **`$1,00 USD`** — nếu lượt chạy có phí (như Bộ B) có nguy cơ vượt trần thì phải báo trước để chủ dự án nạp thêm.
 - **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ**.
 
-### A.1. Bước kế tiếp (chờ chủ dự án)
-1. **Chủ dự án test tay nhanh lần cuối** trên máy (bật bằng `scripts/bat_he_thong.sh`) nếu muốn bấm mắt trước khi khoá bản chấm.
-2. **Chấm Bộ B niêm phong** (`1` lần duy nhất trên bản đóng băng) → kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`, phối hợp theo `deploy/HUONG_DAN_AGENT_DEPLOY.md`) → duyệt xoá các nhánh cũ.
+### A.1. Bước kế tiếp cho session mới (chủ dự án chốt tối `02/12` test tay trước)
+1. **Hỏi kết quả test tay tối `02/12`** của chủ dự án (nếu cần chỉnh nhỏ → vá gọn rồi chốt commit đóng băng; nếu ổn → khoá bản cuối).
+2. **Chấm Bộ B niêm phong** (đã thống nhất để session mới làm `1` lần duy nhất trên bản đóng băng, ước tính chi phí trước khi chạy để không vượt trần `$1`).
+3. **Kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`)** theo `deploy/HUONG_DAN_AGENT_DEPLOY.md` (mỗi cổng hạ tầng hỏi duyệt) → xin duyệt dọn các nhánh/worktree cũ dưới đây.
 
 ### A.2. Nhánh Git đang giữ (chờ chủ dự án duyệt xoá)
 - Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` + `refactor-2a-main` (`60a679b9`) đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, các nhánh `refactor-2a-*` và `swarm-*` cũ.
