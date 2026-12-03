@@ -1,16 +1,17 @@
-# STATUS_A — ghi đè `17:46 03/12/2026`
+# STATUS_A — ghi đè `23:24 03/12/2026`
 
-1. Đang dở: không có nhánh code mở; đã chốt xong toàn bộ giai đoạn nghiên cứu UI/UX và ban hành Master Spec `docs/superpowers/specs/2026-12-03-nang-cap-ui-mau-3-va-4-cum-hau-test-tay.md` (`sha: 7da2b950b60d`) cho đợt thi công ở phiên sau (`VIEC_DANG_MO.md` mục `A.1`).
-2. Đã soạn / đã review, chưa gộp: Spec `2026-12-03-nang-cap-ui-mau-3-va-4-cum-hau-test-tay.md`, `report_agent/2026-12-03/TONG_HOP.md` và bộ tài liệu bàn giao `session_prompt/` đã được kiểm chéo bởi `@ui-audit` và đẩy lên `origin/main`; `3` báo cáo nghiên cứu + `3` bản mẫu HTML lưu ngoài git ở `data/thiet_ke_ui_2026-12-03/`.
-3. Việc kế + "xong khi": đầu phiên sau nhắc chủ dự án gõ `/swarm` để chia `4` luồng code (`be-rag`, `be-docx-plan`, `fe-design-system`, `fe-pages`), `reviewer` và `d` thi công trọn Spec `7da2b950b60d` — xong khi đạt đủ 4 lớp nghiệm thu ở Mục 4 của Spec → gộp `main` → mở phiên **Carbon** đánh giá độc lập → khoá bản đóng băng → chấm Bộ B → Docker → AWS.
-4. Ai chờ mình ↔ mình chờ ai: không có câu hỏi mở chờ chủ dự án; phiên sau chỉ cần chủ dự án bật `/swarm` để bắt đầu thi công ngay.
-5. Câu treo: không còn câu treo.
+1. Đang dở: không còn nhánh code mở của phiên tối `03/12`; toàn bộ Spec `7da2b950b60d` + vá `F1–F7`/`M1–M6` đã gộp `--squash` vào `main @ 820960a7` (cùng 1 commit tài liệu kết phiên kế tiếp), chưa `git push origin main` (gác sáng mai theo ý chủ dự án).
+2. Đã soạn / đã review, chưa gộp: không còn nhánh code chưa gộp; đề bài đánh giá toàn diện cho **`Gemini 4 Carbon (High)`** đã hoàn tất ngoài git tại `data/danh_gia_carbon_2026-12-03/DE_BAI_CARBON_HIGH.md` (chỉ còn cập nhật `sha` commit tài liệu cuối cùng trước khi kết thúc phiên).
+3. Việc kế + "xong khi":
+   - Ngay đêm `03/12`: chủ dự án mở phiên mới **`Gemini 4 Carbon (High)`** (`agy --dangerously-skip-permissions` + `/swarm`) chạy xuyên đêm, xuất kết quả vào `data/danh_gia_carbon_2026-12-03/KET_QUA_DANH_GIA_CARBON_HIGH.md`.
+   - Phiên sau (sáng `04/12`): `git push origin main` → đọc `KET_QUA_DANH_GIA_CARBON_HIGH.md` → đối chiếu & vá `P0/P1` nếu có → cập nhật giáo trình `bai_hoc/giao_trinh/` (`d`) → khoá đóng băng → chấm Bộ B → Docker `02` → AWS `01 → 05`.
+4. Ai chờ mình ↔ mình chờ ai: không còn câu hỏi mở; chủ dự án nhận prompt mở phiên Carbon High rồi nghỉ, sáng mai quay lại xem báo cáo Carbon.
+5. Câu treo: không còn câu treo (chỉ giữ danh sách `18` worktree + nhánh cũ từ `p26–p30` chờ chủ dự án duyệt xoá cuối đợt).
 6. Thứ đang chạy / rác:
-   - Cổng preview mẫu HTML `:8015` (`task-158`) đã tắt sạch; `ss -ltn | grep -E ':80[0-9][0-9]'` trên máy chủ dự án giữ nguyên Qdrant `:6335` và uvicorn `:8010` từ buổi test `02/12` (trong sandbox cô lập không thấy socket host).
-   - Thư mục nghiên cứu mới (ngoài git): `data/thiet_ke_ui_2026-12-03/` (gồm `01_*`, `02_*`, `03_*` và `mau_html/` có symlink `anh -> frontend/public/anh`); log test tay `02/12` vẫn giữ ở `data/test_tay_2026-12-02/`.
-   - `git worktree list`: cây chính `/home/minhhieu/hue_rag` (`[main]`) + `18` worktree `/swarm` cũ của các đợt `p26`–`p30` chờ chủ dự án duyệt xoá cuối đợt.
+   - `git worktree list`: cây chính `/home/minhhieu/hue_rag` (`[main]`) + `18` worktree cũ (`p26–p30`) vẫn giữ nguyên theo yêu cầu chưa xoá; các worktree `/swarm` của phiên tối `03/12` (`be-rag`, `be-docx-plan`, `fe-design-system`, `fe-pages`, `integrator`) được `kill` sạch ngay sau khi commit tài liệu kết phiên.
+   - `ss -ltn | grep -E ':80[0-9][0-9]'`: `NO_LOCAL_80XX_IN_SANDBOX` (server tạm `:8019` của `reviewer` đã tắt sạch; server `:8010` và Qdrant `:6335` trên máy host nếu còn chạy từ `02/12` cần bật lại bằng `scripts/bat_he_thong.sh` để nạp bản `main` mới).
+   - Thư mục mới ngoài git: `data/danh_gia_carbon_2026-12-03/` (chứa `DE_BAI_CARBON_HIGH.md`) và 2 bảng mới `data/phase_9/lich_trinh/diem_v17.json` + `diem_toa_do_v12.json`.
 7. Bẫy của phiên:
-   - **Không dùng CARTO basemaps** (`basemaps.cartocdn.com`) vì 2025–2026 đã đòi API key hoặc đóng watermark; dùng **Esri** cho `TILE_TEMPLATE`.
-   - **Không dùng `motion/react` và phải bỏ `url("data:image/svg+xml,...")` ở `so_tay.css:68`** để sạch 100% dưới CSP `style-src 'self'` và `img-src 'self' blob:`; tận dụng `<ViewTransition>` có sẵn trong `react@19.3.1` + CSS Scroll-Driven.
-   - Khi cập nhật `diem_v17`, **tuyệt đối loại `Nhà Cũ Bistro`** (đã đóng cửa vĩnh viễn) và `Ki-ốt Trà Huế` (take-away); trên bản đồ chỗ ở ghi rõ `"115 cơ sở có vị trí"` (vì `61` cơ sở gồm `40` homestay chưa có toạ độ).
-   - Không chạy lại `scripts/bat_he_thong.sh` khi chưa bắt đầu thi công/kiểm chứng thật để không xáo trộn log cũ (đã sao lưu ở `data/test_tay_2026-12-02/`).
+   - Trên máy thật, server `:8010` cũ từ `02/12` chưa tự nạp code mới — phải chạy lại `scripts/bat_he_thong.sh` (hoặc server test cổng `8011–8099`) trước khi kiểm chứng online.
+   - `22` ca pytest phụ thuộc Qdrant `:6335`, tile ảnh Esri qua internet thật, và hành vi `gpt-6-luna` thật ở Cụm 2–4 chưa chạy được trong sandbox (đã giao vào phạm vi test thật của phiên **Carbon High** dưới trần `$2,00–$2,50 USD`).
+   - `.git/` ở cây chính bị chặn ghi trong sandbox chuẩn — mọi lệnh `git merge` / `git commit` trên `main` cần `BypassSandbox: true`.
