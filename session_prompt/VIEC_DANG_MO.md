@@ -1,31 +1,26 @@
-# Việc đang mở (sổ việc — cập nhật `13:51 02/12/2026`: KẾT PHIÊN SAU TEST TAY 02/12, CHỜ CHỐT 4 Ý ĐỂ SỬA GỘP `/swarm` TRƯỚC BỘ B)
+# Việc đang mở (sổ việc — cập nhật `17:46 03/12/2026`: CHỐT SPEC MẪU 3 SÁNG↔TỐI & 4 CỤM, SẴN SÀNG `/swarm` THI CÔNG)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Hiện trạng khi kết phiên `13:51 02/12/2026` (`origin/main` ở `6119266d` + bản bàn giao mới)
+## A. Hiện trạng khi kết phiên `17:46 03/12/2026` (`origin/main` + Spec `7da2b950b60d`)
 
-- **Đã xong trên `main` (`6119266d`, tag lùi `truoc-refactor-2a-2026-12-01` tại `e24250dd`):** Refactor 2A+PA2 + Đợt 1 vá `23` lỗi + Đợt 2 UI/sửa lịch/`deploy/`/`HUONG_DAN_AGENT_DEPLOY.md`.
-- **Kết quả buổi test tay trưa `02/12` (`11:24–13:41`):**
-  - Chủ dự án test xong Phần 0–5 & một phần Phần 8 (`39` chat + `3` sổ tay + `3` slide = **`$0,041263 USD`**; trần OpenAI hiện tại **`$1,00 USD`**).
-  - Toàn bộ log sao lưu tại `data/test_tay_2026-12-02/` (`hue_rag_pipeline_8010.log` `1.366` dòng, `hue_rag_server_8010.log` `620` dòng, `application_2026-12-02.log` `716` dòng, `application_test_tay_1124_end.log` `58` dòng); ảnh chụp tại `report_agent/2026-12-02/ảnh hiếu gửi/` (`1.png`–`10.png`).
-  - Hồ sơ chẩn đoán chi tiết: `data/test_tay_2026-12-02/TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md`; báo cáo công khai: `report_agent/2026-12-02/TONG_HOP.md`.
-  - Máy chủ dự án vẫn giữ nguyên Qdrant `:6335` + server `:8010` đang chạy theo yêu cầu chủ dự án.
+- **Đã xong hôm nay (`03/12`, `$0 USD`):**
+  - Kiểm toán đủ 8 lớp toàn bộ `frontend/src/`, nghiên cứu chuẩn UX/animation/tile bản đồ 2026 (`React 19.3 <ViewTransition>`, `lucide-react`, Esri basemap, cảnh báo Carto đòi API key), rà Phần 6 (Bản đồ) & Phần 7 (Hỏi bằng ảnh) + đếm `24` quán cà phê kho, dựng `3` bản mẫu HTML tương tác (`data/thiet_ke_ui_2026-12-03/`).
+  - Chủ dự án chọn **Mẫu 3 (Điện ảnh Cố Đô Đêm + nút chuyển Sáng↔Tối)** và chốt trọn **5 quyết định sản phẩm & UX** thành Master Spec: `docs/superpowers/specs/2026-12-03-nang-cap-ui-mau-3-va-4-cum-hau-test-tay.md` (**sha: `7da2b950b60d`**).
+- **Trạng thái máy:** Qdrant `:6335` + server `:8010` vẫn giữ từ test tay `02/12` (log sao lưu ở `data/test_tay_2026-12-02/`); cổng preview mẫu `:8015` đã tắt; trần OpenAI hiện tại **`$1,00 USD`**.
 - **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ**.
 
 ### A.1. Bước kế tiếp cho session mới (lần lượt)
-1. **Chốt 4 quyết định sản phẩm sau test tay `02/12`** với chủ dự án trước khi bật `/swarm`:
-   - **(1) Xuất file cho Sổ tay (`10.png`) & Hồ sơ:** chọn `PowerPoint (.pptx)` chi tiết từng điểm, `PDF thật` từ server, hay `Word (.docx)`; xác nhận bỏ nút `Dựng lại` & `In / Lưu PDF` trên cả Hồ sơ theo chủ đề.
-   - **(2) Thay 3 link đặt phòng bị lỗi (`7.png`):** bỏ Agoda & Traveloka, thay bằng `Bản đồ` + `Tìm giá & đặt phòng` (Google Search/Hotels theo tên cơ sở + Huế) + `Trang web` chính chủ (nếu có).
-   - **(3) Giao diện trang Lên kế hoạch (`6.png`) & giọng văn:** chuyển biểu mẫu sang bố cục ngang gọn trên đầu trang (giữ tông xanh Sông Hương), đổi 4 tiêu đề thân thiện, thêm chọn nhanh nhóm đi & `Homestay`, đưa nút chỉnh yêu cầu lên đầu thẻ lịch; gọt câu chữ nội bộ ở `9.png` / Sổ tay / Hồ sơ; bỏ `.ics`.
-   - **(4) Hỏi lại khi thiếu thông tin (Cụm 4) & phần test còn lại:** chốt cách hỏi bổ sung trên thẻ cho lập lịch tự do (`gia đình`, `nhóm bạn`…) + gợi ý/hỏi lại cho câu nhờ đặt phòng; hỏi chủ dự án có test thêm Phần 6 (Bản đồ) / Phần 7 (Hỏi bằng ảnh) trước khi sửa không.
-2. **Bật `/swarm` sửa gộp 4 cụm hậu test tay `02/12` (đã xác minh nguyên nhân gốc trong `TONG_HOP_TEST_TAY_VA_CHAN_DOAN.md`):**
-   - **Cụm 1 (UI & lưu trú):** lệch icon `Chỗ ở Huế` (`Song.jsx`), textarea tự giãn (`chat.jsx`), bỏ `Chép mẫu hỏi phòng` (`ChoO.jsx`/`LichV2.jsx`), trang Lên kế hoạch mới (`LenKeHoach.jsx`/`LichV2.jsx`/`lkh.css`), link đặt phòng (`itinerary_lodging.py`), bỏ `.ics`, câu chữ `9.png` + `10.png` & xuất file Sổ tay.
-   - **Cụm 2 (Harness RAG & web):** sửa chạm trần 3 lần tìm kho bị từ chối trắng câu nhiều điểm (`7 lăng tẩm`), ẩn khối web khi câu tóm tắt web phủ định không tìm ra đúng quán (`Cơm Hến Siêu Nhân`), siết `ROUTER_INSTRUCTIONS` không kéo `"giá vàng"` vào Huế.
-   - **Cụm 3 (Bảng điểm & sửa lịch liên mạch):** bổ sung các quán cà phê/điểm nổi bật từ `24` bài kho vào bảng điểm lịch (`CỦI Coffee`, `Đề-Pô Cafe`…), truyền lịch sử 1–2 lượt cho `sua_lich` + nối gợi ý trong bảng lịch (`"vậy đổi đi"`), đổi chặn cứng `"quá kín"` (`Đồi Thiên An`) sang hỏi người dùng chọn hướng, từ chối thẳng ngoài Huế (`"Thêm một ngày đi Nha Trang"`).
-   - **Cụm 4 (Hỏi lại khi thiếu thông tin):** mở lại mặc định `2 người lớn` của `freeform_planning.py` & từ chối ngắn của `delegated_action_guard.py` theo chốt ở mục 1.
-   - Review chéo (`@reviewer`) + kiểm chứng đầy đủ + cập nhật giáo trình `bai_hoc/giao_trinh/` qua D.
-3. **Khoá bản đóng băng → ước tính chi phí so với trần `$1` → chấm Bộ B niêm phong (`1` lần duy nhất).**
-4. **Kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`)** theo `deploy/HUONG_DAN_AGENT_DEPLOY.md` (mỗi cổng hạ tầng dừng hỏi duyệt) → xin duyệt dọn `18` worktree và các nhánh cũ dưới đây.
+1. **Nhắc chủ dự án gõ `/swarm` ngay sau bước mở phiên** để thi công song song trọn gói Master Spec `docs/superpowers/specs/2026-12-03-nang-cap-ui-mau-3-va-4-cum-hau-test-tay.md` (`sha: 7da2b950b60d`, mỗi worker sửa code dùng `workspace: "share"`):
+   - **`be-rag`:** Cụm 2 (7 lăng tẩm `TOOL_LIMIT_TEXT`, `web_fallback.py` ẩn web khi phủ định, `giá vàng` trong `ROUTER_INSTRUCTIONS`) + Cụm 3 (bảng cà phê `diem_v17` loại `Nhà Cũ Bistro` & `Ki-ốt Trà Huế`, `sua_lich` 1–2 lượt lịch sử, `thay_bi_chan` sang hỏi chọn hướng, từ chối ngoài Huế `Nha Trang`) + Cụm 4 (`freeform_planning.py` & `delegated_action_guard.py`).
+   - **`be-docx-plan`:** `python-docx` + `api/docx_export.py` + cache JSON Sổ tay & Hồ sơ (`0 USD`), sửa `_booking_url` + bỏ Agoda/Traveloka, bỏ `.ics`, đổi `TILE_TEMPLATE` sang Esri, mở rộng `/api/ban_do` đa lớp + `diem_gan` (`khoang_cach_v1`).
+   - **`fe-design-system`:** `Cormorant Garamond` + `lucide-react`, hệ token Mẫu 3 Tối/Sáng (`data-theme` + `localStorage`), dọn 3 tầng CSS & bỏ `data:image/svg+xml` ở `so_tay.css:68`, `<ViewTransition>` + CSS Scroll-Driven sạch CSP, Lightbox `<dialog>`, đảo nav Sáng/Tối + Trang chủ `1536×695` + `TheKhachSan` 3 nút.
+   - **`fe-pages`:** form ngang Lên kế hoạch + Homestay + Split-View đồng bộ 2 chiều + `BanDoLich` 1 instance `L.map` + nét đứt nối ngày, `TrangBanDo` đa lớp + `tachGhim`, Chat textarea tự giãn + thẻ hỏi lại + chip hỏi tiếp `0 USD`, Hỏi ảnh Drag&Drop + 3 ảnh mẫu + *Thử lại*, Khám phá/Hồ sơ/Sổ tay/Chỗ ở/Thời kỳ/Giới thiệu gọt 100% chữ nội bộ & nối `.docx`.
+   - **`reviewer`:** kiểm đối chiếu Spec (`pytest`, `npm run build`, Playwright `1536×695` & `390×844` ở cả `dark` & `light`, `0` CSP/Console error, `0` từ cấm, `0` ghi công ảnh).
+   - **`d`:** cập nhật `bai_hoc/giao_trinh/` sau khi gộp xong vào `main` (`--squash`).
+2. **Đánh giá độc lập bằng phiên Carbon:** sau khi gộp xong vào `main`, soạn gói brief đầy đủ để chủ dự án gửi sang **Carbon** soi toàn bộ hệ thống → đối chiếu & vá nếu có `P0/P1`.
+3. **Khoá bản đóng băng → ước tính chi phí so với trần `$1` → chấm Bộ B niêm phong (`1` lần duy nhất) + chạy bù kiểm chứng còn nợ.**
+4. **Kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`)** theo `deploy/HUONG_DAN_AGENT_DEPLOY.md` → xin duyệt dọn `18` worktree và nhánh cũ dưới đây.
 
 ### A.2. Nhánh Git đang giữ (chờ chủ dự án duyệt xoá)
 - Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` + `refactor-2a-main` (`60a679b9`) đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, các nhánh `refactor-2a-*` và `swarm-*` cũ.
