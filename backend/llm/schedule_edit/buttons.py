@@ -69,6 +69,30 @@ def _doi_gui(bang: v2.BangV2, k: dict, g: dict) -> dict:
 def nut_khong_doi(bang: v2.BangV2, kq: dict, k: dict) -> list[dict]:
     """Build action buttons for a non-clarify `khong_doi` item."""
     ma = k["ma_luat"]
+    if ma == "thay_bi_chan":
+        nut: list[dict] = []
+        if k.get("van_thay") and k.get("cu_id") and k.get("moi_id"):
+            nut.append({
+                "nhan": f"Vẫn thay {k['cu']} bằng {k['diem']}",
+                "gui": f"vẫn thay {k['cu']} bằng {k['diem']}",
+                "huong": "van_thay",
+                "chon": {"cu": k["cu_id"], "moi": k["moi_id"], "van_thay": True},
+            })
+        if k.get("bo_bot"):
+            z_name = ten_cua_diem(bang, k["bo_bot"])
+            nut.append({
+                "nhan": f"Bỏ bớt {z_name} cùng buổi rồi thay",
+                "gui": f"bỏ {z_name}, thay {k['cu']} bằng {k['diem']}",
+                "huong": "bo_bot_cung_buoi",
+            })
+        for g in k.get("cach") or ():
+            c = cau_cach(bang, k["diem"], g, True)
+            nut.append({
+                "nhan": c[0].upper() + c[1:],
+                "gui": cau_cach(bang, k["diem"], g, False),
+                "huong": "doi_buoi_khac",
+            })
+        return nut
     if k.get("cach"):
         return [
             {

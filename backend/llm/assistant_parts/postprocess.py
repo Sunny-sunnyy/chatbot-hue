@@ -27,6 +27,7 @@ from llm.assistant_parts.trace import (
 )
 from llm.citations import CITATION_PATTERN
 from llm.clarify_form import TRUONG_THEO_LOAI, the_hoi_lai
+from llm.delegated_action_guard import DAT_CHO, goi_y_dat_cho
 from llm.full_corpus_prompt import (
     CAU_LAM_THAY,
     CAU_Y_THIEU,
@@ -233,19 +234,27 @@ def lam_thay_hop_le(trace: AnswerTrace) -> bool:
     )
 
 
-def dat_ket_thuc_lam_thay(trace: AnswerTrace) -> None:
-    """Đặt kết thúc cố định `lam_thay` và xoá lỗi trích dẫn / thẻ lưu trú kèm theo."""
+def dat_ket_thuc_lam_thay(
+    trace: AnswerTrace, flags: AssistantFlags | None = None, query: str = "",
+) -> None:
+    """Đặt kết thúc cố định `lam_thay`; với `dat_cho` gắn kèm 3–5 gợi ý lưu trú 0 USD từ bảng thật."""
     set_fixed(trace, CAU_LAM_THAY[trace.lam_thay], "lam_thay")
     trace.citation_error = None
-    trace.goi_y_luu_tru = None
+    if trace.lam_thay == DAT_CHO and flags is not None and flags.luu_tru_bang is not None:
+        du_lieu = goi_y_dat_cho(query, flags.luu_tru_bang, flags.bang_lich_v2)
+        trace.goi_y_luu_tru = [{"du_lieu": du_lieu}] if du_lieu is not None else None
+    else:
+        trace.goi_y_luu_tru = None
     trace.tools.append({"name": "lam_thay", "ms": 0.0, "loai": trace.lam_thay})
 
 
-def noi_that_lam_thay(trace: AnswerTrace, text: str) -> bool:
+def noi_that_lam_thay(
+    trace: AnswerTrace, text: str, flags: AssistantFlags | None = None, query: str = "",
+) -> bool:
     """Nếu câu trả lời đúng bằng câu từ chối khuôn ở lượt nhờ làm thay hợp lệ ⇒ thay bằng `CAU_LAM_THAY`."""
     if not lam_thay_hop_le(trace) or (text or "").strip() != INSUFFICIENT_ANSWER:
         return False
-    dat_ket_thuc_lam_thay(trace)
+    dat_ket_thuc_lam_thay(trace, flags=flags, query=query)
     return True
 
 
@@ -396,9 +405,11 @@ def kiem_tra_luu_tru(trace: AnswerTrace, text: str) -> None:
 
 def luu_tru_cho_giao_dien(trace: AnswerTrace) -> dict | None:
     """Dữ liệu lưu trú có kiểu (`goi_y_luu_tru`) để UI tự dựng thẻ + link OTA."""
+    allow_fixed = trace.fixed_outcome == "lam_thay" and trace.lam_thay == DAT_CHO
     if (
         not trace.goi_y_luu_tru or trace.citation_error is not None
-        or trace.fixed_outcome is not None or trace.lich is not None or trace.lich_v2 is not None
+        or (trace.fixed_outcome is not None and not allow_fixed)
+        or trace.lich is not None or trace.lich_v2 is not None
     ):
         return None
     for item in reversed(trace.goi_y_luu_tru):
@@ -467,14 +478,14 @@ def finish_generated(
     text = bo_cau_tu_choi_cuoi(trace.generated.text)
     if trace.nhieu_y and chi_y_thieu(text):
         text, trace.chi_y_thieu = INSUFFICIENT_ANSWER, True
-    if noi_that_lam_thay(trace, text):
+    if noi_that_lam_thay(trace, text, flags=flags, query=query):
         return
     text = _apply_itinerary_check(trace, flags, text)
     text = _drop_lodging_on_storm(trace, query, text)
     kiem_so_sau_khi_viet(trace, text, flags, query)
     kiem_tra_luu_tru(trace, trace.answer or "")
     if trace.citation_error is not None and lam_thay_hop_le(trace):
-        dat_ket_thuc_lam_thay(trace)
+        dat_ket_thuc_lam_thay(trace, flags=flags, query=query)
         return
     if flags is not None and flags.thoi_tiet:
         thoi_tiet_cuoi(trace)

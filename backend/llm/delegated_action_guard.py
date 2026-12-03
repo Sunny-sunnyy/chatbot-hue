@@ -1,4 +1,4 @@
-"""Cờ `noi_that_lam_thay` — phát hiện yêu cầu đặt chỗ/gửi tin/xem tình trạng để trả câu giới hạn thật."""
+"""Cờ `noi_that_lam_thay` — phát hiện yêu cầu đặt chỗ/gửi tin/xem tình trạng, trả câu thật kèm gợi ý 0 USD."""
 import re
 
 DAT_CHO, GUI, TINH_TRANG = "dat_cho", "gui", "tinh_trang"
@@ -57,3 +57,148 @@ def nho_lam_thay(cau: str) -> str | None:
     if _LINK_DAT.search(chu) or (_DAT_NHO.search(chu) and not _DA_DAT.search(chu)):
         return DAT_CHO
     return None
+
+
+_KHU_NAM_RE = re.compile(r"\b(?:lăng\s*cô|chân\s*mây|đầm\s*lập\s*an|bạch\s*mã|phú\s*lộc)\b", re.I)
+_KHU_BAC_RE = re.compile(r"\b(?:thuận\s*an|tam\s*giang|đầm\s*chuồn)\b", re.I)
+_KHU_TAY_RE = re.compile(
+    r"\b(?:kim\s*long|thủy\s*xuân|thiên\s*mụ|vọng\s*cảnh|tự\s*đức|khải\s*định|minh\s*mạng)\b", re.I
+)
+_KHU_TRUNG_TAM_RE = re.compile(
+    r"\b(?:đại\s*nội|kinh\s*thành|sông\s*hương|trung\s*tâm|bờ\s*nam|bờ\s*bắc|phố\s*đi\s*bộ|"
+    r"lê\s*lợi|nguyễn\s*huệ|hùng\s*vương|tràng\s*tiền|trường\s*tiền|đông\s*ba)\b",
+    re.I,
+)
+_HANG_HOMESTAY_RE = re.compile(r"\bhomestay\b", re.I)
+_HANG_CAO_RE = re.compile(r"\b(?:[45]\s*sao|4\s*[-–]\s*5\s*sao|cao\s*cấp|resort|sang\s*trọng)\b", re.I)
+_HANG_VUA_RE = re.compile(r"\b(?:[23]\s*sao|2\s*[-–]\s*3\s*sao|tầm\s*trung)\b", re.I)
+_HANG_BINH_DAN_RE = re.compile(r"\b(?:1\s*sao|bình\s*dân|giá\s*rẻ|tiết\s*kiệm|nhà\s*nghỉ)\b", re.I)
+
+BO_LOC_NHOM_DAT_CHO = (
+    {"gia_tri": "tat_ca", "nhan": "Tất cả"},
+    {"gia_tri": "cao", "nhan": "4–5 sao"},
+    {"gia_tri": "vua", "nhan": "2–3 sao"},
+    {"gia_tri": "homestay", "nhan": "Homestay"},
+)
+
+
+def tao_the_co_so(
+    c: dict,
+    *,
+    ngay_di: str | None = None,
+    so_ngay: int = 2,
+    nguoi_lon: int | None = None,
+    tre_em: int = 0,
+    vi_tri: str = "",
+) -> dict:
+    """Dựng dict cơ sở lưu trú chuẩn 3 nút (`tim_gia`, `booking`, `ban_do`) qua `itinerary_lodging`."""
+    from llm import itinerary_lodging as ltl
+
+    links = ltl.tao_deep_links_co_so(
+        c["ten"],
+        dia_chi=c.get("dia_chi"),
+        ngay_di=ngay_di,
+        so_ngay=so_ngay,
+        nguoi_lon=nguoi_lon,
+        tre_em=tre_em,
+    )
+    out = {
+        "ten": c["ten"],
+        "xep_hang": c.get("xep_hang", ""),
+        "dia_chi": c.get("dia_chi", ""),
+        "anh": c.get("anh"),
+        "link": links["tim_gia"],
+        "map_url": links["ban_do"],
+        "deep_links": links,
+    }
+    if vi_tri:
+        out["vi_tri"] = vi_tri
+    if c.get("nguon"):
+        out["nguon"] = c["nguon"]
+    return out
+
+
+def _phan_tich_dat_cho(cau: str, bang_v2) -> tuple[str, str, str]:
+    q = " ".join((cau or "").split())
+    if _KHU_NAM_RE.search(q):
+        khu = "ven_bien_nam"
+    elif _KHU_BAC_RE.search(q):
+        khu = "ven_bien_bac"
+    elif _KHU_TAY_RE.search(q):
+        khu = "phia_tay"
+    elif _KHU_TRUNG_TAM_RE.search(q):
+        khu = "trung_tam"
+    else:
+        khu = "bat_ky"
+
+    if _HANG_HOMESTAY_RE.search(q):
+        hang = "homestay"
+    elif _HANG_CAO_RE.search(q):
+        hang = "cao"
+    elif _HANG_VUA_RE.search(q):
+        hang = "vua"
+    elif _HANG_BINH_DAN_RE.search(q):
+        hang = "binh_dan"
+    else:
+        hang = "tat_ca"
+
+    gan_diem = ""
+    if bang_v2 is not None:
+        q_cf = q.casefold()
+        for d in bang_v2.diem:
+            if d["ten"].casefold() in q_cf:
+                gan_diem = d["id"]
+                break
+    return khu, gan_diem, hang
+
+
+def goi_y_dat_cho(cau: str, bang_luu_tru: dict | None, bang_v2=None) -> dict | None:
+    """Lọc 0 USD 3–5 cơ sở lưu trú thật khớp khu vực/hạng cho lượt từ chối `dat_cho` + pool lọc client-side."""
+    if not bang_luu_tru or not bang_luu_tru.get("co_so"):
+        return None
+    from llm import itinerary_lodging as ltl
+    from llm import lodging_recommendations as gylt
+
+    khu, gan_diem, hang = _phan_tich_dat_cho(cau, bang_v2)
+    chon, bo_loc, da_noi_hang = gylt._loc_co_so_chi_tiet(
+        bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=hang, toi_da=5,
+    )
+    if not chon:
+        return None
+
+    cum_mt = (
+        bang_v2.theo_id[gan_diem]["cum"]
+        if (gan_diem and bang_v2 is not None and gan_diem in bang_v2.theo_id)
+        else None
+    )
+
+    def _to_card(c: dict) -> dict:
+        cum_ref = cum_mt or c.get("cum_gan")
+        km_val = gylt._km_den(c, cum_ref)
+        cum_entry = bang_v2.cum.get(cum_ref) if (bang_v2 is not None and cum_ref) else cum_ref
+        ten_cum = cum_entry.get("ten") if isinstance(cum_entry, dict) else (cum_entry or cum_ref)
+        vi_tri = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
+        return tao_the_co_so(c, vi_tri=vi_tri)
+
+    co_so_cards = [_to_card(c) for c in chon]
+    seen = {(c["ten"], c.get("dia_chi", "")) for c in chon}
+    ung_vien = list(co_so_cards)
+    for tier in ("cao", "vua", "homestay", "binh_dan"):
+        extra, _, _ = gylt._loc_co_so_chi_tiet(
+            bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=tier, toi_da=5,
+        )
+        for c in extra:
+            key = (c["ten"], c.get("dia_chi", ""))
+            if key not in seen:
+                seen.add(key)
+                ung_vien.append(_to_card(c))
+
+    return {
+        "khu": khu,
+        "bo_loc": bo_loc,
+        "da_noi_hang": da_noi_hang,
+        "co_so": co_so_cards,
+        "ung_vien": ung_vien,
+        "bo_loc_nhom": [dict(x) for x in BO_LOC_NHOM_DAT_CHO],
+        "nhan": ltl.NHAN,
+    }

@@ -17,7 +17,12 @@ MAX_TEN_XEP_LAI = 6
 CAU_TU_XEP = "bạn tự xếp giúp mình"
 CHUA_HO_TRO = "chua_ho_tro"
 HOI_THEM = "hoi_them"
+NGOAI_HUE = "ngoai_hue"
 VIEC_KHAC = "viec_khac"
+
+CAU_NGOAI_HUE = (
+    "Mình chỉ lập và sửa lịch tham quan tại Huế — chưa hỗ trợ thêm hoặc xếp điểm ngoài Huế vào lịch trình."
+)
 
 CAU_HOI_THEM = (
     "Chưa làm: phần câu hỏi trong tin này mình chưa trả lời — lượt này mình chỉ sửa lịch. "
@@ -163,7 +168,7 @@ class HanhDong(BaseModel):
     so_thich: list[SoThich] | None = Field(default=None, max_length=2)
     tre_em: int | None = Field(default=None, ge=0, le=6)
     lon_tuoi: bool | None = None
-    ngan_sach: Literal["binh_dan", "vua", "cao"] | None = None
+    ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None
 
 
 class HanhDongCHT(HanhDong):
@@ -269,6 +274,8 @@ def ten_cua_diem(bang: v2.BangV2, id_: str) -> str:
 
 def ten_muc_o(ngan_sach: str) -> str:
     """Return display label for a lodging budget tier."""
+    if ngan_sach == "homestay":
+        return "Homestay"
     return v2.ltl.TEN_MUC[v2.ltl.MUC_NGAN_SACH[ngan_sach]]
 
 

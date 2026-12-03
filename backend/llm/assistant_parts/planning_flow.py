@@ -237,6 +237,7 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
             so_thich_hien=flags.so_thich_hien,
             co_lich_cu=co_lich_cu,
             rev_lich_cu=trace.rev_lich_cu,
+            query=(trace.nhap_lap_lich_truoc.get("cau_goc") or (trace.history[-1][0] if trace.history else "")),
         )
         if payload is not None:
             trace.lap_lich_nhap = payload
@@ -254,7 +255,11 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
         trace.routing_ms = elapsed_ms(started)
         record_llm_calls(trace, call_log.calls, "lap_lich_tu_do", chi_tiet=getattr(call_log, "chi_tiet", None))
     payload = chuan_hoa_nhap(
-        out, so_thich_hien=flags.so_thich_hien, co_lich_cu=co_lich_cu, rev_lich_cu=trace.rev_lich_cu
+        out,
+        so_thich_hien=flags.so_thich_hien,
+        co_lich_cu=co_lich_cu,
+        rev_lich_cu=trace.rev_lich_cu,
+        query=query,
     )
     if payload is None:
         return False

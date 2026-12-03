@@ -14,7 +14,7 @@ import re
 import unicodedata
 from collections import Counter
 from pathlib import Path
-from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode, urlparse, urlunparse
+from urllib.parse import quote, quote_plus, unquote, urlencode, urlparse
 
 from llm.itinerary_v1 import MAP_BASE
 
@@ -39,8 +39,9 @@ MUC_NGAN_SACH = {"cao": 0, "vua": 1, "binh_dan": 2}
 # Khu ven biển gộp hai phía cách nhau ~40 km (Thuận An / Tam Giang ↔ Lăng Cô) ⇒ chỉ gợi ý cùng `phia_bien`.
 CUM_DI_TRONG_NGAY = {"nam_xa"}
 PHIA_CUM = {"dong_bien": "bac", "nam_xa": "nam"}
-LINK_TIM = "https://www.booking.com/searchresults.html?ss="  # link tìm (không đặt chỗ), chỉ mở khi người dùng bấm
-ALLOWED_OTA_HOSTS = frozenset({"www.booking.com", "www.agoda.com", "www.traveloka.com"})
+LINK_TIM = "https://www.google.com/search?q="  # link tìm giá & đặt phòng (Google Search), chỉ mở khi người dùng bấm
+ALLOWED_OTA_HOSTS = frozenset({"www.booking.com", "www.google.com"})
+_KHACH_SAN_PREFIX = re.compile(r"^khách\s+sạn\s+", re.IGNORECASE)
 _CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
 ANH_GOC = "/anh/khach_san/"  # ảnh tự host; bảng ghi đường khác gốc này ⇒ không khởi động
 NHAN = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -55,14 +56,19 @@ def sach_chuoi_tham_so(chuoi: str | None) -> str:
 
 
 def kiem_tra_ota_url(url: str | None) -> str | None:
-    """Xác thực URL OTA: phải là `https`, host thuộc `ALLOWED_OTA_HOSTS`, không chứa ký tự điều khiển hay `..`."""
+    """Xác thực URL đặt phòng/bản đồ: `https`, host thuộc `ALLOWED_OTA_HOSTS`, path hợp lệ, không `..`/control chars."""
     if not isinstance(url, str):
         return None
     raw = url.strip()
     if not raw or _CTRL_CHARS.search(raw) or raw.lower().startswith("javascript:"):
         return None
     parsed = urlparse(raw)
-    if parsed.scheme != "https" or parsed.netloc.lower() not in ALLOWED_OTA_HOSTS:
+    host = parsed.netloc.lower()
+    if parsed.scheme != "https" or host not in ALLOWED_OTA_HOSTS:
+        return None
+    if host == "www.booking.com" and parsed.path != "/searchresults.html":
+        return None
+    if host == "www.google.com" and parsed.path not in ("/search", "/maps/search/"):
         return None
     raw_decoded = unquote(raw)
     if ".." in raw or ".." in raw_decoded or "%2e%2e" in raw.lower():
@@ -73,8 +79,16 @@ def kiem_tra_ota_url(url: str | None) -> str | None:
 link_phong_hop_le = kiem_tra_ota_url
 
 
+def _clean_booking_name(ten: str) -> str:
+    """Bỏ tiền tố tiếng Việt `'Khách sạn '` trước khi ghép `ss` cho Booking.com."""
+    ten_sach = sach_chuoi_tham_so(ten)
+    cleaned = _KHACH_SAN_PREFIX.sub("", ten_sach).strip()
+    return cleaned or ten_sach or "Huế"
+
+
 def _booking_url(ten: str, checkin: str | None, checkout: str | None, adults: int, children: int, rooms: int) -> str:
-    params: dict[str, str | int] = {"ss": f"{ten}, Huế", "lang": "vi"}
+    ten_booking = _clean_booking_name(ten)
+    params: dict[str, str | int] = {"ss": f"{ten_booking}, Huế", "lang": "vi"}
     if checkin and checkout:
         params["checkin"] = checkin
         params["checkout"] = checkout
@@ -82,67 +96,63 @@ def _booking_url(ten: str, checkin: str | None, checkout: str | None, adults: in
     params["group_children"] = children
     params["no_rooms"] = rooms
     url = f"https://www.booking.com/searchresults.html?{urlencode(params, quote_via=quote_plus)}"
+    fallback_q = urlencode({"ss": f"{ten_booking}, Huế"}, quote_via=quote_plus)
+    fallback = f"https://www.booking.com/searchresults.html?{fallback_q}"
+    return kiem_tra_ota_url(url) or fallback
+
+
+def _google_search_url(
+    ten: str,
+    dia_chi: str | None,
+    checkin: str | None,
+    checkout: str | None,
+    adults: int | None,
+    children: int,
+) -> str:
+    parts = [ten]
+    dc = sach_chuoi_tham_so(dia_chi)
+    if dc:
+        parts.append(dc)
+    if "huế" not in f"{ten} {dc}".casefold():
+        parts.append("Huế")
+    if checkin and checkout:
+        parts.append(f"nhận phòng {checkin} trả phòng {checkout}")
+    if adults is not None:
+        guest_txt = f"{adults} người lớn"
+        if children > 0:
+            guest_txt += f" {children} trẻ em"
+        parts.append(guest_txt)
+    query_text = " ".join(parts)
+    url = f"https://www.google.com/search?{urlencode({'q': query_text}, quote_via=quote_plus)}"
     return kiem_tra_ota_url(url) or (LINK_TIM + quote(f"{ten}, Huế"))
 
 
-def _agoda_url(
-    ten: str,
-    checkin: str | None,
-    checkout: str | None,
-    so_ngay: int,
-    adults: int,
-    children: int,
-    rooms: int,
-    anh_trang: str | None = None,
-) -> str:
-    params: list[tuple[str, str | int]] = []
-    co_ngay = bool(checkin and checkout)
-    base_hop_le = kiem_tra_ota_url(anh_trang)
-    if base_hop_le and urlparse(base_hop_le).netloc.lower() == "www.agoda.com":
-        p = urlparse(base_hop_le)
-        params.extend(parse_qsl(p.query, keep_blank_values=True))
-        if co_ngay:
-            params.extend([("checkIn", checkin), ("los", max(1, so_ngay))])
-        params.extend([("adults", adults), ("children", children), ("rooms", rooms)])
-        url = urlunparse((p.scheme, p.netloc, p.path, p.params, urlencode(params, quote_via=quote_plus), ""))
-    else:
-        params.append(("textToSearch", f"{ten} Huế"))
-        if co_ngay:
-            params.extend([("checkIn", checkin), ("los", max(1, so_ngay))])
-        params.extend([("adults", adults), ("children", children), ("rooms", rooms)])
-        url = f"https://www.agoda.com/search?{urlencode(params, quote_via=quote_plus)}"
-    fallback = urlencode({"textToSearch": f"{ten} Huế"}, quote_via=quote_plus)
-    return kiem_tra_ota_url(url) or f"https://www.agoda.com/search?{fallback}"
-
-
-def _traveloka_url(ten: str, checkin: str | None, checkout: str | None, adults: int, children: int, rooms: int) -> str:
-    params: dict[str, str | int] = {"q": f"{ten} Huế"}
-    if checkin and checkout:
-        params["checkin"] = checkin
-        params["checkout"] = checkout
-    params["adults"] = adults
-    params["children"] = children
-    params["rooms"] = rooms
-    url = f"https://www.traveloka.com/vi-vn/hotel/search?{urlencode(params, quote_via=quote_plus)}"
-    fallback = urlencode({"q": f"{ten} Huế"}, quote_via=quote_plus)
-    return kiem_tra_ota_url(url) or f"https://www.traveloka.com/vi-vn/hotel/search?{fallback}"
+def _google_maps_url(ten: str, dia_chi: str | None) -> str:
+    dc = sach_chuoi_tham_so(dia_chi)
+    raw = ", ".join(x for x in (ten, dc, "Huế") if x)
+    url = MAP_BASE + quote(raw)
+    return kiem_tra_ota_url(url) or (MAP_BASE + quote(f"{ten}, Huế"))
 
 
 def tao_deep_links_co_so(
     ten: str,
     *,
+    dia_chi: str | None = None,
     ngay_di: str | None = None,
     so_ngay: int = 2,
-    nguoi_lon: int = 2,
+    nguoi_lon: int | None = None,
     tre_em: int = 0,
     anh_trang: str | None = None,
 ) -> dict[str, str]:
-    """Sinh bộ 3 Deep Link OTA (`booking`, `agoda`, `traveloka`) xác định (`0 USD`), kiểm allowlist host."""
+    """Sinh đúng 3 link lưu trú (`tim_gia`, `booking`, `ban_do`) xác định (`0 USD`), kiểm allowlist host."""
+    del anh_trang  # không còn dùng URL ngoài từ bảng thô
     ten_sach = sach_chuoi_tham_so(ten) or "Huế"
+    dc_sach = sach_chuoi_tham_so(dia_chi)
     so_dem = max(1, int(so_ngay or 2) - 1) if int(so_ngay or 2) >= 2 else 1
-    adults = max(1, int(nguoi_lon or 2))
+    adults_opt = max(1, int(nguoi_lon)) if nguoi_lon is not None else None
+    adults_booking = adults_opt if adults_opt is not None else 2
     children = max(0, int(tre_em or 0))
-    rooms = max(1, math.ceil(adults / 2))
+    rooms = max(1, math.ceil(adults_booking / 2))
     checkin = checkout = None
     if ngay_di:
         try:
@@ -152,22 +162,30 @@ def tao_deep_links_co_so(
         except ValueError:
             checkin = checkout = None
     return {
-        "booking": _booking_url(ten_sach, checkin, checkout, adults, children, rooms),
-        "agoda": _agoda_url(ten_sach, checkin, checkout, so_dem, adults, children, rooms, anh_trang=anh_trang),
-        "traveloka": _traveloka_url(ten_sach, checkin, checkout, adults, children, rooms),
+        "tim_gia": _google_search_url(ten_sach, dc_sach, checkin, checkout, adults_opt, children),
+        "booking": _booking_url(ten_sach, checkin, checkout, adults_booking, children, rooms),
+        "ban_do": _google_maps_url(ten_sach, dc_sach),
     }
 
 
-def tao_deep_links(ten: str, tham_so: dict | None = None, *, anh_trang: str | None = None) -> dict[str, str]:
-    """Wrapper tương thích hợp đồng nhận `(ten, tham_so)` và trả dict 3 sàn OTA."""
+def tao_deep_links(
+    ten: str,
+    tham_so: dict | None = None,
+    *,
+    dia_chi: str | None = None,
+    anh_trang: str | None = None,
+) -> dict[str, str]:
+    """Wrapper tương thích hợp đồng nhận `(ten, tham_so)` và trả dict 3 nút lưu trú."""
+    del anh_trang
     ts = tham_so or {}
+    nguoi_lon = ts.get("nguoi_lon")
     return tao_deep_links_co_so(
         ten,
+        dia_chi=dia_chi or ts.get("dia_chi"),
         ngay_di=ts.get("ngay_di"),
         so_ngay=int(ts.get("so_ngay") or 2),
-        nguoi_lon=int(ts.get("nguoi_lon") or 2),
+        nguoi_lon=int(nguoi_lon) if nguoi_lon is not None else None,
         tre_em=int(ts.get("tre_em") or 0),
-        anh_trang=anh_trang,
     )
 
 
@@ -234,38 +252,28 @@ def gan_xuat_nang_cao_o_dau(
     *,
     bang_luu_tru: dict | None = None,
 ) -> dict | None:
-    """Bổ sung `deep_links` (3 sàn OTA) và `mau_hoi_phong` cho từng cơ sở trong `o_dau` khi cờ bật."""
+    """Bổ sung `deep_links` (3 nút: Tìm giá, Booking, Bản đồ) cho từng cơ sở trong `o_dau`."""
+    del bang_luu_tru
     if not isinstance(o, dict):
         return o
     ts = tham_so or {}
-    anh_trang_theo_ten = {
-        c["ten"]: c.get("anh_trang")
-        for c in (bang_luu_tru or {}).get("co_so", [])
-        if c.get("ten")
-    }
     ngay_di = ts.get("ngay_di")
     so_ngay = int(ts.get("so_ngay") or 2)
-    nguoi_lon = int(ts.get("nguoi_lon") or 2)
+    nguoi_lon = int(ts["nguoi_lon"]) if ts.get("nguoi_lon") is not None else None
     tre_em = int(ts.get("tre_em") or 0)
-    lon_tuoi = bool(ts.get("lon_tuoi", False))
     for c in o.get("co_so") or []:
-        c["deep_links"] = tao_deep_links_co_so(
-            c["ten"],
-            ngay_di=ngay_di,
-            so_ngay=so_ngay,
-            nguoi_lon=nguoi_lon,
-            tre_em=tre_em,
-            anh_trang=anh_trang_theo_ten.get(c["ten"]),
-        )
-        c["mau_hoi_phong"] = tao_mau_hoi_phong(
+        links = tao_deep_links_co_so(
             c["ten"],
             dia_chi=c.get("dia_chi"),
             ngay_di=ngay_di,
             so_ngay=so_ngay,
             nguoi_lon=nguoi_lon,
             tre_em=tre_em,
-            lon_tuoi=lon_tuoi,
         )
+        c["deep_links"] = links
+        c["link"] = links["tim_gia"]
+        c["map_url"] = links["ban_do"]
+        c.pop("mau_hoi_phong", None)
     return o
 
 
@@ -340,8 +348,8 @@ def _chon(bang_luu_tru: dict, khu: str, cum_dau: str | None, so_muc: tuple[int, 
             "ten": c["ten"],
             "xep_hang": c["xep_hang"],
             "dia_chi": c.get("dia_chi"),
-            "link": LINK_TIM + quote(f"{c['ten']}, Huế"),
-            "map_url": MAP_BASE + quote(", ".join(x for x in (c["ten"], c.get("dia_chi"), "Huế") if x)),
+            "link": (links := tao_deep_links_co_so(c["ten"], dia_chi=c.get("dia_chi")))["tim_gia"],
+            "map_url": links["ban_do"],
             "anh": c.get("anh"),
             "nguon": c["nguon"],
         }
@@ -416,17 +424,17 @@ HANG = list(MUC_HANG)
 
 
 def _item_cho_o(c: dict, *, xuat_nang_cao: bool = False) -> dict:
+    links = tao_deep_links_co_so(c["ten"], dia_chi=c.get("dia_chi"))
     item = {
         "ten": c["ten"],
         "xep_hang": c["xep_hang"],
         "dia_chi": c.get("dia_chi"),
         "anh": c.get("anh"),
-        "map_url": MAP_BASE + quote(", ".join(x for x in (c["ten"], c.get("dia_chi"), "Huế") if x)),
-        "link": LINK_TIM + quote(f"{c['ten']}, Huế"),
+        "map_url": links["ban_do"],
+        "link": links["tim_gia"],
     }
     if xuat_nang_cao:
-        item["deep_links"] = tao_deep_links_co_so(c["ten"], anh_trang=c.get("anh_trang"))
-        item["mau_hoi_phong"] = tao_mau_hoi_phong(c["ten"], dia_chi=c.get("dia_chi"))
+        item["deep_links"] = links
     return item
 
 

@@ -1,7 +1,9 @@
 """Lượt biểu mẫu 'Lên kế hoạch' bản 2 (cờ `len_ke_hoach_v2`) — điều phối xếp lịch, dự báo, sửa lịch, stream câu."""
 import asyncio
 import contextlib
+import copy
 import datetime as dt
+import re
 import secrets
 import time
 from collections import Counter
@@ -28,6 +30,7 @@ from llm.assistant_parts.trace import (
     resolve_today,
 )
 from llm.citations import CITATION_PATTERN
+from llm.freeform_planning import co_dia_danh_ngoai_hue, goi_y_tinh_chinh
 from llm.generator_openai_full_corpus import CallLog
 from llm.schedule_edit.models import ngay_toi, vi_tri
 from llm.schedule_edit.parser import chon_goi_y_them
@@ -36,6 +39,11 @@ from llm.schedule_edit.parser import chon_goi_y_them
 MAX_DOAN = (lt2.TOI_DA_BUOI + 1) * 2 * lt2.SO_NGAY_TOI_DA + lt2.SO_NGAY_TOI_DA
 TIM_MO_TA = "tổng quan kiến trúc cảnh quan"
 LOI_MODEL = (GenerationError, TimeoutError, AgentsException, OpenAIError)
+_NOI_MACH_SUA = re.compile(
+    r"^(?:vậy|thế|thì|ok|ừ|uh|được|rồi|vâng|dạ)?[\s,]*(?:đổi|thay|bỏ|xếp|sửa|làm|chốt)"
+    r"[\s,]*(?:đi|nhé|nha|luôn|vậy|thế|thôi|ạ)?[.!]*$",
+    re.I,
+)
 
 
 async def du_bao_lich(
@@ -151,6 +159,7 @@ async def chuan_bi(
     lich_rev = trace.rev_lich_cu if (sua_khong_doi and trace.rev_lich_cu) else secrets.token_hex(6)
     lich["lich_id"] = lich_id
     lich["lich_rev"] = lich_rev
+    lich["tinh_chinh"] = goi_y_tinh_chinh(khung["tham_so"])
     gan_o_an(lich, bang, khung, flags)
     giu_cau: dict[str, str] = {}
     if sua:
@@ -189,7 +198,7 @@ def gan_o_an(lich: dict, bang, khung: dict, flags: AssistantFlags) -> None:
         muc = khung["tham_so"].get("ngan_sach")
         if muc:
             lich["o_dau"] = lt2.o_dau_khung(flags.luu_tru_bang, bang, khung, muc)
-            if getattr(flags, "xuat_nang_cao", False) and lich["o_dau"] is not None:
+            if getattr(flags, "xuat_nang_cao", False) and lich["o_dau"] is not None and muc != "homestay":
                 ngay_di = (lich.get("tham_so") or {}).get("ngay_di") or ((khung.get("ngay_thang") or [None])[0])
                 ltl.gan_xuat_nang_cao_o_dau(
                     lich["o_dau"],
@@ -382,8 +391,10 @@ async def _parse_edit_actions(
     call_log = CallLog()
     try:
         goi_y = tuple(trace.goi_y_sua or ()) if flags.sua_lich_them_khong_the else ()
+        hist = tuple(trace.history[-2:]) if trace.history else ()
+        tin_nhan_kw = {**({"goi_y": goi_y} if goi_y else {}), **({"history": hist} if hist else {})}
         ra = await generator.hieu_sua(
-            sl.tin_nhan_hieu(bang, luu, query, **({"goi_y": goi_y} if goi_y else {})),
+            sl.tin_nhan_hieu(bang, luu, query, **tin_nhan_kw),
             call_log,
             **({"chua_ho_tro": True} if flags.sua_lich_chua_ho_tro else {}),
             **({"buoi_toi": True} if flags.sua_lich_buoi_toi else {}),
@@ -393,11 +404,19 @@ async def _parse_edit_actions(
         hoi_them = any(h.loai == sl.HOI_THEM for h in ra)
         ra = [h for h in ra if h.loai != sl.HOI_THEM]
         hanh_dong, bi_chan = sl.loc_hanh_dong([h for h in ra if h.loai != sl.CHUA_HO_TRO], query, luu, bang)
+        trong = {*vi_tri(luu["khung"]), *ngay_toi(luu["khung"])}
         hanh_dong, khong_neo = (
             (hanh_dong, [])
             if goi_y
-            else sl.loc_bo_thay(bang, hanh_dong, query, {*vi_tri(luu["khung"]), *ngay_toi(luu["khung"])})
+            else sl.loc_bo_thay(bang, hanh_dong, query, trong)
         )
+        if khong_neo and hist and _NOI_MACH_SUA.fullmatch((query or "").strip()):
+            ctx_cau = " ".join(f"{u or ''} {a or ''}" for u, a in hist)
+            _, khong_neo_ctx = sl.loc_bo_thay(bang, khong_neo, ctx_cau, trong)
+            rescued = [h for h in khong_neo if h not in khong_neo_ctx]
+            if rescued:
+                hanh_dong = hanh_dong + rescued
+                khong_neo = khong_neo_ctx
         cht = len(ra) - len([h for h in ra if h.loai != sl.CHUA_HO_TRO])
     except GenerationError:
         ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = [], [], 0, 0, False, []
@@ -432,6 +451,13 @@ def _apply_edit_fallback_outcomes(
         kq["chua_lam"].append(sl.CHUA_HO_TRO)
     elif bi_chan:
         kq["chua_lam"].append("doi_so_ngay")
+    if co_dia_danh_ngoai_hue(query) and not kq["da_ap"] and all(f == "so_ngay" for f, _, _ in kq["doi_truong"]):
+        kq["doi_truong"] = []
+        kq["xep_lai"] = None
+        kq["khung"] = copy.deepcopy(luu["khung"])
+        kq["luu"] = copy.deepcopy(luu)
+        kq["khong_doi"] = [k for k in kq["khong_doi"] if k.get("ma_luat") != "ngoai_bang"]
+        kq["chua_lam"] = [sl.NGOAI_HUE]
     if hoi_them:
         kq["hoi_them"] = True
     return kq
@@ -478,6 +504,17 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
             **({"khong_neo": len(khong_neo)} if khong_neo else {}),
         }
         if not hanh_dong and not bi_chan and not cht:
+            if co_dia_danh_ngoai_hue(query):
+                kq = {
+                    "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
+                    "the": None, "ngay_di": None, "xep_lai": None,
+                    "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
+                }
+                thay_doi = sl.thay_doi(bang, kq)
+                trace.sua_dong = tuple(d["cau"] for d in thay_doi)
+                trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
+                trace.sua = {"n_hanh_dong": 1, "n_ap": 0, "n_khong": 0, "the": False}
+                return kq
             trace.sua = {"n_hanh_dong": 0}
             return None
         ngay_moi = None

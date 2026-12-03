@@ -70,7 +70,7 @@ class TruongInput(BaseModel):
     tre_em: Annotated[int, Field(strict=True, ge=0, le=6)] | None = None
     lon_tuoi: Annotated[bool, Field(strict=True)] | None = None
     ngay_di: Annotated[dt.date, BeforeValidator(_ngay_iso)] | None = None
-    ngan_sach: Literal["binh_dan", "vua", "cao"] | None = None  # chỗ ở theo hạng sao (plan khách sạn bản 2 §2)
+    ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None  # chỗ ở theo hạng sao / homestay
 
     @model_validator(mode="after")
     def _khong_mau_thuan(self):

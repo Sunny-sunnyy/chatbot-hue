@@ -220,9 +220,9 @@ def test_missing_days_emits_thieu_ngay_and_never_commits_or_fabricates_days():
     assert nhap["rev_lich_cu"] is None
     assert [c["so_ngay"] for c in nhap["lua_chon_ngay"]] == ["1", "2", "3", "4", "5"]
     assert "so_ngay" not in nhap["truong"]  # KHÔNG tự bịa số ngày
-    assert nhap["truong"]["nguoi_lon"] == 2
+    assert "nguoi_lon" not in nhap["truong"]  # KHÔNG tự điền ngầm khi chưa nêu
     assert nhap["truong"]["tre_em"] == 1
-    assert nhap["truong"]["kieu_di"] == "nhe_nhang"
+    assert "kieu_di" not in nhap["truong"]  # KHÔNG tự điền ngầm nhịp đi
     assert nhap["truong"]["so_thich"] == ["am_thuc", "di_tich"]
     assert "ngay_di" not in nhap["truong"]  # ngày quá khứ bị loại
     assert app.state.conversations.get_itinerary(cid) is None  # 0 commit lịch
@@ -458,7 +458,9 @@ def test_chan_trieu_chung_cap_tinh_truoc_lap_lich_nhap_va_giu_lich_thuan():
         flags,
     ))
     assert gen_thuan.trich_calls == 1
-    assert t_thuan.lap_lich_nhap is not None and t_thuan.lap_lich_nhap["trang_thai"] == "san_sang"
+    assert t_thuan.lap_lich_nhap is not None and t_thuan.lap_lich_nhap["trang_thai"] == "can_bo_sung"
+    assert "kieu_di" not in t_thuan.lap_lich_nhap["truong"]
+    assert "xep_nhanh" in t_thuan.lap_lich_nhap["bo_sung"]
 
 
 def test_p2_1_tao_lich_moi_tu_nhien_nhung_giu_ranh_sua_lich():
@@ -583,10 +585,12 @@ def test_4_3_doi_y_tao_lich_moi_qua_stream_giu_lich_cu_va_bo_qua_sua_cuc_bo():
         )
         assert r_new.status_code == 200
         nhap = dict(_parse_sse(r_new.text))["lap_lich_nhap"]
-        assert nhap["trang_thai"] == "san_sang"
+        assert nhap["trang_thai"] == "can_bo_sung"
         assert nhap["co_lich_cu"] is True
         assert nhap["rev_lich_cu"] == rev_cu
         assert nhap["truong"]["so_ngay"] == "3"
+        assert "kieu_di" not in nhap["truong"]
+        assert nhap["bo_sung"]["xep_nhanh"]["truong_mac_dinh"]["kieu_di"] == "can_bang"
         assert len(trich_calls) == 1
         assert len(hieu_sua_calls) == 0
         assert app.state.conversations.get_itinerary_rev(cid) == rev_cu
@@ -607,3 +611,186 @@ def test_4_3_instructions_tach_ro_doi_y_tao_lich_moi():
     assert "đổi ý" in LAP_LICH_TU_DO_INSTRUCTIONS
     assert "mới hoàn toàn thay cho lịch cũ" in LAP_LICH_TU_DO_INSTRUCTIONS
     assert "chỉnh sửa cục bộ một phần lịch trình hiện tại" in LAP_LICH_TU_DO_INSTRUCTIONS
+
+
+def test_cluster4_tier1b_tier2_and_homestay_lodging():
+    from llm.freeform_planning import chuan_hoa_nhap, goi_y_tinh_chinh
+    from llm.itinerary_v2 import planner as p2, nap_bang_v2
+    from llm import itinerary_lodging as ltl
+
+    # Tầng 1b: có số ngày + đoàn đặc thù chưa đủ chi tiết -> can_bo_sung (không điền ngầm nguoi_lon=2 / can_bang)
+    out = LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, kieu_di=None, ngan_sach=None)
+    nhap = chuan_hoa_nhap(out, query="Lập lịch Huế 3 ngày cùng bố mẹ")
+    assert nhap is not None and nhap["trang_thai"] == "can_bo_sung"
+    assert "nguoi_lon" not in nhap["truong"] and "kieu_di" not in nhap["truong"]
+    bs = nhap["bo_sung"]
+    assert any(o["gia_tri"] == "homestay" for o in bs["goi_y_nhanh"]["ngan_sach"])
+    assert bs["xep_nhanh"]["nhan"] == "Xếp nhanh ngay"
+    assert bs["xep_nhanh"]["truong_mac_dinh"]["nguoi_lon"] == 2
+
+    # Tầng 2: đủ cốt lõi -> san_sang kèm 3-4 chip tinh_chinh 0 USD
+    out_ok = LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=2, kieu_di="can_bang")
+    nhap_ok = chuan_hoa_nhap(out_ok, query="Lập lịch đi Huế 2 ngày")
+    assert nhap_ok is not None and nhap_ok["trang_thai"] == "san_sang"
+    assert 3 <= len(nhap_ok["tinh_chinh"]) <= 4
+    assert all("truong_sua" in c and "nhan" in c for c in nhap_ok["tinh_chinh"])
+    assert len(goi_y_tinh_chinh({"kieu_di": "nhe_nhang", "ngan_sach": "homestay", "lon_tuoi": True})) >= 2
+
+    # Homestay trong o_dau_khung -> 3 nút sạch, không tiền tố "Khách sạn " trên Booking
+    from test_portal_routes import flags_from
+    fl_lt = flags_from(len_ke_hoach_v2=True, luu_tru_lich=True)
+    bang = fl_lt.bang_lich_v2
+    khung = p2.xep_v2(bang, p2.ThamSoV2(so_ngay=2, ngan_sach="homestay"))
+    o_dau = p2.o_dau_khung(fl_lt.luu_tru_bang, bang, khung, "homestay")
+    assert o_dau is not None and len(o_dau["co_so"]) >= 1
+    assert all(c["xep_hang"] == ltl.HANG_HOMESTAY for c in o_dau["co_so"])
+    assert all(set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"} for c in o_dau["co_so"])
+
+
+class _BangRetrieval:
+    def __init__(self, bang):
+        def _mk(idx: int, d: dict) -> RetrievedDocument:
+            return RetrievedDocument(
+                id=f"c{idx}",
+                score=0.9,
+                text=f"{d['ten']} mở cửa hằng ngày đón khách tham quan.",
+                metadata={"title": d["ten"], "heading_path": ("Tổng quan",), "relative_path": d["nguon"], "source": d["nguon"]},
+            )
+
+        self._docs = [_mk(i, d) for i, d in enumerate(bang.diem, start=1) if d.get("nguon")]
+        self._by_cid = {
+            d["doan_mo_ta"]: _mk(i, d)
+            for i, d in enumerate(bang.diem, start=1)
+            if d.get("doan_mo_ta") and d.get("nguon")
+        }
+
+    def search(self, query: str, **kw):
+        q = query.casefold()
+        ranked = sorted(
+            self._docs,
+            key=lambda d: (
+                0
+                if (t := d.metadata.get("title", "").casefold()) and (t == q or t in q or q in t)
+                else 1
+            ),
+        )
+        return SimpleNamespace(documents=ranked, trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+    def lay_doan(self, ids):
+        return {cid: self._by_cid[cid] for cid in ids if cid in self._by_cid}
+
+
+class _MultiContextBuilder:
+    def build(self, query, docs, today=None, instructions=None, history=(), **kw):
+        from retrieval.full_corpus_context import PackedContext, PackedSource
+
+        if not docs:
+            return PackedContext(text=kw.get("prior_context", ""), sources=(), input_tokens=20, document_ids=())
+        sources = tuple(
+            PackedSource(
+                id=idx,
+                title=d.metadata["title"],
+                heading_path=tuple(d.metadata["heading_path"]),
+                excerpts=(d.text,),
+                source=d.metadata["relative_path"],
+            )
+            for idx, d in enumerate(docs, start=1)
+        )
+        text = "\n\n".join(f"[Nguồn {s.id}]\n{d.text}" for s, d in zip(sources, docs))
+        return PackedContext(text=text, sources=sources, input_tokens=50 * len(sources), document_ids=tuple(d.id for d in docs))
+
+
+class _EmptyStream:
+    async def stream_events(self):
+        if False:
+            yield None
+
+    def cancel(self):
+        return None
+
+
+def test_contract_two_turn_thieu_ngay_to_can_bo_sung_and_tinh_chinh_after_edit():
+    import re
+    from llm import schedule_edit as sl
+    from llm.generator_openai_full_corpus import CallLog
+
+    trich_calls = []
+    muc_re = re.compile(r"^- (n\d+-\w+-\d+): .+ \(tài liệu \[(\d+)\]\)$", re.M)
+
+    class _FakeGen:
+        provider = "openai"
+        timeout = 5.0
+        drop_target = "Đại Nội Huế"
+
+        def _cau_json(self, prompt: str):
+            items = [{"id_muc": i, "cau": f"Điểm thú vị [{n}]."} for i, n in muc_re.findall(prompt)]
+            return _gen_text(json.dumps({"cau": items}, ensure_ascii=False))
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None):
+            trich_calls.append(query)
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay=None, nguoi_lon=None, kieu_di=None, ngan_sach=None)
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        async def hieu_sua(self, prompt, call_log, **kw):
+            return [sl.HanhDong(loai="bo_diem", ten=self.drop_target)]
+
+        def start_lich_v2_stream(self, prompt):
+            self._last_prompt = prompt
+            return _EmptyStream(), CallLog()
+
+        def finish_lich_v2_stream(self, result, call_log, started):
+            return self._cau_json(self._last_prompt), None
+
+        async def generate_lich_v2(self, prompt, call_log):
+            return self._cau_json(prompt), None
+
+    gen = _FakeGen()
+    fl = _flags(lap_lich_tu_do=True, sua_lich_v2=True)
+    app = _app_with_flags(fl, gen)
+    app.state.retrieval_service = _BangRetrieval(fl.bang_lich_v2)
+    app.state.context_builder = _MultiContextBuilder()
+    cid = app.state.conversations.ensure(None)
+    with TestClient(app) as client:
+        client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
+        # (F3) Lượt 1: "Lên lịch Huế cho gia đình" -> thieu_ngay kèm cau_goc + can_bo_sung_khi_co_ngay=True
+        r1 = client.post("/api/chat/stream", json={"query": "Lên lịch Huế cho gia đình"})
+        assert r1.status_code == 200
+        nhap1 = dict(_parse_sse(r1.text))["lap_lich_nhap"]
+        assert nhap1["trang_thai"] == "thieu_ngay"
+        assert nhap1["cau_goc"] == "Lên lịch Huế cho gia đình"
+        assert nhap1["can_bo_sung_khi_co_ngay"] is True
+        assert len(trich_calls) == 1
+
+        # Lượt 2: nhắn "3 ngày" (0 USD, không gọi model) -> ra can_bo_sung
+        r2 = client.post("/api/chat/stream", json={"query": "3 ngày"})
+        assert r2.status_code == 200
+        nhap2 = dict(_parse_sse(r2.text))["lap_lich_nhap"]
+        assert nhap2["trang_thai"] == "can_bo_sung"
+        assert nhap2["truong"]["so_ngay"] == "3"
+        assert len(trich_calls) == 1
+
+        # (F2) Tạo lịch -> sửa lịch -> bấm chip tinh_chinh dựng từ lich.tham_so gửi qua ChatRequest pass 200
+        r3 = client.post("/api/chat/stream", json={"query": "Xếp lịch", "bieu_mau": True, "truong": nhap2["bo_sung"]["xep_nhanh"]["truong_mac_dinh"]})
+        assert r3.status_code == 200
+        lich3 = dict(_parse_sse(r3.text))["lich_khung"]
+        gen.drop_target = next(m["ten"] for ng in lich3["ngay"] for m in ng["muc"] if m["loai"] == "tham_quan")
+        r_edit = client.post("/api/chat/stream", json={"query": f"Bỏ {gen.drop_target}"})
+        assert r_edit.status_code == 200
+        ev_edit = dict(_parse_sse(r_edit.text))
+        lich_edit = ev_edit["lich_khung"]
+        chip = lich_edit["tinh_chinh"][0]
+        ts = lich_edit["tham_so"]
+        base_truong = {
+            "so_ngay": str(ts["so_ngay"]),
+            "kieu_di": ts["kieu_di"],
+            "so_thich": ts["so_thich"][:2],
+            "nguoi_lon": ts["nguoi_lon"],
+            "tre_em": ts["tre_em"],
+            "lon_tuoi": ts["lon_tuoi"],
+            **({"ngan_sach": ts["ngan_sach"]} if ts.get("ngan_sach") else {}),
+        }
+        r_chip = client.post("/api/chat/stream", json={"query": chip["nhan"], "bieu_mau": True, "truong": {**base_truong, **chip["truong_sua"]}})
+        assert r_chip.status_code == 200
+        assert "lich_khung" in dict(_parse_sse(r_chip.text))

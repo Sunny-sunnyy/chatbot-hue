@@ -52,6 +52,7 @@ class EditChoiceInput(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True, str_strip_whitespace=True)
     old_id: str = Field(alias="cu", min_length=1, max_length=80)
     new_id: str = Field(alias="moi", min_length=1, max_length=80)
+    van_thay: bool = False
 
 
 class ChatRequest(BaseModel):

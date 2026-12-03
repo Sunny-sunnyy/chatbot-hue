@@ -73,7 +73,7 @@ def _mock_transport(
             return httpx.Response(200, content=b"<html>nchmf</html>")
         if url.startswith(tt.LU_QUET_URL):
             return httpx.Response(503 if nchmf_fail_lu else 200, content=b"<html>luquet</html>")
-        if "openstreetmap.de" in url:
+        if "arcgisonline.com" in url or "openstreetmap.de" in url:
             return httpx.Response(tile_status, headers={"content-type": "image/png"}, content=b"\x89PNG\r\n\x1a\n")
         return httpx.Response(404)
 

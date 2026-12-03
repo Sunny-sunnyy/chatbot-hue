@@ -106,6 +106,7 @@ class Conversation:
     sua_truoc: tuple = ()
     goi_y_sua: tuple = ()
     slide_cache: dict[tuple[str, str], dict] = field(default_factory=dict)
+    handbook_cache: dict[str, dict] = field(default_factory=dict)
     lich_rev: str | None = None
     nhap_lap_lich: dict | None = None
 
@@ -261,6 +262,35 @@ class ConversationStore:
             if conversation is not None and conversation.expires_at > self._clock():
                 conversation.slide_cache[(itinerary_hash, theme_id)] = deck
 
+    def get_handbook_cache(self, conversation_id: str | None, itinerary_rev: str | None) -> dict | None:
+        """Return cached structured handbook JSON for `(conversation_id, itinerary_rev)`."""
+        if not itinerary_rev:
+            return None
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if (
+                conversation is None
+                or conversation.expires_at <= self._clock()
+                or conversation.lich is None
+                or conversation.lich_rev != itinerary_rev
+            ):
+                return None
+            return conversation.handbook_cache.get(itinerary_rev)
+
+    def save_handbook_cache(self, conversation_id: str | None, itinerary_rev: str | None, payload: dict) -> None:
+        """Persist structured handbook JSON keyed by `(conversation_id, itinerary_rev)`."""
+        if not itinerary_rev:
+            return
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if (
+                conversation is not None
+                and conversation.expires_at > self._clock()
+                and conversation.lich is not None
+                and conversation.lich_rev == itinerary_rev
+            ):
+                conversation.handbook_cache = {itinerary_rev: copy.deepcopy(payload)}
+
     def get_suggested_edits(self, conversation_id: str | None) -> tuple:
         """Read-once retrieval of suggested edit lines from the previous turn."""
         with self._state_lock:
@@ -311,6 +341,7 @@ class ConversationStore:
                 return
             conversation.lich = {**conversation.lich, "an_toan": safety}
             conversation.slide_cache.clear()
+            conversation.handbook_cache.clear()
 
     def save_itinerary(
         self,
@@ -342,6 +373,7 @@ class ConversationStore:
             conversation.lich_rev = rev
             conversation.nhap_lap_lich = None
             conversation.slide_cache.clear()
+            conversation.handbook_cache.clear()
             return rev
 
     def undo_with_rev(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple, str] | None:
@@ -368,6 +400,7 @@ class ConversationStore:
             conversation.lich_rev = rev
             conversation.nhap_lap_lich = None
             conversation.slide_cache.clear()
+            conversation.handbook_cache.clear()
             return lich, dong, rev
 
     def undo(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple] | None:

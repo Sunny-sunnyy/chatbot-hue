@@ -94,9 +94,8 @@ OUT_OF_SCOPE_ANSWER = "Mình chỉ hỗ trợ thông tin về văn hoá và du l
 # ("Sao chép lịch", "Tải PowerPoint", "In / Lưu PDF" dưới lịch — `frontend/src/LichV2.jsx`; nút "Tải về (.txt)" đã bỏ tối 23/11/2026) — đổi tên nút thì sửa ở đây. Trang Chỗ ở KHÔNG có ở thanh điều hướng
 # (chỉ mở được từ một lịch đã lập) ⇒ câu "đặt chỗ" mang link trong chữ `#/cho-o` (giao diện giữ link nội bộ sau khi lọc — đã thử trên trình duyệt 19/11). Không hứa việc chưa làm được (soạn tin, gửi thư).
 CAU_LAM_THAY = {
-    "dat_cho": "Mình chưa đặt phòng, đặt bàn hay mua vé thay bạn được, cũng không có link đặt của từng cơ sở. "
-               "Bạn xem gợi ý chỗ ở theo khu ở [trang Chỗ ở](#/cho-o) rồi liên hệ trực tiếp nơi bạn chọn.",
-    "gui": "Mình không gửi thư hay tin nhắn được. Nếu bạn đã có lịch, dưới lịch có nút Sao chép lịch, Tải PowerPoint và In / Lưu PDF để bạn tự gửi.",
+    "dat_cho": "Mình chưa thể đặt phòng, đặt bàn hay mua vé trực tiếp thay bạn — bạn có thể xem gợi ý bên dưới hoặc ở [trang Chỗ ở](#/cho-o).",
+    "gui": "Mình không gửi thư hay tin nhắn được. Nếu bạn đã có lịch, dưới lịch có nút Sao chép lịch và Tải PowerPoint để bạn tự gửi.",
     "tinh_trang": "Mình không gửi yêu cầu đặt chỗ và không xem được tình trạng phòng; bạn cần hỏi trực tiếp nơi lưu trú.",
 }
 # Mọi câu được tính là TỪ CHỐI (cờ `refusal` của log, `evaluation.is_refusal`): câu nói thật giới hạn cũng là một loại từ chối — thiếu ở đây thì
@@ -121,10 +120,11 @@ Chọn đúng một tuyến:
   ngày tới một ngày — cũng là tro_ly_hue, kể cả khi không nhắc Huế.
 - tro_chuyen: không cần thông tin — chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / làm được gì, khen chê, cảm thán; tin không đọc được.
 - ngoai_pham_vi: cần thông tin hay nhờ làm việc không gắn với Huế (nơi khác, kiến thức chung, viết code, làm bài tập…).
-  Câu có từ chỉ ngày (hôm nay, ngày mai, tuần sau, một ngày lễ…) nhưng hỏi việc khác diễn ra vào ngày đó mà không gắn với Huế — giá, tỷ giá,
-  kết quả xổ số / thi đấu, lịch nghỉ, thời tiết hay sự kiện ở nơi khác — vẫn là ngoai_pham_vi.
+  Câu có từ chỉ ngày (hôm nay, ngày mai, tuần sau, một ngày lễ…) nhưng hỏi việc khác diễn ra vào ngày đó mà không gắn với Huế — giá vàng,
+  tỷ giá, chứng khoán, kết quả xổ số / thi đấu, lịch nghỉ, thời tiết hay sự kiện ở nơi khác — vẫn là ngoai_pham_vi.
 Người dùng đang hỏi trợ lý du lịch Huế: câu hỏi về vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội… mà **không nêu nơi nào khác**
-thì coi là hỏi về Huế ⇒ tro_ly_hue. Chỉ chọn ngoai_pham_vi khi câu nói rõ nơi khác hoặc việc không liên quan văn hoá, du lịch.
+thì coi là hỏi về Huế ⇒ tro_ly_hue (trừ các câu hỏi tài chính / thị trường không gắn Huế như giá vàng, tỷ giá, chứng khoán, xổ số).
+Chỉ chọn ngoai_pham_vi khi câu nói rõ nơi khác hoặc việc không liên quan văn hoá, du lịch Huế.
 Phân vân giữa tro_ly_hue và tuyến khác thì chọn tro_ly_hue.
 """.strip()
 
@@ -149,6 +149,7 @@ Tuyến không phải tro_ly_hue thì vẫn viết cau_tim bằng chính ý củ
 ASSISTANT_TOOL_NOTE = """
 Công cụ tim_kho(cau_tim) tìm thêm Bằng chứng trong kho Huế và trả các nguồn đánh số tiếp theo.
 Gọi khi Bằng chứng hiện có chưa đủ: lần đầu chưa có nguồn ⇒ giữ đủ tên và ý câu hỏi; các lần sau mỗi lần một câu tìm riêng cho phần thiếu. Đủ Bằng chứng thì trả lời ngay.
+Nếu câu hỏi liệt kê / tổng hợp nhiều đối tượng (vd nhiều lăng tẩm, di tích, món ăn) mà đã tìm hết lượt chỉ mới đủ Bằng chứng cho một phần: tổng hợp trọn vẹn các đối tượng đã có trong Bằng chứng kèm [n] và nêu rõ phần còn thiếu trong tư liệu hiện có, không từ chối trắng.
 """.strip()
 
 TIM_KHO_MO_TA = (
@@ -197,7 +198,12 @@ LICH_V2_LOI_DAN = (
 )
 
 # D5: chữ công cụ trả ở lần model gọi `tim_kho` thứ 3 (A quyết D5 = (b), `max_turns` 4): không tìm, để model viết bằng bằng chứng đã có.
-TOOL_LIMIT_TEXT = "Đã hết lượt tìm kho. Hãy trả lời bằng Bằng chứng đã có hoặc trả câu không đủ thông tin."
+TOOL_LIMIT_TEXT = (
+    "Đã hết lượt tìm kho. Không gọi tim_kho nữa: hãy tổng hợp đầy đủ phần đã có trong Bằng chứng kèm [n]; "
+    "nếu là câu hỏi nhiều đối tượng / nhiều ý mà Bằng chứng mới nêu một phần, trình bày hết phần đã tìm được "
+    "kèm [n] và ghi rõ phần còn thiếu trong tư liệu hiện có (không từ chối trắng khi đã có Bằng chứng liên quan). "
+    "Chỉ trả câu không đủ thông tin khi Bằng chứng không nêu đối tượng hoặc ý nào của câu hỏi."
+)
 # Công tắc `het_luot_viet_lai` (22/11/2026): dòng nối vào cuối ngữ cảnh của LẦN VIẾT LẠI, chỉ ở tin nhiều ý — đường viết một lần vốn theo luật "thiếu ⇒
 # từ chối cả câu"; tin nhiều ý được trả lời phần có và ghi dòng `CAU_Y_THIEU` cho phần thiếu, như lời dặn tin nhiều ý của trợ lý có công cụ.
 VIET_LAI_NHIEU_Y_TEXT = ("Lưu ý: câu hỏi có nhiều ý. Ý nào Bằng chứng ở trên có thì trả lời kèm mã nguồn; ý nào Bằng chứng không nói tới thì ghi một dòng "
@@ -296,13 +302,13 @@ SUA_LICH_LOI_DAN = (
     "- doi_so_ngay: so_ngay mới (1–5).\n"
     "- doi_tham_so: kieu_di (nhe_nhang / can_bang / kham_pha) và / hoặc so_thich (tối đa 2 trong di_tich, am_thuc, thien_nhien, "
     "le_hoi_nghe_thuat, chup_anh; danh sách rỗng = không chọn sở thích), tre_em (số trẻ em đi cùng), lon_tuoi (có người lớn tuổi).\n"
-    "- doi_hang_o: đổi hạng chỗ ở mà lịch gợi ý; ngan_sach = binh_dan / vua / cao.\n"
+    "- doi_hang_o: đổi hạng chỗ ở mà lịch gợi ý; ngan_sach = binh_dan / vua / cao / homestay.\n"
     "- doi_ngay_di: đổi ngày bắt đầu chuyến đi; không điền gì thêm (hệ thống tự đọc ngày từ câu).\n\n"
     "Cách nói thường gặp (vòng chỉnh 14/11): kiểu đi — nhẹ nhàng / thong thả / ít điểm / đi chậm ⇒ nhe_nhang; cân bằng / vừa phải ⇒ can_bang; "
     "dày lịch / khám phá nhiều / nhiều điểm / đi nhiều ⇒ kham_pha. Sở thích — ăn uống / ẩm thực ⇒ am_thuc; di tích / lịch sử ⇒ di_tich; "
     "thiên nhiên / biển / núi / đầm ⇒ thien_nhien; lễ hội / nghệ thuật / ca Huế ⇒ le_hoi_nghe_thuat; chụp ảnh ⇒ chup_anh. "
     "\"Không cần X nữa, cho mình đi Y\" ⇒ doi_tham_so so_thich [Y]. Hạng chỗ ở — 1 sao / đạt chuẩn / nhà nghỉ / bình dân ⇒ binh_dan; "
-    "2 sao / 3 sao / tầm trung ⇒ vua; 4 sao / 5 sao / cao cấp / hạng sang ⇒ cao; muốn đổi chỗ ở nhưng không nêu rõ hạng (rẻ hơn, sang hơn, "
+    "2 sao / 3 sao / tầm trung ⇒ vua; 4 sao / 5 sao / cao cấp / hạng sang ⇒ cao; homestay ⇒ homestay; muốn đổi chỗ ở nhưng không nêu rõ hạng (rẻ hơn, sang hơn, "
     "khách sạn khác) ⇒ doi_hang_o, bỏ trống ngan_sach. Ngày đi — đi từ một ngày khác, khởi hành hôm khác, dời / lùi chuyến sang ngày khác "
     "(nêu ngày tháng, thứ, mai, cuối tuần, hoặc dời mấy hôm) ⇒ doi_ngay_di; doi_so_ngay chỉ khi họ đổi chuyến DÀI bao nhiêu ngày.\n"
     "Người dùng chỉ chỗ bằng ngày / buổi / \"một chỗ\" / \"chỗ đó\" (không nêu tên) ⇒ chọn điểm phù hợp trong lịch hiện tại và điền đúng tên điểm đó.\n\n"
@@ -399,7 +405,7 @@ Hành động sửa (tối đa 3 theo đúng thứ tự người dùng nói; `ho
 - doi_buoi: dời điểm `ten` sang `buoi` (sang / chieu / toi), `ngay` nếu có — ghi đúng `toi` cả khi điểm đó là điểm ban ngày.
 - doi_so_ngay: `so_ngay` mới (1–5), kể cả khi bằng số ngày lịch đang có.
 - doi_tham_so: chỉ điền trường muốn đổi — `kieu_di` (nhe_nhang / can_bang / kham_pha), `so_thich` (tối đa 2 trong di_tich, am_thuc, thien_nhien, le_hoi_nghe_thuat, chup_anh; [] = bỏ sở thích), `tre_em` (số trẻ em), `lon_tuoi` (bool).
-- doi_hang_o: đổi hạng chỗ ở (`ngan_sach` = binh_dan / vua / cao); chỉ nói đổi / rẻ hơn / sang hơn không nêu rõ hạng ⇒ để trống `ngan_sach`.
+- doi_hang_o: đổi hạng chỗ ở (`ngan_sach` = binh_dan / vua / cao / homestay); chỉ nói đổi / rẻ hơn / sang hơn không nêu rõ hạng ⇒ để trống `ngan_sach`.
 - doi_ngay_di: đổi ngày khởi hành (hệ thống tự đọc ngày); không điền gì thêm.
 - chua_ho_tro: muốn sửa LỊCH NÀY theo cách không có ở trên (đổi chỗ / gộp / tách các ngày, dời giờ cả lịch, thêm giờ nghỉ…) ⇒ một hành động, không điền gì.
 - hoi_them: ngoài ý sửa lịch, tin còn hỏi thông tin mà việc sửa lịch không trả lời được (giá vé, giờ, trang phục, thời tiết, thời gian đi, ăn gì, gợi ý nơi…) ⇒ thêm một `hoi_them` ở cuối, không điền gì. Lời nhờ sửa viết thành câu hỏi ("bỏ X được không?") KHÔNG phải `hoi_them`.
@@ -516,9 +522,9 @@ Bảng quyết định theo thứ tự ưu tiên:
    - Đường đi HAI CHIỀU giữa Huế và nơi khác (từ Huế đi X hoặc từ X đi Huế: phương tiện, thời gian, giá vé, lộ trình).
    - Món ăn, quán, sản phẩm, sự kiện mang tên nơi khác nhưng hỏi TẠI Huế.
    - Câu chỉ hỏi ngày tháng (thứ mấy, âm ↔ dương, ngày lễ/Tết, còn bao nhiêu ngày) dù không nhắc Huế.
-   - Câu hỏi vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội mà KHÔNG nêu tỉnh/thành nào khác.
+   - Câu hỏi vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội mà KHÔNG nêu tỉnh/thành nào khác (trừ các câu tài chính/thị trường không gắn Huế như giá vàng, tỷ giá, chứng khoán, xổ số).
    - Gặp địa danh chưa chắc có thuộc Huế hay không ⇒ chọn tro_ly_hue để bước trả lời kiểm kho.
-3. ngoai_pham_vi: hỏi ăn gì, chơi gì, ở đâu, đi lại BÊN TRONG tỉnh/thành khác (kể cả tỉnh giáp ranh như Đà Nẵng, Quảng Trị, Quảng Bình), hoặc việc/kiến thức không gắn Huế (viết code, bài tập, tỷ giá/xổ số/thời tiết nơi khác).
+3. ngoai_pham_vi: hỏi ăn gì, chơi gì, ở đâu, đi lại BÊN TRONG tỉnh/thành khác (kể cả tỉnh giáp ranh như Đà Nẵng, Quảng Trị, Quảng Bình), hoặc việc/kiến thức không gắn Huế (viết code, bài tập, giá vàng, tỷ giá, chứng khoán, xổ số không gắn Huế, thời tiết nơi khác).
 4. tro_chuyen: CHỈ khi thuần tuý xã giao (chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / làm được gì, khen chê ngắn, tin không đọc được) và KHÔNG kèm câu hỏi thông tin hay nhờ làm việc nào.
 
 Phân vân giữa tro_ly_hue và tuyến khác thì chọn tro_ly_hue.

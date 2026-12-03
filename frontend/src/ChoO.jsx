@@ -1,72 +1,146 @@
-import { useEffect, useState } from "react";
-import { HoiPhongNut, linkPhongHopLe, MAP_PREFIX } from "./LichV2.jsx";
+import { useEffect, useMemo, useState } from "react";
+import { MapPin, Search, X } from "lucide-react";
+import { Lightbox } from "./Lightbox.jsx";
+import { TheKhachSan } from "./TheKhachSan.jsx";
+import { boDau } from "./timBai.js";
 import "./co.css";
 
-// Trang "Chỗ ở" (plan 2026-11-15 §1, C): mọi cơ sở của bảng lưu trú theo khu ⇒ mức hạng sao, do server dựng (`/api/cho_o`). Chỉ mở từ ô "Nơi ở" của
-// lịch (không có trên thanh trên cùng — User 15/11). Không giá, không "còn phòng"; link chỉ nhận đúng 2 gốc như ô Nơi ở; ảnh chỉ gốc tự host.
-const ANH_KS = "/anh/khach_san/";
-const anhHopLe = a => typeof a === "string" && a.startsWith(ANH_KS) && a.endsWith(".jpg") && !a.includes("..");
+// Trang "Chỗ ở": mọi cơ sở lưu trú (khách sạn, homestay) theo khu & hạng sao / loại hình (`/api/cho_o`).
+// Thẻ lưu trú thống nhất dùng `<TheKhachSan>` 3 nút + `<Lightbox>` (0 ghi công ảnh).
+const coDau = s => String(s || "").normalize("NFC").toLowerCase();
 
 export function ChoO({ khu }) {
   const [du, setDu] = useState(null);
   const [loi, setLoi] = useState(false);
   const [chon, setChon] = useState(khu || null);
   const [muc, setMuc] = useState(null);
+  const [tuKhoa, setTuKhoa] = useState("");
+  const [zoom, setZoom] = useState(null);
+
   useEffect(() => {
     fetch("/api/cho_o").then(r => (r.ok ? r.json() : Promise.reject(r.status))).then(setDu).catch(() => setLoi(true));
   }, []);
   useEffect(() => setChon(khu || null), [khu]);
-  if (loi) return <div className="khung co-than"><p>Chưa tải được danh sách chỗ ở. Thử tải lại trang.</p></div>;
+
+  const khopKhu = n => !!chon && (n.khu === chon || n.khu.startsWith(chon + ":"));
+  const coKhop = du ? du.nhom.some(khopKhu) : false;
+  const qTrim = tuKhoa.trim();
+  const qBo = boDau(qTrim);
+  const qDau = coDau(qTrim);
+
+  const ketQua = useMemo(() => {
+    if (!du) return { nhom: [], tong: 0, tenMuc: [] };
+    const tenMuc = [...new Set(du.nhom.flatMap(n => n.muc.map(m => m.ten)))];
+    const nhomGoc = coKhop ? du.nhom.filter(khopKhu) : du.nhom;
+    let tong = 0;
+    const nhom = nhomGoc.map(n => {
+      const mucLoc = n.muc
+        .filter(m => !muc || m.ten === muc)
+        .map(m => {
+          const coSo = m.co_so.filter(c => {
+            if (!qTrim) return true;
+            const hay = `${c.ten || ""} ${c.dia_chi || ""}`;
+            return coDau(hay).includes(qDau) || boDau(hay).includes(qBo);
+          });
+          tong += coSo.length;
+          return { ...m, co_so: coSo };
+        })
+        .filter(m => m.co_so.length > 0);
+      return { ...n, muc: mucLoc };
+    }).filter(n => n.muc.length > 0);
+    return { nhom, tong, tenMuc };
+  }, [du, coKhop, chon, muc, qTrim, qBo, qDau]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (loi) return <div className="khung co-than"><p className="loi">Chưa tải được danh sách chỗ ở. Thử tải lại trang.</p></div>;
   if (!du) return <div className="khung co-than co-cho" aria-busy="true" />;
-  // khu từ link lịch có thể là cả khu ven biển (hai phía) ⇒ khớp đầu mã; mã lạ ⇒ như "Mọi khu" (review E m-2, m-3)
-  const khop = n => !!chon && (n.khu === chon || n.khu.startsWith(chon + ":"));
-  const coKhop = du.nhom.some(khop);
-  const nhom = coKhop ? du.nhom.filter(khop) : du.nhom;
-  const tenMuc = [...new Set(du.nhom.flatMap(n => n.muc.map(m => m.ten)))];
+
   return (
     <div className="khung co-than">
-      <p className="vet"><a href="#/len-ke-hoach">Lên kế hoạch</a> / Chỗ ở</p>
-      <h1 className="co-h">Chỗ ở theo khu</h1>
-      <p className="co-p">Cơ sở lưu trú (khách sạn, homestay) trong danh mục công khai, nhóm theo khu và hạng sao hoặc loại hình. {du.nhan}</p>
-      <div className="co-loc" role="group" aria-label="Khu">
-        <button type="button" aria-pressed={!coKhop} onClick={() => setChon(null)}>Mọi khu</button>
-        {du.nhom.map(n => <button key={n.khu} type="button" aria-pressed={khop(n)} onClick={() => setChon(n.khu)}>{n.ten}</button>)}
-      </div>
-      <div className="co-loc" role="group" aria-label="Hạng sao hoặc loại hình">
-        <button type="button" aria-pressed={!muc} onClick={() => setMuc(null)}>Mọi hạng</button>
-        {tenMuc.map(t => <button key={t} type="button" aria-pressed={muc === t} onClick={() => setMuc(t)}>{t}</button>)}
-      </div>
-      {nhom.map(n => (
-        <section key={n.khu} className="co-nhom" aria-label={n.ten}>
-          <h2>{n.ten}</h2>
-          {n.muc.filter(m => !muc || m.ten === muc).map(m => (
-            <div key={m.ten} className="co-muc">
-              <h3>{m.ten} <small>· {m.co_so.length} cơ sở</small></h3>
-              <ul>{m.co_so.map(c => (
-                <li key={`${c.ten}|${c.dia_chi}`}>
-                  {anhHopLe(c.anh) ? <img src={`${import.meta.env.BASE_URL}${c.anh.slice(1)}`} alt={c.ten} loading="lazy" decoding="async" />
-                    : <span className="co-khong-anh" aria-hidden="true" />}
-                  <span className="co-ten">{c.ten}</span>
-                  <small>{c.xep_hang}</small>
-                  {c.dia_chi && <span className="co-dc">{c.dia_chi}</span>}
-                  <span className="co-link">
-                    {typeof c.map_url === "string" && c.map_url.startsWith(MAP_PREFIX) &&
-                      <a href={c.map_url} target="_blank" rel="noopener noreferrer">Bản đồ</a>}
-                    {c.deep_links
-                      ? [["booking", "Booking"], ["agoda", "Agoda"], ["traveloka", "Traveloka"]].map(([k, nhan]) => (
-                          linkPhongHopLe(c.deep_links[k]) &&
-                          <a key={k} href={c.deep_links[k]} target="_blank" rel="noopener noreferrer">{nhan}</a>
-                        ))
-                      : linkPhongHopLe(c.link) && <a href={c.link} target="_blank" rel="noopener noreferrer">Tìm phòng</a>}
-                    {c.mau_hoi_phong && <HoiPhongNut mau={c.mau_hoi_phong} />}
-                  </span>
-                </li>
-              ))}</ul>
-            </div>
+      <header className="co-dau-ngan">
+        <p className="vet"><a href="#/">Trang chủ</a> / Chỗ ở</p>
+        <div className="bd-dau-hang">
+          <div>
+            <h1 className="co-h">Chỗ ở tại Huế</h1>
+            <p className="co-p">Khách sạn, khu nghỉ dưỡng và homestay phân theo khu vực và hạng sao hoặc loại hình. {du.nhan}</p>
+          </div>
+          <a href="#/ban-do" className="btn-glass bd-reset-nut">
+            <MapPin size={15} aria-hidden="true" />
+            Xem trên Bản đồ
+          </a>
+        </div>
+      </header>
+
+      <div className="co-bo-loc">
+        <div className="co-loc" role="group" aria-label="Khu">
+          <button type="button" className="chip chip-sm" aria-pressed={!coKhop} onClick={() => setChon(null)}>Mọi khu</button>
+          {du.nhom.map(n => (
+            <button key={n.khu} type="button" className="chip chip-sm" aria-pressed={khopKhu(n)} onClick={() => setChon(n.khu)}>{n.ten}</button>
           ))}
-        </section>
-      ))}
-      <p className="co-nguon">Nguồn: {du.nguon}.</p>
+        </div>
+        <div className="co-loc" role="group" aria-label="Hạng sao hoặc loại hình">
+          <button type="button" className="chip chip-sm" aria-pressed={!muc} onClick={() => setMuc(null)}>Mọi hạng</button>
+          {ketQua.tenMuc.map(t => (
+            <button key={t} type="button" className="chip chip-sm" aria-pressed={muc === t} onClick={() => setMuc(t)}>{t}</button>
+          ))}
+        </div>
+        <div className="co-tim-hang">
+          <label className="bd-tim co-tim">
+            <Search size={17} className="bd-tim-ic" aria-hidden="true" />
+            <span className="sr-only">Tìm theo tên khách sạn, homestay hoặc tên đường</span>
+            <input
+              type="search"
+              value={tuKhoa}
+              onChange={e => setTuKhoa(e.target.value)}
+              placeholder="Tìm theo tên cơ sở hoặc tên đường (vd: Lê Lợi, homestay)…"
+            />
+            {tuKhoa && (
+              <button type="button" className="bd-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => setTuKhoa("")}>
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </label>
+          <span className="co-dem" role="status">Đang hiện <b>{ketQua.tong}</b> cơ sở</span>
+        </div>
+      </div>
+
+      {ketQua.nhom.length === 0 ? (
+        <div className="co-rong" role="status">
+          <p>Không có cơ sở lưu trú nào khớp bộ lọc hiện tại.</p>
+          <button type="button" className="chip chip-sm" onClick={() => { setChon(null); setMuc(null); setTuKhoa(""); }}>
+            Xem tất cả chỗ ở
+          </button>
+        </div>
+      ) : (
+        ketQua.nhom.map(n => (
+          <section key={n.khu} className="co-nhom" aria-label={n.ten}>
+            <h2>{n.ten}</h2>
+            {n.muc.map(m => (
+              <div key={m.ten} className="co-muc">
+                <h3>{m.ten} <small>· {m.co_so.length} cơ sở</small></h3>
+                <div className="co-luoi">
+                  {m.co_so.map(c => (
+                    <TheKhachSan
+                      key={`${c.ten}|${c.dia_chi}`}
+                      coSo={c}
+                      onZoomImage={(src, title) => setZoom({ src, title })}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        ))
+      )}
+
+      <p className="co-nguon">Nguồn tham khảo: {du.nguon}.</p>
+
+      <Lightbox
+        open={!!zoom}
+        src={zoom?.src || null}
+        alt={zoom?.title || ""}
+        caption={zoom?.title || ""}
+        onClose={() => setZoom(null)}
+      />
     </div>
   );
 }

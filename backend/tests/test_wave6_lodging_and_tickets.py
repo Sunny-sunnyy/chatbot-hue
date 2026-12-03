@@ -219,7 +219,7 @@ def test_default_off_flags_and_tinh_nang_slide_designer_ai():
     for stage in ("khoang_cach", "gan_diem", "so_sanh_diem_den", "goi_y_mua_nang", "tinh_ve", "goi_y_luu_tru", "ngay_lich", "liet_ke_bai"):
         assert f"{stage}:" in chat_jsx
     lich_jsx = (REPO_ROOT / "frontend" / "src" / "LichV2.jsx").read_text(encoding="utf-8")
-    assert "Tải PowerPoint nhanh" in lich_jsx and "Tải PowerPoint AI (~15–20s)" in lich_jsx
+    assert "Tải PowerPoint nhanh" in lich_jsx and "Tải PowerPoint (.pptx)" in lich_jsx
     assert 'params.set("theme", themeId)' in lich_jsx and "`/api/lich/pptx?${qs}`" in lich_jsx
     for bad in ("CC BY", "Wikimedia", "tac_gia", "giay_phep"):
         assert bad not in lich_jsx
@@ -443,7 +443,7 @@ def test_goi_y_luu_tru_homestay_mode_and_hotel_preservation():
         assert du_lieu["co_so"] and all(c["xep_hang"] == ltl.HANG_HOMESTAY for c in du_lieu["co_so"])
         assert ltl.NHAN in txt
         for c in du_lieu["co_so"]:
-            assert set(c["links"]) == {"booking", "agoda", "traveloka"}
+            assert set(c["links"]) == {"tim_gia", "booking", "ban_do"}
             assert all(ltl.kiem_tra_ota_url(u) == u for u in c["links"].values())
         assert "150k" not in txt and "200k" not in txt and "@" not in txt
 

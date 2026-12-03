@@ -726,3 +726,16 @@ def test_p1_5_money_range_and_unnegated_mien_phi():
     for marker in ("Miễn phí cho trẻ em, người lớn 200.000đ.", "Entry free on holidays, normal 200.000đ.", "Ngày lễ 0đ, ngày thường 200.000đ."):
         so_ok = [{"id": 1, "title": "Đại Nội", "link": "https://a.vn", "snippet": marker}]
         assert tw.kiem_muc_web("Ngày lễ vào cửa miễn phí [w1].", so_ok, luu_tru=False) == []
+
+
+def test_cluster2_web_negation_unconfirmed_suppressed():
+    so = [{"id": 1, "title": "Huế", "link": "https://a.vn", "snippet": "Bài viết chung về Huế."}]
+    for text in (
+        "Mình không tìm thấy thông tin về quán ABC trong kết quả web [w1].",
+        "Mình không tìm thấy thông tin về quán ABC [w1]. Hiện chỉ thấy quán XYZ ở đường Hùng Vương [w1].",
+        "Tìm kiếm chưa xác nhận được điểm du lịch XYZ tại Huế [w1].",
+        "Không có dữ liệu xác nhận về giá vé sự kiện này [w1].",
+    ):
+        assert "khong_xac_nhan" in tw.kiem_muc_web(text, so, luu_tru=False)
+    # Câu khẳng định bình thường không bị chặn oan
+    assert tw.kiem_muc_web("Chùa Thiên Mụ nằm trên đồi Hà Khê, mở cửa cả ngày [w1].", so, luu_tru=False) == []

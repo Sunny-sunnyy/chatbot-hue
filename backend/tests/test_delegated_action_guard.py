@@ -246,3 +246,29 @@ def test_flag_changes_no_byte_sent_to_the_model_and_off_keeps_old_behaviour(deps
                                  sort_keys=True, default=str) for kw in ds)
     tro_ly_tat = [k for k in khoa(goi_tat) if "Phòng tập" not in k]
     assert khoa(goi_bat) == tro_ly_tat[:len(goi_bat)] and len(goi_tat) == len(goi_bat) + 1   # bên tắt chỉ thừa đúng lần gọi viết mục web
+
+
+def test_cluster4_tier3_dat_cho_attaches_3_to_5_real_lodging_cards_0usd():
+    from api.routes.chat_stream import StreamEvents
+    from llm.assistant_parts.postprocess import dat_ket_thuc_lam_thay, luu_tru_cho_giao_dien
+    from llm.delegated_action_guard import goi_y_dat_cho
+    from test_portal_routes import flags_from
+
+    fl = flags_from(noi_that_lam_thay=True, luu_tru_lich=True, len_ke_hoach_v2=True)
+    du_lieu = goi_y_dat_cho("Đặt giúp mình phòng khách sạn gần Đại Nội", fl.luu_tru_bang, fl.bang_lich_v2)
+    assert du_lieu is not None
+    assert 3 <= len(du_lieu["co_so"]) <= 5
+    assert [f["gia_tri"] for f in du_lieu["bo_loc_nhom"]] == ["tat_ca", "cao", "vua", "homestay"]
+    assert any(c["xep_hang"] == "Homestay" for c in du_lieu["ung_vien"])
+    for c in du_lieu["co_so"]:
+        assert set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"}
+        assert "Kh%C3%A1ch" not in c["deep_links"]["booking"] and "Khách" not in c["deep_links"]["booking"]
+    assert "In / Lưu PDF" not in CAU_LAM_THAY[GUI]
+
+    tr = AnswerTrace(lam_thay=DAT_CHO)
+    dat_ket_thuc_lam_thay(tr, flags=fl, query="Đặt giúp mình phòng gần Đại Nội")
+    assert tr.fixed_outcome == "lam_thay" and tr.answer == CAU_LAM_THAY[DAT_CHO]
+    payload = luu_tru_cho_giao_dien(tr)
+    assert payload is not None and len(payload["co_so"]) >= 3
+    events = StreamEvents({}, 0.0).fixed(tr)
+    assert any(b"event: luu_tru" in ev for ev in events)

@@ -35,10 +35,10 @@ from llm.itinerary_v2.catalog import (
 
 def _check_evening(by_id: dict, ng: dict, bang: BangV2, han_che: bool, loi: list[str]) -> None:
     toi = ng["buoi"].get("toi") or []
-    if len(toi) > 1 or (toi and han_che and not set(toi) <= set(bang.toi_nhe)):
+    if len(toi) > 1 or (toi and han_che and not all(j in bang.toi_nhe or by_id[j].get("la_quan") for j in toi)):
         loi.append("toi_qua_day")
     for j in toi:
-        if "toi" not in by_id[j]["buoi"] or by_id[j]["cum"] not in CUM_TOI:
+        if "toi" not in by_id[j]["buoi"] or (not by_id[j].get("la_quan") and by_id[j]["cum"] not in CUM_TOI):
             loi.append("toi_sai_diem")
         if any(by_id[x]["cum"] == CUM_XA for b in BUOI_NGAY for x in ng["buoi"][b]):
             loi.append("toi_ngay_xa")

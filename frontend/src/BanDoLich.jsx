@@ -1,42 +1,78 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { ExternalLink } from "lucide-react";
 import { toaDoHopLe } from "./toaDo.js";
-import { nguonBanDo } from "./nguonBanDo.js";
+import { chonLopTile, nguonBanDo } from "./nguonBanDo.js";
+import { giamChuyenDong, useTheme } from "./hieuUng.js";
+import { baiHref } from "./route.js";
 
-// Bản đồ lịch trình (plan `docs/superpowers/plans/2026-11-08-ban-do-lich-trinh-plan.md` §2, §4): ghim có số theo thứ tự trong ngày, dữ liệu do server
-// dựng từ bảng (model không tạo toạ độ). File này tải riêng (`lazy` ở `chat.jsx`) ⇒ câu thường không tải Leaflet, không gọi máy chủ tile.
-// Không vẽ đường nối (không có đường đi thật); không tải trước vùng / lưu offline (luật dùng tile OSMF).
-
-// URL ô do server gửi (`nguonBanDo.js`) — cùng một hằng số với CSP `img-src`, nên đổi host không phải sửa file này.
-// Không hiện dòng ghi nguồn trên bản đồ (chủ dự án chọn 21/11/2026; điều khoản của OpenStreetMap đòi dòng đó ⇒ đưa ra công khai thì phải xem lại —
-// `guides/RUNBOOK_BAN_GIAO.md` mục 10). `attributionControl: false` gỡ cả ô ghi nguồn mặc định của Leaflet; dùng chung cho `TrangBanDo.jsx`.
+// Bản đồ lịch trình: giữ cố định 1 instance L.map, chỉ cập nhật layerGroup khi đổi ngày hoặc theme.
+// Giữ `attributionControl: false` theo quyết định 29/11/2026.
 export const TUY_CHON_BAN_DO = { scrollWheelZoom: false, dragging: !L.Browser.mobile, attributionControl: false };
 const NHAN_BUOI = { sang: "Sáng", chieu: "Chiều", toi: "Tối" };
+const MAU_TUYEN_NGAY = ["#F2B84B", "#FB7185", "#2DD4BF", "#38BDF8", "#A3E635"];
+const MAU_TUYEN_NGAY_SANG = ["#8A5A0B", "#A6264B", "#0D6E68", "#0369A1", "#4D7C0F"];
 
 function oGhim(item) {
-  // dựng bằng DOM + textContent (tên điểm không đi qua HTML)
   const div = document.createElement("div");
+  div.className = "bd-pop bd-pop-lich";
+  if (typeof item.anh === "string" && (item.anh.startsWith("/anh/lich/") || item.anh.startsWith("/anh/kp/")) && item.anh.endsWith(".jpg") && !item.anh.includes("..")) {
+    const img = document.createElement("img");
+    img.className = "bd-pop-anh";
+    img.src = import.meta.env.BASE_URL + item.anh.slice(1);
+    img.alt = item.ten;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.onerror = () => img.remove();
+    div.append(img);
+  }
   const ten = document.createElement("strong");
+  ten.className = "bd-pop-ten";
   ten.textContent = `${item.thu_tu}. ${item.ten}`;
   const buoi = document.createElement("div");
-  buoi.textContent = NHAN_BUOI[item.buoi] ?? "";
-  const link = document.createElement("a");
-  link.href = item.map_url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "Mở Google Maps";
-  div.append(ten, buoi, link);
+  buoi.className = "bd-pop-loai";
+  buoi.textContent = [NHAN_BUOI[item.buoi], item.gio].filter(Boolean).join(" · ");
+  const links = document.createElement("div");
+  links.className = "bd-pop-links";
+  if (typeof item.bai_id === "string" && item.bai_id.trim()) {
+    const bai = document.createElement("a");
+    bai.className = "bd-pop-bai";
+    bai.href = baiHref(item.bai_id.trim());
+    bai.textContent = "Đọc bài";
+    links.append(bai);
+  }
+  if (item.map_url) {
+    const link = document.createElement("a");
+    link.href = item.map_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Mở Google Maps";
+    links.append(link);
+  }
+  div.append(ten, buoi, links);
   return div;
 }
 
-export default function BanDoLich({ items, turnKey }) {
+export default function BanDoLich({ items, turnKey, activeItemKey = null, onSelectItem = null }) {
   const ngays = [...new Set(items.map(i => i.ngay))];
   const [ngay, setNgay] = useState(ngays[0]);
+  const { isDark } = useTheme();
   const goc = useRef(null);
-  // Chủ dự án 21:10 23/11/2026: đọc từ Ngày 1 xuống Ngày 2 thì bản đồ ghim cạnh tự sang ngày đang đọc. "Ngày đang đọc" = khối ngày cuối cùng có
-  // mép trên đã lên qua 40 % chiều cao khung nhìn. Chỉ đổi khi người đọc SANG một ngày khác ⇒ bấm tay nút "Ngày N" rồi cuộn tiếp trong cùng ngày
-  // thì bản đồ không bị giật lại. Chỉ chạy khi bản đồ đang GHIM cạnh lịch (màn rộng, `lkh.css`); màn hẹp / thẻ lịch trong khung trợ lý: không làm gì.
+  const khung = useRef(null);
+  const mapRef = useRef(null);
+  const tileGroupRef = useRef(null);
+  const overlayGroupRef = useRef(null);
+  const markersRef = useRef(new Map());
+  const pendingFocusRef = useRef(null);
+  const bayXongRef = useRef(null);
+  const onSelectRef = useRef(onSelectItem);
+  onSelectRef.current = onSelectItem;
+
+  useEffect(() => {
+    if (!ngays.includes(ngay) && ngays.length > 0) setNgay(ngays[0]);
+  }, [ngays.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const khoaNgay = ngays.join(",");
   useEffect(() => {
     if (turnKey == null || ngays.length < 2) return undefined;
@@ -59,27 +95,107 @@ export default function BanDoLich({ items, turnKey }) {
     const nghe = () => { if (!cho) cho = requestAnimationFrame(xet); };
     window.addEventListener("scroll", nghe, { passive: true });
     return () => { window.removeEventListener("scroll", nghe); cancelAnimationFrame(cho); };
-  }, [turnKey, khoaNgay]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [turnKey, khoaNgay]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const cuaNgay = items.filter(i => i.ngay === ngay);
-  // review E m-1: số trên ghim đi qua `innerHTML` của Leaflet ⇒ chỉ nhận số nguyên dương (server luôn dựng vậy — kiểm lại như toạ độ)
   const coToaDo = cuaNgay.filter(i => toaDoHopLe(i.toa_do) && Number.isInteger(i.thu_tu) && i.thu_tu > 0);
   const khoa = coToaDo.map(i => `${i.thu_tu}:${i.toa_do}`).join("|");
-  const khung = useRef(null);
-  const nguon = nguonBanDo();  // chưa có (tải cờ lỗi) ⇒ chỉ danh sách, không khung xám
+  const nguon = nguonBanDo();
   const coKhung = coToaDo.length > 0 && !!nguon;
 
+  // Khởi tạo cố định 1 instance L.map
   useEffect(() => {
     if (!coKhung || !khung.current) return undefined;
-    // Điện thoại: một ngón vuốt qua khung là CUỘN TRANG (không kéo bản đồ — đo 16/11 khổ 390: vuốt dọc kéo bản đồ 144 px, trang đứng yên);
-    // vẫn phóng to / thu nhỏ bằng nút hoặc hai ngón, bấm ghim mở ô tên.
     const map = L.map(khung.current, TUY_CHON_BAN_DO);
-    L.tileLayer(nguon.tile, { maxZoom: 18 }).addTo(map);
-    // `lech` = số điểm ảnh vẽ ghim lệch sang phải (đổi điểm neo của biểu tượng; toạ độ thật của ghim không đổi)
-    const bieuTuong = (item, lech = 0) => L.divIcon({ className: `ghim ghim-ngay-${(item.ngay - 1) % 5}`, html: String(item.thu_tu),  // màu theo ngày (đợt 2)
-                                                     iconSize: [30, 30], iconAnchor: [15 - lech, 15] });
-    const ghim = coToaDo.map(item => L.marker(item.toa_do, { icon: bieuTuong(item), title: item.ten, alt: item.ten, keyboard: true }).bindPopup(oGhim(item)).addTo(map));
-    // Hai điểm cách nhau vài trăm mét (cụm lăng) ở mức phóng xa rơi vào cùng chỗ ⇒ ghim này che số ghim kia. Ghim cách một ghim đã vẽ < 24 px
-    // ⇒ vẽ lệch sang phải từng nấc 16 px cho tới khi hết đè; tính lại mỗi lần đổi mức phóng (phóng gần thì tự hết lệch).
+    mapRef.current = map;
+    tileGroupRef.current = L.layerGroup().addTo(map);
+    overlayGroupRef.current = L.layerGroup().addTo(map);
+    return () => {
+      bayXongRef.current?.();
+      bayXongRef.current = null;
+      markersRef.current.clear();
+      tileGroupRef.current = null;
+      overlayGroupRef.current = null;
+      mapRef.current = null;
+      map.remove();
+    };
+  }, [Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Đổi lớp tile Esri Sáng/Tối theo theme mà không tạo lại L.map
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = tileGroupRef.current;
+    if (!map || !group || !nguon) return;
+    group.clearLayers();
+    for (const lop of chonLopTile(nguon, isDark)) {
+      L.tileLayer(lop.url, { maxZoom: lop.maxZoom, maxNativeZoom: lop.maxNativeZoom }).addTo(group);
+    }
+  }, [isDark, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function focusMarker(item) {
+    const map = mapRef.current;
+    const key = `${item.ngay}-${item.thu_tu}`;
+    const marker = markersRef.current.get(key);
+    if (!map || !marker) return false;
+    bayXongRef.current?.();
+    bayXongRef.current = null;
+    const targetZoom = Math.max(map.getZoom(), 15);
+    if (giamChuyenDong()) {
+      map.setView(item.toa_do, targetZoom, { animate: false });
+      marker.openPopup();
+    } else if (map.getZoom() >= 15 && map.getCenter().distanceTo(L.latLng(item.toa_do)) < 5) {
+      marker.openPopup();
+    } else {
+      const onMoveEnd = () => {
+        if (bayXongRef.current === huy) bayXongRef.current = null;
+        if (mapRef.current === map) marker.openPopup();
+      };
+      const huy = () => map.off("moveend", onMoveEnd);
+      bayXongRef.current = huy;
+      map.once("moveend", onMoveEnd);
+      map.flyTo(item.toa_do, targetZoom, { duration: 0.45 });
+    }
+    return true;
+  }
+
+  // Cập nhật marker + polyline nét đứt khi đổi ngày hoặc danh sách điểm
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = overlayGroupRef.current;
+    if (!map || !group || !coKhung) return undefined;
+    group.clearLayers();
+    markersRef.current.clear();
+
+    const mauTuyen = (isDark ? MAU_TUYEN_NGAY : MAU_TUYEN_NGAY_SANG)[(ngay - 1) % 5];
+    if (coToaDo.length >= 2) {
+      L.polyline(coToaDo.map(i => i.toa_do), {
+        color: mauTuyen,
+        weight: 3,
+        opacity: 0.82,
+        dashArray: "6 6",
+      }).addTo(group);
+    }
+
+    const bieuTuong = (item, lech = 0) => L.divIcon({
+      className: `ghim ghim-ngay-${(item.ngay - 1) % 5}`,
+      html: String(item.thu_tu),
+      iconSize: [30, 30],
+      iconAnchor: [15 - lech, 15],
+    });
+
+    const markers = coToaDo.map(item => {
+      const m = L.marker(item.toa_do, {
+        icon: bieuTuong(item),
+        title: item.ten,
+        alt: item.ten,
+        keyboard: true,
+      }).bindPopup(oGhim(item));
+      m.on("click", () => onSelectRef.current?.(item));
+      m.addTo(group);
+      markersRef.current.set(`${item.ngay}-${item.thu_tu}`, m);
+      return m;
+    });
+
     function tachGhim() {
       const daVe = [];
       coToaDo.forEach((item, i) => {
@@ -87,19 +203,57 @@ export default function BanDoLich({ items, turnKey }) {
         let lech = 0;
         while (lech < 96 && daVe.some(q => Math.abs(q.x - (p.x + lech)) < 24 && Math.abs(q.y - p.y) < 24)) lech += 16;
         daVe.push({ x: p.x + lech, y: p.y });
-        ghim[i].setIcon(bieuTuong(item, lech));
+        markers[i].setIcon(bieuTuong(item, lech));
       });
     }
+
     map.on("zoomend", tachGhim);
-    // Lề dưới rộng hơn (60 px): đặt từ lúc còn dòng ghi nguồn nằm đè mép dưới khung; dòng đó đã bỏ 21/11/2026, lề giữ nguyên — chưa xét giảm
-    map.fitBounds(L.latLngBounds(coToaDo.map(i => i.toa_do)), { paddingTopLeft: [28, 28], paddingBottomRight: [28, 60], maxZoom: 15 });
+    map.fitBounds(L.latLngBounds(coToaDo.map(i => i.toa_do)), { padding: [28, 28], maxZoom: 15 });
     tachGhim();
-    return () => map.remove();
-  }, [ngay, khoa]);  // eslint-disable-line react-hooks/exhaustive-deps
+
+    if (pendingFocusRef.current) {
+      const target = coToaDo.find(i => `${i.ngay}-${i.thu_tu}` === pendingFocusRef.current);
+      pendingFocusRef.current = null;
+      if (target) focusMarker(target);
+    }
+
+    return () => {
+      map.off("zoomend", tachGhim);
+    };
+  }, [ngay, khoa, isDark, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Đồng bộ từ bên ngoài (`NgayLich` bấm điểm -> bay tới ghim và bật popup)
+  useEffect(() => {
+    if (!activeItemKey) return;
+    const target = items.find(i => (i.id_muc && i.id_muc === activeItemKey) || `${i.ngay}-${i.thu_tu}` === activeItemKey);
+    if (!target || !toaDoHopLe(target.toa_do)) return;
+    const markerKey = `${target.ngay}-${target.thu_tu}`;
+    if (target.ngay !== ngay) {
+      pendingFocusRef.current = markerKey;
+      setNgay(target.ngay);
+    } else {
+      focusMarker(target);
+    }
+  }, [activeItemKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function chonDiemTrongDs(i) {
+    onSelectItem?.(i);
+    if (!toaDoHopLe(i.toa_do)) return;
+    const markerKey = `${i.ngay}-${i.thu_tu}`;
+    if (i.ngay !== ngay) {
+      pendingFocusRef.current = markerKey;
+      setNgay(i.ngay);
+    } else {
+      focusMarker(i);
+    }
+  }
 
   return (
     <div className="bd" ref={goc}>
-      <p className="text-sm font-semibold text-accent-deep">Bản đồ lịch trình</p>
+      <div className="bd-dau">
+        <p className="bd-tieu-de">Bản đồ lịch trình</p>
+        {coToaDo.length >= 2 && <span className="bd-chu-giai">Đường nét đứt nối thứ tự tham quan</span>}
+      </div>
       {ngays.length > 1 && (
         <div className="bd-ngay" role="group" aria-label="Chọn ngày">
           {ngays.map(n => (
@@ -108,16 +262,28 @@ export default function BanDoLich({ items, turnKey }) {
         </div>
       )}
       {coKhung
-        ? <div ref={khung} className="bd-khung" role="region" aria-label={`Bản đồ các điểm ngày ${ngay}`} />
-        : <p className="text-sm text-muted">Các điểm ngày này chưa có vị trí trên bản đồ.</p>}
+        ? <div ref={khung} className={`bd-khung ${isDark ? "bd-khung-toi" : "bd-khung-sang"}`} role="region" aria-label={`Bản đồ các điểm ngày ${ngay}`} />
+        : <p className="bd-trong">Các điểm ngày này chưa có vị trí trên bản đồ.</p>}
       <ol className="bd-ds">
-        {cuaNgay.map(i => (
-          <li key={`${i.ngay}-${i.thu_tu}`}>
-            <span className="bd-so" aria-hidden="true">{i.thu_tu}</span>
-            <a href={i.map_url} target="_blank" rel="noopener noreferrer">{i.ten}</a>
-            {!toaDoHopLe(i.toa_do) && <span className="text-muted"> · chưa có trên bản đồ</span>}
-          </li>
-        ))}
+        {cuaNgay.map(i => {
+          const isActive = activeItemKey != null && ((i.id_muc && i.id_muc === activeItemKey) || `${i.ngay}-${i.thu_tu}` === activeItemKey);
+          const coToa = toaDoHopLe(i.toa_do);
+          return (
+            <li key={`${i.ngay}-${i.thu_tu}`} className={isActive ? "is-active" : undefined}>
+              <span className="bd-so" aria-hidden="true">{i.thu_tu}</span>
+              {coToa ? (
+                <button type="button" className="bd-ds-nut" onClick={() => chonDiemTrongDs(i)}>{i.ten}</button>
+              ) : (
+                <span className="bd-ds-ten">{i.ten} <small className="bd-ds-thieu">· chưa có trên bản đồ</small></span>
+              )}
+              {typeof i.map_url === "string" && i.map_url && (
+                <a href={i.map_url} target="_blank" rel="noopener noreferrer" className="bd-ds-gmap" title="Mở Google Maps" aria-label={`Mở ${i.ten} trên Google Maps`}>
+                  <ExternalLink size={14} aria-hidden="true" />
+                </a>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );

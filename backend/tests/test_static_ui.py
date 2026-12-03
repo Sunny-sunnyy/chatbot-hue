@@ -77,14 +77,17 @@ def test_portal_images_are_in_repo_and_private_image_is_gitignored():
 
 
 def test_ota_links_use_shared_allowlist_helper_everywhere():
-    """Đợt 5A: cả LichV2.jsx, ChoO.jsx, chat.jsx đều dùng `linkPhongHopLe(url)` với allowlist đúng 3 host HTTPS."""
-    lich_v2 = (REPO_ROOT / "frontend/src/LichV2.jsx").read_text(encoding="utf-8")
-    assert 'new Set(["www.booking.com", "www.agoda.com", "www.traveloka.com"])' in lich_v2
-    assert 'u.protocol !== "https:"' in lich_v2 and "linkPhongHopLe" in lich_v2
+    """Lưu trú thống nhất qua `TheKhachSan.jsx` (`linkPhongHopLe` allowlist 2 host HTTPS Booking/Google, bỏ Agoda/Traveloka)."""
+    the_ks = (REPO_ROOT / "frontend/src/TheKhachSan.jsx").read_text(encoding="utf-8")
+    assert 'new Set(["www.booking.com", "www.google.com"])' in the_ks
+    assert 'u.protocol !== "https:"' in the_ks and "linkPhongHopLe" in the_ks
+    for rel in ("frontend/src/TheKhachSan.jsx", "frontend/src/LichV2.jsx", "frontend/src/ChoO.jsx", "frontend/src/chat.jsx"):
+        src = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert ".startsWith(LINK_TIM_PHONG)" not in src, rel
+        assert "agoda" not in src.lower() and "traveloka" not in src.lower(), rel
     for rel in ("frontend/src/LichV2.jsx", "frontend/src/ChoO.jsx", "frontend/src/chat.jsx"):
         src = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        assert "linkPhongHopLe(" in src, rel
-        assert ".startsWith(LINK_TIM_PHONG)" not in src, rel
+        assert "TheKhachSan" in src, rel
 
 
 def test_dot9_no_chua_kiem_and_updated_copy():
@@ -111,13 +114,13 @@ def test_dot9_no_chua_kiem_and_updated_copy():
     assert "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng." in lich_ics
 
     lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
-    assert "Tải tệp lịch" in lich_v2 and "Thêm vào lịch (.ics)" not in lich_v2
-    assert "Mở tệp vừa tải để thêm vào ứng dụng lịch." in lich_v2
+    assert ".ics" not in lich_v2 and "Thêm vào lịch (.ics)" not in lich_v2
     assert "Xem giá và phòng còn trống trên trang đặt phòng." in lich_v2
 
     so_tay = (src_dir / "SoTay.jsx").read_text(encoding="utf-8")
     assert "Bạn cần một lịch để tạo sổ tay." in so_tay
     assert "Tạo lịch mới" in so_tay
+    assert "Tải Word (.docx)" in so_tay
 
 
 def test_dot9_lich_rev_old_card_guard_and_state_fixes():
@@ -134,7 +137,8 @@ def test_dot9_lich_rev_old_card_guard_and_state_fixes():
     # P0 thẻ lịch cũ & lich_rev
     assert "laLichHienHanh" in chat_jsx and "laLichHienHanh" in lich_v2
     assert "Lịch cũ — xem lịch đang dùng ở cuối" in lich_v2
-    assert "/api/lich/ics?rev=" in lich_v2
+    assert "/api/lich/ics" not in lich_v2
+    assert "/api/so_tay/docx" in so_tay
     assert 'params.set("rev", lichRev)' in lich_v2 and "lichRev ? { rev: lichRev }" in lich_v2
     assert "/api/so_tay?rev=" in so_tay
     assert 'r.headers.get("X-Slide-Source")' in lich_v2
@@ -196,7 +200,7 @@ def test_dot9_nhip2_lap_lich_nhap_and_minors():
 
     # 2 minor Nhịp 1
     assert 'r.status === 409' in lich_v2
-    assert 'className="retry lkh-nut-so-tay" disabled={!!dang}' in lich_v2
+    assert 'className="btn-coral lkh-nut-so-tay" disabled={!!dang}' in lich_v2
 
 
 def test_frontend_ui_batch_fixes():

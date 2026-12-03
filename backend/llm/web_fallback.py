@@ -424,6 +424,39 @@ def _check_web_free_claims(doan: list[str], so_theo_id: dict[int, dict], loi: li
             return
 
 
+_CAU_PHU_DINH_THUC_THE = re.compile(
+    r"(?:không|chưa)\s+(?:tìm\s+thấy|xác\s+nhận(?:\s+được)?|có\s+(?:thông\s+tin|dữ\s+liệu|căn\s+cứ)|"
+    r"thấy\s+(?:thông\s+tin|dữ\s+liệu)|đề\s+cập|nhắc(?:\s+(?:đến|tới))?|ghi\s+nhận|xác\s+định\s+được|tồn\s+tại)"
+    r"|(?:không|chưa)\s+xác\s+minh\s+được\s+(?:đúng\s+|sự\s+tồn\s+tại\s+|quán\s+|nơi\s+|địa\s+điểm\s+|cơ\s+sở\s+|đối\s+tượng\s+)",
+    re.IGNORECASE,
+)
+_CAU_CHI_NHAC_HOAC_RONG = re.compile(
+    r"^(?:tuy\s+nhiên[,\s]+|hiện(?:\s+tại)?[,\s]+)?"
+    r"(?:(?:các\s+)?(?:đoạn\s+trích|kết\s+quả|nguồn)(?:\s+\w+){0,3}\s+(?:chỉ|không|chưa)\b"
+    r"|chỉ\s+(?:thấy|ghi\s+nhận|nhắc|đề\s+cập|có\s+thông\s+tin)\b)",
+    re.IGNORECASE,
+)
+_TACH_MENH_DE_WEB = re.compile(
+    r"[.!?\n;]+|\s+(?:nhưng|tuy\s+nhiên)\s+|,\s*(?=(?:nhưng|tuy\s+nhiên|các\s+(?:đoạn|nguồn|kết\s+quả)|đoạn\s+trích|nguồn|kết\s+quả))",
+    re.IGNORECASE,
+)
+
+
+def _co_phu_dinh_khong_xac_nhan(text: str) -> bool:
+    """True khi toàn bộ tóm tắt web khẳng định không tìm thấy / không xác nhận được đối tượng hỏi."""
+    sach = _WEB_CODE.sub("", unicodedata.normalize("NFC", text or ""))
+    cac_cau = [c.strip(" ,;:-") for c in _TACH_MENH_DE_WEB.split(sach) if c.strip(" ,;:-")]
+    if not cac_cau:
+        return False
+    co_phu_dinh = False
+    for cau in cac_cau:
+        if _CAU_PHU_DINH_THUC_THE.search(cau):
+            co_phu_dinh = True
+        elif not _CAU_CHI_NHAC_HOAC_RONG.search(cau):
+            return False
+    return co_phu_dinh
+
+
 def kiem_muc_web(
     text: str,
     so_web: list[dict],
@@ -431,7 +464,7 @@ def kiem_muc_web(
     thoi_gian_thuc: bool = False,
     cau_hoi: str = "",
 ) -> list[str]:
-    """D5: kiểm cuối mục web model viết (mã, URL, số tiền, chuỗi số, miễn phí)."""
+    """D5: kiểm cuối mục web model viết (mã, URL, số tiền, chuỗi số, miễn phí, phủ định)."""
     loi: list[str] = []
     co = {s["id"] for s in so_web}
     so_theo_id = {s["id"]: s for s in so_web}
@@ -449,6 +482,8 @@ def kiem_muc_web(
     _check_web_prices(doan, so_theo_id, text, luu_tru, loi)
     _check_web_numbers(doan, so_theo_id, text, thoi_gian_thuc, cau_hoi, loi)
     _check_web_free_claims(doan, so_theo_id, loi)
+    if _co_phu_dinh_khong_xac_nhan(text):
+        loi.append("khong_xac_nhan")
     return loi
 
 

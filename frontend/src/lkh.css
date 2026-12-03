@@ -1,355 +1,337 @@
-/* Lên kế hoạch H1 (tiền tố lkh-; bản mẫu data/ui_mau_2026-11-14/h1/len_ke_hoach.html). Thẻ lịch (LichV2) cũng dùng ở khung trợ lý. */
+/* Lên kế hoạch — Form ngang ở trên + Split-View Lịch trái ↔ Bản đồ Huế phải (Mẫu 3 Sáng/Tối tokens) */
 
-.lkh-dau { position: relative; overflow: hidden; color: var(--color-on-accent); background: var(--color-river) url("/static/anh/dau_trang_song.jpg") center 60% / cover; isolation: isolate; }
-.lkh-dau::before { content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(10, 61, 64, .95) 0%, rgba(10, 61, 64, .8) 45%, rgba(10, 61, 64, .45) 100%); }
-/* màn hẹp: chữ chạy hết bề ngang, tới cả phần ảnh ít phủ ⇒ phủ đều (đo ở 390 px: câu dẫn chỉ 3,1 : 1 ở điểm sáng nhất) */
-@media (max-width: 1040px) { .lkh-dau::before { background: linear-gradient(90deg, rgba(10, 61, 64, .95) 0%, rgba(10, 61, 64, .86) 100%); } }
-.lkh-dau .khung { min-height: 210px; display: flex; flex-direction: column; justify-content: center; padding-top: 28px; padding-bottom: 28px; }
-.lkh-dau .vet, .lkh-dau .khoi-p { color: var(--color-on-river); }
-.lkh-dau .trang-h { color: var(--color-on-accent); }
+.lkh-dau { position: relative; overflow: hidden; background: linear-gradient(180deg, rgba(242, 184, 75, 0.06) 0%, transparent 100%); padding: 30px 0 22px; border-bottom: 1px solid var(--line); }
+.lkh-dau-hang { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; }
+.lkh-dau .trang-h { margin-top: 6px; font-family: var(--font-serif); font-size: clamp(30px, 4vw, 44px); font-weight: 600; color: var(--ink); line-height: 1.08; }
+.lkh-dau .khoi-p { margin-top: 8px; color: var(--muted); max-width: 64ch; font-size: var(--text-phu); }
 
-.lkh-cot { display: grid; grid-template-columns: 420px 1fr; gap: 32px; align-items: start; padding-top: 32px; padding-bottom: 88px; }
-/* Biểu mẫu KHÔNG ghim khi cuộn (23/11/2026): nó cao khoảng 1.900 px, hơn mọi khung nhìn máy xách tay ⇒ ghim `sticky` làm nửa dưới biểu mẫu và nút
-   "Xếp lịch" chỉ với tới được ở đáy trang khi cột lịch đã dài. Về biểu mẫu từ lịch: nút "Sửa" (App.jsx cuộn tới biểu mẫu). */
-.lkh-cot .lc { margin-top: 0; max-width: none; gap: 14px; padding: 0; background: none; box-shadow: none; }
-.lkh-lich { scroll-margin-top: 96px; }   /* đầu lịch dừng dưới thanh trên (thanh ghim cao 69 px) */
-.lkh-cot .lc-nhom { display: block; padding: 18px 20px 20px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-l); }
-.lkh-cot .lc-ten { float: left; width: 100%; padding: 0 0 12px; font-size: var(--text-than); font-weight: 700; }
-.lkh-cot .lc-ten + * { clear: both; }
-.lkh-cot .lc-chip { gap: 10px; }
-.lkh-cot .lc-dem { margin: 0; padding: 4px 4px 4px 12px; background: var(--color-page); border-radius: 999px; }
-.lkh-cot .lc-nut { justify-self: stretch; min-height: 52px; font-size: var(--text-than); }
+.lkh-than { padding-top: 24px; padding-bottom: 72px; display: flex; flex-direction: column; gap: 24px; }
 
-/* Kiểu đi: ô lớn có chấm = số điểm một ngày */
-.lkh-kieu { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1 1 0; min-width: 0; border-radius: 16px; padding: 12px; }
-.lkh-kieu b { font-size: var(--text-phu); }
-.lkh-kieu > span:last-child { font-size: var(--text-nho); line-height: 1.35; color: var(--color-muted); }
-.lkh-kieu[aria-pressed="true"] > span:last-child { color: var(--color-on-accent); }
-.lkh-cham { display: flex; gap: 4px; }
-.lkh-cham i { width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); }
-.lkh-kieu[aria-pressed="true"] .lkh-cham i { background: var(--color-surface); }
+/* Biểu mẫu ngang gọn 12 cột */
+.lc.form-board {
+  max-width: none;
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  padding: 20px 22px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 14px 16px;
+  box-shadow: var(--card-shadow);
+  scroll-margin-top: 88px;
+}
+.lc.form-board.lc-thu-gon { display: none; }
+.f-col-6 { grid-column: span 6; }
+.f-col-4 { grid-column: span 4; }
+.f-col-8 { grid-column: span 8; }
+.f-col-12 { grid-column: span 12; }
 
-/* Thích gì: ô ảnh có nhãn; đang chọn = viền + dấu ✓ */
-.lkh-cot .lc-nhom:has(.lkh-thich) .lc-chip { display: grid; grid-template-columns: repeat(3, 1fr); }
-/* Ba kiểu đi: MỖI kiểu một hàng ở mọi bề rộng (trước: chỉ ở màn ≥ 1200 px; còn lại ba thẻ chia ba cột hẹp ⇒ ở 390 và 1024–1152 px mỗi dòng chỉ một hai chữ). */
-.lkh-cot .lc-nhom:has(.lkh-kieu) .lc-chip { flex-direction: column; }
-.lkh-cot .lkh-kieu { flex: none; width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
-/* Ô ngày: nhãn nằm TRÊN ô (trước: nhãn và ô chung một hàng ⇒ trong cột biểu mẫu hẹp nhãn "Ngày đi (không bắt buộc)" bị ép thành ba dòng). */
-.lkh-cot .lc-hop:has(input[type="date"]) { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.lkh-thich { position: relative; display: flex; align-items: flex-end; aspect-ratio: 1; padding: 0; overflow: hidden; border-radius: var(--radius-m); border: 0;
-             background: var(--color-river); }
-.lkh-thich img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .9; }
-.lkh-thich span { position: relative; margin: 6px; padding: 4px 8px; border-radius: 10px; background: rgba(10, 61, 64, .92); color: var(--color-on-accent); font-size: var(--text-nho);
-                  font-weight: 600; line-height: 1.25; }
-.lkh-thich[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-accent); }
-.lkh-thich[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center;
-                                         border-radius: 50%; background: var(--color-accent); color: var(--color-on-accent); font-weight: 700; font-size: var(--text-nho); }
+.lc-nhom.f-group {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-m);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lc-ten {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: var(--text-nho);
+  font-weight: 600;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.lc-ten small { font-weight: 400; color: var(--muted); }
+.lc-ten + * { clear: both; }
+.lc-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lc-nhom-nhanh { margin-bottom: 2px; }
+.lc-ngay-nhanh { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Cột phải */
-.lkh-trong { padding: 28px; border: 2px dashed var(--color-line); border-radius: 22px; color: var(--color-muted); background: var(--color-surface); }
-.lkh-trong-h { font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); color: var(--color-ink); margin-bottom: 8px; }
+.lc-dem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  font-size: var(--text-nho);
+}
+.lc-dem button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+}
+.lc-dem button:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+.lc-dem button:disabled { opacity: 0.4; cursor: not-allowed; }
+.lc-dem output { min-width: 1.5ch; text-align: center; font-weight: 600; }
+
+.lc-hop { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-nho); color: var(--muted); }
+.date-in {
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--text-nho);
+  outline: none;
+  color-scheme: dark;
+}
+html[data-theme="light"] .date-in { color-scheme: light; }
+.date-in:focus { border-color: var(--accent); }
+
+.lkh-kieu { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: var(--radius-pill); }
+.lkh-kieu b { font-size: var(--text-nho); font-weight: 600; }
+.lkh-kieu > span:last-child { font-size: var(--text-chu-thich); opacity: 0.85; }
+.lkh-cham { display: inline-flex; gap: 3px; }
+.lkh-cham i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+
+.interest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  font-size: var(--text-nho);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 180ms ease;
+}
+.interest-chip img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.interest-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+.form-footer { grid-column: span 12; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
+.form-summary { margin: 0; font-size: var(--text-nho); color: var(--accent); font-weight: 500; }
+
+/* Lịch mẫu & Chờ */
+.lkh-trong { padding: 28px; border: 2px dashed var(--line); border-radius: var(--radius-l); color: var(--muted); background: var(--bg-surface); }
+.lkh-trong-h { font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); color: var(--ink); margin-bottom: 8px; }
 .lkh-trong ul { padding-left: 20px; }
-/* Lịch mẫu "Ví dụ": nhãn rõ + lịch mờ nhẹ để không bị nhầm là lịch của người dùng */
-.lkh-mau-dau { margin: 0 0 12px; font-size: var(--text-phu); color: var(--color-muted); }
-.lkh-mau-nhan { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; background: var(--color-ink); color: var(--color-surface);
-  font-size: var(--text-chu-thich); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.lkh-mau .lich-v2 { opacity: .92; }
-.lkh-lich { display: flex; flex-direction: column; gap: 16px; }
+.lkh-mau-dau { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 14px; font-size: var(--text-phu); color: var(--muted); }
+.lkh-mau-dau p { margin: 0; }
+.lkh-mau-nhan { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+  font-size: var(--text-chu-thich); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.lkh-mau-nut { flex-shrink: 0; }
+
+.lkh-lich { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 88px; }
 .lkh-go { display: inline-flex; gap: 5px; padding: 6px 2px; }
-.lkh-go i { width: 9px; height: 9px; border-radius: 50%; background: var(--color-accent); opacity: .35; }
+.lkh-go i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); opacity: .35; }
 .hieu-ung .lkh-go i { animation: lkh-go 1.2s ease-in-out infinite; }
 .hieu-ung .lkh-go i:nth-child(2) { animation-delay: .15s; }
 .hieu-ung .lkh-go i:nth-child(3) { animation-delay: .3s; }
 @keyframes lkh-go { 0%, 60%, 100% { opacity: .35; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
 
-/* Thẻ lịch kiểu dòng thời gian */
-.lich-v2.bubble { padding: 0; background: none; border: 0; box-shadow: none; }
-/* bản thử nút "Hoàn tác lần sửa này": ngay dưới khối "Đã đổi", cùng khuôn nút chip; câu báo không hoàn tác được đứng cạnh nút */
-.lkh-hoan-tac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: var(--text-nho); color: var(--color-muted); }
-.lkh-hoan-tac .chip:disabled { opacity: .55; cursor: not-allowed; }
-.lkh-thanh { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 18px 22px; border-radius: var(--radius-l); background: var(--color-river); color: var(--color-on-accent); }
-.lkh-thanh div { display: flex; flex-direction: column; }
-.lkh-thanh small { font-size: var(--text-nho); color: var(--color-river-muted); }
-.lkh-thanh b { font-size: var(--text-than); }
-.lich-v2 .lich-hieu { margin: 12px 0; padding: 12px 16px; font-weight: 500; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 16px; }
-.lkh-tong { padding: 16px 20px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-l); }
-.lkh-tong-h { font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); margin-bottom: 6px; }
-.lkh-tong ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-phu); }
-.lkh-tong a { font-weight: 700; color: var(--color-accent-deep); margin-right: 4px; }
-.lich-v2 .lich-ngay { margin-top: 14px; padding: 20px 22px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 22px;
-                      scroll-margin-top: 90px; }
-.lich-v2 .lich-ngay h3 { margin: 0 0 10px; font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); font-weight: 600; }
-.lkh-dong { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 6px; }
-.lkh-dong::before { content: ""; position: absolute; left: 19px; top: 12px; bottom: 12px; width: 2px; background: var(--color-line); }
-.lich-v2 .lkh-muc { position: relative; display: grid; grid-template-columns: 40px 96px 1fr; gap: 4px 16px; align-items: start; padding: 8px 0; }
-.lkh-di { position: relative; margin-left: 152px; font-size: var(--text-nho); color: var(--color-muted); }
-.lkh-di::before { content: "⋮"; margin-right: 8px; color: var(--color-accent); }
-.lkh-cham-buoi { grid-column: 1; grid-row: 1 / span 2; position: relative; z-index: 1; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
-                 border: 3px solid var(--color-surface); background: #FFF4DB; color: #7A5212; }
-.lkh-chieu .lkh-cham-buoi { background: #FBE7DC; color: var(--color-warm-deep); }
-.lkh-toi .lkh-cham-buoi { background: #E9E6F7; color: #3B2F7A; }
-/* figure.lich-anh giữ nguyên (B đọc ảnh qua lớp này); `display: contents` để ảnh vào cột 2 (không còn dòng ghi công — User 14/11) */
+/* Thẻ lịch Split-View */
+.lich-v2.bubble { padding: 0; background: none; border: 0; box-shadow: none; max-width: none; width: 100%; }
+.lkh-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+}
+.lkh-topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lkh-xuat { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lkh-xuat-bao { font-size: var(--text-chu-thich); color: var(--accent); }
+.lkh-theme-chon { padding: 7px 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--bg-alt); font-size: var(--text-nho); color: var(--ink); }
+.lkh-lich-cu { margin: 0; font-size: var(--text-nho); color: var(--muted); }
+
+.lkh-thanh {
+  padding: 16px 20px;
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lkh-thanh-grid { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.lkh-thanh-grid div { display: flex; flex-direction: column; }
+.lkh-thanh-grid small { font-size: var(--text-chu-thich); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.lkh-thanh-grid b { font-size: var(--text-than); color: var(--accent); }
+.lich-v2 .lich-hieu { margin: 0; font-size: var(--text-phu); color: var(--muted); font-weight: 400; }
+
+.lkh-tong { padding: 14px 18px; background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.lkh-tong-h { margin: 0 0 6px; font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); color: var(--ink); }
+.lkh-tong ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-nho); color: var(--muted); }
+.lkh-tong a { font-weight: 700; color: var(--accent); margin-right: 6px; }
+
+.lich-v2 .lich-ngay {
+  margin-top: 14px;
+  padding: 20px 22px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  scroll-margin-top: 90px;
+}
+.lich-v2 .lich-ngay h3 { margin: 0 0 12px; font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); font-weight: 600; color: var(--ink); }
+.lkh-chang { display: block; margin-top: 2px; font-family: var(--font-sans); font-size: var(--text-nho); font-weight: 500; color: var(--muted); }
+
+.lkh-dong-khung { position: relative; }
+.lkh-dong { list-style: none; margin: 0; padding: 0; position: relative; display: grid; gap: 8px; }
+.lkh-dong::before { content: ""; position: absolute; left: 19px; top: 12px; bottom: 12px; width: 2px; background: var(--line); }
+.lkh-song-ngay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
+.lkh-song-ngay path { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; opacity: .45; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.lkh-song-ngay path.lkh-song-nen { stroke: var(--line); stroke-width: 12; opacity: .45; }
+.lkh-song-ngay path.lkh-song-chay { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 8 12; opacity: .85; }
+.lkh-dong-khung:has(.lkh-song-ngay) .lkh-dong::before { display: none; }
+
+.lich-v2 .lkh-muc {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px 88px 1fr;
+  gap: 6px 14px;
+  align-items: start;
+  padding: 10px 12px 10px 0;
+  border-radius: var(--radius-m);
+  transition: background-color 180ms ease;
+}
+.lich-v2 .lkh-muc.is-active { background: var(--accent-soft); }
+.lich-v2 .lkh-muc > * { position: relative; z-index: 1; }
+.lkh-di { position: relative; margin-left: 142px; font-size: var(--text-chu-thich); color: var(--muted); }
+.lkh-di::before { content: "⋮"; margin-right: 8px; color: var(--accent); }
+
+.lkh-cham-buoi { grid-column: 1; grid-row: 1 / span 2; position: relative; z-index: 1; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%;
+                 border: 3px solid var(--bg-surface); background: var(--accent-soft); color: var(--accent); box-shadow: var(--card-shadow); }
+.lkh-chieu .lkh-cham-buoi { background: var(--coral-soft); color: var(--coral); }
+.lkh-toi .lkh-cham-buoi { background: var(--jade-soft); color: var(--jade); }
+
 .lich-v2 .lkh-muc .lich-anh { display: contents; }
-.lich-v2 .lkh-muc .lich-anh img { grid-column: 2; grid-row: 1 / span 2; }
-.lich-v2 .lich-anh img { width: 96px; height: 96px; aspect-ratio: auto; border-radius: 16px; margin: 0; }
-.lkh-khong-anh { grid-row: 1 / span 2; grid-column: 2; width: 96px; height: 96px; border-radius: 16px; background: var(--color-accent-soft); }
-.lkh-than { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.lich-v2 .lich-buoi { align-self: flex-start; font-size: var(--text-nho); font-weight: 600; color: var(--color-accent-deep); background: var(--color-accent-soft);
-                      border-radius: 999px; padding: 3px 11px; }
-.lich-v2 .lich-ten { font-size: var(--text-dan); font-weight: 700; margin-top: 4px; }
-/* tên điểm bấm mở bài kho của điểm (23/11/2026): giữ màu chữ của tên, gạch chân mảnh như tên quán ở khối ăn uống */
-.lich-v2 .lich-ten a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.lich-v2 .lich-ten a:hover { color: var(--color-accent-deep); }
-.lich-v2 .lich-ten small { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #F6E3EA; color: var(--color-lotus-deep); font-size: var(--text-nho);
-                           font-weight: 600; vertical-align: 2px; }
-.lich-v2 .lich-cau { color: var(--color-muted); font-size: var(--text-phu); line-height: 1.55; }
-.lkh-xuong { display: block; height: 12px; margin: 8px 0; border-radius: 6px; background: linear-gradient(90deg, #E3F0ED 0%, #F4FAF8 50%, #E3F0ED 100%);
-             background-size: 200% 100%; }
+.lich-v2 .lkh-muc .lich-anh img, .lkh-anh-zoom img { grid-column: 2; grid-row: 1 / span 2; width: 88px; height: 74px; border-radius: var(--radius-s); object-fit: cover; margin: 0; }
+.lkh-anh-zoom { grid-column: 2; grid-row: 1 / span 2; position: relative; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--radius-s); overflow: hidden; display: block; }
+.lkh-zoom-ic { position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; border-radius: 50%; background: rgba(14, 17, 19, 0.72); color: #F4F1EA; display: grid; place-items: center; }
+.lkh-khong-anh { grid-row: 1 / span 2; grid-column: 2; width: 88px; height: 74px; border-radius: var(--radius-s); background: var(--bg-alt); border: 1px solid var(--line); }
+
+.lkh-than { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lkh-buoi-hang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.lich-v2 .lich-buoi { font-size: var(--text-chu-thich); font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; }
+.lkh-ghim-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-alt); color: var(--ink); font-size: var(--text-chu-thich); font-weight: 500; cursor: pointer; }
+.lkh-ghim-btn:hover { border-color: var(--accent); color: var(--accent); }
+.lkh-gmap-ic { display: inline-flex; align-items: center; padding: 3px; color: var(--muted); border-radius: 6px; }
+.lkh-gmap-ic:hover { color: var(--accent); background: var(--surface-hover); }
+
+.lich-v2 .lich-ten { font-size: var(--text-than); font-weight: 700; color: var(--ink); }
+.lich-v2 .lich-ten a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-accent); text-underline-offset: 4px; }
+.lich-v2 .lich-ten a:hover { color: var(--accent); }
+.lkh-ten-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-align: left; }
+.lkh-ten-btn:hover { color: var(--accent); }
+.lich-v2 .lich-ten small { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--coral-soft); color: var(--coral); font-size: var(--text-chu-thich); font-weight: 600; }
+.lkh-ghi-toi { display: block; font-size: var(--text-nho); color: var(--muted); }
+.lkh-loai { display: flex; flex-wrap: wrap; gap: 6px; }
+.lkh-loai small { padding: 1px 8px; border-radius: 999px; font-size: var(--text-chu-thich); font-weight: 600; background: var(--bg-alt); color: var(--muted); border: 1px solid var(--line); }
+.lich-v2 .lich-cau { color: var(--muted); font-size: var(--text-phu); line-height: 1.55; }
+
+.lkh-xuong { display: block; height: 12px; margin: 6px 0; border-radius: 6px; background: linear-gradient(90deg, var(--bg-alt) 0%, var(--surface-hover) 50%, var(--bg-alt) 100%); background-size: 200% 100%; }
 .lkh-ngan { width: 62%; }
 .hieu-ung .lkh-xuong { animation: lkh-lap 1.4s linear infinite; }
 @keyframes lkh-lap { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-.hieu-ung .lkh-cau-moi { animation: lkh-cau .5s ease both; }
-@keyframes lkh-cau { from { opacity: 0; transform: translateY(4px); } }
+
 .lkh-du-bao { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
-/* `display: block`: dòng dự báo nằm trong thẻ ngày nên dính luật lưới hai cột `.lich-ngay li` (cột giờ 120 px) của index.css ⇒ ở màn rộng chữ bị
-   bó vào cột 120 px thành một dải rất hẹp */
-.lkh-du-bao li { display: block; padding: 10px 14px; border-radius: var(--radius-m); background: #E1ECF7; color: #1E3F6E; font-size: var(--text-phu); }
-.lich-v2 .lich-ghi-chu { margin-top: 14px; padding: 18px 22px; font-size: var(--text-phu); background: var(--color-surface); border: 1px solid var(--color-line);
-                         border-radius: 22px; }
-.lich-v2 .lich-ghi-chu ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; list-style: disc; }   /* bộ đặt lại của Tailwind bỏ chấm đầu dòng ⇒ khai lại */
-.lich-v2 .nguon, .lich-v2 .notice, .lich-v2 .lich { margin-top: 14px; }
+.lkh-du-bao li { display: block; padding: 10px 14px; border-radius: var(--radius-m); background: var(--jade-soft); border: 1px solid var(--line); color: var(--ink); font-size: var(--text-nho); }
+
+.lich-v2 .lich-ghi-chu { margin-top: 14px; padding: 18px 22px; font-size: var(--text-phu); background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); color: var(--ink); }
+.lich-v2 .lich-ghi-chu ul { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; list-style: disc; color: var(--muted); }
+
+/* Ăn uống gợi ý trong ngày */
+.lich-v2 .lkh-an { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; font-size: var(--text-nho); }
+.lkh-an li { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-m); background: var(--surface-subtle); border: 1px solid var(--line); }
+.lkh-an-h { font-weight: 600; color: var(--accent); }
+.lkh-an-q { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lkh-an-q a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-accent); text-underline-offset: 3px; }
+.lkh-an-q small { color: var(--muted); }
+.lkh-an-anh { width: 40px; height: 40px; flex: none; border-radius: 8px; object-fit: cover; }
+
+/* Nơi ở gợi ý dùng <TheKhachSan> */
+.lich-v2 .lkh-o { margin-top: 14px; padding: 18px 20px; background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); }
+.lkh-o-dau { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.lkh-o-h { margin: 0; font-family: var(--font-serif); font-weight: 600; font-size: var(--text-tieu-de-nho); color: var(--ink); }
+.lkh-o-ly { margin: 4px 0 0; font-size: var(--text-nho); color: var(--muted); }
+.lkh-o-xem-them { font-size: var(--text-chu-thich); padding: 6px 12px; text-decoration: none; }
+.lkh-o-luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.lkh-o-nhan { margin: 12px 0 0; color: var(--muted); font-size: var(--text-chu-thich); }
+.lkh-o-them { margin: 10px 0 0; font-size: var(--text-nho); color: var(--muted); }
+.lkh-o-them a { color: var(--accent); font-weight: 600; text-decoration: underline; }
+
+/* Sửa lịch bằng lời */
+.lkh-doi { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.lkh-doi li { padding: 10px 14px; border-radius: var(--radius-m); font-size: var(--text-phu); }
+.lkh-doi-duoc { background: var(--jade-soft); border: 1px solid var(--jade); color: var(--ink); }
+.lkh-doi-chua { background: var(--bg-surface); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--muted); }
+.lkh-doi-hoi { background: var(--bg-surface); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.lkh-doi-nut { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.lkh-hoan-tac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-size: var(--text-nho); color: var(--muted); }
+.lkh-gon .lkh-doi { margin-bottom: 8px; }
+.lkh-gon-dan { margin: 0; font-size: var(--text-nho); color: var(--muted); }
+.lkh-gon-nut { padding: 4px 2px; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; cursor: pointer; }
+
+.lkh-chi-dan { max-width: 68ch; margin: 0; font-size: var(--text-nho); color: var(--muted); }
+.lkh-toi-mau { display: none; }
+.lkh-cho { min-height: 100vh; }
+
+/* Split-View: Trái Lịch trình ↔ Phải Bản đồ Sticky */
+@media screen and (min-width: 1080px) {
+  .lkh-than .lich-v2:has(> .bd) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    column-gap: 22px;
+    align-items: start;
+  }
+  .lkh-than .lich-v2:has(> .bd) > * { grid-column: 1; min-width: 0; }
+  .lkh-than .lich-v2:has(> .bd) > .lkh-topbar,
+  .lkh-than .lich-v2:has(> .bd) > .notice-an-toan { grid-column: 1 / -1; }
+  .lkh-than .lich-v2:has(> .bd) > .bd {
+    grid-column: 2;
+    grid-row: 2 / span 40;
+    position: sticky;
+    top: 88px;
+    padding: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    box-shadow: var(--card-shadow);
+    margin-top: 14px;
+  }
+  .lkh-than .lich-v2:has(> .bd) > .bd .bd-khung {
+    height: clamp(260px, calc(100vh - 340px), 420px);
+    border-radius: var(--radius-m);
+  }
+}
 
 @media (max-width: 980px) {
-  .lkh-cot { grid-template-columns: 1fr; gap: 24px; padding-top: 20px; }
-  .lkh-cot .lc { position: static; }
+  .f-col-6, .f-col-4, .f-col-8 { grid-column: span 12; }
+  .lkh-toi-mau { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: var(--radius-m);
+                 background: var(--accent-soft); border: 1px solid var(--line-accent); color: var(--accent); font-weight: 600; cursor: pointer; }
   .lich-v2 .lkh-muc { grid-template-columns: 64px 1fr; gap: 4px 12px; }
   .lkh-cham-buoi, .lkh-dong::before { display: none; }
-  .lich-v2 .lkh-muc .lich-anh img, .lkh-khong-anh { grid-column: 1; width: 64px; height: 64px; }
+  .lich-v2 .lkh-muc .lich-anh img, .lkh-anh-zoom, .lkh-khong-anh { grid-column: 1; width: 64px; height: 64px; }
   .lkh-than { grid-column: 2; }
   .lkh-di { margin-left: 76px; }
   .lich-v2 .lich-ngay { padding: 16px; }
 }
-/* Khung trợ lý nổi (400 px): thẻ lịch dùng bố cục hẹp như điện thoại */
+
 .chat .lich-v2 .lkh-muc { grid-template-columns: 64px 1fr; gap: 4px 12px; }
 .chat .lkh-cham-buoi, .chat .lkh-dong::before { display: none; }
-.chat .lich-v2 .lkh-muc .lich-anh img, .chat .lkh-khong-anh { grid-column: 1; width: 64px; height: 64px; }
+.chat .lich-v2 .lkh-muc .lich-anh img, .chat .lkh-anh-zoom, .chat .lkh-khong-anh { grid-column: 1; width: 64px; height: 64px; }
 .chat .lkh-than { grid-column: 2; }
 .chat .lkh-di { margin-left: 76px; }
-
-/* Sửa lịch bằng lời (B, đợt sau): khối "Đã đổi / Không đổi được" ở đầu thẻ */
-.lkh-doi { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.lkh-doi li { padding: 10px 14px; border-radius: var(--radius-m); font-size: var(--text-phu); }
-.lkh-doi-duoc { background: var(--color-accent-soft); color: var(--color-accent-deep); }
-/* việc CHƯA làm được: tin thường của trợ lý, cùng kiểu với câu hỏi lại — không nền hồng, không chữ đỏ (chủ dự án 21:48 23/11/2026) */
-.lkh-doi-chua { background: var(--color-surface); color: inherit; border: 1px solid var(--color-line); border-left: 4px solid var(--color-line); }
-.lkh-doi-nut { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.lkh-doi-nut .chip { white-space: normal; text-align: left; }
-.lkh-doi-hoi { background: var(--color-surface); color: inherit; border: 1px solid var(--color-line); border-left: 4px solid var(--color-accent); }   /* câu trợ lý hỏi lại — tin thường, không phải lỗi */
-.lkh-gon .lkh-doi { margin-bottom: 8px; }
-.lkh-gon-dan { margin: 0; font-size: var(--text-nho); color: var(--color-muted); }
-.lkh-gon-nut { padding: 6px 2px; min-height: 24px; font-weight: 600; color: var(--color-accent-deep); text-decoration: underline; text-underline-offset: 3px; }
-
-/* Điểm nhấn 14/11 — khoảnh khắc chính: mỗi ngày một dòng sông vẽ dần QUA từng điểm (LichV2 `SongNgay` đo toạ độ). Hiện sẵn đủ khi giảm chuyển động. */
-.lkh-dong-khung { position: relative; }
-.lkh-song-ngay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
-.lkh-song-ngay path { fill: none; stroke: var(--color-accent); stroke-width: 5; stroke-linecap: round; opacity: .5; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.lkh-dong-khung:has(.lkh-song-ngay) .lkh-dong::before { display: none; }   /* có sông ⇒ bỏ vạch thẳng cũ */
-.lich-v2 .lkh-muc > * { position: relative; z-index: 1; }
-.hieu-ung .lkh-song-ngay:not(.da-hien) path.lkh-song-nen { stroke-dashoffset: 1; }
-.hieu-ung .lkh-song-ngay.da-hien path.lkh-song-nen { animation: lkh-ve 1.4s cubic-bezier(.4, 0, .2, 1) .15s both; }
-@keyframes lkh-ve { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-/* tên chặng của ngày (cụm điểm theo thứ tự đi) */
-.lkh-chang { display: block; margin-top: 2px; font-family: var(--font-sans, inherit); font-size: var(--text-phu); font-weight: 500; color: var(--color-muted); }
-/* nhãn + màu theo loại điểm: viền chấm buổi + chip chữ (màu không đứng một mình) */
-.lkh-l-di_tich { --mau-loai: #9B2C2C; --mau-loai-nen: #FBE9E7; }
-.lkh-l-am_thuc { --mau-loai: #9A4A07; --mau-loai-nen: #FDF0DF; }
-.lkh-l-thien_nhien { --mau-loai: #2F6B2F; --mau-loai-nen: #E7F3E3; }
-.lkh-l-le_hoi_nghe_thuat { --mau-loai: #5B3A8C; --mau-loai-nen: #EFE8F8; }
-.lkh-l-chup_anh { --mau-loai: #1F5A8A; --mau-loai-nen: #E4EEF8; }
-.lkh-muc[class*="lkh-l-"] .lkh-cham-buoi { box-shadow: 0 0 0 3px var(--mau-loai); }
-.lkh-loai { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.lkh-ghi-toi { display: block; font-size: var(--text-nho); color: var(--color-muted); margin-top: 2px; }
-.lkh-loai small { padding: 1px 8px; border-radius: 999px; font-size: var(--text-chu-thich); font-weight: 600; }
-.lkh-loai-di_tich { background: #FBE9E7; color: #9B2C2C; }
-.lkh-loai-am_thuc { background: #FDF0DF; color: #9A4A07; }
-.lkh-loai-thien_nhien { background: #E7F3E3; color: #2F6B2F; }
-.lkh-loai-le_hoi_nghe_thuat { background: #EFE8F8; color: #5B3A8C; }
-.lkh-loai-chup_anh { background: #E4EEF8; color: #1F5A8A; }
-/* Lịch ví dụ: màn hẹp có dải nhảy xuống ví dụ + nút xếp đúng tổ hợp ví dụ */
-.lkh-toi-mau { display: none; }
-@media (max-width: 980px) {
-  .lkh-toi-mau { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; padding: 12px 16px; border-radius: 16px;
-                 background: var(--color-accent-soft); color: var(--color-accent-deep); font-weight: 600; text-decoration: none; }
-}
-.lkh-mau-nut { margin: 0 0 14px; }
-.lkh-ics { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.lkh-ics-nhac { font-size: var(--text-nho); color: var(--color-muted); }
-.lkh-cho { min-height: 100vh; }   /* giữ chỗ lúc chờ /api/tinh_nang — chân trang không bị đẩy */
-
-/* Gợi ý nơi ở (B, cờ `luu_tru_lich`) — thẻ cuối lịch, cùng kiểu khung với "Ghi chú của lịch" */
-.lich-v2 .lkh-o { margin-top: 14px; padding: 18px 22px; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-l); font-size: var(--text-phu); }
-.lkh-o-h { margin: 0; font-family: var(--font-serif); font-weight: 600; font-size: var(--text-tieu-de-nho); color: var(--color-accent-deep); }
-.lkh-o-ly { margin: 4px 0 10px; color: var(--color-muted); }
-.lkh-o ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.lkh-o li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; border-radius: var(--radius-m); background: var(--color-accent-soft); }
-.lkh-o-ten { font-weight: 600; }
-.lkh-o li small { color: var(--color-muted); }
-.lkh-o-dc { flex-basis: 100%; color: var(--color-muted); font-size: var(--text-nho); }
-.lkh-o li a { color: var(--color-accent-deep); font-weight: 600; }
-.lkh-o-link { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.lkh-hoi-phong { display: inline-flex; align-items: center; gap: 6px; }
-.lkh-theme-chon { padding: 6px 10px; border-radius: var(--radius-m); border: 1px solid var(--color-line); background: var(--color-surface); font-size: var(--text-nho); color: var(--color-ink); }
-/* ảnh cơ sở (14/11): ô vuông nhỏ bên trái, chữ chạy bên phải; không ảnh ⇒ dòng như cũ */
-.lkh-o li.lkh-o-co-anh { position: relative; padding-left: 112px; min-height: 84px; }
-.lkh-o-anh { position: absolute; left: 10px; top: 10px; width: 88px; height: 72px; object-fit: cover; border-radius: 10px; }
-/* quán ăn gợi ý trong từng ngày (cờ quan_lich) */
-.lich-v2 .lkh-an { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--text-phu); }
-.lkh-an li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 14px; border-radius: var(--radius-m); background: var(--color-accent-soft); }
-.lkh-an-h { font-weight: 600; color: var(--color-accent-deep); }
-.lkh-an-q a { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
-.lkh-an-gc { color: var(--color-ink); }
-.lkh-an-q small { margin-left: 6px; color: var(--color-muted); }
-.lkh-an-q { display: inline-flex; align-items: center; gap: 8px; }
-.lkh-an-anh { width: 44px; height: 44px; flex: none; border-radius: 10px; object-fit: cover; background: var(--color-accent-soft); }
-.lkh-o-them { margin: 8px 0 0; }
-.lkh-o-them a { color: var(--color-accent-deep); font-weight: 600; }
-.lkh-o-nhan { margin: 10px 0 0; color: var(--color-muted); font-size: var(--text-nho); }
-
-/* Cột lịch hiện bản đã sửa bằng lời (App.jsx `lichTurn`): nhãn đầu cột + dòng chỉ dẫn dưới lịch. Dòng "Đã …" đã nằm trong nhãn ⇒ không vẽ lần hai
-   trong khung lịch của cột (dòng "Không đổi được" vẫn hiện). */
-.lkh-da-sua { max-width: 68ch; margin: 0; padding: 10px 14px; border-radius: var(--radius-m); font-size: var(--text-phu); background: var(--color-accent-soft); color: var(--color-accent-deep); }
-.lkh-da-sua span { display: block; margin-top: 2px; font-size: var(--text-chu-thich); opacity: .85; }
-.lkh-da-sua ~ .lich-v2 .lkh-doi-duoc { display: none; }
-.lkh-chi-dan { max-width: 68ch; margin: 0; font-size: var(--text-nho); color: var(--color-muted); }
-
-/* ===== Hướng "Dòng sông dẫn đường" (22/11/2026, việc X13 bước 3) =====
-   MỌI luật nhìn mới nằm trong `@media screen` ⇒ bản in (khối `@media print` dưới) dùng đúng các luật cũ ở trên, không đổi một điểm ảnh.
-   Ngoài màn hình, hai phần tử mới (nét đứt của sông, nét sông ở dải đầu trang) không vẽ. */
-.lkh-song-chay, .lkh-dau-song { display: none; }
-@media screen {
-  /* (a) Trục ngày – buổi = nét sông dùng chung: dải nước nhạt đi qua từng điểm + nét đứt chạy giữa dòng (đứng yên khi máy bật giảm chuyển động) */
-  .lkh-song-ngay path.lkh-song-nen { stroke: var(--color-river-muted); stroke-width: 16; opacity: .6; }
-  .lkh-song-ngay path.lkh-song-chay { display: inline; stroke: var(--color-accent); stroke-width: 2.5; stroke-dasharray: 8 12; opacity: .85; animation: none; }
-  .hieu-ung .lkh-song-ngay path.lkh-song-chay { animation: lkh-chay 1.3s linear infinite; animation-timeline: auto; }
-  /* chấm buổi thành "bến" nổi trên dòng: viền mặt giấy dày hơn để tách khỏi dải nước */
-  .lkh-cham-buoi { border-width: 4px; box-shadow: var(--shadow-1); }
-  .lkh-muc[class*="lkh-l-"] .lkh-cham-buoi { box-shadow: 0 0 0 3px var(--mau-loai), var(--shadow-1); }
-  /* (b) Dải đầu trang: nét sông chạy dọc mép dưới, nối sang thân trang */
-  .lkh-dau-song { display: block; position: absolute; left: 50%; bottom: -10px; width: 100vw; transform: translateX(-50%); height: 44px; z-index: 0; pointer-events: none; }  /* chạy hết bề ngang màn (trước: chỉ rộng bằng khung 1200 px ⇒ màn ≥ 1280 px thấy hai đầu cụt); phần thừa do `.lkh-dau { overflow: hidden }` cắt */
-  .lkh-dau-song path { fill: none; stroke-linecap: round; }
-  .lkh-dau-song .lkh-song-nen { stroke: var(--color-page); stroke-width: 18; opacity: .9; }
-  .lkh-dau-song .lkh-song-chay { display: inline; stroke: var(--color-accent); stroke-width: 2.5; stroke-dasharray: 8 12; }
-  .hieu-ung .lkh-dau-song .lkh-song-chay { animation: lkh-chay 1.3s linear infinite; }
-  .lkh-dau .khung { position: relative; padding-bottom: 44px; }
-  /* dòng "khoảng N phút đi": dấu ⋮ và chữ đi liền nhau (trước: dính luật lưới hai cột của `.lich-ngay li` ⇒ dấu một cột, chữ một cột, cột hẹp thì chữ gãy dòng) */
-  .lich-v2 .lkh-di { display: block; }
-  /* thẻ lịch + dòng "Đã sửa theo lời bạn" dùng hết cột ở MỌI bề rộng (trước: chỉ từ 1200 px; ở 768 / 900 px thẻ bị giữ ở bề rộng bong bóng chat,
-     hẹp hơn biểu mẫu ngay trên nó khoảng 125 px ⇒ hai khối lệch mép phải) */
-  .lkh-cot .lkh-lich, .lkh-cot .lkh-mau, .lkh-cot .lich-v2.bubble, .lkh-cot .lkh-da-sua { max-width: none; width: 100%; }
-  /* quán gợi ý: tên bữa một hàng, MỖI quán một hàng (trước: xếp nối đuôi ⇒ quán không ảnh đứng lệch sang phải quán có ảnh); quán không ảnh
-     thụt vào bằng bề rộng ô ảnh để tên các quán thẳng một cột */
-  .lkh-an .lkh-an-h, .lkh-an .lkh-an-gc, .lkh-an .lkh-an-q { flex: 0 0 100%; }
-  .lkh-an li:has(.lkh-an-anh) .lkh-an-q:not(:has(.lkh-an-anh)) { padding-left: 52px; }
-}
-@keyframes lkh-chay { to { stroke-dashoffset: -20; } }
-/* (c) Màn rộng: bản đồ đứng CẠNH lịch và đi theo khi cuộn (trước: nằm dưới ngày cuối); cột biểu mẫu thu hẹp nhường chỗ.
-   Chỉ khi thẻ lịch có bản đồ; thẻ lịch trong khung trợ lý nổi / trang Trợ lý (ngoài `.lkh-cot`) không đổi.
-   Chưa có lịch thật (đang hiện lịch ví dụ, không bản đồ) ⇒ cột biểu mẫu giữ 420 px như bản cũ: ở 300 px nhiều mục xuống dòng và nút
-   "Xếp lịch" tụt khoảng 400 px. */
-@media screen and (min-width: 1200px) {
-  .lkh-cot:has(.lich-v2 > .bd) { grid-template-columns: 300px minmax(0, 1fr); gap: 28px; }
-  .lkh-cot:has(.lich-v2 > .bd) .lc-nhom { padding: 16px 16px 18px; }
-  .lkh-kieu b { font-size: var(--text-than); }   /* mỗi kiểu đi một hàng đủ rộng ⇒ tên kiểu lên một bậc so với dòng giải thích */
-  .lkh-cot:has(.lich-v2 > .bd) .lc-nhom:has(.lkh-thich) .lc-chip { grid-template-columns: repeat(2, 1fr); }
-  .lkh-cot .lkh-da-sua:has(~ .lich-v2 > .bd) { width: auto; margin-right: 330px; }   /* dừng ở mép cột lịch, không lấn sang cột bản đồ (310 + khe 20) */
-  .lkh-cot .lich-v2:has(> .bd) { display: grid; grid-template-columns: minmax(0, 1fr) 310px; column-gap: 20px; align-items: start; }
-  .lkh-cot .lich-v2:has(> .bd) > * { grid-column: 1; min-width: 0; }
-  .lkh-cot .lich-v2:has(> .bd) > .bd { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 88px; padding: 14px; background: var(--color-surface);
-                                       border: 1px solid var(--color-line); border-radius: var(--radius-l); box-shadow: var(--shadow-1); }
-  /* bản đồ thấp lại ở khung nhìn thấp (máy xách tay 1536 × 695, 1280 × 620): cả khối — nút ngày, bản đồ, danh sách điểm — nằm trọn màn hình
-     khi đi theo lúc cuộn (trước: cao cứng 400 px ⇒ dòng cuối của danh sách điểm bị cắt ở đáy) */
-  .lkh-cot .lich-v2:has(> .bd) > .bd .bd-khung { height: clamp(240px, calc(100vh - 360px), 400px); border-radius: var(--radius-m); }
-}
-
-/* Xuất lịch (19/11): bố cục IN của MỘT thẻ lịch — nút "In / Lưu PDF" gắn lớp `in-lich` lên <html> và `lkh-dang-in` lên thẻ đang in rồi gọi
-   window.print(). Chỉ thẻ đó hiện; mỗi ngày bắt đầu một trang; nút, bản đồ nền ẩn; tiêu đề + dòng cuối chỉ hiện khi in. */
-.lkh-chi-in { display: none; }
-.lkh-xuat { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.lkh-xuat .retry { margin-top: 0; }
-/* Thẻ lịch nằm trong khung trò chuyện (khung Trợ lý NỔI và trang Trợ lý): ẩn nút in — chỉ in ở trang Lên kế hoạch. Vùng trò chuyện là hộp có
-   cuộn bên trong nên bản in bị cắt: khung nổi ra 5 trang giống nhau không có ngày nào; trang Trợ lý ra đúng 1 trang, mất ngày 2 và phần ghi chú
-   (soát khác hãng 20/11 + thử lại bằng PDF). Hai lần gỡ hộp bằng luật in vẫn thừa trang trắng ⇒ chọn cách chắc. Nút "Tải PowerPoint" giữ nguyên
-   (file do máy chủ dựng, không phụ thuộc khung). */
-.chat-view .lkh-nut-in { display: none; }
-
-@media print {
-  /* Bảng màu + phông của kiểu "Di sản" (như file PowerPoint): xanh rêu 49634D · đất nung A75B43 · nền trắng để in; tiêu đề Georgia, chữ Arial */
-  @page { size: A4; margin: 14mm; }
-  /* Tỉ lệ bản in — ghim bằng luật (22/11/2026). Trước đó tỉ lệ có do TÌNH CỜ: thanh menu bị giấu (`visibility`) vẫn chiếm chỗ, dài 1019 px, rộng hơn
-     phần in của trang A4 (688 px) ⇒ trình duyệt tự thu cả trang còn 688 / 1019 = 67,5 %; cỡ chữ và chỗ ngắt trang của khối này đều được chỉnh ở tỉ lệ
-     đó. Thanh menu ngắn lại (832 px) ⇒ chữ in to lên 22 %, lịch ví dụ từ 2 trang thành 3. Giờ thanh menu ra khỏi bố cục in, bề rộng 1019 px đặt thẳng
-     ở `body` ⇒ bản in không còn đổi theo thanh menu. Muốn chữ in to hơn: giảm số này (và soát lại chỗ ngắt trang). */
-  html.in-lich .hd { display: none; }
-  /* 23/11/2026 (chủ dự án chọn chữ in to hơn, khoảng 9–10 pt, nhận lịch dài thêm khoảng một trang): 1019 ⇒ 860 px ⇒ tỉ lệ thu 688 / 860 = 80 % (trước 67,5 %):
-     câu tả / ghi chú 7,8 ⇒ 9,3 pt · tên điểm 9,1 ⇒ 10,8 pt · dòng quán 7,6 ⇒ 9,0 pt; lịch mặc định và lịch ví dụ 2 ⇒ 3 trang (in thử ra PDF). */
-  html.in-lich body { min-width: 860px; }
-  html.in-lich, html.in-lich body { background: var(--color-surface) !important; }
-  html.in-lich body * { visibility: hidden; }
-  html.in-lich .lkh-dang-in, html.in-lich .lkh-dang-in * { visibility: visible; }
-  html.in-lich .lkh-dang-in { position: absolute; left: 0; top: 0; width: 100% !important; max-width: none !important; margin: 0; padding: 0; border: 0;
-    box-shadow: none; background: var(--color-surface); color: #282923; font-family: Arial, sans-serif; }
-  /* không in: nút, bản đồ nền + chú giải, link sang trang Chỗ ở, dòng "sai thì bấm Sửa". Ảnh điểm + ảnh quán in như trên màn hình. */
-  html.in-lich .lkh-dang-in .lich, html.in-lich .lkh-dang-in .bd, html.in-lich .lkh-dang-in .lkh-o-them, html.in-lich .lkh-dang-in .lich-hieu { display: none !important; }
-  /* dòng cuối: không tự đứng một trang riêng (lần chụp 19/11 ra trang 3 chỉ có hai dòng này) */
-  html.in-lich .lkh-dang-in .lkh-chi-in { display: block; margin-top: 4mm; font-size: 9pt; break-before: avoid-page; break-inside: avoid; }
-  html.in-lich .lkh-dang-in .lich-ghi-chu, html.in-lich .lkh-dang-in .notice { break-after: avoid-page; }
-  /* cả cụm cuối (ghi chú · dòng Nguồn · hai dòng lưu ý) đi CÙNG nhau: mọi thứ đứng sau khối ghi chú không được mở đầu một trang (lần in 19/11 tối: tuỳ độ dài mô tả, hai dòng lưu ý lại rơi riêng một trang) */
-  html.in-lich .lkh-dang-in .lich-ghi-chu ~ *, html.in-lich .lkh-dang-in .notice { break-before: avoid-page; }
-  /* khối ghi chú ngắn: đi nguyên khối (lần in 19/11 tối: tiêu đề nằm cuối trang, thân sang trang sau) */
-  html.in-lich .lkh-dang-in .lich-ghi-chu { break-inside: avoid; }
-  html.in-lich .lkh-dang-in .lkh-in-tieu-de { margin: 0 0 5mm; font: 700 24pt Georgia, serif; color: #49634D; border-bottom: 2pt solid #B28739; padding-bottom: 3mm; }
-  html.in-lich .lkh-dang-in .lkh-thanh { background: #49634D !important; color: #F8F4E9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html.in-lich .lkh-dang-in h3, html.in-lich .lkh-dang-in .lkh-tong-h { font-family: Georgia, serif; color: #49634D; }
-  html.in-lich .lkh-dang-in .lich-ten { color: #49634D; }
-  html.in-lich .lkh-dang-in .lich-ten a { text-decoration: none; }
-  html.in-lich .lkh-dang-in .lich-buoi { color: #A75B43; }
-  html.in-lich .lkh-dang-in .lich-ngay { break-inside: avoid-page; opacity: 1 !important; transform: none !important; animation: none !important; }
-  html.in-lich .lkh-dang-in .lich-ngay + .lich-ngay { break-before: page; }
-  /* ngày CUỐI được ngắt giữa các điểm: không thì khối ngày chiếm trọn trang và hai dòng ghi chú cuối rơi riêng sang một trang (thấy lại 19/11 tối) */
-  html.in-lich .lkh-dang-in .lich-ngay:not(:has(~ .lich-ngay)) { break-inside: auto; }
-  html.in-lich .lkh-dang-in .lkh-muc { break-inside: avoid; opacity: 1 !important; transform: none !important; animation: none !important; }
-  html.in-lich .lkh-dang-in a { color: inherit; text-decoration: none; }
-  /* chữ to hơn ⇒ khối "Nơi ở gợi ý" và khối quán ăn hay rơi vào chỗ ngắt trang: mỗi thẻ khách sạn / mỗi bữa đi nguyên khối (in thử 23/11/2026: thẻ khách
-     sạn thứ tư bị cắt đôi — tên ở cuối trang 2, địa chỉ ở đầu trang 3); tiêu đề + dòng lý do của khối nơi ở không đứng một mình ở cuối trang */
-  html.in-lich .lkh-dang-in .lkh-o li, html.in-lich .lkh-dang-in .lkh-an li { break-inside: avoid; }
-  html.in-lich .lkh-dang-in .lkh-o-h, html.in-lich .lkh-dang-in .lkh-o-ly { break-after: avoid-page; }
-  /* Dòng sông của ngày được ĐO trên bố cục màn hình (LichV2.jsx `SongNgay`); bản in có bố cục khác (cỡ chữ, bề rộng 1019 px) ⇒ nét cong lệch dần khỏi các
-     điểm rồi chạy xuống đè hai khối quán ăn cuối ngày (thấy ở bản in lịch mặc định, trang 2 — 23/11/2026). Bản in dùng lại vạch thẳng đặt bằng CSS: luôn khớp. */
-  html.in-lich .lkh-dang-in .lkh-song-ngay { display: none; }
-  html.in-lich .lkh-dang-in .lkh-dong-khung:has(.lkh-song-ngay) .lkh-dong::before { display: block; left: 31px; }   /* giữa ảnh 64 px của bố cục in */
-  /* Cỡ chữ của BẢN IN giữ đúng các giá trị trước khi gom cỡ chữ về một thang (22/11/2026 tối): thang mới đổi 15,5 ⇒ 15 · 18 ⇒ 19 · 24 ⇒ 22 px… Không có
-     các dòng dưới thì lịch ví dụ vẫn in 2 trang nhưng dòng chữ xê dịch tới 2 pt; có thì 76 / 76 dòng nằm đúng chỗ bản in cũ (so hai file PDF). Màn hình dùng thang mới. */
-  html.in-lich .lkh-dang-in .lkh-thanh small { font-size: 14px; }
-  html.in-lich .lkh-dang-in .lkh-thanh b { font-size: 17px; }
-  html.in-lich .lkh-dang-in .lkh-tong-h { font-size: 22px; }
-  html.in-lich .lkh-dang-in .lkh-tong ol { font-size: 15.5px; }
-  html.in-lich .lkh-dang-in .lich-ngay h3 { font-size: 24px; }
-  html.in-lich .lkh-dang-in .lkh-di { font-size: 14px; }
-  html.in-lich .lkh-dang-in .lich-buoi { font-size: 14px; }
-  html.in-lich .lkh-dang-in .lich-ten { font-size: 18px; }
-  html.in-lich .lkh-dang-in .lich-ten small { font-size: 14px; }
-  html.in-lich .lkh-dang-in .lich-cau { font-size: 15.5px; }
-  html.in-lich .lkh-dang-in .lkh-du-bao li { font-size: 15px; }
-  html.in-lich .lkh-dang-in .lich-ghi-chu { font-size: 15.5px; }
-  html.in-lich .lkh-dang-in .lkh-doi li { font-size: 15px; }
-  .lkh-doi-nut { display: none; }   /* nút gợi ý của dòng chưa làm được: trên giấy không bấm được */
-  html.in-lich .lkh-dang-in .lkh-chang { font-size: 15px; }
-  html.in-lich .lkh-dang-in .lkh-ghi-toi { font-size: 14px; }
-  html.in-lich .lkh-dang-in .lkh-loai small { font-size: 12.5px; }
-  html.in-lich .lkh-dang-in .lkh-o { font-size: 15.5px; }
-  html.in-lich .lkh-dang-in .lkh-o-h { font-size: 21px; }
-  html.in-lich .lkh-dang-in .lkh-o-dc { font-size: 14.5px; }
-  html.in-lich .lkh-dang-in .lkh-an { font-size: 15px; }
-  html.in-lich .lkh-dang-in .lkh-o-nhan { font-size: 14px; }
-}

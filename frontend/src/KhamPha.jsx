@@ -1,35 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
+import { Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Sparkles, Utensils, X, ZoomIn } from "lucide-react";
 import { renderArticleHtml } from "./markdown.js";
-import { baiHref } from "./route.js";
+import { baiHref, banDoHref } from "./route.js";
 import { ANH_DAU_TRANG } from "./anh.js";
 import { anhCuaBai, khoaBai } from "./anhBai.js";
 import { timBai } from "./timBai.js";
 import { Anh, LINH_VUC, LOAI_CON, TRANG, loaiCua } from "./chung.jsx";
+import { Lightbox } from "./Lightbox.jsx";
 import "./kp.css";
 
-// Khám phá theo H1 "Sông Hương" (đợt 1 giao diện, C, 14/11/2026; mẫu `data/ui_mau_2026-11-14/h1/kham_pha*.html`).
-// Một trang danh sách cho cả "Khám phá" lẫn "Khám phá / <lĩnh vực>": ô tìm theo tên + lọc lĩnh vực / loại, thẻ có ảnh khi bài có trong bảng `anhBai.js`
-// (không có ⇒ ô màu + biểu tượng lĩnh vực, không mượn ảnh khác). Thẻ chỉ hiện điều kho có: không sao, không giá chung chung.
-// Hiệu ứng (A chốt từ nghiên cứu "wow"): ảnh thẻ ⇒ ảnh đầu bài bằng View Transitions (`view-transition-name` theo mã bài), ảnh lộ dần qua
-// mặt nạ (`clip-path`) — CSS trong kp.css, chỉ chạy dưới `html.hieu-ung` (máy không giảm chuyển động).
-
 const ANH_GOC = import.meta.env.BASE_URL + "anh/";
-const IC_LV = {  // biểu tượng nét mảnh theo lĩnh vực (tự vẽ)
-  foods: "M5 11h14a7 7 0 0 1-14 0zM9 4c0 2 2 2 2 4M13 4c0 2 2 2 2 4",
-  heritages: "M3 20h18M5 20V10l7-5 7 5v10M9 20v-6h6v6",
-  festivals: "M12 3v4M5 8l2 2M19 8l-2 2M6 20l6-9 6 9z",
-  performing_arts: "M9 18V6l10-2v12M7 20.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17 18.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-  travel: "M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11zM12 12.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z",
+const ICON_LV = {
+  foods: Utensils,
+  heritages: Landmark,
+  festivals: Sparkles,
+  performing_arts: Music,
+  travel: Compass,
 };
 
-function IconLv({ lv, lon }) {
-  return (
-    <svg className={lon ? "kp-ic-lon" : "kp-ic"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
-         strokeLinejoin="round" aria-hidden="true"><path d={IC_LV[lv] || IC_LV.travel} /></svg>
-  );
+function IconLv({ lv, lon = false }) {
+  const Icon = ICON_LV[lv] || Compass;
+  return <Icon className={lon ? "kp-ic-lon" : "kp-ic"} size={lon ? 56 : 16} aria-hidden="true" />;
 }
 
-// tên chuyển cảnh: cùng một tên ở thẻ và ở ảnh đầu bài ⇒ trình duyệt "bay" ảnh sang trang mới (phải là tên CSS hợp lệ, duy nhất trên trang)
 const tenChuyenCanh = id => `kp-anh-${khoaBai(id)}`;
 
 function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
@@ -37,12 +30,16 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const [loai, setLoai] = useState(null);
   const [tim, setTim] = useState("");
   const [soHien, setSoHien] = useState(TRANG);
+
   useEffect(() => { setLv(linhVuc ?? null); setLoai(null); setSoHien(TRANG); }, [linhVuc]);
+
   const theoLv = useMemo(() => (bai || []).filter(b => !lv || b.linh_vuc === lv), [bai, lv]);
   const cacLoai = useMemo(() => (lv ? [...new Set(theoLv.map(loaiCua))] : []), [theoLv, lv]);
   const loc = timBai(theoLv.filter(b => loai === null || loaiCua(b) === loai), tim);
   const chonLv = id => { setLv(id); setLoai(null); setSoHien(TRANG); };
   const thongTin = LINH_VUC.find(x => x.id === lv);
+  const qTrim = tim.trim();
+
   return (
     <>
       <section className="kp2-dau" aria-labelledby="kp2-h">
@@ -53,15 +50,26 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
           </p>
           <h1 id="kp2-h" className="kp2-h vao" style={{ "--n": 1 }}>{thongTin ? thongTin.ten : "Khám phá Huế"}</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            {bai ? `${theoLv.length} bài` : "Các bài"} viết về Huế mà trợ lý dùng để trả lời{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc cả bài.
+            {bai ? `${theoLv.length} bài viết` : "Tuyển tập bài viết"} về văn hoá, di tích, ẩm thực và điểm đến Huế{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc trọn bài.
           </p>
           <label className="kp2-tim vao" style={{ "--n": 3 }}>
+            <Search size={18} className="kp2-tim-ic" aria-hidden="true" />
             <span className="sr-only">Tìm bài theo tên</span>
-            <input type="search" value={tim} onChange={e => { setTim(e.target.value); setSoHien(TRANG); }}
-                   placeholder="Tìm theo tên bài, ví dụ: lăng, chè, ca Huế" />
+            <input
+              type="search"
+              value={tim}
+              onChange={e => { setTim(e.target.value); setSoHien(TRANG); }}
+              placeholder="Tìm theo tên bài, ví dụ: lăng, chè, ca Huế"
+            />
+            {tim && (
+              <button type="button" className="kp2-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => { setTim(""); setSoHien(TRANG); }}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
           </label>
         </div>
       </section>
+
       <div className="khung kp2-than">
         {loi && (
           <div className="loi flex flex-wrap items-center gap-3" role="alert">
@@ -69,8 +77,20 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
             {onTaiLai && <button type="button" className="chip chip-sm" onClick={onTaiLai}>Tải lại danh sách</button>}
           </div>
         )}
-        {/* bản thử "Hồ sơ theo chủ đề": dải ở đầu trang Khám phá (App chỉ đưa khi công tắc `ho_so_chu_de` bật; không đưa ⇒ trang như cũ) */}
+
         {dai}
+
+        {!linhVuc && (
+          <a className="kp2-thoi-ky" href="#/gioi-thieu/hue-qua-cac-thoi-ky">
+            <span className="kp2-thoi-ky-ic"><History size={20} aria-hidden="true" /></span>
+            <span>
+              <strong>Huế qua các thời kỳ</strong>
+              <small>Dòng thời gian 6 mốc lịch sử từ Thuận Hóa 1306 tới thành phố di sản hôm nay</small>
+            </span>
+            <span className="kp2-thoi-ky-link">Xem dòng thời gian →</span>
+          </a>
+        )}
+
         <div className="kp2-loc" role="group" aria-label="Lọc theo lĩnh vực">
           <button type="button" className="chip chip-sm nhan-nut" aria-pressed={!lv} onClick={() => chonLv(null)}>
             Tất cả {bai && <b>{bai.length}</b>}
@@ -81,6 +101,7 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
             </button>
           ))}
         </div>
+
         {cacLoai.length > 1 && (
           <div className="kp2-loc kp2-loc-con" role="group" aria-label="Lọc theo loại">
             <button type="button" className="chip chip-sm nhan-nut" aria-pressed={loai === null} onClick={() => { setLoai(null); setSoHien(TRANG); }}>Mọi loại</button>
@@ -90,19 +111,29 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
             ))}
           </div>
         )}
-        {/* lúc chưa tải: giữ chỗ đúng cỡ lưới ⇒ chân trang không bị đẩy (CLS — review đợt 0 m-1) */}
+
+        {bai && qTrim && (
+          <p className="kp2-dem" role="status">
+            Tìm thấy <b>{loc.length}</b> kết quả cho “{qTrim}”
+          </p>
+        )}
+
         <div className="kp2-luoi" aria-busy={bai === null}>
           {bai === null
             ? Array.from({ length: 8 }, (_, i) => <div key={i} className="kp2-the kp2-cho" aria-hidden="true" />)
             : loc.slice(0, soHien).map((b, i) => <TheBai key={b.id} b={b} n={i % 4} />)}
         </div>
-        {bai && loc.length === 0 && <p className="kp2-rong" role="status">Không có bài nào khớp “{tim.trim()}”.</p>}
+
+        {bai && loc.length === 0 && <p className="kp2-rong" role="status">Không có bài nào khớp “{qTrim}”.</p>}
+
         {loc.length > soHien && (
           <p className="ds-them">
-            <button className="nut nut-phu nhan-nut" type="button" onClick={() => setSoHien(n => n + TRANG)}>Xem thêm {Math.min(TRANG, loc.length - soHien)} bài</button>
+            <button className="btn-glass nhan-nut" type="button" onClick={() => setSoHien(n => n + TRANG)}>
+              Xem thêm {Math.min(TRANG, loc.length - soHien)} bài
+            </button>
           </p>
         )}
-        <p className="ds-ghi">Thẻ chỉ hiện điều kho có. Không có sao đánh giá hay giá chung chung vì không có dữ liệu thật.</p>
+        <p className="ds-ghi">Thông tin trong từng bài viết được biên soạn theo tư liệu văn hoá – du lịch Huế và kèm nguồn tham khảo.</p>
       </div>
     </>
   );
@@ -117,7 +148,7 @@ export function LinhVuc({ linhVuc, bai, loi, onTaiLai = null }) {
     return (
       <div className="khung khoi-trang">
         <h1 className="trang-h">Không có chủ đề này</h1>
-        <p className="khoi-p"><a href="#/kham-pha">Xem 5 chủ đề của kho</a></p>
+        <p className="khoi-p"><a href="#/kham-pha">Xem 5 chủ đề khám phá Huế</a></p>
       </div>
     );
   }
@@ -126,12 +157,23 @@ export function LinhVuc({ linhVuc, bai, loi, onTaiLai = null }) {
 
 function TheBai({ b, n }) {
   const a = anhCuaBai(b.id);
+  const [anhLoi, setAnhLoi] = useState(false);
   const lv = LINH_VUC.find(x => x.id === b.linh_vuc);
   return (
     <a className="kp2-the nang hien" style={{ "--n": n }} href={baiHref(b.id)}>
       <div className={`kp2-the-anh lop-mau kp2-o-${b.linh_vuc}`}>
-        {a ? <img src={`${ANH_GOC}${a.anh}.jpg`} alt="" loading="lazy" decoding="async" style={{ viewTransitionName: tenChuyenCanh(b.id) }} />
-          : <IconLv lv={b.linh_vuc} lon />}
+        {a && !anhLoi ? (
+          <img
+            src={`${ANH_GOC}${a.anh}.jpg`}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            style={{ viewTransitionName: tenChuyenCanh(b.id) }}
+            onError={() => setAnhLoi(true)}
+          />
+        ) : (
+          <IconLv lv={b.linh_vuc} lon />
+        )}
         <span className="nhan kp2-nhan"><IconLv lv={b.linh_vuc} />{LOAI_CON[b.loai_con] ?? lv?.ten ?? "Tổng quan"}</span>
       </div>
       <div className="kp2-the-than">
@@ -143,16 +185,12 @@ function TheBai({ b, n }) {
   );
 }
 
-// "Thông tin chung" của bài (dòng `- **Tên:** giá trị`) ⇒ thẻ "Thông tin nhanh" bên phải; mục đó bỏ khỏi thân bài để không lặp.
-// Không đọc được ≥ 2 dòng ⇒ giữ nguyên bài, không có thẻ.
 function tachThongTin(md) {
   const dong = md.split("\n");
   const dau = dong.findIndex(l => /^#{2,3}\s+Thông tin chung/i.test(l));
   if (dau < 0) return { nhanh: [], md };
   let cuoi = dau + 1;
   while (cuoi < dong.length && !/^#{1,3}\s/.test(dong[cuoi])) cuoi++;
-  // chỉ tách khi MỌI dòng của mục là `- **Tên:** giá trị` (không dòng con, không giá trị trống) và 2–7 dòng; khác ⇒ giữ nguyên mục trong thân
-  // bài, không thẻ — không làm mất dòng nào (review E M-1: 51 / 207 bài có dòng con / dòng trống, 29 bài > 7 dòng)
   const muc = dong.slice(dau + 1, cuoi).filter(l => l.trim());
   const nhanh = muc.map(l => l.match(/^-\s+\*\*([^*]+?):\*\*\s*(\S.*)$/));
   if (nhanh.length < 2 || nhanh.length > 7 || nhanh.some(m => !m)) return { nhanh: [], md };
@@ -161,30 +199,36 @@ function tachThongTin(md) {
 
 export function Bai({ baiId, bai, onAskAbout }) {
   const [trang, setTrang] = useState({ id: null, data: null, loi: "" });
-  const coTrongDs = bai === null ? null : bai.some(b => b.id === baiId);  // null = danh sách chưa tải
+  const [zoom, setZoom] = useState(null);
+  const [anhLoi, setAnhLoi] = useState(false);
+  const coTrongDs = bai === null ? null : bai.some(b => b.id === baiId);
+
   useEffect(() => {
+    setAnhLoi(false);
     let huy = false;
     setTrang({ id: baiId, data: null, loi: "" });
     if (coTrongDs === null) return undefined;
-    if (!coTrongDs) {  // mã không có trong danh sách ⇒ báo ngay, không gọi server (server cũng trả 404 — `api/routes/cong.py`)
+    if (!coTrongDs) {
       setTrang({ id: baiId, data: null, loi: "Không tìm thấy bài này." });
       return undefined;
     }
-    fetch(`/api/kham_pha/bai?id=${encodeURIComponent(baiId)}`).then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    fetch(`/api/kham_pha/bai?id=${encodeURIComponent(baiId)}`)
+      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(data => !huy && setTrang({ id: baiId, data, loi: "" }))
       .catch(status => !huy && setTrang({ id: baiId, data: null, loi: status === 404 ? "Không tìm thấy bài này." : "Chưa tải được bài — thử lại sau." }));
     return () => { huy = true; };
   }, [baiId, coTrongDs]);
+
   const data = trang.id === baiId ? trang.data : null;
   const tach = useMemo(() => (data ? tachThongTin(data.markdown) : { nhanh: [], md: "" }), [data]);
   const html = useMemo(() => (data ? renderArticleHtml(tach.md) : ""), [data, tach]);
   const lv = data && LINH_VUC.find(x => x.id === data.linh_vuc);
   const khac = data && bai ? bai.filter(b => b.linh_vuc === data.linh_vuc && b.loai_con === data.loai_con && b.id !== data.id) : [];
-  // bài liên quan: bài cùng loại có ảnh trước (thẻ đẹp hơn), tối đa 3
   const lienQuan = [...khac.filter(b => anhCuaBai(b.id)), ...khac.filter(b => !anhCuaBai(b.id))].slice(0, 3);
-  // không hiện dòng ghi công ảnh ở đâu trên giao diện (User 14/11: đồ án trình bày, chữ ghi công làm rối); URL nguồn chỉ giữ ở bảng dữ liệu
   const a = data ? anhCuaBai(data.id) : null;
   const diaDiem = tach.nhanh.find(([k]) => /^(Địa điểm|Địa chỉ)/i.test(k))?.[1];
+  const diemGan = Array.isArray(data?.diem_gan) ? data.diem_gan.slice(0, 3) : [];
+
   if (trang.loi) {
     return (
       <div className="khung ct kp2-tai">
@@ -194,10 +238,9 @@ export function Bai({ baiId, bai, onAskAbout }) {
     );
   }
   if (!data) {
-    // đang tải: vẽ sẵn đúng khung của trang bài (dải tiêu đề + hai cột) ⇒ khi bài tới, phần trên không bị đẩy (CLS)
     const meta = bai?.find(b => b.id === baiId);
     return (
-      <div aria-busy="true">
+      <div className="reading-paper" aria-busy="true">
         <section className="kp2-bai-dau"><div className="khung">
           <p className="vet">&nbsp;</p>
           <h1 className="kp2-bai-h">{meta ? meta.tieu_de : "Đang tải bài…"}</h1>
@@ -205,7 +248,6 @@ export function Bai({ baiId, bai, onAskAbout }) {
         </div></section>
         <div className="khung kp2-hai-cot">
           <div className="kp2-bai-than kp2-cho-bai" role="status">Đang tải bài…</div>
-          {/* ảnh có sẵn ngay từ bảng ⇒ vẽ luôn trong khung chờ, cùng tên chuyển cảnh ⇒ ảnh thẻ "bay" sang được (review E m-1) */}
           <div className="kp2-ben">{anhCuaBai(baiId) && (
             <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async"
                                                  style={{ viewTransitionName: tenChuyenCanh(baiId) }} /></figure>)}</div>
@@ -213,51 +255,114 @@ export function Bai({ baiId, bai, onAskAbout }) {
       </div>
     );
   }
+
+  const heroSrc = a ? `${ANH_GOC}${a.anh}.jpg` : null;
+
   return (
-    <>
+    <div className="reading-paper kp2-bai-trang">
       <section className="kp2-bai-dau">
         <div className="khung">
           <p className="vet vao" style={{ "--n": 0 }}>
             <a href="#/">Trang chủ</a> / <a href="#/kham-pha">Khám phá</a> / {lv ? <a href={`#/kham-pha/${lv.id}`}>{lv.ten}</a> : data.linh_vuc}
           </p>
           <h1 className="kp2-bai-h vao" style={{ "--n": 1 }}>{data.tieu_de}</h1>
-          <p className="kp2-dia vao" style={{ "--n": 2 }}>{diaDiem ? <><IconLv lv="travel" />{diaDiem}</> : "\u00a0"}</p>
+          <p className="kp2-dia vao" style={{ "--n": 2 }}>{diaDiem ? <><MapPin size={18} aria-hidden="true" /><span>{diaDiem}</span></> : "\u00a0"}</p>
         </div>
       </section>
+
       <div className="khung kp2-hai-cot">
         <article className="ct-bai answer kp2-bai-than" dangerouslySetInnerHTML={{ __html: html }} />
         <aside className="kp2-ben" aria-label="Ảnh và thông tin nhanh">
-          {a && (
+          {heroSrc && !anhLoi && (
             <figure className="kp2-ben-anh">
-              <img src={`${ANH_GOC}${a.anh}.jpg`} alt={data.tieu_de} decoding="async" style={{ viewTransitionName: tenChuyenCanh(data.id) }} />
+              <button
+                type="button"
+                className="kp2-zoom-btn"
+                onClick={() => setZoom({ src: heroSrc, title: data.tieu_de })}
+                aria-label={`Phóng to ảnh ${data.tieu_de}`}
+              >
+                <img
+                  src={heroSrc}
+                  alt={data.tieu_de}
+                  decoding="async"
+                  style={{ viewTransitionName: tenChuyenCanh(data.id) }}
+                  onError={() => setAnhLoi(true)}
+                />
+                <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>
+              </button>
             </figure>
           )}
+
           <div className="kp2-nhanh">
             {tach.nhanh.length > 0 && (
               <>
                 <h2 className="kp2-nhanh-h">Thông tin nhanh</h2>
                 <dl>{tach.nhanh.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.replace(/\*\*/g, "")}</dd></div>)}</dl>
-                <p className="kp2-luu">Giờ mở cửa, giá vé có thể đã đổi — kiểm lại trước khi đi.</p>
+                <p className="kp2-luu">Giờ mở cửa, giá vé có thể thay đổi theo thời điểm — kiểm lại trước khi đi.</p>
               </>
             )}
-            <button type="button" className="nut nut-chinh ct-hoi nhan-nut" onClick={() => onAskAbout(data.tieu_de)}>Hỏi trợ lý về điểm này</button>
+            <div className="kp2-hanh-dong">
+              <button type="button" className="btn-coral ct-hoi" onClick={() => onAskAbout(data.tieu_de)}>
+                <MessageCircle size={16} aria-hidden="true" />
+                Hỏi trợ lý về điểm này
+              </button>
+              {data.ban_do_id && (
+                <a className="btn-glass ct-ban-do" href={banDoHref(data.ban_do_id)}>
+                  <MapPin size={16} aria-hidden="true" />
+                  Xem trên Bản đồ
+                </a>
+              )}
+            </div>
             <BaoSai key={data.id} baiId={data.id} />
           </div>
+
+          {diemGan.length > 0 && (
+            <section className="kp2-gan" aria-label="Điểm gần đây">
+              <h2 className="kp2-nhanh-h">Gần đây (&lt; 15 phút đi)</h2>
+              <ul className="kp2-gan-ds">
+                {diemGan.map(g => {
+                  const anhSrc = typeof g.anh === "string" && g.anh.startsWith("/anh/") ? `${import.meta.env.BASE_URL}${g.anh.slice(1)}` : null;
+                  const href = typeof g.bai_id === "string" && g.bai_id ? baiHref(g.bai_id) : banDoHref(g.id);
+                  return (
+                    <li key={g.id}>
+                      <a href={href} className="kp2-gan-item">
+                        {anhSrc && (
+                          <img src={anhSrc} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.display = "none"; }} />
+                        )}
+                        <span className="kp2-gan-than">
+                          <strong>{g.ten}</strong>
+                          <small><Clock size={12} aria-hidden="true" /> {g.phut} phút{g.km != null ? ` · ${g.km} km` : ""}</small>
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </aside>
       </div>
+
       {lienQuan.length > 0 && (
         <section className="khung kp2-lien" aria-labelledby="kp2-lien-h">
           <h2 id="kp2-lien-h" className="khoi-h">Bài cùng loại</h2>
           <div className="kp2-luoi kp2-luoi-3">{lienQuan.map((b, i) => <TheBai key={b.id} b={b} n={i} />)}</div>
         </section>
       )}
-    </>
+
+      <Lightbox
+        open={!!zoom}
+        src={zoom?.src || null}
+        alt={zoom?.title || ""}
+        caption={zoom?.title || ""}
+        onClose={() => setZoom(null)}
+      />
+    </div>
   );
 }
 
-// Việc nhỏ 8: "Báo thông tin chưa đúng" — server chỉ ghi mã bài (`POST /api/bao_sai`), không nhận chữ tự do. Một lần mỗi lần mở bài.
 function BaoSai({ baiId }) {
-  const [trangThai, setTrangThai] = useState("chua");  // chua · dang · xong · loi
+  const [trangThai, setTrangThai] = useState("chua");
   async function gui() {
     setTrangThai("dang");
     try {

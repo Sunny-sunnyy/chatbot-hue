@@ -499,3 +499,14 @@ def test_so_y_gpt6_va_khong_doi_so_y_cu():
     asyncio.run(_before_model(cau_tat, *deps, dummy_gen, tr_off, None, None, AssistantFlags(tim_them=True, cau_nhieu_y=True, dinh_tuyen_gpt6=False)))
     asyncio.run(_before_model(cau_tat, *deps, dummy_gen, tr_on, None, None, AssistantFlags(tim_them=True, cau_nhieu_y=True, dinh_tuyen_gpt6=True)))
     assert tr_off.nhieu_y is False and tr_on.nhieu_y is True
+
+
+def test_cluster2_tool_limit_partial_synthesis_and_router_finance_out_of_scope():
+    # 2(a) Hết lượt tim_kho vẫn tổng hợp phần đã có + nêu rõ phần còn thiếu (không từ chối trắng)
+    assert "tổng hợp" in fp.TOOL_LIMIT_TEXT.casefold() and "còn thiếu" in fp.TOOL_LIMIT_TEXT.casefold()
+    assert "tổng hợp" in fp.ASSISTANT_TOOL_NOTE.casefold()
+    # 2(c) Giá vàng, tỷ giá, chứng khoán, xổ số không gắn Huế -> ngoai_pham_vi ở cả 2 router prompt
+    for prompt in (fp.ROUTER_INSTRUCTIONS, fp.ROUTER_INSTRUCTIONS_GPT6):
+        low = prompt.casefold()
+        for kw in ("giá vàng", "tỷ giá", "chứng khoán", "xổ số"):
+            assert kw in low

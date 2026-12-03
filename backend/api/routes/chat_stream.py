@@ -168,7 +168,9 @@ class StreamEvents:
         if trace.clarify is not None:
             return [sse_event("clarify", trace.clarify), self.done()]
         notice = [] if trace.notice is None else [notice_event(trace)]
-        return [sse_event("sources", []), *self._web(trace), *notice, self.done(answered=True)]
+        lodging = luu_tru_cho_giao_dien(trace)
+        lt_ev = [] if lodging is None else [sse_event("luu_tru", lodging)]
+        return [sse_event("sources", []), *self._web(trace), *lt_ev, *notice, self.done(answered=True)]
 
     @staticmethod
     def _web(trace: AnswerTrace) -> list[bytes]:

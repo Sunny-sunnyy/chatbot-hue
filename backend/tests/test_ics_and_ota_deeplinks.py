@@ -227,62 +227,55 @@ def test_ics_v2_blocks_missing_ngay_di_without_guessing():
         dung_ics(_lich_mau_v2(ngay_di=None), {})
 
 
-def test_ics_route_respects_flag_and_blocks_missing_date():
+def test_ics_route_removed_returns_404():
     s = copy.deepcopy(load_settings(validate_private_paths=False))
-    s["assistant"]["xuat_nang_cao"] = False
+    s["assistant"]["xuat_nang_cao"] = True
     s["assistant"]["slide_designer"] = False
-    flags_off = AssistantFlags.from_settings(s)
-    assert flags_off.xuat_nang_cao is False
+    flags_on = AssistantFlags.from_settings(s)
 
     app = FastAPI()
     app.include_router(xuat_router)
     app.include_router(cong_router)
     store = ConversationStore(len)
     app.state.conversations = store
-    app.state.assistant_flags = flags_off
+    app.state.assistant_flags = flags_on
     client = TestClient(app)
 
     cid = store.ensure(None)
-    khung_khong_ngay = lt2.xep_v2(flags_off.bang_lich_v2, lt2.tu_truong({"so_ngay": "2", "nguoi_lon": 2, "ngan_sach": "vua"}))
-    store.save_itinerary(cid, sl.luu_tu_lich(khung_khong_ngay, None, None))
-    # Cờ tắt ⇒ 404 và /api/tinh_nang không có khoá mới
-    assert client.get("/api/lich/ics", cookies={"conversation_id": cid}).status_code == 404
-    tn_off = client.get("/api/tinh_nang").json()
-    assert "xuat_nang_cao" not in tn_off and "slide_designer" not in tn_off
-
-    # Bật cờ xuat_nang_cao
-    s["assistant"]["xuat_nang_cao"] = True
-    app.state.assistant_flags = AssistantFlags.from_settings(s)
-    assert client.get("/api/tinh_nang").json()["xuat_nang_cao"] is True
-    # Không có ngày đi ⇒ 400 rõ ràng, không đoán ngày
-    r_err = client.get("/api/lich/ics", cookies={"conversation_id": cid})
-    assert r_err.status_code == 400 and r_err.json()["error"]["code"] == "thieu_ngay_di"
-
-    # Có ngày đi ⇒ 200 hợp lệ RFC 5545
-    khung_co_ngay = lt2.xep_v2(flags_off.bang_lich_v2, lt2.tu_truong({"so_ngay": "2", "nguoi_lon": 2, "ngan_sach": "vua"}),
-                               ngay_bat_dau=dt.date(2026, 12, 10))
+    khung_co_ngay = lt2.xep_v2(
+        flags_on.bang_lich_v2,
+        lt2.tu_truong({"so_ngay": "2", "nguoi_lon": 2, "ngan_sach": "vua"}),
+        ngay_bat_dau=dt.date(2026, 12, 10),
+    )
     store.save_itinerary(cid, sl.luu_tu_lich(khung_co_ngay, "2026-12-10", None))
-    r_ok = client.get("/api/lich/ics", cookies={"conversation_id": cid})
-    assert r_ok.status_code == 200 and r_ok.headers["content-type"].startswith("text/calendar")
-    events = _validate_rfc5545(r_ok.text)
-    assert any("Gợi ý giờ nhận phòng" in e["SUMMARY"] for e in events)
+    assert client.get("/api/lich/ics", cookies={"conversation_id": cid}).status_code == 404
+    assert client.get("/api/tinh_nang").json()["xuat_nang_cao"] is True
 
 
 def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
-    # Phía 1: Chặn ca xấu (URL injection, .., javascript:, host lạ, ký tự điều khiển \r\n\0)
+    # Phía 1: Chặn ca xấu (URL injection, .., javascript:, host lạ, Agoda/Traveloka cũ, path Google lạ, \r\n\0)
+    assert ltl.ALLOWED_OTA_HOSTS == frozenset({"www.booking.com", "www.google.com"})
     assert ltl.kiem_tra_ota_url("javascript:alert(1)") is None
-    assert ltl.kiem_tra_ota_url("http://www.booking.com/hotel.html") is None
+    assert ltl.kiem_tra_ota_url("http://www.booking.com/searchresults.html?ss=Hue") is None
     assert ltl.kiem_tra_ota_url("https://evil.example.com/search?q=hue") is None
-    assert ltl.kiem_tra_ota_url("https://www.agoda.com/../../etc/passwd") is None
-    assert ltl.kiem_tra_ota_url("https://www.agoda.com/search?q=a%2F..%2Fb") is None
-    assert ltl.kiem_tra_ota_url("https://www.booking.com/x\r\nSet-Cookie:a=b") is None
+    assert ltl.kiem_tra_ota_url("https://www.agoda.com/search?q=hue") is None
+    assert ltl.kiem_tra_ota_url("https://www.traveloka.com/vi-vn/hotel/search?q=hue") is None
+    assert ltl.kiem_tra_ota_url("https://www.google.com/url?q=https://evil.example.com") is None
+    assert ltl.kiem_tra_ota_url("https://www.booking.com/../../etc/passwd") is None
+    assert ltl.kiem_tra_ota_url("https://www.booking.com/searchresults.html?ss=a%2F..%2Fb") is None
+    assert ltl.kiem_tra_ota_url("https://www.booking.com/searchresults.html\r\nSet-Cookie:a=b") is None
 
-    evil_name = "Hotel X &admin=1 /path?x=2 ../evil %2F\r\nX-Inject: 1"
+    evil_name = "Khách sạn Hotel X &admin=1 /path?x=2 ../evil %2F\r\nX-Inject: 1"
     links = ltl.tao_deep_links_co_so(
-        evil_name, ngay_di="2026-12-10", so_ngay=3, nguoi_lon=3, tre_em=1,
+        evil_name,
+        dia_chi="12 Lê Lợi",
+        ngay_di="2026-12-10",
+        so_ngay=3,
+        nguoi_lon=3,
+        tre_em=1,
         anh_trang="https://www.agoda.com/../../evil",
     )
-    assert set(links) == {"booking", "agoda", "traveloka"}
+    assert set(links) == {"tim_gia", "booking", "ban_do"}
     for host_key, url in links.items():
         assert ltl.kiem_tra_ota_url(url) == url
         p = urlparse(url)
@@ -294,8 +287,13 @@ def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
         assert ltl.link_phong_hop_le(url) == url
 
     # Wrapper hợp đồng tao_deep_links(ten, tham_so) & o_dau(..., tham_so=...)
-    dl_wrap = ltl.tao_deep_links("Huế Heritage Hotel & Spa", {"ngay_di": "2026-12-10", "so_ngay": 3, "nguoi_lon": 2, "tre_em": 1})
-    assert set(dl_wrap) == {"booking", "agoda", "traveloka"} and all(ltl.link_phong_hop_le(u) == u for u in dl_wrap.values())
+    dl_wrap = ltl.tao_deep_links(
+        "Khách sạn Huế Heritage Hotel & Spa",
+        {"ngay_di": "2026-12-10", "so_ngay": 3, "nguoi_lon": 2, "tre_em": 1},
+    )
+    assert set(dl_wrap) == {"tim_gia", "booking", "ban_do"} and all(
+        ltl.link_phong_hop_le(u) == u for u in dl_wrap.values()
+    )
     s_cfg = load_settings(validate_private_paths=False)
     bang_lt = ltl.nap_bang_luu_tru(
         Path(__file__).resolve().parents[1] / s_cfg["assistant"]["lich_trinh_bang_luu_tru"],
@@ -303,18 +301,26 @@ def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
     )
     cums = [k for k in bang_lt["cum_ve_khu"] if k not in ltl.CUM_DI_TRONG_NGAY][:2]
     od = ltl.o_dau(bang_lt, cums, 3, False, tham_so={"ngay_di": "2026-12-10", "so_ngay": 3, "nguoi_lon": 2})
-    assert od and all("deep_links" in c and "mau_hoi_phong" in c for c in od["co_so"])
+    assert od and all("deep_links" in c and "mau_hoi_phong" not in c for c in od["co_so"])
 
-    # Phía 2: Không chặn oan tên hợp lệ có &, /, dấu tiếng Việt
-    for ten_hop_le in ("Huế Heritage Hotel & Spa", "Nhà nghỉ Sông Hương / 12 Lê Lợi", "Bún Bò Huế - O Phượng"):
-        dl = ltl.tao_deep_links_co_so(ten_hop_le, ngay_di="2026-12-10", so_ngay=3, nguoi_lon=2, tre_em=1)
+    # Phía 2: Làm sạch tiền tố "Khách sạn " ở Booking, giữ tên hợp lệ có &, / và nối địa chỉ/ngày/khách vào Google Search
+    for ten_hop_le, expected_booking in (
+        ("Khách Sạn Bình Minh Sunrise", "Bình Minh Sunrise, Huế"),
+        ("Khách sạn Huế Heritage Hotel & Spa", "Huế Heritage Hotel & Spa, Huế"),
+        ("Nhà nghỉ Sông Hương / 12 Lê Lợi", "Nhà nghỉ Sông Hương / 12 Lê Lợi, Huế"),
+    ):
+        dl = ltl.tao_deep_links_co_so(
+            ten_hop_le, dia_chi="36 Nguyễn Tri Phương", ngay_di="2026-12-10", so_ngay=3, nguoi_lon=2, tre_em=1
+        )
         assert all(ltl.kiem_tra_ota_url(u) == u for u in dl.values())
         qs_b = parse_qs(urlparse(dl["booking"]).query)
-        qs_t = parse_qs(urlparse(dl["traveloka"]).query)
-        assert qs_b["ss"][0] == f"{ten_hop_le}, Huế"
+        qs_g = parse_qs(urlparse(dl["tim_gia"]).query)
+        assert qs_b["ss"][0] == expected_booking
         assert qs_b["checkin"][0] == "2026-12-10" and qs_b["checkout"][0] == "2026-12-12"
         assert qs_b["group_adults"][0] == "2" and qs_b["group_children"][0] == "1" and qs_b["no_rooms"][0] == "1"
-        assert qs_t["q"][0] == f"{ten_hop_le} Huế" and qs_t["checkin"][0] == "2026-12-10" and qs_t["adults"][0] == "2"
+        assert "36 Nguyễn Tri Phương" in qs_g["q"][0] and "Huế" in qs_g["q"][0]
+        assert "2026-12-10" in qs_g["q"][0] and "2026-12-12" in qs_g["q"][0] and "2 người lớn" in qs_g["q"][0]
+        assert dl["ban_do"].startswith(ltl.MAP_BASE)
 
     # Mẫu tin nhắn hỏi phòng đủ 6 trường, giữ yêu cầu người lớn tuổi/trẻ em, không bịa giá/email
     mau = ltl.tao_mau_hoi_phong(

@@ -2,13 +2,23 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource/be-vietnam-pro/latin-400.css";
 import "@fontsource/be-vietnam-pro/vietnamese-400.css";
+import "@fontsource/be-vietnam-pro/latin-500.css";
+import "@fontsource/be-vietnam-pro/vietnamese-500.css";
 import "@fontsource/be-vietnam-pro/latin-600.css";
 import "@fontsource/be-vietnam-pro/vietnamese-600.css";
-import "@fontsource/noto-serif-display/latin-600.css";
-import "@fontsource/noto-serif-display/vietnamese-600.css";
+import "@fontsource/be-vietnam-pro/latin-700.css";
+import "@fontsource/be-vietnam-pro/vietnamese-700.css";
+import "@fontsource/cormorant-garamond/latin-500.css";
+import "@fontsource/cormorant-garamond/vietnamese-500.css";
+import "@fontsource/cormorant-garamond/latin-500-italic.css";
+import "@fontsource/cormorant-garamond/vietnamese-500-italic.css";
+import "@fontsource/cormorant-garamond/latin-600.css";
+import "@fontsource/cormorant-garamond/vietnamese-600.css";
+import "@fontsource/cormorant-garamond/latin-600-italic.css";
+import "@fontsource/cormorant-garamond/vietnamese-600-italic.css";
+import "@fontsource/cormorant-garamond/latin-700.css";
+import "@fontsource/cormorant-garamond/vietnamese-700.css";
 import "./index.css";
-import "./hieu_ung.css";
-import "./song/song.css";  // lớp nhìn "Dòng sông dẫn đường" — nạp sau cùng
 import { batHieuUng } from "./hieuUng.js";
 import App from "./App.jsx";
 

@@ -125,35 +125,38 @@ def test_export_and_so_tay_enforce_rev_with_409_and_keep_backwards_compat(monkey
     with TestClient(app) as client:
         client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
 
-        # Với rev1 đúng -> mọi đường xuất & sổ tay hoạt động
-        assert client.get(f"/api/lich/ics?rev={rev1}").status_code == 200
+        # Với rev1 đúng -> mọi đường xuất & sổ tay (gồm .docx) hoạt động
         assert client.get(f"/api/lich/pptx?theme=di_san_tram&rev={rev1}").status_code == 200
         assert client.post("/api/lich/pptx", json={"theme_id": "di_san_tram", "rev": rev1}).status_code == 200
         assert client.post(f"/api/so_tay?rev={rev1}").status_code == 200
+        assert client.get(f"/api/so_tay/docx?rev={rev1}").status_code == 200
 
-        # Sửa lịch -> rev2; rev1 cũ phải trả 409 lich_da_cu trên tất cả 4 endpoint
+        # Sửa lịch -> rev2; rev1 cũ phải trả 409 lich_da_cu trên tất cả endpoint
         rev2 = store.save_itinerary(cid, copy.deepcopy(lich2), truoc=copy.deepcopy(lich1), dong=dong2)
         assert rev2 != rev1
 
         for resp in (
-            client.get(f"/api/lich/ics?rev={rev1}"),
             client.get(f"/api/lich/pptx?theme=di_san_tram&rev={rev1}"),
             client.post("/api/lich/pptx", json={"theme_id": "di_san_tram", "rev": rev1}),
             client.post(f"/api/so_tay?rev={rev1}"),
+            client.get(f"/api/so_tay/docx?rev={rev1}"),
         ):
             assert resp.status_code == 409
             assert resp.json()["error"] == {"code": "lich_da_cu", "message": CAU_LICH_DA_CU}
 
         # Không truyền rev -> tương thích ngược như cũ
-        assert client.get("/api/lich/ics").status_code == 200
         assert client.get("/api/lich/pptx?theme=di_san_tram").status_code == 200
         assert client.post("/api/lich/pptx", json={"theme_id": "di_san_tram"}).status_code == 200
         assert client.post("/api/so_tay").status_code == 200
+        assert client.get("/api/so_tay/docx").status_code == 200
 
         # Hoàn tác -> tạo rev3 mới, cả rev1 lẫn rev2 đều bị 409, rev3 mới xuất 200
         undo = client.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(lich2)})
         assert undo.status_code == 200
         rev3 = undo.json()["lich"]["lich_rev"]
         assert rev3 not in (rev1, rev2) and undo.json()["lich_rev"] == rev3
-        assert client.get(f"/api/lich/ics?rev={rev2}").status_code == 409
-        assert client.get(f"/api/lich/ics?rev={rev3}").status_code == 200
+        assert client.get(f"/api/lich/pptx?theme=di_san_tram&rev={rev2}").status_code == 409
+        assert client.get(f"/api/lich/pptx?theme=di_san_tram&rev={rev3}").status_code == 200
+        assert client.get(f"/api/so_tay/docx?rev={rev2}").status_code == 409
+        assert client.post(f"/api/so_tay?rev={rev3}").status_code == 200
+        assert client.get(f"/api/so_tay/docx?rev={rev3}").status_code == 200

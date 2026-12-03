@@ -33,6 +33,28 @@ _NHAN_NGAN_SACH = {
     "binh_dan": "lưu trú 1 sao",
     "vua": "lưu trú 2–3 sao",
     "cao": "lưu trú 4–5 sao",
+    "homestay": "homestay",
+}
+_DOAN_DAC_THU = re.compile(
+    r"(?<!\w)(?:gia\s*đình|nhóm\s*bạn|hội\s*bạn|bạn\s*bè|bố\s*mẹ|ba\s*mẹ|cha\s*mẹ|ông\s*bà|"
+    r"trẻ\s*em|trẻ\s*nhỏ|em\s*bé|con\s*nhỏ|người\s*lớn\s*tuổi|người\s*cao\s*tuổi|người\s*già|"
+    r"cặp\s*đôi|hai\s*vợ\s*chồng|2\s*vợ\s*chồng|công\s*ty|teambuilding|team\s*building)(?!\w)",
+    re.I,
+)
+CAU_HOI_BO_SUNG = "Chọn nhanh vài chi tiết để lịch vừa với đoàn của bạn hơn:"
+GOI_Y_NHANH_BO_SUNG = {
+    "tre_em": [0, 1, 2],
+    "kieu_di": [
+        {"gia_tri": "nhe_nhang", "nhan": "Nhẹ nhàng"},
+        {"gia_tri": "can_bang", "nhan": "Cân bằng"},
+        {"gia_tri": "kham_pha", "nhan": "Khám phá nhiều"},
+    ],
+    "ngan_sach": [
+        {"gia_tri": "binh_dan", "nhan": "1 sao / đạt chuẩn"},
+        {"gia_tri": "vua", "nhan": "2–3 sao"},
+        {"gia_tri": "cao", "nhan": "4–5 sao"},
+        {"gia_tri": "homestay", "nhan": "Homestay"},
+    ],
 }
 
 # Dùng chung cho `assistant_parts` (không lặp logic giữa `cau_nhieu_y` / `dinh_tuyen_gpt6` và `lap_lich_tu_do`).
@@ -192,7 +214,7 @@ class LapLichTuDoOutput(BaseModel):
     kieu_di: Literal["nhe_nhang", "can_bang", "kham_pha"] | None = None
     so_thich: list[SoThich] | None = None
     ngay_di: str | None = None
-    ngan_sach: Literal["binh_dan", "vua", "cao"] | None = None
+    ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None
 
 
 LAP_LICH_TU_DO_INSTRUCTIONS = (
@@ -225,7 +247,7 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
     '- `ngay_di`: chuỗi "YYYY-MM-DD" theo [Hôm nay] nếu có ngày khởi hành cụ thể '
     '(vd "ngày mai", "15/12"), không rõ → `null`.\n'
     '- `ngan_sach`: "binh_dan" (tiết kiệm/1 sao), "vua" (vừa phải/2–3 sao), '
-    '"cao" (cao cấp/4–5 sao), hoặc `null`.\n'
+    '"cao" (cao cấp/4–5 sao), "homestay" (homestay), hoặc `null`.\n'
     'Nếu `intent == "ngoai_nhanh"`, để mọi trường còn lại là `null`.'
 )
 
@@ -319,13 +341,38 @@ def tom_tat_truong(truong: dict) -> str:
     return " · ".join(phan)
 
 
+def goi_y_tinh_chinh(truong: dict) -> list[dict]:
+    """Sinh 3–4 chip tinh chỉnh 1 chạm (0 USD) theo trạng thái tham số hiện tại."""
+    han_che = bool(truong.get("tre_em") or truong.get("lon_tuoi"))
+    st = list(truong.get("so_thich") or ())
+    ung: list[dict] = []
+    if truong.get("kieu_di") != "nhe_nhang":
+        ung.append({"id": "nhe_nhang", "nhan": "Nhẹ nhàng hơn", "truong_sua": {"kieu_di": "nhe_nhang"}})
+    if truong.get("kieu_di") != "kham_pha" and not han_che:
+        ung.append({"id": "kham_pha", "nhan": "Khám phá nhiều hơn", "truong_sua": {"kieu_di": "kham_pha"}})
+    if truong.get("ngan_sach") != "homestay":
+        ung.append({"id": "homestay", "nhan": "Đổi sang Homestay", "truong_sua": {"ngan_sach": "homestay"}})
+    if "am_thuc" not in st:
+        ung.append({"id": "am_thuc", "nhan": "Ưu tiên ẩm thực", "truong_sua": {"so_thich": ["am_thuc"]}})
+    if "di_tich" not in st:
+        ung.append({"id": "di_tich", "nhan": "Ưu tiên di tích", "truong_sua": {"so_thich": ["di_tich"]}})
+    if not truong.get("lon_tuoi"):
+        ung.append({
+            "id": "lon_tuoi",
+            "nhan": "Có người lớn tuổi",
+            "truong_sua": {"lon_tuoi": True, "kieu_di": "nhe_nhang"},
+        })
+    return ung[:4]
+
+
 def _chuan_hoa_truong_dict(
     raw: dict,
     *,
     so_thich_hien: tuple[str, ...] | None = None,
     hom_nay: dt.date | None = None,
+    fill_defaults: bool = True,
 ) -> dict:
-    """Điền mặc định an toàn (KHÔNG tự bịa `so_ngay`) và ép qua `TruongInput` + `loi_v2`."""
+    """Chuẩn hoá trường qua `TruongInput` + `loi_v2`; chỉ điền mặc định `nguoi_lon`/`kieu_di` khi `fill_defaults`."""
     hom_nay = hom_nay or nl.hom_nay()
     so_ngay = raw.get("so_ngay") if raw.get("so_ngay") in ("1", "2", "3", "4", "5") else None
 
@@ -333,7 +380,7 @@ def _chuan_hoa_truong_dict(
     if isinstance(nguoi_lon_raw, int) and not isinstance(nguoi_lon_raw, bool):
         nguoi_lon = 2 if nguoi_lon_raw < 1 else min(10, nguoi_lon_raw)
     else:
-        nguoi_lon = 2
+        nguoi_lon = 2 if fill_defaults else None
 
     tre_em_raw = raw.get("tre_em")
     tre_em = (
@@ -344,7 +391,7 @@ def _chuan_hoa_truong_dict(
     lon_tuoi = True if raw.get("lon_tuoi") is True else None
 
     kieu_di = raw.get("kieu_di") if raw.get("kieu_di") in _NHAN_KIEU_DI else None
-    if kieu_di is None:
+    if kieu_di is None and fill_defaults:
         kieu_di = "nhe_nhang" if (tre_em or lon_tuoi) else "can_bang"
 
     cho_phep = set(so_thich_hien) if so_thich_hien is not None else set(GIA_TRI["so_thich"])
@@ -389,23 +436,79 @@ def _chuan_hoa_truong_dict(
     return truong.model_dump(exclude_none=True, mode="json")
 
 
+def _can_bo_sung(raw: dict, query: str) -> bool:
+    """True nếu câu có `so_ngay` nhưng nhắc đoàn đặc thù mà còn thiếu từ 2 trường thành phần/nhịp/chỗ ở."""
+    q = _chuan_hoa_chu_vao(query)
+    if not q or not _DOAN_DAC_THU.search(q):
+        return False
+    if raw.get("so_ngay") not in ("1", "2", "3", "4", "5"):
+        return False
+    thieu = sum(raw.get(f) is None for f in ("nguoi_lon", "kieu_di", "ngan_sach"))
+    return thieu >= 2
+
+
 def _tao_payload(
-    truong: dict,
+    raw: dict,
     *,
+    so_thich_hien: tuple[str, ...] | None = None,
+    hom_nay: dt.date | None = None,
     co_lich_cu: bool = False,
     rev_lich_cu: str | None = None,
+    query: str = "",
 ) -> dict:
-    san_sang = truong.get("so_ngay") in ("1", "2", "3", "4", "5")
-    return {
+    has_days = raw.get("so_ngay") in ("1", "2", "3", "4", "5")
+    can_bo_sung = has_days and _can_bo_sung(raw, query)
+    fill_defaults = has_days and not can_bo_sung
+    truong = _chuan_hoa_truong_dict(
+        raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=fill_defaults
+    )
+    if not has_days:
+        trang_thai = "thieu_ngay"
+        cau_hoi = CAU_HOI_THIEU_NGAY
+    elif can_bo_sung:
+        trang_thai = "can_bo_sung"
+        cau_hoi = CAU_HOI_BO_SUNG
+    else:
+        trang_thai = "san_sang"
+        cau_hoi = ""
+    payload = {
         "ma_nhap": secrets.token_hex(6),
-        "trang_thai": "san_sang" if san_sang else "thieu_ngay",
-        "cau_hoi": "" if san_sang else CAU_HOI_THIEU_NGAY,
+        "trang_thai": trang_thai,
+        "cau_hoi": cau_hoi,
         "tom_tat": tom_tat_truong(truong),
         "co_lich_cu": bool(co_lich_cu),
         "rev_lich_cu": rev_lich_cu if co_lich_cu else None,
         "truong": truong,
-        "lua_chon_ngay": [] if san_sang else [dict(c) for c in LUA_CHON_NGAY],
+        "lua_chon_ngay": [dict(c) for c in LUA_CHON_NGAY] if trang_thai == "thieu_ngay" else [],
+        "tinh_chinh": goi_y_tinh_chinh(truong) if trang_thai == "san_sang" else [],
     }
+    if trang_thai == "thieu_ngay":
+        can_bs_sau = _can_bo_sung({**raw, "so_ngay": "2"}, query)
+        payload["cau_goc"] = query
+        payload["can_bo_sung_khi_co_ngay"] = can_bs_sau
+        if can_bs_sau:
+            mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
+            payload["bo_sung"] = {
+                "ly_do": CAU_HOI_BO_SUNG,
+                "goi_y_nhanh": {
+                    "tre_em": list(GOI_Y_NHANH_BO_SUNG["tre_em"]),
+                    "kieu_di": [dict(x) for x in GOI_Y_NHANH_BO_SUNG["kieu_di"]],
+                    "ngan_sach": [dict(x) for x in GOI_Y_NHANH_BO_SUNG["ngan_sach"]],
+                },
+                "xep_nhanh": {"nhan": "Xếp nhanh ngay", "truong_mac_dinh": mac_dinh},
+            }
+    elif trang_thai == "can_bo_sung":
+        mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
+        payload["bo_sung"] = {
+            "ly_do": CAU_HOI_BO_SUNG,
+            "goi_y_nhanh": {
+                "tre_em": list(GOI_Y_NHANH_BO_SUNG["tre_em"]),
+                "kieu_di": [dict(x) for x in GOI_Y_NHANH_BO_SUNG["kieu_di"]],
+                "ngan_sach": [dict(x) for x in GOI_Y_NHANH_BO_SUNG["ngan_sach"]],
+            },
+            "xep_nhanh": {"nhan": "Xếp nhanh ngay", "truong_mac_dinh": mac_dinh},
+        }
+    return payload
 
 
 def chuan_hoa_nhap(
@@ -415,12 +518,19 @@ def chuan_hoa_nhap(
     co_lich_cu: bool = False,
     rev_lich_cu: str | None = None,
     hom_nay: dt.date | None = None,
+    query: str = "",
 ) -> dict | None:
     """Hậu kiểm đầu ra model ⇒ tải SSE `lap_lich_nhap`, hoặc `None` nếu `ngoai_nhanh`."""
     if out is None or out.intent != "tao_lich":
         return None
-    truong = _chuan_hoa_truong_dict(out.model_dump(), so_thich_hien=so_thich_hien, hom_nay=hom_nay)
-    return _tao_payload(truong, co_lich_cu=co_lich_cu, rev_lich_cu=rev_lich_cu)
+    return _tao_payload(
+        out.model_dump(),
+        so_thich_hien=so_thich_hien,
+        hom_nay=hom_nay,
+        co_lich_cu=co_lich_cu,
+        rev_lich_cu=rev_lich_cu,
+        query=query,
+    )
 
 
 def gan_so_ngay_nhap(
@@ -431,11 +541,18 @@ def gan_so_ngay_nhap(
     co_lich_cu: bool = False,
     rev_lich_cu: str | None = None,
     hom_nay: dt.date | None = None,
+    query: str = "",
 ) -> dict | None:
-    """Gắn `so_ngay` từ câu trả lời lượt kế (vd \"3 ngày\") vào nháp `thieu_ngay` thành `san_sang`."""
+    """Gắn `so_ngay` từ câu trả lời lượt kế (vd \"3 ngày\") vào nháp `thieu_ngay`."""
     if not isinstance(nhap, dict) or so_ngay not in ("1", "2", "3", "4", "5"):
         return None
     goc = dict(nhap.get("truong") or {})
     goc["so_ngay"] = so_ngay
-    truong = _chuan_hoa_truong_dict(goc, so_thich_hien=so_thich_hien, hom_nay=hom_nay)
-    return _tao_payload(truong, co_lich_cu=co_lich_cu, rev_lich_cu=rev_lich_cu)
+    return _tao_payload(
+        goc,
+        so_thich_hien=so_thich_hien,
+        hom_nay=hom_nay,
+        co_lich_cu=co_lich_cu,
+        rev_lich_cu=rev_lich_cu,
+        query=query or str(nhap.get("cau_goc") or ""),
+    )

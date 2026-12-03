@@ -1,74 +1,92 @@
 import { useEffect, useRef, useState } from "react";
-
-// Phase 10 — hỏi bằng ảnh, P1 v1 dạng GỢI Ý có xác nhận (User chọn 05/11 sau A2: âm theo tiêu chí gốc, User đổi thước vì có bước xác nhận).
-// Ảnh ⇒ `POST /api/anh/ung_vien` (thân = bytes ảnh, không multipart — spec A10) ⇒ 1–3 tên trong danh sách do code dựng ⇒ người dùng BẤM một tên
-// ⇒ code ghép câu (spec A3) ⇒ hỏi như câu gõ. Model trả lời không bao giờ nhìn ảnh (câu trả lời từ kho, theo TÊN). Tách file riêng (spec A8).
-// Từ 15/11 tối: bước "BẤM một tên" chỉ còn khi có 2–3 tên. Từ 23/11/2026 (tối): KHÔNG còn bước bấm tên nào chặn câu hỏi — xem khối ghi chú trước
-// `useHoiBangAnh`.
+import { Camera, RotateCcw, Sparkles, X } from "lucide-react";
 
 const KIEU = ["image/jpeg", "image/png", "image/webp"];
-const MAX_BYTES = 10 * 1024 * 1024;  // khớp `anh.max_bytes` server — báo sớm thay vì gửi rồi nhận 413
-const MAX_QUERY = 500;  // `ChatRequest.query` max_length
+const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_QUERY = 500;
 const KHONG_NHAN_RA = "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé.";
-// Khung "chưa nhận ra" đang mở mà người dùng gửi chữ ⇒ câu đi kèm tên này ở đuôi "(Trong ảnh: …)", như khi nhận ra. Vì sao (23/11/2026, hai lượt thật):
-// gửi ảnh A (nhận ra) rồi ảnh B (không nhận ra) rồi gõ "đây là đâu vậy?" — câu đi như câu thường, không dấu gì về ảnh ⇒ trợ lý lấy câu trả lời liền
-// trước và khẳng định ảnh B là nơi của ảnh A. Bong bóng câu hỏi vẫn chỉ hiện chữ người dùng gõ.
 const TEN_CHUA_NHAN_RA = "ảnh vừa gửi chưa nhận ra được là nơi / món nào — không phải nơi hay món của các câu trước";
 
+export const ANH_MAU_HUYEN = [
+  { id: "dai_noi", ten: "Đại Nội Huế", src: `${import.meta.env.BASE_URL}anh/lich/dai_noi.jpg`, hoi: "Giới thiệu về Đại Nội Huế" },
+  { id: "bun_bo", ten: "Bún bò Huế", src: `${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`, hoi: "Bún bò Huế có gì đặc biệt?" },
+  { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: `${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`, hoi: "Giờ mở cửa và giá vé Lăng Khải Định?" },
+];
+
+const GOI_Y_ANH = [
+  "Đây là đâu / món gì?",
+  "Giờ mở cửa & giá vé?",
+  "Gần đây có gì ăn ngon?",
+  "Đường đi thế nào?",
+];
+
 export function cauGhep(chu, ten) {
-  // spec A3: có chữ người dùng gõ kèm ⇒ "<chữ> (Trong ảnh: <tên>)"; không ⇒ "Giới thiệu về <tên>". Quá 500 ký tự ⇒ cắt phần chữ người dùng.
   const duoi = ` (Trong ảnh: ${ten})`;
   const goc = chu.trim();
   return goc ? goc.slice(0, MAX_QUERY - duoi.length) + duoi : `Giới thiệu về ${ten}`;
 }
 
-// Chỉ hiện nút khi server bật tính năng (cờ `anh.bat`): cổng đợt 1 đọc cờ một lần ở `/api/tinh_nang` (App) thay vì dò `GET /api/anh/ung_vien` —
-// dò ra 404 thành lỗi console mỗi lần mở trợ lý (Q-G đòi 0 lỗi console).
-// User 15/11: nút chữ nằm riêng một hàng tốn chỗ ⇒ nút dấu cộng TRONG ô nhập + dán ảnh thẳng vào ô.
-// User 15/11 (tối): ảnh là tệp ĐÍNH KÈM của tin nhắn — chọn / dán ảnh thì hệ thống CHƯA làm gì (0 lần gọi API), ảnh nhỏ nằm trong ô nhập;
-// người dùng gõ câu (hoặc để trống) rồi bấm Hỏi ⇒ lúc đó mới gửi ảnh đi nhận diện ⇒ thẻ xác nhận tên ⇒ bấm tên ⇒ gửi câu đã gõ kèm tên.
-// User 15/11 (tối, sau khi thử + xem số đếm: bước nhận ảnh trả 1 tên thì đúng 31 / 33, trả 2–3 tên thì tên đầu chỉ đúng ~65 %) — PHƯƠNG ÁN LAI:
-// đúng MỘT tên ⇒ không bắt bấm: TỰ hỏi ngay câu ghép (câu trả lời vẫn từ kho, có nguồn — model trả lời không nhìn ảnh) + thẻ gọn không chặn
-// "Mình đoán trong ảnh là … — có thể sai" + nút gõ tên; 2–3 tên ⇒ GIỮ thẻ chọn tên (bấm Hỏi lúc thẻ mở ⇒ dòng nhắc). Không tên / lỗi ⇒ lời báo.
-// Từ 01/12/2026 (Hiếu chốt): gửi ảnh kèm câu hỏi đi thẳng như ChatGPT/Gemini web — nhận diện 55 điểm/món rồi tự lấy tên đầu trả lời ngay,
-// KHÔNG hiện dòng đoán "Mình đoán trong ảnh là…", KHÔNG hiện thanh nút "Hỏi lại với" và KHÔNG bật thẻ bắt chọn tên lúc bận.
-// Hook trả: `nut` (dấu cộng) + `kem` (ảnh nhỏ có nút ×) đặt trong ô nhập, `the` (thẻ "Đang xem ảnh…" / lời báo khi không nhận ra hoặc lỗi) đặt trên ô nhập,
-// `onPaste` gắn vào ô gõ, `gui()` gọi khi bấm Hỏi — trả true nếu lượt này do ảnh xử lý (ô nhập không gửi câu trần). Cờ tắt ⇒ tất cả rỗng.
+function laHeic(file) {
+  const type = String(file?.type || "").toLowerCase();
+  const name = String(file?.name || "").toLowerCase();
+  return type.includes("heic") || type.includes("heif") || /\.(heic|heif)$/i.test(name);
+}
+
 export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAnh = false }) {
-  // null · {phase: "kem", file, preview} (đã đính kèm, chưa gửi gì) · {phase: "dang" | "loi", preview, text}
+  // null · {phase: "kem", file, preview} · {phase: "dang", file, preview} · {phase: "loi", file?, preview?, text, canRetry?}
   const [state, setState] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef(null);
   const nutRef = useRef(null);
   const rootRef = useRef(null);
-  // Lượt nhận ảnh chạy qua `await` ⇒ lúc tên về, mọi thứ lấy từ lần vẽ lúc bấm Hỏi đã cũ (review C M-1). `luot` tăng mỗi khi người dùng bỏ / thay
-  // ảnh hoặc mở cuộc mới ⇒ kết quả của lượt cũ bị bỏ; `moi` luôn giữ `disabled` / `onAsk` / `draft` của lần vẽ MỚI NHẤT.
   const luot = useRef(0);
   const abortRef = useRef(null);
+  const turnUrlsRef = useRef([]);
   const moi = useRef({});
   moi.current = { disabled, onAsk, draft };
 
-  useEffect(() => () => { if (state?.preview) URL.revokeObjectURL(state.preview); }, [state?.preview]);
+  function thuHoiAnhLuot() {
+    for (const u of turnUrlsRef.current) {
+      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+    }
+    turnUrlsRef.current = [];
+  }
+
+  useEffect(() => () => { if (state?.preview && state.preview.startsWith("blob:")) URL.revokeObjectURL(state.preview); }, [state?.preview]);
   useEffect(() => () => {
     luot.current += 1;
     abortRef.current?.abort();
+    thuHoiAnhLuot();
   }, []);
   useEffect(() => {
     if (bat && nhacChonAnh) nutRef.current?.focus();
   }, [bat, nhacChonAnh]);
-  // Trang trợ lý: khung nhập dính đáy màn hình (sticky) và thẻ nằm trong khung ⇒ thẻ hiện là đè lên cuối câu trả lời đang đọc
-  // (E bật ảnh 08/11, Playwright 1440 + 390). Cuộn trang xuống đáy ⇒ khung về đúng chỗ của nó, cuối cuộc trò chuyện nằm ngay trên thẻ.
   useEffect(() => {
     if (state && rootRef.current?.closest(".tro-ly-trang")) window.scrollTo({ top: document.documentElement.scrollHeight });
   }, [state?.phase]);
 
-  if (!bat) return { nut: null, kem: null, the: null, onPaste: undefined, gui: () => false, xoa: () => {} };
+  if (!bat) {
+    return {
+      nut: null,
+      kem: null,
+      kemGoiY: null,
+      the: null,
+      dragOver: false,
+      onPaste: undefined,
+      onDragOver: undefined,
+      onDragLeave: undefined,
+      onDrop: undefined,
+      guiAnhMau: () => {},
+      gui: () => false,
+      xoa: () => {},
+    };
+  }
 
-  // Huỷ lúc "Đang xem ảnh…" (User 16/11): lượt đang chạy bị bỏ qua khi kết quả về (luot tăng), ảnh quay lại thành tệp đính kèm
-  // để người dùng sửa câu rồi bấm Hỏi gửi lại, hoặc bấm × bỏ ảnh. Server vẫn chạy xong lượt cũ — chỉ giao diện bỏ kết quả.
   function huy() {
     luot.current += 1;
     abortRef.current?.abort();
-    setState({ phase: "kem", file: state.file, preview: state.preview });
+    if (state?.file) setState({ phase: "kem", file: state.file, preview: state.preview });
+    else setState(null);
   }
 
   function dong(goTen) {
@@ -80,24 +98,53 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
 
   function chonAnh(event) {
     const file = event.target.files?.[0];
-    event.target.value = "";  // chọn lại cùng file vẫn chạy
+    event.target.value = "";
     if (file) dinhKem(file);
   }
 
   function onPaste(event) {
-    // Dán ẢNH (chụp màn hình, "sao chép hình ảnh") ⇒ cùng luồng với chọn file. Clipboard có chữ (kể cả khi kèm ảnh — bảng tính, trình soạn văn bản
-    // chép chữ kèm một ảnh chụp) ⇒ để trình duyệt dán chữ như thường.
     const cb = event.clipboardData;
-    const file = [...(cb?.files ?? [])].find(f => f.type.startsWith("image/"));
+    const file = [...(cb?.files ?? [])].find(f => f.type.startsWith("image/") || laHeic(f));
     if (!file || cb.getData("text/plain")) return;
     event.preventDefault();
     if (!disabled && state?.phase !== "dang") dinhKem(file);
   }
 
+  function onDragOver(event) {
+    event.preventDefault();
+    if (!disabled && state?.phase !== "dang") setDragOver(true);
+  }
+
+  function onDragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) setDragOver(false);
+  }
+
+  function onDrop(event) {
+    event.preventDefault();
+    setDragOver(false);
+    if (disabled || state?.phase === "dang") return;
+    const file = [...(event.dataTransfer?.files || [])].find(f => f.type.startsWith("image/") || laHeic(f));
+    if (file) dinhKem(file);
+  }
+
   function dinhKem(file) {
-    // Kiểu / cỡ sai báo NGAY, kiểm ở trình duyệt. Hợp lệ ⇒ chỉ giữ ảnh ở trình duyệt (một ảnh mỗi câu — ảnh mới thay ảnh cũ), chưa gọi API.
-    if (!KIEU.includes(file.type)) return setState({ phase: "loi", text: "Chọn ảnh JPEG, PNG hoặc WEBP." });
-    if (file.size > MAX_BYTES) return setState({ phase: "loi", text: "Ảnh lớn hơn 10 MB — chọn ảnh nhỏ hơn." });
+    if (laHeic(file)) {
+      return setState({
+        phase: "loi",
+        text: "Ảnh định dạng HEIC/HEIF chưa hỗ trợ trực tiếp — bạn chụp màn hình hoặc đổi sang JPEG, PNG, WEBP rồi gửi nhé.",
+        canRetry: false,
+      });
+    }
+    if (!KIEU.includes(file.type)) {
+      return setState({
+        phase: "loi",
+        text: "Chọn ảnh JPEG, PNG hoặc WEBP (ảnh iPhone .heic vui lòng chuyển sang JPG hoặc chụp màn hình).",
+        canRetry: false,
+      });
+    }
+    if (file.size > MAX_BYTES) {
+      return setState({ phase: "loi", text: "Ảnh lớn hơn 10 MB — chọn ảnh nhỏ hơn.", canRetry: false });
+    }
     luot.current += 1;
     abortRef.current?.abort();
     setState({ phase: "kem", file, preview: URL.createObjectURL(file) });
@@ -108,31 +155,51 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       nhanAnh(state.file, state.preview);
       return true;
     }
-    if (state?.phase === "dang") return true;  // đang xem ảnh ⇒ chờ, không gửi câu trần
+    if (state?.phase === "dang") return true;
     if (state?.phase === "loi" && state.text === KHONG_NHAN_RA && moi.current.draft.trim()) {
       setState(null);
       const chu = moi.current.draft.trim();
       moi.current.onAsk(cauGhep(chu, TEN_CHUA_NHAN_RA), { chu, anh: null });
       return true;
     }
-    if (state) setState(null);  // lời báo còn mở ⇒ đóng, câu gõ đi như câu thường (thẻ không chặn câu kế)
+    if (state) setState(null);
     return false;
   }
 
-  async function nhanAnh(file, preview) {
+  async function guiAnhMau(sample) {
+    if (disabled || state?.phase === "dang") return;
+    try {
+      const res = await fetch(sample.src);
+      if (!res.ok) throw new Error("fetch_sample_failed");
+      const blob = await res.blob();
+      const file = new File([blob], `${sample.id}.jpg`, { type: blob.type || "image/jpeg" });
+      nhanAnh(file, sample.src, sample.hoi);
+    } catch {
+      setState({ phase: "loi", text: "Chưa tải được ảnh mẫu — bạn thử chọn ảnh từ máy nhé.", canRetry: false });
+    }
+  }
+
+  async function nhanAnh(file, preview, cauHoiRieng = null) {
     const toi = ++luot.current;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setState({ file, preview, phase: "dang" });  // giữ `file` để nút Huỷ trả ảnh về ô nhập
+    setState({ file, preview, phase: "dang" });
     let ungVien = [];
     let loiThongBao = null;
+    let canRetry = true;
     try {
-      const r = await fetch("/api/anh/ung_vien", { method: "POST", headers: { "Content-Type": file.type }, body: file, signal: controller.signal });
+      const r = await fetch("/api/anh/ung_vien", {
+        method: "POST",
+        headers: { "Content-Type": file.type || "image/jpeg" },
+        body: file,
+        signal: controller.signal,
+      });
       const du = await r.json().catch(() => null);
       if (!r.ok) {
         if (r.status === 429) {
           loiThongBao = du?.error?.message || "Bạn đã dùng hết số lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.";
+          canRetry = false;
         } else {
           loiThongBao = du?.error?.message || "Chưa xem được ảnh lúc này — bạn thử lại hoặc gõ tên nhé.";
         }
@@ -146,61 +213,116 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       if (e?.name === "AbortError" || toi !== luot.current) return;
       loiThongBao = "Chưa xem được ảnh lúc này — kiểm tra mạng rồi thử lại nhé.";
     }
-    if (toi !== luot.current) return;  // trong lúc chờ người dùng đã bỏ ảnh / mở cuộc mới / unmount ⇒ không làm gì với kết quả cũ
-    if (loiThongBao) return setState({ preview, phase: "loi", text: loiThongBao });
-    if (!ungVien.length) return setState({ preview, phase: "loi", text: KHONG_NHAN_RA });
-    // URL riêng cho bong bóng câu hỏi — KHÔNG thu hồi ở đâu cả (sống tới khi tải lại trang; rò nhỏ có sẵn), nên lượt "Hỏi lại với" dùng lại được;
-    // `preview` của ô nhập thì được thu hồi khi state đổi
+    if (toi !== luot.current) return;
+    if (loiThongBao) return setState({ file, preview, phase: "loi", text: loiThongBao, canRetry });
+    if (!ungVien.length) return setState({ file, preview, phase: "loi", text: KHONG_NHAN_RA, canRetry: false });
     if (moi.current.disabled) {
-      return setState({ preview, phase: "loi", text: "Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé." });
+      return setState({ file, preview, phase: "loi", text: "Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé.", canRetry: true });
     }
-    // URL riêng cho bong bóng câu hỏi — không thu hồi ở đây để ảnh giữ hiển thị trong lịch sử cuộc trò chuyện.
     const anh = URL.createObjectURL(file);
-    const chu = moi.current.draft;  // chữ trong ô LÚC TÊN VỀ (gõ thêm trong lúc chờ không bị mất)
+    turnUrlsRef.current.push(anh);
+    const chu = cauHoiRieng != null ? cauHoiRieng : moi.current.draft;
     setState(null);
     hoiVoiTen(ungVien[0].ten, chu, anh);
   }
 
   function hoiVoiTen(ten, chu, anh) {
-    // bong bóng câu hỏi hiện ảnh + đúng chữ người dùng gõ (không đuôi "(Trong ảnh: …)"); ô rỗng ⇒ hiện câu mặc định
     moi.current.onAsk(cauGhep(chu, ten), { chu: chu.trim() || cauGhep(chu, ten), anh });
   }
 
   const nut = (
     <>
-      <button ref={nutRef} type="button" className="nut-anh" aria-label="Hỏi bằng ảnh" title="Hỏi bằng ảnh" disabled={disabled || state?.phase === "dang"}
-              onClick={() => inputRef.current?.click()}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
+      <button
+        ref={nutRef}
+        type="button"
+        className="nut-anh"
+        aria-label="Hỏi bằng ảnh"
+        title="Đính kèm ảnh (JPEG, PNG, WebP)"
+        disabled={disabled || state?.phase === "dang"}
+        onClick={() => inputRef.current?.click()}
+      >
+        <Camera size={19} aria-hidden="true" />
       </button>
       <input ref={inputRef} type="file" accept={KIEU.join(",")} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={chonAnh} />
     </>
   );
+
   const kem = state?.phase === "kem" && (
     <span className="anh-kem">
       <img src={state.preview} alt="Ảnh đính kèm" />
       <button type="button" aria-label="Bỏ ảnh" title="Bỏ ảnh" onClick={() => setState(null)}>×</button>
     </span>
   );
+
+  const kemGoiY = state?.phase === "kem" && (
+    <div className="hoi-anh-goi-y" role="group" aria-label="Câu hỏi nhanh kèm ảnh">
+      <span className="hoi-anh-goi-y-nhan"><Sparkles size={13} aria-hidden="true" /> Hỏi nhanh với ảnh này:</span>
+      {GOI_Y_ANH.map(q => (
+        <button key={q} type="button" className="chip chip-sm" disabled={disabled}
+                onClick={() => nhanAnh(state.file, state.preview, q)}>
+          {q}
+        </button>
+      ))}
+    </div>
+  );
+
   const the = state && state.phase !== "kem" && (
     <div className="hoi-anh" ref={rootRef}>
-      <div className="bubble hoi-anh-the" role="status">
-        {state.preview && <img src={state.preview} alt="Ảnh bạn vừa chọn" className="hoi-anh-xem" />}
+      <div className={`bubble hoi-anh-the${state.phase === "loi" ? " hoi-anh-loi" : ""}`} role="status">
+        {state.phase === "loi" && (
+          <button type="button" className="hoi-anh-dong" aria-label="Đóng thông báo ảnh" onClick={() => dong(false)}>
+            <X size={15} aria-hidden="true" />
+          </button>
+        )}
+        {state.preview && (
+          <div className="hoi-anh-xem-wrap">
+            <img src={state.preview} alt="Ảnh bạn vừa chọn" className="hoi-anh-xem" />
+            {state.phase === "dang" && <span className="hoi-anh-quet" aria-hidden="true" />}
+          </div>
+        )}
         {state.phase === "dang" && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p>Đang xem ảnh…</p>
+          <div className="hoi-anh-trang-thai">
+            <p>Đang nhận diện địa điểm / món ăn…</p>
             <button type="button" className="retry" onClick={huy}>Huỷ</button>
           </div>
         )}
-        {state.phase === "loi" && <p>{state.text}</p>}
         {state.phase === "loi" && (
-          <div className="flex flex-wrap gap-2 pt-2">
-            <button type="button" className="retry" onClick={() => dong(true)}>Gõ tên</button>
+          <div className="hoi-anh-trang-thai">
+            <p>{state.text}</p>
+            <div className="hoi-anh-nut-row">
+              {state.file && state.canRetry && (
+                <button type="button" className="btn-gold" disabled={disabled}
+                        onClick={() => nhanAnh(state.file, state.preview)}>
+                  <RotateCcw size={14} aria-hidden="true" />
+                  Thử lại
+                </button>
+              )}
+              <button type="button" className="retry" onClick={() => dong(true)}>Gõ tên</button>
+              <button type="button" className="retry" onClick={() => inputRef.current?.click()}>Chọn ảnh khác</button>
+            </div>
           </div>
         )}
       </div>
     </div>
   );
-  return { nut, kem, the, onPaste, gui, xoa: () => { luot.current += 1; abortRef.current?.abort(); setState(null); } };  // `xoa`: "Cuộc trò chuyện mới" gỡ ảnh đính kèm + đóng thẻ
+
+  return {
+    nut,
+    kem,
+    kemGoiY,
+    the,
+    dragOver,
+    onPaste,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+    guiAnhMau,
+    gui,
+    xoa: () => {
+      luot.current += 1;
+      abortRef.current?.abort();
+      setState(null);
+      thuHoiAnhLuot();
+    },
+  };
 }

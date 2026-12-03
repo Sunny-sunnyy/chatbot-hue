@@ -384,18 +384,27 @@ def test_15_ota_three_hosts_allowlist_and_parameter_roundtrip():
         nguoi_lon=3,
         tre_em=1,
     )
-    assert set(links) == {"booking", "agoda", "traveloka"}
-    expected_hosts = {"booking": "www.booking.com", "agoda": "www.agoda.com", "traveloka": "www.traveloka.com"}
+    assert set(links) == {"tim_gia", "booking", "ban_do"}
+    expected_hosts = {"tim_gia": "www.google.com", "booking": "www.booking.com", "ban_do": "www.google.com"}
     for key, url in links.items():
         assert ltl.kiem_tra_ota_url(url) == url
         p = urlparse(url)
         assert p.scheme == "https" and p.netloc == expected_hosts[key]
         assert ".." not in url and "\r" not in url and "\n" not in url
     qs_b = parse_qs(urlparse(links["booking"]).query)
+    assert qs_b["ss"] == ["Hương Giang & Spa /evil, Huế"]
     assert qs_b["checkin"] == ["2026-12-10"] and qs_b["checkout"] == ["2026-12-12"]
     assert qs_b["group_adults"] == ["3"] and qs_b["group_children"] == ["1"]
 
-    for bad in ("http://www.booking.com/search", "https://evil.com/search", "https://www.booking.com/../etc", "javascript:alert(1)"):
+    for bad in (
+        "http://www.booking.com/searchresults.html",
+        "https://evil.com/search",
+        "https://www.agoda.com/search?q=hue",
+        "https://www.traveloka.com/vi-vn/hotel/search?q=hue",
+        "https://www.google.com/url?q=https://evil.com",
+        "https://www.booking.com/../etc",
+        "javascript:alert(1)",
+    ):
         assert ltl.kiem_tra_ota_url(bad) is None
 
 
@@ -459,8 +468,8 @@ def test_17_conversation_isolation_and_handlers_do_not_leak_sensitive_data(caplo
 
     with TestClient(app) as c_b:
         c_b.cookies.set(r_chat.CONVERSATION_COOKIE, cid_b)
-        assert c_b.get(f"/api/lich/ics?rev={rev_a2}").status_code == 404
-        assert c_b.get(f"/api/lich/ics?rev={rev_a2}").json()["error"]["code"] == "khong_co_lich"
+        assert c_b.get(f"/api/so_tay/docx?rev={rev_a2}").status_code == 409
+        assert c_b.get(f"/api/so_tay/docx?rev={rev_a2}").json()["error"]["code"] == "khong_co_lich"
         assert c_b.post(f"/api/so_tay?rev={rev_a2}").status_code == 409
         assert c_b.post(f"/api/so_tay?rev={rev_a2}").json()["error"]["code"] == "khong_co_lich"
         assert c_b.post("/api/lich/hoan_tac", json={"ma": itinerary_signature(lich_a2)}).status_code == 409

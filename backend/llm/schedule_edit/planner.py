@@ -186,9 +186,12 @@ def mot_cach_khong_mat(bang, ts, cach: list[dict], ngay: int | None, khung: dict
     return hai_cach(bang, ts, khong_mat, ngay)[:1] if khong_mat else hai_cach(bang, ts, cach, ngay)
 
 
-def thu_giu(bang, luu: dict, ts, giu: dict, loai, can: str | None = None) -> dict | None:
+def thu_giu(
+    bang, luu: dict, ts, giu: dict, loai, can: str | None = None,
+    *, day_moi: int | None = None, khu_moi: int | None = None,
+) -> dict | None:
     """Try `xep` with pinned `giu` and return the frame only if rule-clean and containing `can`."""
-    k = xep(bang, luu, ts, giu, loai)
+    k = xep(bang, luu, ts, giu, loai, day_moi=day_moi, khu_moi=khu_moi)
     return k if dung_luat(bang, k) and (can is None or can in m.vi_tri(k)) else None
 
 
@@ -284,7 +287,10 @@ def ly_do_giu_hang(bang: v2.BangV2, luu_tru: dict | None, khung: dict, moi: str 
         return "khong_muc_o"
     if moi == khung["tham_so"].get("ngan_sach"):
         return "hang_dang_dung"
-    if any(v2.ltl.MUC_HANG[c["xep_hang"]] != v2.ltl.MUC_NGAN_SACH[moi] for c in o["co_so"]):
+    if moi == "homestay":
+        if any(c.get("xep_hang") != v2.ltl.HANG_HOMESTAY for c in o["co_so"]):
+            return "hang_khong_co"
+    elif any(v2.ltl.MUC_HANG[c["xep_hang"]] != v2.ltl.MUC_NGAN_SACH[moi] for c in o["co_so"]):
         return "hang_khong_co"
     return None
 

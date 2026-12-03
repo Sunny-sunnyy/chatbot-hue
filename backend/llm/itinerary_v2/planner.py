@@ -64,14 +64,16 @@ def _xep_toi(
     so_thich = set(ts.so_thich)
     nhe = ts.han_che and bool(bang.toi_nhe)
     thu_tu = bang.toi_nhe if nhe else bang.thu_tu_toi
+    ghim = {n: j for n, j in ts.toi_chon if n <= len(ngay)}
+    ghim_ids = set(ghim.values())
     ung_vien = sorted(
         (
             d
             for d in bang.diem
             if "toi" in d["buoi"]
-            and d["cum"] in CUM_TOI
+            and (d["cum"] in CUM_TOI or (d.get("la_quan") and d["id"] in ghim_ids))
             and d["id"] not in da_dung
-            and (not nhe or d["id"] in bang.toi_nhe)
+            and (not nhe or d["id"] in bang.toi_nhe or (d.get("la_quan") and d["id"] in ghim_ids))
         ),
         key=lambda d: (
             not (so_thich & set(d["loai"])),
@@ -79,7 +81,6 @@ def _xep_toi(
         ),
     )
     da_toi: list[str] = []
-    ghim = {n: j for n, j in ts.toi_chon if n <= len(ngay)}
     for ng, ngay_that in zip(ngay, ngays):
         if ng["ngay"] in ts.toi_trong:
             nghi[ng["ngay"]] = "da_bo"
@@ -412,14 +413,62 @@ def xep_v2(
     }
 
 
+def _o_dau_homestay(
+    bang_luu_tru: dict,
+    cums: list[str],
+    so_ngay: int,
+    han_che: bool = False,
+    ngay_di: str | None = None,
+    nguoi_lon: int | None = None,
+    tre_em: int = 0,
+) -> dict | None:
+    if so_ngay < 2:
+        return None
+    from llm.delegated_action_guard import tao_the_co_so
+
+    khu, _ = ltl.chon_khu(bang_luu_tru, cums, han_che)
+    ung = [c for c in bang_luu_tru.get("co_so", ()) if c.get("xep_hang") == ltl.HANG_HOMESTAY]
+    if not ung:
+        return None
+    trong_khu = [c for c in ung if c.get("khu") == khu] or ung
+    cum_dau = cums[0] if cums else None
+    trong_khu.sort(
+        key=lambda c: (
+            float((c.get("km_toi_cum") or {}).get(cum_dau, 999.0)) if cum_dau else 999.0,
+            c["ten"],
+        )
+    )
+    co_so = [
+        tao_the_co_so(c, ngay_di=ngay_di, so_ngay=so_ngay, nguoi_lon=nguoi_lon, tre_em=tre_em)
+        for c in trong_khu[:5]
+    ]
+    nguon = next((c.get("nguon") for c in trong_khu[:5] if c.get("nguon")), "")
+    return {
+        "khu": khu,
+        "ten_khu": ltl.TEN_KHU[khu],
+        "ly_do": f"Ưu tiên homestay trong khu {ltl.TEN_KHU[khu].lower()} để tiện di chuyển.",
+        "co_so": co_so,
+        "nhan": ltl.NHAN,
+        "nguon": nguon,
+    }
+
+
 def o_dau_khung(bang_luu_tru: dict, bang: BangV2, khung: dict, ngan_sach: str | None) -> dict | None:
     """Ô 'Nơi ở' của một khung với mức hạng `ngan_sach`."""
     ts = khung["tham_so"]
+    cums = [bang.theo_id[j]["cum"] for j in diem_ban_ngay(khung)]
+    if ngan_sach == "homestay":
+        ngay_di = (khung.get("ngay_thang") or [None])[0]
+        return _o_dau_homestay(
+            bang_luu_tru, cums, len(khung["ngay"]),
+            han_che=bool(ts["tre_em"] or ts["lon_tuoi"]),
+            ngay_di=ngay_di, nguoi_lon=ts.get("nguoi_lon"), tre_em=ts.get("tre_em") or 0,
+        )
     toi = [j for ng in khung["ngay"] for j in ng["buoi"]["toi"] if j in bang.theo_id]
     co_toi = bool(toi) and all(bang_luu_tru["cum_ve_khu"][bang.theo_id[j]["cum"]] == ltl.KHU_LOI for j in toi)
     return ltl.o_dau(
         bang_luu_tru,
-        [bang.theo_id[j]["cum"] for j in diem_ban_ngay(khung)],
+        cums,
         len(khung["ngay"]),
         bool(ts["tre_em"] or ts["lon_tuoi"]),
         co_toi,

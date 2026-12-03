@@ -219,7 +219,8 @@ def test_suggestions_of_one_turn_reach_only_the_next_interpretation_call_and_onl
     assert all(f"- {c}\n" in co_nho for c in tr.goi_y_moi) and t_bat.goi_y_moi == ()
     khong_nho, _ = luot_2(bat, ())
     tat, _ = luot_2(_co(), tr.goi_y_moi)
-    assert khong_nho == tat == s.tin_nhan_hieu(B, _lich(2)[1], "ok thay đi") and "Lượt ngay trước" not in tat
+    assert khong_nho == tat == s.tin_nhan_hieu(B, _lich(2)[1], "ok thay đi", history=t_bat.history[-2:])
+    assert "Lượt ngay trước" not in tat and "Ngữ cảnh 1–2 lượt gần nhất" in tat
 
 
 def test_store_keeps_a_pending_suggestion_for_exactly_one_read():
@@ -230,3 +231,169 @@ def test_store_keeps_a_pending_suggestion_for_exactly_one_read():
     store.save_suggested_edits(cid, ("thay A bằng B",))
     assert store.get_suggested_edits(cid) == ("thay A bằng B",) and store.get_suggested_edits(cid) == ()  # đọc là xoá
     assert store.get_suggested_edits("ma-khong-co") == ()
+
+
+def test_cluster3_v17_cafes_history_thay_bi_chan_and_ngoai_hue():
+    from pathlib import Path
+    from llm import itinerary_v2 as v2
+
+    # 3(a) diem_v17 + diem_toa_do_v12: có quán cà phê thật từ kho, loại Nhà Cũ Bistro & Ki-ốt Trà Huế
+    ids = {d["id"] for d in B.diem}
+    for cid in ("ca_phe_by", "ca_phe_tron_studio", "ca_phe_midori", "ca_phe_the_lab", "ca_phe_cui", "ca_phe_de_po", "ca_phe_dechill", "ca_phe_giao", "ca_phe_muoi"):
+        assert cid in ids
+        assert B.theo_id[cid]["la_quan"] is True and B.theo_id[cid]["buoi"] == ["toi"]
+    tens = " | ".join(d["ten"] for d in B.diem).casefold()
+    assert "nhà cũ bistro" not in tens and "ki-ốt trà" not in tens
+    td_raw = Path(__file__).resolve().parents[2] / "data/phase_9/lich_trinh/diem_toa_do_v12.json"
+    assert td_raw.exists() and '"ca_phe_by"' in td_raw.read_text(encoding="utf-8")
+
+    # 3(b) Lượt nối mạch ("vậy đổi đi") truyền history và giữ được hành động nếu tên đã nêu ở lượt trước
+    _, luu2 = _lich(2)
+    toi_cu = next(ng["buoi"]["toi"][0] for ng in luu2["khung"]["ngay"] if ng["buoi"]["toi"])
+    prompts = []
+
+    class _GenCtx:
+        async def hieu_sua(self, prompt, call_log, **kw):
+            prompts.append(prompt)
+            return [s.HanhDongCHT(loai="thay_diem", ten=B.theo_id[toi_cu]["ten"], ten_moi="BY..cafe")]
+
+    tr_ctx = AnswerTrace(history=((f"Đổi {B.theo_id[toi_cu]['ten']} sang BY..cafe được không?", "Mình có thể đổi sang BY..cafe."),))
+    tr_ctx.lich_luu = luu2
+    fl_ctx = _co(sua_lich_buoi_toi=True, sua_lich_kem_hoi=True, sua_lich_them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True)
+    kq_ctx = asyncio.run(lkh.hieu_va_ap("vậy đổi đi", _GenCtx(), tr_ctx, fl_ctx))
+    assert kq_ctx is not None and kq_ctx["da_ap"] and kq_ctx["da_ap"][0]["moi"] == "ca_phe_by"
+    assert "Ngữ cảnh 1–2 lượt gần nhất" in prompts[0]
+
+    # 3(c) thay_bi_chan trả thẻ chọn phương án (van_thay / bo_bot_cung_buoi / doi_buoi_khac) và thực thi được "vẫn thay"
+    _, luu_c = _lich(2)
+    i_thay = next(
+        i for ng in luu_c["khung"]["ngay"] for b in v2.BUOI_NGAY for i in ng["buoi"][b]
+        if i != "dai_noi" and len(ng["buoi"][b]) >= 2
+    )
+    # Tìm điểm j gây xung đột khu/nhịp khi thay trực tiếp vào vị trí i_thay
+    j_chan = next(
+        d["id"] for d in B.diem
+        if "buoi" in d and set(d["buoi"]) & set(v2.BUOI_NGAY)
+        and d["id"] not in s.models.vi_tri(luu_c["khung"])
+        and s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=d["id"])], them_khong_the=True)["khong_doi"]
+        and s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=d["id"])], them_khong_the=True)["khong_doi"][0]["ma_luat"] == "thay_bi_chan"
+    )
+    kq_chan = s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=j_chan)], them_khong_the=True)
+    td_chan = s.thay_doi(B, kq_chan)
+    assert td_chan[0].get("hoi") is True and td_chan[0].get("nut")
+    huongs = {n.get("huong") for n in td_chan[0]["nut"]}
+    assert huongs & {"van_thay", "bo_bot_cung_buoi", "doi_buoi_khac"}
+    van_btn = next((n for n in td_chan[0]["nut"] if n.get("huong") == "van_thay"), None)
+    if van_btn is not None:
+        kq_force = s.ap(B, luu_c, [], sua_chon=van_btn["chon"], them_khong_the=True)
+        assert kq_force["da_ap"] and kq_force["da_ap"][0]["moi"] == j_chan
+
+    # 3(d) Ngoài phạm vi Huế ("Thêm một ngày đi Nha Trang") -> từ chối rõ ngoai_hue
+    class _GenNhaTrang:
+        async def hieu_sua(self, prompt, call_log, **kw):
+            return [s.HanhDongCHT(loai="doi_so_ngay", so_ngay=3)]
+
+    _, luu_nt = _lich(2)
+    tr_nt = AnswerTrace()
+    tr_nt.lich_luu = luu_nt
+    kq_nt = asyncio.run(lkh.hieu_va_ap("Thêm một ngày đi Nha Trang", _GenNhaTrang(), tr_nt, _co()))
+    assert kq_nt is not None and kq_nt["chua_lam"] == [s.NGOAI_HUE]
+    assert "ngoài Huế" in s.thay_doi(B, kq_nt)[0]["cau"]
+
+    # M6: câu vừa nhắc đổi số ngày vừa có địa danh ngoài Huế -> vẫn từ chối ngoài Huế và không sửa lịch
+    kq_nt_doi = asyncio.run(lkh.hieu_va_ap("Đổi thành 3 ngày để đi thêm Nha Trang", _GenNhaTrang(), tr_nt, _co()))
+    assert kq_nt_doi is not None and kq_nt_doi["chua_lam"] == [s.NGOAI_HUE] and kq_nt_doi["doi_truong"] == []
+
+
+def test_contract_van_thay_stream_and_light_group_cafe_swap():
+    import copy
+    import json
+    import re
+    from fastapi.testclient import TestClient
+    from api.routes import chat as r_chat
+    from llm.generator_openai_full_corpus import CallLog
+    from test_freeform_planning import (
+        _BangRetrieval,
+        _EmptyStream,
+        _MultiContextBuilder,
+        _app_with_flags,
+        _gen_text,
+        _parse_sse,
+    )
+
+    # (F5) Đoàn nhẹ đổi tối sang Trốn Studio / DeChill đều pass kiem_khung_v2 == []
+    b_nhe = flags_from(lich_trinh_bieu_mau=True, len_ke_hoach_v2=True, toi_nhe=True).bang_lich_v2
+    for cafe_id in ("ca_phe_tron_studio", "ca_phe_dechill"):
+        kh_nhe = v2.xep_v2(b_nhe, v2.ThamSoV2(so_ngay=2, nguoi_lon=2, tre_em=1, kieu_di="nhe_nhang"))
+        luu_nhe = s.luu_tu_lich(kh_nhe, None, None)
+        toi_cu = next(ng["buoi"]["toi"][0] for ng in kh_nhe["ngay"] if ng["buoi"]["toi"])
+        kq_swap = s.ap(
+            b_nhe,
+            luu_nhe,
+            [s.HanhDong(loai="thay_diem", ten=toi_cu, ten_moi=cafe_id)],
+            them_han_che=True,
+            toi_goi_ten=True,
+        )
+        assert kq_swap["da_ap"] and kq_swap["da_ap"][0]["moi"] == cafe_id
+        assert v2.kiem_khung_v2(b_nhe, kq_swap["khung"]) == []
+
+    # (F1) Nút van_thay qua POST /api/chat/stream dùng đúng van_btn["chon"] trả 200 (không 422)
+    _, luu_c = _lich(2)
+    i_thay = next(
+        i for ng in luu_c["khung"]["ngay"] for b in v2.BUOI_NGAY for i in ng["buoi"][b]
+        if i != "dai_noi" and len(ng["buoi"][b]) >= 2
+    )
+    j_chan = next(
+        d["id"] for d in B.diem
+        if "buoi" in d and set(d["buoi"]) & set(v2.BUOI_NGAY)
+        and d["id"] not in s.models.vi_tri(luu_c["khung"])
+        and s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=d["id"])], them_khong_the=True)["khong_doi"]
+        and s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=d["id"])], them_khong_the=True)["khong_doi"][0]["ma_luat"] == "thay_bi_chan"
+    )
+    kq_chan = s.ap(B, luu_c, [s.HanhDong(loai="thay_diem", ten=i_thay, ten_moi=j_chan)], them_khong_the=True)
+    van_btn = next(n for n in s.thay_doi(B, kq_chan)[0]["nut"] if n.get("huong") == "van_thay")
+    assert set(van_btn["chon"]) == {"cu", "moi", "van_thay"} and van_btn["chon"]["van_thay"] is True
+
+    muc_re = re.compile(r"^- (n\d+-\w+-\d+): .+ \(tài liệu \[(\d+)\]\)$", re.M)
+
+    class _GenFake:
+        provider = "openai"
+        timeout = 5.0
+
+        def _cau_json(self, prompt: str):
+            items = [{"id_muc": i, "cau": f"Điểm thú vị [{n}]."} for i, n in muc_re.findall(prompt)]
+            return _gen_text(json.dumps({"cau": items}, ensure_ascii=False))
+
+        def start_lich_v2_stream(self, prompt):
+            self._last_prompt = prompt
+            return _EmptyStream(), CallLog()
+
+        def finish_lich_v2_stream(self, result, call_log, started):
+            return self._cau_json(self._last_prompt), None
+
+        async def generate_lich_v2(self, prompt, call_log):
+            return self._cau_json(prompt), None
+
+    fl = flags_from(
+        router=True,
+        lich_trinh_bieu_mau=True,
+        len_ke_hoach_v2=True,
+        anh_lich=False,
+        sua_lich_v2=True,
+        sua_lich_them_khong_the=True,
+        sua_lich_them_day=True,
+        sua_lich_them_khu=True,
+        sua_lich_them_han_che=True,
+    )
+    app = _app_with_flags(fl, _GenFake())
+    app.state.retrieval_service = _BangRetrieval(fl.bang_lich_v2)
+    app.state.context_builder = _MultiContextBuilder()
+    cid = app.state.conversations.ensure(None)
+    app.state.conversations.save_itinerary(cid, copy.deepcopy(luu_c))
+    with TestClient(app) as client:
+        client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
+        r = client.post("/api/chat/stream", json={"query": van_btn["gui"], "sua_chon": van_btn["chon"]})
+        assert r.status_code == 200
+        ev = dict(_parse_sse(r.text))
+        assert ev["lich_khung"]["thay_doi"][0]["duoc"] is True
+        assert j_chan in s.models.vi_tri(app.state.conversations.get_itinerary(cid)["khung"])

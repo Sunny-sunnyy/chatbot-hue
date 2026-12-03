@@ -1,33 +1,33 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Bus, Calendar, Check, Copy, Info, Landmark, Music, RotateCcw, Send, Sparkles, Square, Utensils } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
-import { useHoiBangAnh } from "./HoiBangAnh.jsx";  // Phase 10: hỏi bằng ảnh (gợi ý có xác nhận) — chỉ hiện khi server bật cờ `anh.bat`
-// Bản đồ lịch trình (plan 2026-11-08): chunk riêng — chỉ tải khi lịch có ≥ 1 toạ độ hợp lệ (server chỉ gửi `toa_do` khi cờ `ban_do_lich` bật)
-const BanDoLich = lazy(() => import("./BanDoLich.jsx"));
+import { ANH_MAU_HUYEN, useHoiBangAnh } from "./HoiBangAnh.jsx";
 import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
 import { ChoSong } from "./song/Song.jsx";
-import { trangTriTraLoi } from "./song/nhin.js";
+import { linhVuc, trangTriTraLoi } from "./song/nhin.js";
 import { anhTraLoi } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
 import { baiHref } from "./route.js";
-import "./tl.css";
+import { Lightbox } from "./Lightbox.jsx";
+import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
+import { LichV2, LuuLich, NutDoi, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
 import { moDauWeb } from "./moDauWeb.js";
-import { linkPhongHopLe, LichV2, LuuLich, MAP_PREFIX, NutDoi, vanBanLich } from "./LichV2.jsx";
+import "./tl.css";
 
-// Trợ lý Huế: một cuộc trò chuyện dùng chung cho khung nổi và trang `#/tro-ly` (cổng D8). Server giữ lịch sử (cookie HttpOnly `conversation_id`)
-// — trang chỉ vẽ lại các lượt đã hỏi, không gửi lại lịch sử (plan B3 D1). State nằm ở `useChat` (gọi một lần ở App) ⇒ chuyển trang không ngắt lượt.
+const BanDoLich = lazy(() => import("./BanDoLich.jsx"));
 
 const STATUS_TEXT = {
-  routing: "Đang hiểu câu hỏi…",  // Phase 9 B1: lần gọi định tuyến
+  routing: "Đang hiểu câu hỏi…",
   searching: "Đang tìm trong tư liệu về Huế…",
   searched: "Đã tìm trong tư liệu, đang chuẩn bị câu trả lời…",
   generating: "Đang viết câu trả lời…",
-  lich_trinh: "Đang xếp lịch…",  // Phase 9 B5 D14: code đang xếp lịch
-  tra_web: "Tư liệu chưa có — đang tra web…",  // Phase 9 B6 D6: cổng web mở sau câu từ chối của kho
-  thoi_tiet: "Đang xem dự báo thời tiết…",  // Phase 9 B5b: công cụ thời tiết đang chạy
-  khoang_cach: "Đang tra khoảng cách…",  // Đợt 6 (6.4a): trạng thái từng công cụ
+  lich_trinh: "Đang xếp lịch…",
+  tra_web: "Tư liệu chưa có — đang tra web…",
+  thoi_tiet: "Đang xem dự báo thời tiết…",
+  khoang_cach: "Đang tra khoảng cách…",
   gan_diem: "Đang tìm điểm gần đây…",
   so_sanh_diem_den: "Đang so sánh điểm đến…",
   goi_y_mua_nang: "Đang xem gợi ý mưa/nắng…",
@@ -35,10 +35,9 @@ const STATUS_TEXT = {
   goi_y_luu_tru: "Đang tìm gợi ý chỗ ở…",
   ngay_lich: "Đang xem lịch âm – dương…",
   liet_ke_bai: "Đang xem danh sách bài viết…",
-  sua_lich: "Đang hiểu yêu cầu sửa lịch…",  // sửa lịch bản 2: cuộc có lịch ⇒ một lần hiểu ý trước khi trả lời
+  sua_lich: "Đang hiểu yêu cầu sửa lịch…",
 };
-const WEB_LINK = /^https?:\/\//;  // B6: link nguồn web do server dựng từ sổ — trình duyệt kiểm lại gốc trước khi vẽ
-// B5 D14 (c): nhãn cố định của từng bước code đã làm (sự kiện `status` stage `lich_trinh`); tên điểm + lý do lấy từ dữ liệu sự kiện, không chữ model.
+const WEB_LINK = /^https?:\/\//;
 const LICH_BUOC = {
   xep_xong: d => `Đã xếp lịch (${d.n_diem} điểm)`,
   kiem_luat_ok: () => "Đã kiểm luật xếp ✓",
@@ -47,32 +46,28 @@ const LICH_BUOC = {
   lay_nguon: d => `Đã lấy tài liệu cho từng điểm (${d.n_doan} đoạn mới)`,
 };
 const PENDING = new Set(Object.keys(STATUS_TEXT));
-// User 15/11: trong lúc chờ chỉ hiện MỘT dòng — bước đang chạy (sự kiện `status` thật của server); có chữ trả lời ⇒ dòng biến mất, không để lại
-// danh sách "Các bước". Đổi thành false ⇒ lúc chờ chỉ còn ba chấm "đang gõ" (nhãn trạng thái vẫn có cho trình đọc màn hình).
 const HIEN_BUOC_LUC_CHO = true;
 const NEW_CONVERSATION_ERROR = "Chưa bắt đầu được cuộc trò chuyện mới. Vui lòng thử lại.";
-// B142: câu ngoài phạm vi kèm 3 câu gợi ý cố định (đã kiểm có trong kho bằng `scripts/grep_kb.sh`) — bấm là hỏi luôn.
 const OUT_OF_SCOPE_SUGGESTIONS = ["Vào Đại Nội nên mặc thế nào?", "Lễ hội Điện Huệ Nam diễn ra khi nào?", "Nhã nhạc cung đình diễn lúc nào?"];
-const MAX_QUERY = 500;  // khớp `ChatRequest.query` max_length (server: quá ⇒ 422 "Yêu cầu không hợp lệ")
-const DEM_KY_TU_TU = 450;  // từ đây hiện bộ đếm ký tự
-// Việc nhỏ (5) 08/11: dưới câu từ chối của kho — gợi ý cách hỏi cố định do code viết (không gọi model). Mục cuối là link sang Khám phá.
-const REFUSAL_TIPS = ["Gõ đúng tên nơi, món hay lễ hội bạn muốn hỏi (tên riêng giúp tìm đúng tài liệu).",
-                      "Câu có nhiều ý thì tách thành từng câu ngắn, mỗi câu một ý."];
+const MAX_QUERY = 500;
+const DEM_KY_TU_TU = 450;
+const REFUSAL_TIPS = [
+  "Gõ đúng tên nơi, món hay lễ hội bạn muốn hỏi (tên riêng giúp tìm đúng tài liệu).",
+  "Câu có nhiều ý thì tách thành từng câu ngắn, mỗi câu một ý.",
+];
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-// Một lượt: { key, question, phase (routing / searching / searched / generating / done / error), text, sources (null = chưa có sự kiện
-// `sources`; [] = không nguồn), numbers (thứ tự nguồn ở dòng Nguồn), nSources, notice, outcome (từ `done`), error, … }.
 function newTurn(key, question, truong, summary, bieuMau, hienThi = null) {
-  // lượt thường bắt đầu ở "đang hiểu câu hỏi" (định tuyến — B1); lượt biểu mẫu không định tuyến ⇒ "đang xếp lịch"
-  return { key, question, phase: bieuMau ? "lich_trinh" : "routing", text: "", sources: null, numbers: null, nSources: null, notice: "", outcome: null,
-           error: "", clarify: null, lapLichNhap: null, truong, summary, bieuMau, hienThi, progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [] };
+  return {
+    key, question, phase: bieuMau ? "lich_trinh" : "routing", text: "", sources: null, numbers: null, nSources: null,
+    notice: "", outcome: null, error: "", clarify: null, lapLichNhap: null, truong, summary, bieuMau, hienThi,
+    progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [],
+  };
 }
 
-// Dòng ghi chú do server viết là chữ thường; riêng cụm "trang Lên kế hoạch" (cờ `len_lich_dan_trang`, `backend/llm/len_lich.py` `TEN_TRANG`) thành link
-// trong ứng dụng. Không có cụm đó ⇒ trả nguyên chuỗi như trước.
 const TEN_TRANG_LKH = "trang Lên kế hoạch";
 function ghiChuCoLink(chu) {
   const i = chu.indexOf(TEN_TRANG_LKH);
@@ -80,11 +75,31 @@ function ghiChuCoLink(chu) {
   return <>{chu.slice(0, i)}<a href="#/len-ke-hoach">{TEN_TRANG_LKH}</a>{chu.slice(i + TEN_TRANG_LKH.length)}</>;
 }
 
+function goiYHoiTiep(turn) {
+  if (!turn || turn.phase !== "done" || turn.outcome !== "success" || turn.tuChoiKho || turn.lichV2 || turn.clarify || turn.lapLichNhap || turn.luuTru) {
+    return [];
+  }
+  const src = Array.isArray(turn.sources) ? turn.sources[0] : null;
+  if (!src || !src.title) return [];
+  const ten = src.title;
+  const lv = linhVuc(src.bai_id);
+  const qLower = (turn.question || "").toLowerCase();
+  const cand = [];
+  if (lv === "foods") {
+    cand.push(`${ten} mở cửa mấy giờ?`, `Gần ${ten} có điểm tham quan nào?`, "Ở Huế còn món đặc sản nào nên thử?");
+  } else if (lv === "festivals" || lv === "performing_arts") {
+    cand.push(`${ten} diễn ra ở đâu và lúc nào?`, `Cần lưu ý gì khi xem ${ten}?`, "Gần khu vực này buổi tối đi đâu?");
+  } else {
+    cand.push(`Giờ mở cửa & giá vé ${ten}?`, `Gần ${ten} có quán ăn nào ngon?`);
+    if (!/đại nội/i.test(ten)) cand.push(`Từ Đại Nội qua ${ten} mất bao lâu?`);
+  }
+  return cand.filter(q => q.toLowerCase() !== qLower).slice(0, 3);
+}
+
 export function useChat({ onNew } = {}) {
   const [turns, setTurns] = useState([]);
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
-  // Chờ người dùng gửi lượt ĐẦU TIÊN mới đặt lại phiên ở server (mở tab 2 xem trang khác hoặc F5 không xoá phiên tab 1 dùng chung cookie).
   const [resetting, setResetting] = useState(false);
   const needsResetRef = useRef(true);
   const keyRef = useRef(0);
@@ -92,10 +107,9 @@ export function useChat({ onNew } = {}) {
   const lastSeqRef = useRef(0);
   const frameRef = useRef(0);
   const abortRef = useRef(null);
-  const stoppedRef = useRef(null);  // controller của lượt người dùng bấm "Dừng" (phân biệt với huỷ khi rời trang)
+  const stoppedRef = useRef(null);
   const pending = turns.length > 0 && PENDING.has(turns[turns.length - 1].phase);
 
-  // Rời trang / đóng tab ⇒ huỷ `fetch` để server dừng model (yêu cầu 17). Chuyển trang hash KHÔNG huỷ (cùng một trang).
   useEffect(() => {
     const abort = () => abortRef.current?.abort();
     window.addEventListener("pagehide", abort);
@@ -110,8 +124,6 @@ export function useChat({ onNew } = {}) {
     frameRef.current = 0;
   }
 
-  // `truong` (B4 / biểu mẫu) + `summary` (tóm tắt lựa chọn hiện cạnh câu hỏi) + `bieuMau` (cổng D3). Trả false khi đang bận (không gửi).
-  // `hienThi` = {chu, anh}: lượt hỏi bằng ảnh — bong bóng câu hỏi hiện ảnh + chữ người dùng gõ; câu gửi đi (`value`) vẫn là câu ghép có tên
   async function ask(value, { retryKey = null, truong = null, summary = "", bieuMau = false, suaChon = null, hienThi = null } = {}) {
     const query = value.trim();
     if (!query || pending || resetting) return false;
@@ -123,15 +135,14 @@ export function useChat({ onNew } = {}) {
     lastSeqRef.current = 0;
     const key = ++keyRef.current;
     const update = patch => setTurns(all => all.map(turn => (turn.key === key ? { ...turn, ...patch } : turn)));
-    const progress = [];  // B5 D14: các bước lịch đã nhận của lượt này, đúng thứ tự server gửi
-    const buoc = [];  // H1: bước công cụ thật (`status`), gộp bước lặp liền nhau
+    const progress = [];
+    const buoc = [];
     const themBuoc = (stage, n) => {
       const cuoi = buoc[buoc.length - 1];
       if (cuoi && cuoi.stage === stage) { if (n != null) cuoi.n = n; } else buoc.push({ stage, n });
       return buoc.map(b => ({ ...b }));
     };
-    const cauV2 = {};  // "Lên kế hoạch" bản 2: câu theo id_muc của lượt này
-    // "Thử lại" thay lượt lỗi (server không nhớ lượt lỗi — plan B3 D2) bằng lượt mới cùng câu hỏi.
+    const cauV2 = {};
     setTurns(all => [...all.filter(turn => turn.key !== retryKey), newTurn(key, query, truong, summary, bieuMau, hienThi)]);
     setResetError("");
     try {
@@ -146,11 +157,10 @@ export function useChat({ onNew } = {}) {
         suaChon,
         onEvent(name, data) {
           if (name === "status" && data.stage === "lich_trinh") {
-            const text = LICH_BUOC[data.buoc]?.(data);  // "dang_xep" chỉ là nhãn trạng thái, không vào danh sách bước (C191 m-1)
+            const text = LICH_BUOC[data.buoc]?.(data);
             if (text) progress.push(text);
             update({ phase: "lich_trinh", progress: [...progress], buoc: themBuoc("lich_trinh") });
           } else if (name === "status") {
-            // chỉ các nhãn đã biết; trạng thái lạ giữ nhãn "đã tìm" (B1 review C129 m-3); `n_sources` có ở `searched`
             const stage = data.stage in STATUS_TEXT ? data.stage : "searched";
             const reset = stage === "routing" && buoc.length > 0;
             if (reset) { buoc.length = 0; progress.length = 0; }
@@ -160,9 +170,8 @@ export function useChat({ onNew } = {}) {
               ...(data.n_sources != null && { nSources: data.n_sources }),
               buoc: themBuoc(stage, data.n_sources),
               ...(Array.isArray(data.bai) && { daTim: data.bai }),
-            });  // tên các bài đã tìm thấy, cộng dồn — hiện trong lúc chờ (`song/Song.jsx`)
+            });
           } else if (name === "delta") {
-            // Chữ hiện dần: gom mảnh vào buffer, vẽ lại CẢ buffer tối đa một lần mỗi khung hình (yêu cầu 8); chỉ nối mảnh có `seq` mới (yêu cầu 4).
             if (data.seq <= lastSeqRef.current) return;
             lastSeqRef.current = data.seq;
             bufferRef.current += data.text;
@@ -173,7 +182,6 @@ export function useChat({ onNew } = {}) {
               });
             }
           } else if (name === "thay_chu") {
-            // Sau khi kiểm, code đã gỡ một câu khỏi chữ model (ví dụ câu có con số không có nguồn) ⇒ thay CẢ ô chữ bằng bản cuối, không nối thêm.
             stopFrame();
             bufferRef.current = data.text;
             if (!data.text) {
@@ -184,32 +192,30 @@ export function useChat({ onNew } = {}) {
               update({ text: data.text });
             }
           } else if (name === "sources") {
-            // Chữ đã qua bộ kiểm trích dẫn: vẽ bản cuối rồi mới hiện dòng Nguồn (yêu cầu 9; cổng D1).
             stopFrame();
             update({ text: bufferRef.current, sources: data, numbers: displayNumbers(bufferRef.current, data) });
           } else if (name === "notice") {
-            update({ notice: data.text, noticeAnToan: data.an_toan || "" });  // an_toan: câu bản tin chính thức + 112, tách riêng ⇒ vẽ đậm, lượt có lịch thì ở đầu khung
+            update({ notice: data.text, noticeAnToan: data.an_toan || "" });
           } else if (name === "sua_the") {
-            update({ suaThe: data });  // sửa lịch: thẻ chọn điểm thay — nút chỉ chứa id code đưa
+            update({ suaThe: data });
           } else if (name === "clarify") {
-            update({ clarify: data });  // B4 D8: thẻ hỏi lại — code dựng nút từ danh sách trường
+            update({ clarify: data });
           } else if (name === "lap_lich_nhap") {
-            update({ lapLichNhap: data });  // Đợt 9 (2b): thẻ nháp/xác nhận lập lịch từ câu tự do
+            update({ lapLichNhap: data });
           } else if (name === "lich_khung") {
-            update({ lichV2: data, cauV2: {} });  // "Lên kế hoạch" bản 2: khung do code dựng hiện ngay, trước lần gọi model
+            update({ lichV2: data, cauV2: {} });
           } else if (name === "lich_cau") {
-            cauV2[data.id_muc] = data.cau;  // câu đã qua kiểm (hoặc câu dự phòng) của đúng một mục — đổ vào theo id
+            cauV2[data.id_muc] = data.cau;
             update({ cauV2: { ...cauV2 } });
           } else if (name === "lich_xong") {
             update({ soDuPhong: data.so_cau_du_phong });
           } else if (name === "lich_trinh") {
-            update({ lich: data });  // B5 D11 / D12: link bản đồ từng điểm + thẻ "Sửa" chọn sẵn (dữ liệu code)
+            update({ lich: data });
           } else if (name === "luu_tru") {
-            update({ luuTru: data });  // P11: dữ liệu lưu trú có kiểu + 3 link OTA + nhãn cứng do code dựng
+            update({ luuTru: data });
           } else if (name === "web") {
-            update({ web: data });  // B6 D6: chữ đã kiểm cuối + nguồn web (link do server dựng)
+            update({ web: data });
           } else if (name === "done") {
-            // B142: mã lượt chỉ có ở lượt có câu trả lời cuối; (5) `tu_choi_kho`: kho không đủ ⇒ gợi ý cách hỏi
             update({ outcome: data.outcome, tuChoiKho: data.tu_choi_kho === true });
           }
         },
@@ -217,18 +223,20 @@ export function useChat({ onNew } = {}) {
       update({ phase: "done" });
     } catch (failure) {
       if (failure.name === "AbortError") {
-        // (7) người dùng bấm "Dừng": chữ đã hiện CHƯA qua kiểm trích dẫn ⇒ xoá như luật D3 (rút lại khi kiểm cuối hỏng), báo "đã dừng" + "Hỏi lại".
-        // Server thấy ngắt ⇒ huỷ lần gọi model, không nhớ lượt này (`client_disconnected` ∉ REMEMBERED_OUTCOMES). Rời trang ⇒ không còn ai xem.
         if (stoppedRef.current === controller) {
           stopFrame();
-          update({ phase: "stopped", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, clarify: null, lapLichNhap: null, lich: null, luuTru: null, progress: [],
-                   lichV2: null, cauV2: null });
+          update({
+            phase: "stopped", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "",
+            web: null, clarify: null, lapLichNhap: null, lich: null, luuTru: null, progress: [], lichV2: null, cauV2: null,
+          });
         }
         return true;
       }
-      // D3: kiểm cuối hỏng (rút lại) hoặc lỗi / đứt giữa chừng (xoá hết) — xoá chữ + nguồn đã hiện, hiện lời báo + "Thử lại" (yêu cầu 10, 11).
       stopFrame();
-      update({ phase: "error", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "", web: null, clarify: null, lapLichNhap: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null });
+      update({
+        phase: "error", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "",
+        web: null, clarify: null, lapLichNhap: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null,
+      });
     }
     return true;
   }
@@ -239,8 +247,6 @@ export function useChat({ onNew } = {}) {
     abortRef.current?.abort();
   }
 
-  // "Cuộc trò chuyện mới": server xoá lịch sử trước rồi trang mới xoá màn hình — lỗi ⇒ giữ nguyên màn hình, để thứ người dùng thấy khớp thứ
-  // trợ lý còn nhớ.
   async function startNewConversation() {
     if (pending || resetting) return;
     setResetting(true);
@@ -259,14 +265,15 @@ export function useChat({ onNew } = {}) {
     }
   }
 
-  // BẢN THỬ "Hoàn tác lần sửa lịch vừa rồi" (nhánh `thu-c-hoan-tac`; công tắc server `sua_lich_hoan_tac`, mặc định tắt — tắt thì server không gửi nút nên
-  // hàm này không bao giờ được gọi). Bấm nút ⇒ `POST /api/lich/hoan_tac` {ma}: KHÔNG qua luồng chat, không gọi model, trả JSON ngay. Được ⇒ thêm MỘT lượt
-  // đã xong mang lịch server trả về; lượt đó mang một dòng "đã làm" (câu của server) trong `thay_doi` để mọi chỗ đang đọc "lượt sửa mới nhất có dòng
-  // được" (cột lịch trang Lên kế hoạch, khung trợ lý gọn) tự lấy đúng lịch đã trở lại — không thêm đường đọc thứ hai. Không được ⇒ trả câu của server.
   async function hoanTac(ma) {
     if (pending || resetting) return { ok: false, hetHieuLuc: false, cau: "Trợ lý đang trả lời — đợi xong rồi bấm lại." };
     try {
-      const r = await fetch("/api/lich/hoan_tac", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ma }) });
+      const r = await fetch("/api/lich/hoan_tac", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ma }),
+      });
       const du = await r.json().catch(() => null);
       if (!r.ok || du?.trang_thai !== "da_hoan_tac" || !du.lich) {
         return { ok: false, hetHieuLuc: r.status === 409, cau: du?.error?.message || "Chưa hoàn tác được — thử lại sau." };
@@ -296,14 +303,39 @@ export function useChat({ onNew } = {}) {
       return all.map(t => {
         if (t.key !== turnKey || !t.lapLichNhap) return t;
         const nhap = t.lapLichNhap;
+        const nextTruong = { ...(nhap.truong || {}), so_ngay: soNgay };
+        const tomTatMoi = nhap.tom_tat ? `${nhan} · ${nhap.tom_tat}` : nhan;
+        if (nhap.can_bo_sung_khi_co_ngay) {
+          const bs = nhap.bo_sung || {};
+          const macDinhCu = bs.xep_nhanh?.truong_mac_dinh || {};
+          return {
+            ...t,
+            lapLichNhap: {
+              ...nhap,
+              trang_thai: "can_bo_sung",
+              cau_hoi: bs.ly_do || "Chọn nhanh vài chi tiết để lịch vừa với đoàn của bạn hơn:",
+              truong: nextTruong,
+              tom_tat: tomTatMoi,
+              co_lich_cu: nhap.co_lich_cu === true || coLichHienHanh,
+              bo_sung: {
+                ...bs,
+                xep_nhanh: {
+                  ...(bs.xep_nhanh || {}),
+                  nhan: bs.xep_nhanh?.nhan || "Xếp nhanh ngay",
+                  truong_mac_dinh: { ...macDinhCu, so_ngay: soNgay },
+                },
+              },
+            },
+          };
+        }
         return {
           ...t,
           lapLichNhap: {
             ...nhap,
             trang_thai: "san_sang",
             cau_hoi: "",
-            truong: { ...(nhap.truong || {}), so_ngay: soNgay },
-            tom_tat: nhap.tom_tat ? `${nhan} · ${nhap.tom_tat}` : nhan,
+            truong: nextTruong,
+            tom_tat: tomTatMoi,
             co_lich_cu: nhap.co_lich_cu === true || coLichHienHanh,
           },
         };
@@ -314,14 +346,12 @@ export function useChat({ onNew } = {}) {
   return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, chonNgayNhap };
 }
 
-// Trang `#/tro-ly` (H1, đợt 1): cột trái = câu gợi ý theo chủ đề + trợ lý làm được gì + lưu ý; phải = khung chat (cùng `ChatView` với khung nổi).
-// Câu gợi ý = `GOI_Y` (chung.jsx) — mỗi câu một biểu tượng / màu theo chủ đề; điện thoại ẩn cột trái (lời chào trong khung vẫn có gợi ý).
 const CHU_DE = [
-  { mau: ["#FBE7DC", "#9A3412"], d: "M3 11h18M5 11a7 7 0 0 0 14 0M12 4v3" },        // ăn uống
-  { mau: ["#E3F0ED", "#0A4E4A"], d: "M3 21h18M5 21V10l7-5 7 5v11" },                 // di tích
-  { mau: ["#F6E3EA", "#7E1F3E"], d: "M8 2v4M16 2v4M3 9h18M5 5h14v16H5z" },           // lễ hội
-  { mau: ["#E9E6F7", "#3B2F7A"], d: "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0" },  // ca Huế
-  { mau: ["#E1ECF7", "#1E4E8C"], d: "M5 17h14M7 17l1-6h8l1 6M9 11V7h6v4" },          // đi lại
+  { mau: ["rgba(242, 184, 75, 0.16)", "var(--accent)"], Icon: Utensils },
+  { mau: ["rgba(45, 212, 191, 0.16)", "var(--jade)"], Icon: Landmark },
+  { mau: ["rgba(251, 113, 133, 0.16)", "var(--coral)"], Icon: Calendar },
+  { mau: ["rgba(242, 184, 75, 0.16)", "var(--accent)"], Icon: Music },
+  { mau: ["rgba(45, 212, 191, 0.16)", "var(--jade)"], Icon: Bus },
 ];
 
 export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) {
@@ -334,40 +364,56 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
           <section className="tl-hop">
             <h2>Hỏi gì cũng được về Huế</h2>
             <div className="tl-chu-de" aria-label="Câu gợi ý">
-              {GOI_Y.map((cau, i) => (
-                <button key={cau} type="button" className="nhan-nut" disabled={chat.pending || chat.resetting} onClick={() => chat.ask(cau)}>
-                  <span className="bt" style={{ background: CHU_DE[i % CHU_DE.length].mau[0], color: CHU_DE[i % CHU_DE.length].mau[1] }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                         strokeLinejoin="round" aria-hidden="true"><path d={CHU_DE[i % CHU_DE.length].d} /></svg>
-                  </span>
-                  {cau}
-                </button>
-              ))}
+              {GOI_Y.map((cau, i) => {
+                const { mau, Icon } = CHU_DE[i % CHU_DE.length];
+                return (
+                  <button key={cau} type="button" className="nhan-nut" disabled={chat.pending || chat.resetting} onClick={() => chat.ask(cau)}>
+                    <span className="bt" style={{ background: mau[0], color: mau[1] }}>
+                      <Icon size={17} aria-hidden="true" />
+                    </span>
+                    {cau}
+                  </button>
+                );
+              })}
             </div>
           </section>
           <section className="tl-hop">
             <h2>Trợ lý làm được gì</h2>
             <ul className="tl-lam">
-              {/* review E M-1: mỗi dòng theo đúng cờ server (`/api/tinh_nang`) — tính năng tắt thì không hứa */}
               <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế kèm nguồn tham khảo.</li>
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
-              {anh && <li>Gửi ảnh kèm câu hỏi — trợ lý nhận diện địa điểm / món ăn ở Huế rồi trả lời ngay.</li>}
-              {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tìm thêm trên web.</li>}
+              {anh && <li>Gửi hoặc kéo-thả ảnh — nhận diện địa điểm / món ăn ở Huế và trả lời ngay.</li>}
+              {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý tìm thêm trên web kèm dẫn nguồn.</li>}
             </ul>
           </section>
-          <p className="tl-hop" style={{ fontSize: 14, color: "var(--color-muted)" }}>
-            Đừng gõ thông tin cá nhân (số điện thoại, địa chỉ nhà).
-          </p>
+          <p className="tl-hop tl-luu-y">Đừng gõ thông tin cá nhân nhạy cảm (số điện thoại, địa chỉ nhà).</p>
         </aside>
+
         <section className="tl-chat" aria-label="Khung trò chuyện">
           <div className="tl-chat-dau">
-            <span className="tra-av" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 34 34"><path d="M6 19c3-3 6-3 9 0s6 3 9 0 4-2 4-2M6 24c3-3 6-3 9 0s6 3 9 0" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
-            </span>
-            <span><b>Trợ lý Huế</b><small>Hỏi đáp văn hoá, ẩm thực & lên lịch trình du lịch Huế</small></span>
+            <div className="tl-chat-dau-trai">
+              <span className="tra-av" aria-hidden="true">
+                <Sparkles size={19} />
+              </span>
+              <span>
+                <b>Trợ lý Huế</b>
+                <small>Hỏi đáp văn hoá, ẩm thực, lập lịch &amp; nhận diện ảnh Huế</small>
+              </span>
+            </div>
+            {chat.turns.length > 0 && (
+              <button
+                type="button"
+                onClick={chat.startNewConversation}
+                disabled={chat.pending || chat.resetting}
+                className="new-chat new-chat-dau"
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Cuộc trò chuyện mới
+              </button>
+            )}
           </div>
-          <ChatView chat={chat} idPrefix="trang" suggestions={GOI_Y} onEditPlan={onEditPlan} anh={anh} nhacAnh={hoiAnh} />
+          <ChatView chat={chat} idPrefix="trang" suggestions={GOI_Y} onEditPlan={onEditPlan} anh={anh} nhacAnh={hoiAnh} anNutMoiTren />
         </section>
       </div>
     </div>
@@ -378,55 +424,90 @@ export function laLuotLichHienHanh(t) {
   return t.phase === "done" && Boolean(t.lichV2) && !(Array.isArray(t.lichV2.thay_doi) && t.lichV2.thay_doi.length > 0 && !t.lichV2.thay_doi.some(d => d.duoc));
 }
 
-// Khung trò chuyện (dùng ở khung nổi và trang trợ lý). `onEditPlan(chon)`: "Sửa" của lịch từ biểu mẫu ⇒ quay lại biểu mẫu (D3: sửa lịch bằng chat
-// chưa có).
-export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false, nhacAnh = false }) {
+export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = false, nhacAnh = false, anNutMoiTren = false }) {
   const { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, chonNgayNhap } = chat;
   const lastTurnRef = useRef(null);
   const queryRef = useRef(null);
   const hoiAnhRef = useRef(null);
+  const [zoom, setZoom] = useState(null);
   const queryId = `${idPrefix}-query`;
 
-  // Lượt mới ⇒ cuộn tới câu vừa hỏi (trong khung chứa).
   useEffect(() => {
     lastTurnRef.current?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [turns.length]);
-  // Lượt SỬA LỊCH vừa xong ⇒ cuộn lại tới đầu lượt đó. Lúc gửi, lượt còn ngắn nên câu hỏi chỉ lên được lưng chừng khung; khối "Đã đổi / Chưa làm"
-  // về sau một nhịp (không chạy chữ dần) và rơi xuống dưới mép — lượt nhìn trình duyệt 22/11: câu gợi ý "thay Y bằng X" bị cắt ở khung nổi.
-  // Chỉ lượt sửa lịch: lượt trả lời thường có thể đang chạy chữ dần, cuộn lại sẽ giật khỏi chỗ người dùng đang đọc.
+
   const cuoi = turns[turns.length - 1];
   const suaXong = cuoi?.phase === "done" && (cuoi.lichV2?.thay_doi || []).length > 0;
   useEffect(() => {
     if (suaXong) lastTurnRef.current?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [cuoi?.key, suaXong]);
 
+  // Textarea tự giãn chiều cao theo nội dung
+  useEffect(() => {
+    const el = queryRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft]);
+
   function submit(event) {
     event.preventDefault();
     if (pending || resetting) return;
-    if (hoiAnhRef.current.gui()) return;  // có ảnh đính kèm ⇒ bấm Hỏi mới gửi ảnh đi nhận diện; có tên thì hook tự hỏi (câu đang gõ + tên số 1)
+    if (hoiAnhRef.current.gui()) return;
     if (!draft.trim()) return;
     ask(draft);
-    setDraft("");  // câu đã in lại trong khung trò chuyện; "Thử lại" gửi lại đúng câu đó
+    setDraft("");
   }
 
   function onQueryKeyDown(event) {
-    // Enter gửi, Shift + Enter xuống dòng; bỏ qua Enter khi bộ gõ đang ghép chữ (bộ gõ tiếng Việt kiểu ghép)
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
   }
 
-  const hoiAnh = useHoiBangAnh({ bat: anh, draft, disabled: pending || resetting, onAsk: (query, hienThi) => { ask(query, { hienThi }); setDraft(""); },
-                                 onGoTen: () => queryRef.current?.focus(), nhacChonAnh: nhacAnh && turns.length === 0 });
-  hoiAnhRef.current = hoiAnh;  // `submit` khai báo phía trên dùng bản mới nhất của hook
+  const hoiAnh = useHoiBangAnh({
+    bat: anh,
+    draft,
+    disabled: pending || resetting,
+    onAsk: (query, hienThi) => { ask(query, { hienThi }); setDraft(""); },
+    onGoTen: () => queryRef.current?.focus(),
+    nhacChonAnh: nhacAnh && turns.length === 0,
+  });
+  hoiAnhRef.current = hoiAnh;
+
+  const prevTurnsLenRef = useRef(turns.length);
+  useEffect(() => {
+    if (prevTurnsLenRef.current > 0 && turns.length === 0) hoiAnhRef.current?.xoa();
+    prevTurnsLenRef.current = turns.length;
+  }, [turns.length]);
+
   const viTriLichHienHanh = turns.findLastIndex(laLuotLichHienHanh);
   const coLichHienHanh = viTriLichHienHanh !== -1;
 
   return (
-    <div className="chat-view">
+    <div
+      className={`chat-view${hoiAnh.dragOver ? " drag-over" : ""}`}
+      onDragOver={anh ? hoiAnh.onDragOver : e => e.preventDefault()}
+      onDragLeave={anh ? hoiAnh.onDragLeave : undefined}
+      onDrop={anh ? hoiAnh.onDrop : e => e.preventDefault()}
+    >
+      {!anNutMoiTren && turns.length > 0 && (
+        <div className="chat-view-top">
+          <button
+            type="button"
+            onClick={() => { hoiAnh.xoa(); startNewConversation(); }}
+            disabled={pending || resetting}
+            className="new-chat"
+          >
+            <RotateCcw size={13} aria-hidden="true" />
+            Cuộc trò chuyện mới
+          </button>
+        </div>
+      )}
+
       <div className="chat-turns">
-        {resetError && <p className="mb-4 rounded-md bg-error-soft p-3 text-error" role="alert">{resetError}</p>}
-        {turns.length === 0 && !hoiAnh.the && (  /* đang có thẻ "Trong ảnh là…" thì thu lời chào + câu gợi ý: ở điện thoại chúng đẩy ô nhập xuống dưới thanh đáy */
+        {resetError && <p className="loi" role="alert">{resetError}</p>}
+        {turns.length === 0 && !hoiAnh.the && (
           <div className="chat-chao">
-            <p>Hỏi về món ăn, di tích, lễ hội, nghệ thuật hay chuyến đi ở Huế. Mỗi câu trả lời ghi tên tài liệu đã dùng để bạn tự xem lại.</p>
+            <p>Hỏi về món ăn, di tích, lễ hội, lịch trình hay kéo-thả ảnh để nhận diện địa điểm ở Huế. Mỗi câu trả lời đều kèm nguồn tham khảo.</p>
             {suggestions.length > 0 && (
               <div className="suggest" aria-label="Câu gợi ý">
                 {suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}
@@ -437,13 +518,23 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
         {turns.length > 0 && (
           <section aria-label="Cuộc trò chuyện">
             {turns.map((turn, index) => (
-              <Turn key={turn.key} turn={turn} turnRef={index === turns.length - 1 ? lastTurnRef : null} laCuoi={index === turns.length - 1}
-                    laLichHienHanh={index === viTriLichHienHanh} sauLichHienHanh={viTriLichHienHanh !== -1 && index > viTriLichHienHanh}
-                    coLichHienHanh={coLichHienHanh} chatPending={pending}
-                    onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
-                    onAsk={(q, opts) => ask(q, opts)} onEditPlan={onEditPlan}
-                    onChonNgay={(soNgay, nhan) => chonNgayNhap(turn.key, soNgay, nhan)}
-                    gon={idPrefix === "noi"} truongGoc={turns.findLast(t => t.bieuMau)?.truong} />
+              <Turn
+                key={turn.key}
+                turn={turn}
+                turnRef={index === turns.length - 1 ? lastTurnRef : null}
+                laCuoi={index === turns.length - 1}
+                laLichHienHanh={index === viTriLichHienHanh}
+                sauLichHienHanh={viTriLichHienHanh !== -1 && index > viTriLichHienHanh}
+                coLichHienHanh={coLichHienHanh}
+                chatPending={pending}
+                onRetry={() => ask(turn.question, { retryKey: turn.key, truong: turn.truong, summary: turn.summary, bieuMau: turn.bieuMau, hienThi: turn.hienThi })}
+                onAsk={(q, opts) => ask(q, opts)}
+                onEditPlan={onEditPlan}
+                onChonNgay={(soNgay, nhan) => chonNgayNhap(turn.key, soNgay, nhan)}
+                onZoom={(src, title) => setZoom({ src, title })}
+                gon={idPrefix === "noi"}
+                truongGoc={turns.findLast(t => t.bieuMau)?.truong}
+              />
             ))}
           </section>
         )}
@@ -451,47 +542,87 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
 
       <form onSubmit={submit} className="chat-form">
         {hoiAnh.the}
-        {anh && nhacAnh && !hoiAnh.the && !hoiAnh.kem && turns.length === 0 && (
-          <p className="text-sm text-muted mb-2" role="status">
-            Bấm nút <b>+</b> bên trái ô nhập (hoặc dán ảnh vào ô) để chọn ảnh, rồi bấm <b>Hỏi</b>.
-          </p>
+        {hoiAnh.kemGoiY}
+        {anh && turns.length === 0 && !hoiAnh.the && !hoiAnh.kem && (
+          <div className="sample-img-tray">
+            <span>Thử nhanh hỏi bằng ảnh (hoặc kéo-thả ảnh vào đây):</span>
+            <div className="sample-img-list">
+              {ANH_MAU_HUYEN.map(sample => (
+                <button key={sample.id} type="button" className="sample-img-btn" disabled={pending || resetting} onClick={() => hoiAnh.guiAnhMau(sample)}>
+                  <img src={sample.src} alt="" />
+                  {sample.ten}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         <div className={hoiAnh.nut ? "composer composer-co-nut" : "composer"}>
           {hoiAnh.nut}
           {hoiAnh.kem}
           <label htmlFor={queryId} className="sr-only">Câu hỏi về Huế</label>
-          <textarea ref={queryRef} id={queryId} rows={1} value={draft} disabled={pending} maxLength={MAX_QUERY}
-                    aria-describedby={draft.length >= DEM_KY_TU_TU ? `${queryId}-dem` : undefined}
-                    onChange={event => setDraft(event.target.value)} onKeyDown={onQueryKeyDown} onPaste={hoiAnh.onPaste}
-                    placeholder={turns.length > 0 ? "Hỏi tiếp…" : "Hỏi gì về Huế…"}
-                    className="min-h-11 flex-1 resize-none bg-transparent py-2 text-[16px] leading-[1.5] outline-none disabled:opacity-60" />
-          {pending
-            ? <button type="button" onClick={stop} className="send">Dừng</button>
-            : <button type="submit" disabled={resetting} className="send">Hỏi</button>}
+          <textarea
+            ref={queryRef}
+            id={queryId}
+            rows={1}
+            value={draft}
+            disabled={pending}
+            maxLength={MAX_QUERY}
+            aria-describedby={draft.length >= DEM_KY_TU_TU ? `${queryId}-dem` : undefined}
+            onChange={event => setDraft(event.target.value)}
+            onKeyDown={onQueryKeyDown}
+            onPaste={hoiAnh.onPaste}
+            placeholder={turns.length > 0 ? "Hỏi tiếp hoặc kéo-thả ảnh…" : "Hỏi gì về Huế hoặc kéo-thả ảnh…"}
+          />
+          {pending ? (
+            <button type="button" onClick={stop} className="send send-stop">
+              <Square size={14} aria-hidden="true" />
+              Dừng
+            </button>
+          ) : (
+            <button type="submit" disabled={resetting} className="send">
+              <Send size={14} aria-hidden="true" />
+              Hỏi
+            </button>
+          )}
         </div>
         {draft.length >= DEM_KY_TU_TU && (
           <p id={`${queryId}-dem`} className="dem-ky-tu" aria-live="polite">
             {draft.length >= MAX_QUERY ? `Đã đủ ${MAX_QUERY} ký tự — câu dài hơn sẽ không gõ thêm được.` : `${draft.length} / ${MAX_QUERY} ký tự`}
           </p>
         )}
-        {turns.length > 0 && (
-          <div className="chat-chan">
-            <button type="button" onClick={() => { hoiAnh.xoa(); startNewConversation(); }} disabled={pending || resetting} className="new-chat">Cuộc trò chuyện mới</button>
-          </div>
-        )}
       </form>
+
+      <Lightbox
+        open={!!zoom}
+        src={zoom?.src || null}
+        alt={zoom?.title || ""}
+        caption={zoom?.title || ""}
+        onClose={() => setZoom(null)}
+      />
     </div>
   );
 }
 
-const ICON_GHI_CHU = (  // chữ "i" trong vòng tròn, đứng trước ghi chú trong bong bóng trả lời
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-    <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="1.5" />
-    <path d="M8 4v5M8 11v1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-);
+function CopyAnswerBtn({ getText }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(getText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* ignore */ }
+  }
+  return (
+    <button type="button" className="copy-ans-btn" onClick={copy} aria-label="Sao chép câu trả lời">
+      {copied ? <><Check size={13} aria-hidden="true" /> Đã chép</> : <><Copy size={13} aria-hidden="true" /> Chép</>}
+    </button>
+  );
+}
 
-function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCuoi = false, laLichHienHanh = true, sauLichHienHanh = false, coLichHienHanh = false, chatPending = false, truongGoc = null }) {
+function Turn({
+  turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, onZoom, gon,
+  laCuoi = false, laLichHienHanh = true, sauLichHienHanh = false, coLichHienHanh = false, chatPending = false, truongGoc = null,
+}) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
@@ -499,115 +630,202 @@ function Turn({ turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, gon, laCu
   const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
     : turn.notice;
-  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0));
+  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0) || (turn.luuTru?.ung_vien?.length > 0));
   const pending = PENDING.has(turn.phase);
-  const answerRef = useRef(null);  // việc nhỏ (1): chữ lịch đúng như đang hiện (đã qua DOMPurify) cho nút sao chép / tải
-  useEffect(() => { trangTriTraLoi(answerRef.current); }, [html]);  // chỉ lớp nhìn: khối "chưa có" + con số giá / giờ (chữ không đổi)
+  const answerRef = useRef(null);
+
+  // Tối ưu: CHỈ chạy trangTriTraLoi khi streaming đã xong (!pending), tránh quét toàn DOM mỗi frame stream
+  useEffect(() => {
+    if (!pending && answerRef.current) trangTriTraLoi(answerRef.current);
+  }, [html, pending]);
+
+  const followUps = useMemo(() => (laCuoi ? goiYHoiTiep(turn) : []), [laCuoi, turn]);
+  const tinhChinhLich = laCuoi && turn.phase === "done" && Array.isArray(turn.lichV2?.tinh_chinh) ? turn.lichV2.tinh_chinh : [];
+  const baseTruongTinhChinh = useMemo(() => {
+    const ts = turn.lichV2?.tham_so;
+    const raw = ts && typeof ts === "object" ? ts : (turn.truong || {});
+    const out = {};
+    const soNgayRaw = raw.so_ngay ?? turn.lichV2?.ngay?.length;
+    if (soNgayRaw != null) {
+      const s = String(soNgayRaw);
+      if (["1", "2", "3", "4", "5", "4+"].includes(s)) out.so_ngay = s;
+    }
+    if (["thong_tha", "day_lich", "nhe_nhang", "can_bang", "kham_pha"].includes(raw.kieu_di)) out.kieu_di = raw.kieu_di;
+    if (Array.isArray(raw.so_thich)) out.so_thich = raw.so_thich.slice(0, 2);
+    else if (typeof raw.so_thich === "string" && raw.so_thich) out.so_thich = raw.so_thich;
+    if (Number.isInteger(raw.nguoi_lon) && raw.nguoi_lon >= 1 && raw.nguoi_lon <= 10) out.nguoi_lon = raw.nguoi_lon;
+    if (Number.isInteger(raw.tre_em) && raw.tre_em >= 0 && raw.tre_em <= 6) out.tre_em = raw.tre_em;
+    if (typeof raw.lon_tuoi === "boolean") out.lon_tuoi = raw.lon_tuoi;
+    if (typeof raw.ngay_di === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.ngay_di)) out.ngay_di = raw.ngay_di;
+    if (["binh_dan", "vua", "cao", "homestay"].includes(raw.ngan_sach)) out.ngan_sach = raw.ngan_sach;
+    if (out.nguoi_lon == null && out.tre_em == null && out.lon_tuoi == null && raw.di_cung) out.di_cung = raw.di_cung;
+    return out;
+  }, [turn.lichV2, turn.truong]);
+
   return (
     <article className="turn" ref={turnRef} data-turn={turn.key} data-phase={turn.phase}>
-      <h2 className="ask">{turn.hienThi?.anh && <img src={turn.hienThi.anh} alt="Ảnh bạn gửi" className="ask-anh" />}{turn.hienThi?.chu ?? turn.question}{turn.summary && <span className="ask-chon"> · {turn.summary}</span>}</h2>
+      <h2 className="ask">
+        {turn.hienThi?.anh && (
+          <button type="button" className="ask-anh-btn" onClick={() => onZoom?.(turn.hienThi.anh, "Ảnh bạn gửi")} aria-label="Phóng to ảnh đã gửi">
+            <img src={turn.hienThi.anh} alt="Ảnh bạn gửi" className="ask-anh" />
+          </button>
+        )}
+        <span>{turn.hienThi?.chu ?? turn.question}</span>
+        {turn.summary && <span className="ask-chon"> · {turn.summary}</span>}
+      </h2>
+
       <div className="tra">
-      <span className="tra-av" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 34 34"><path d="M6 19c3-3 6-3 9 0s6 3 9 0 4-2 4-2M6 24c3-3 6-3 9 0s6 3 9 0" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" /></svg>
-      </span>
-      <div className="tra-noi">
-      {pending && !turn.text && (
-        <div className="searching" role="status">
-          <ChoSong daTim={turn.daTim} dongBuoc={STATUS_TEXT[turn.buoc.length ? turn.buoc[turn.buoc.length - 1].stage : turn.phase]} />
-          <span className="sr-only">{STATUS_TEXT[turn.phase]}</span>
-        </div>
-      )}
-      {turn.phase === "error" && (
-        <div className="bubble bubble-error" role="alert">
-          <p className="text-error whitespace-pre-line">{turn.error}</p>
-          <button type="button" onClick={onRetry} className="retry">Thử lại</button>
-        </div>
-      )}
-      {turn.phase === "stopped" && (
-        <div className="bubble" role="status">
-          <p className="text-muted">Đã dừng trả lời.</p>
-          <button type="button" onClick={onRetry} className="retry">Hỏi lại</button>
-        </div>
-      )}
-      {turn.lichV2 && turn.phase !== "error" && (
-        /* lượt sửa không áp được gì (không dòng nào `duoc`): lịch y như lượt trước ⇒ chỉ khối báo + nút "Xem cả lịch", ở CẢ trang trợ lý — vẽ lại cả
-           tấm lịch đẩy dòng "Chưa làm" ra khỏi màn hình (lượt đo trình duyệt 21/11) */
-        <LichV2 turn={turn} onEditPlan={turn.bieuMau ? onEditPlan : null} onAsk={laCuoi && turn.phase === "done" ? onAsk : null}
-                /* nút "mở biểu mẫu" của một dòng chưa làm được (điểm khu xa): về biểu mẫu với đúng giá trị của lượt biểu mẫu gần nhất */
+        <span className="tra-av" aria-hidden="true">
+          <Sparkles size={16} />
+        </span>
+        <div className="tra-noi">
+          {pending && !turn.text && (
+            <div className="searching" role="status">
+              <ChoSong daTim={turn.daTim} dongBuoc={STATUS_TEXT[turn.buoc.length ? turn.buoc[turn.buoc.length - 1].stage : turn.phase]} />
+              <span className="sr-only">{STATUS_TEXT[turn.phase]}</span>
+            </div>
+          )}
+
+          {turn.phase === "error" && (
+            <div className="bubble bubble-error" role="alert">
+              <p className="text-error whitespace-pre-line">{turn.error}</p>
+              <button type="button" onClick={onRetry} className="retry">Thử lại</button>
+            </div>
+          )}
+
+          {turn.phase === "stopped" && (
+            <div className="bubble" role="status">
+              <p className="text-muted">Đã dừng trả lời.</p>
+              <button type="button" onClick={onRetry} className="retry">Hỏi lại</button>
+            </div>
+          )}
+
+          {turn.lichV2 && turn.phase !== "error" && (
+            <>
+              <LichV2
+                turn={turn}
+                onEditPlan={turn.bieuMau ? onEditPlan : null}
+                onAsk={laCuoi && turn.phase === "done" ? onAsk : null}
                 onMo={laCuoi && turn.phase === "done" && onEditPlan ? () => onEditPlan(null, truongGoc ?? turn.truong) : null}
                 gon={gon || ((turn.lichV2.thay_doi || []).length > 0 && !turn.lichV2.thay_doi.some(d => d.duoc))}
-                laLichHienHanh={laLichHienHanh} sauLichHienHanh={sauLichHienHanh} />
-      )}
-      {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (  /* thẻ chọn đã hỏi đúng câu đó — không vẽ lần hai */
-        <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
-          {pending && <p className="mb-2 text-sm text-muted" aria-live="polite">{STATUS_TEXT[turn.phase]}</p>}
-          <div className="answer" ref={answerRef} dangerouslySetInnerHTML={{ __html: html }} />
-          <AnhTraLoi turn={turn} />
-          <TheKhachSan turn={turn} />
-          {turn.sources?.length > 0 && <SourceLine turn={turn} />}
-          {turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{ICON_GHI_CHU}{turn.noticeAnToan}</p>}
-          {noticeHien && (
-            <p className="notice">
-              {ICON_GHI_CHU}
-              {/* `.notice` xếp ngang (flex): chữ trước link, link và phần sau link từng là BA cột ⇒ link bị ép thành cột hẹp, xuống 3–4 dòng (phiên đo 22/11).
-                  Gói cả câu vào một khối để link nằm liền trong câu. */}
-              <span>{ghiChuCoLink(noticeHien)}</span>
-            </p>
+                laLichHienHanh={laLichHienHanh}
+                sauLichHienHanh={sauLichHienHanh}
+              />
+              {tinhChinhLich.length > 0 && (
+                <div className="followup-row" role="group" aria-label="Tinh chỉnh nhanh lịch trình">
+                  <span className="followup-label">Tinh chỉnh nhanh:</span>
+                  {tinhChinhLich.map(c => (
+                    <button
+                      key={c.nhan}
+                      type="button"
+                      className="chip chip-sm"
+                      disabled={chatPending}
+                      onClick={() => onAsk(c.nhan, { truong: { ...baseTruongTinhChinh, ...(c.truong_sua || {}) }, summary: c.nhan, bieuMau: true })}
+                    >
+                      {c.nhan}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (
+            <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
+              <div className="bubble-top-bar">
+                {pending ? <p className="bubble-status" aria-live="polite">{STATUS_TEXT[turn.phase]}</p> : <span />}
+                {turn.phase === "done" && chuHien && (
+                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHien} />
+                )}
+              </div>
+              <div className={`answer${pending ? " is-streaming" : ""}`} ref={answerRef} dangerouslySetInnerHTML={{ __html: html }} />
+              <AnhTraLoi turn={turn} />
+              <ChatKhachSan turn={turn} onZoom={onZoom} />
+              {turn.sources?.length > 0 && <SourceLine turn={turn} />}
+              {turn.noticeAnToan && <p className="notice notice-an-toan" role="note"><Info size={15} aria-hidden="true" /><span>{turn.noticeAnToan}</span></p>}
+              {noticeHien && (
+                <p className="notice">
+                  <Info size={15} aria-hidden="true" />
+                  <span>{ghiChuCoLink(noticeHien)}</span>
+                </p>
+              )}
+              {followUps.length > 0 && (
+                <div className="followup-row" role="group" aria-label="Gợi ý hỏi tiếp">
+                  {followUps.map(q => (
+                    <button key={q} type="button" className="chip chip-sm" disabled={chatPending} onClick={() => onAsk(q)}>{q}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {turn.web && turn.phase !== "error" && !["khong_tin_cay", "web_rong", "khong_xac_nhan"].includes(turn.web.outcome) && (
+            <WebSection web={turn.web} turnKey={turn.key} />
+          )}
+          {HIEN_BUOC_LUC_CHO && pending && turn.progress.length > 0 && (
+            <p className="progress" role="status">{turn.progress[turn.progress.length - 1]}</p>
+          )}
+          {turn.phase === "done" && turn.clarify && <ClarifyCard clarify={turn.clarify} onAsk={onAsk} />}
+          {turn.phase === "done" && turn.lapLichNhap && (
+            <LapLichTuDoCard
+              key={turn.lapLichNhap.ma_nhap || turn.key}
+              nhap={turn.lapLichNhap}
+              onAsk={onAsk}
+              onEditPlan={onEditPlan}
+              onChonNgay={onChonNgay}
+              pending={chatPending}
+              laCuoi={laCuoi}
+              coLichHienHanh={coLichHienHanh}
+            />
+          )}
+          {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
+          {turn.phase === "done" && turn.suaThe && !turn.lichV2 && (
+            <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>
+          )}
+          {turn.phase === "done" && turn.lich && !turn.lichV2 && (
+            <LichExtras
+              lich={turn.lich}
+              truong={turn.truong}
+              onAsk={onAsk}
+              onEditPlan={turn.bieuMau ? onEditPlan : null}
+              getText={() => vanBanLich(turn, answerRef.current?.innerText ?? "", turn.lich.ban_do || [])}
+            />
+          )}
+          {turn.phase === "done" && turn.outcome === "out_of_scope" && (
+            <div className="suggest" aria-label="Câu gợi ý">
+              <p className="suggest-title">Bạn có thể hỏi, ví dụ:</p>
+              {OUT_OF_SCOPE_SUGGESTIONS.map(question => <button key={question} type="button" onClick={() => onAsk(question)}>{question}</button>)}
+            </div>
+          )}
+          {turn.phase === "done" && turn.tuChoiKho && !turn.bieuMau && turn.web?.outcome !== "co_muc" && (
+            <div className="goi-y-hoi" aria-label="Gợi ý cách hỏi">
+              <p className="suggest-title">Bạn có thể thử:</p>
+              <ul>
+                {REFUSAL_TIPS.map(tip => <li key={tip}>{tip}</li>)}
+                <li>Xem <a href="#/kham-pha">mục Khám phá</a> để tìm thêm địa điểm và món ăn ở Huế.</li>
+              </ul>
+            </div>
           )}
         </div>
-      )}
-      {turn.web && turn.phase !== "error" && <WebSection web={turn.web} turnKey={turn.key} />}
-      {HIEN_BUOC_LUC_CHO && pending && turn.progress.length > 0 && (
-        <p className="progress" role="status">{turn.progress[turn.progress.length - 1]}</p>
-      )}
-      {turn.phase === "done" && turn.clarify && <ClarifyCard clarify={turn.clarify} onAsk={onAsk} />}
-      {turn.phase === "done" && turn.lapLichNhap && (
-        <LapLichTuDoCard key={turn.lapLichNhap.ma_nhap || turn.key} nhap={turn.lapLichNhap} onAsk={onAsk} onEditPlan={onEditPlan} onChonNgay={onChonNgay} pending={chatPending} laCuoi={laCuoi} coLichHienHanh={coLichHienHanh} />
-      )}
-      {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
-      {turn.phase === "done" && turn.suaThe && !turn.lichV2 && <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>}
-      {turn.phase === "done" && turn.lich && !turn.lichV2 && (
-        <LichExtras lich={turn.lich} truong={turn.truong} onAsk={onAsk} onEditPlan={turn.bieuMau ? onEditPlan : null}
-                    getText={() => vanBanLich(turn, answerRef.current?.innerText ?? "", turn.lich.ban_do || [])} />
-      )}
-      {turn.phase === "done" && turn.outcome === "out_of_scope" && (
-        <div className="suggest" aria-label="Câu gợi ý">
-          <p className="text-sm text-muted">Bạn có thể hỏi, ví dụ:</p>
-          {OUT_OF_SCOPE_SUGGESTIONS.map(question => <button key={question} type="button" onClick={() => onAsk(question)}>{question}</button>)}
-        </div>
-      )}
-      {/* review B m-2: lượt biểu mẫu không có câu gõ ⇒ gợi ý "cách hỏi" không hợp */}
-      {turn.phase === "done" && turn.tuChoiKho && !turn.bieuMau && turn.web?.outcome !== "co_muc" && (
-        <div className="goi-y-hoi" aria-label="Gợi ý cách hỏi">
-          <p className="text-sm text-muted">Bạn có thể thử:</p>
-          <ul>
-            {REFUSAL_TIPS.map(tip => <li key={tip}>{tip}</li>)}
-            <li>Xem <a href="#/kham-pha">mục Khám phá</a> để biết kho có những bài nào.</li>
-          </ul>
-        </div>
-      )}
-      </div>
       </div>
     </article>
   );
 }
 
-// Bước đang chạy của lượt (bước cuối trong các sự kiện `status` thật; chưa có sự kiện nào ⇒ nhãn của pha hiện tại).
-// B6 D6: khối riêng sau câu từ chối của kho. Chữ + nguồn từ sự kiện `web` (server đã kiểm mã, link, số tiền).
 const TIEU_DE_WEB = "Tham khảo thêm từ web";
 function WebSection({ web, turnKey }) {
   const sources = web.sources.filter(source => WEB_LINK.test(source.link));
   const html = useMemo(() => renderWebHtml(web.text), [web.text]);
   return (
     <section className="bubble web" aria-label={TIEU_DE_WEB}>
-      <h3 className="mb-2 font-semibold text-accent-deep">{TIEU_DE_WEB}</h3>
+      <h3 className="web-h">{TIEU_DE_WEB}</h3>
       <div className="answer" dangerouslySetInnerHTML={{ __html: html }} />
       {sources.length > 0 && (
-        <ul className="mt-2 text-sm">
+        <ul className="web-src">
           {sources.map(source => (
             <li key={source.id} id={`web-${turnKey}-${source.id}`}>
               <a href={source.link} target="_blank" rel="noopener noreferrer nofollow">{source.title}</a>{" "}
-              <span className="text-muted">({source.domain})</span>
+              <span className="web-domain">({source.domain})</span>
             </li>
           ))}
         </ul>
@@ -616,8 +834,6 @@ function WebSection({ web, turnKey }) {
   );
 }
 
-// B5 D11 + D12 (a): link "mở bản đồ" từng điểm (code dựng, chỉ đúng gốc Google Maps) + nút "Sửa": lịch từ câu gõ ⇒ mở lại thẻ hỏi lại; lịch từ
-// biểu mẫu ⇒ quay lại biểu mẫu với lựa chọn đang dùng (cổng D3).
 function LichExtras({ lich, truong, onAsk, onEditPlan, getText }) {
   const [editing, setEditing] = useState(false);
   const links = (lich.ban_do || []).filter(item => typeof item.map_url === "string" && item.map_url.startsWith(MAP_PREFIX));
@@ -628,7 +844,7 @@ function LichExtras({ lich, truong, onAsk, onEditPlan, getText }) {
       ) : links.length > 0 && <MapLinks links={links} />}
       <LuuLich getText={getText} />
       {lich.sua && onEditPlan && (
-        <button type="button" className="retry" onClick={() => onEditPlan(lich.sua.chon, truong)}>Sửa — điền lại biểu mẫu</button>
+        <button type="button" className="retry" onClick={() => onEditPlan(lich.sua.chon, truong)}>Chỉnh lại yêu cầu</button>
       )}
       {lich.sua && !onEditPlan && !editing && <button type="button" className="retry" onClick={() => setEditing(true)}>Sửa</button>}
       {lich.sua && !onEditPlan && editing && <ClarifyCard clarify={lich.sua} initial={lich.sua.chon} onAsk={onAsk} />}
@@ -639,7 +855,7 @@ function LichExtras({ lich, truong, onAsk, onEditPlan, getText }) {
 function MapLinks({ links }) {
   return (
     <div>
-      <p className="text-sm font-semibold text-accent-deep">Bản đồ từng điểm</p>
+      <p className="bd-tieu-de">Bản đồ từng điểm</p>
       <ul className="map-links">
         {links.map(item => <li key={item.map_url}><a href={item.map_url} target="_blank" rel="noopener noreferrer">{item.ten}</a></li>)}
       </ul>
@@ -647,30 +863,49 @@ function MapLinks({ links }) {
   );
 }
 
-// B4 D10: thẻ hỏi lại — mỗi trường một nhóm nút (chọn một), "Gửi" bật khi đủ trường bắt buộc, "Trả lời luôn" gửi `truong: {}`.
-// Sửa lịch bằng lời: "thay X" mà không nói thay bằng gì ⇒ thẻ 2–3 điểm đặt được vào đúng chỗ cũ (code chọn, đúng luật) + "Bỏ điểm này".
-// Bấm nút ⇒ lượt mới mang `sua_chon` {cu, moi} — server áp đúng lựa chọn, không hỏi lại lần hai.
-// `nutMoi`: dòng chưa làm được đi kèm thẻ (tin hai ý: "thay A" + "thêm X") cũng mang nút gợi ý như khối thay đổi của lịch — chỉ ở lượt mới nhất.
 function SuaTheCard({ the, onAsk, nutMoi = false }) {
   const khong = (the.thay_doi || []).filter(d => !d.duoc);
   return (
     <div className="clarify bubble sua-the">
-      {khong.length > 0 && <ul className="lkh-doi">{khong.map((d, i) => <li key={i} className={d.hoi ? "lkh-doi-hoi" : "lkh-doi-chua"}>{d.cau}{nutMoi && <NutDoi d={d} onAsk={onAsk} />}</li>)}</ul>}
-      <p className="mb-2">Bạn muốn thay <b>{the.ten_cu}</b> bằng điểm nào?</p>
-      <div className="flex flex-wrap gap-2">
-        {the.lua_chon.map(c => (
-          <button key={c.gia_tri} type="button" className={c.gia_tri === "bo" ? "retry" : "send"}
-                  onClick={() => onAsk(c.gia_tri === "bo" ? `Bỏ ${the.ten_cu}` : `Thay ${the.ten_cu} bằng ${c.nhan}`, { suaChon: { cu: the.cu, moi: c.gia_tri } })}>
-            {c.nhan}
-          </button>
-        ))}
-      </div>
+      {khong.length > 0 && (
+        <ul className="lkh-doi">
+          {khong.map((d, i) => (
+            <li key={i} className={d.hoi ? "lkh-doi-hoi" : "lkh-doi-chua"}>
+              {d.cau}
+              {nutMoi && <NutDoi d={d} onAsk={onAsk} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {Array.isArray(the.lua_chon) && the.lua_chon.length > 0 && (
+        <>
+          <p className="clarify-title">Bạn muốn thay <b>{the.ten_cu}</b> bằng điểm nào?</p>
+          <div className="clarify-row">
+            {the.lua_chon.map(c => (
+              <button
+                key={c.gia_tri}
+                type="button"
+                className={c.gia_tri === "bo" ? "retry" : "chip chip-sm"}
+                onClick={() => onAsk(c.gia_tri === "bo" ? `Bỏ ${the.ten_cu}` : `Thay ${the.ten_cu} bằng ${c.nhan}`, { suaChon: { cu: the.cu, moi: c.gia_tri } })}
+              >
+                {c.nhan}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false, laCuoi = true, coLichHienHanh = false }) {
   const [daDung, setDaDung] = useState(false);
+  const [boSung, setBoSung] = useState(() => ({
+    tre_em: nhap.truong?.tre_em ?? 0,
+    lon_tuoi: nhap.truong?.lon_tuoi ?? false,
+    kieu_di: nhap.truong?.kieu_di || null,
+    ngan_sach: nhap.truong?.ngan_sach || null,
+  }));
   const khoa = pending || daDung || !laCuoi || !onAsk;
   const khoaNgay = pending || daDung || !laCuoi || !onChonNgay;
   const khoaSua = pending || daDung || !laCuoi;
@@ -679,15 +914,12 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
   if (nhap.trang_thai === "thieu_ngay") {
     return (
       <div className="clarify bubble lap-lich-nhap">
-        {nhap.tom_tat && <p className="mb-1 text-sm text-muted">Đã hiểu: {nhap.tom_tat}</p>}
-        <p className="mb-2 font-semibold text-accent-deep">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
-        <div className="flex flex-wrap gap-2 pt-1">
+        {nhap.tom_tat && <p className="clarify-sub">Đã ghi nhận: {nhap.tom_tat}</p>}
+        <p className="clarify-title">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
+        <div className="clarify-row">
           {luaChon.map(c => (
             <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={khoaNgay}
-                    onClick={() => {
-                      if (khoaNgay) return;
-                      onChonNgay(c.so_ngay, c.nhan);
-                    }}>
+                    onClick={() => { if (!khoaNgay) onChonNgay(c.so_ngay, c.nhan); }}>
               {c.nhan}
             </button>
           ))}
@@ -696,14 +928,104 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
     );
   }
 
+  if (nhap.trang_thai === "can_bo_sung") {
+    const bs = nhap.bo_sung || {};
+    const gy = bs.goi_y_nhanh || {};
+    const treEmOpts = Array.isArray(gy.tre_em) ? gy.tre_em : [0, 1, 2];
+    const kieuDiOpts = Array.isArray(gy.kieu_di) ? gy.kieu_di : [
+      { gia_tri: "nhe_nhang", nhan: "Nhẹ nhàng" },
+      { gia_tri: "can_bang", nhan: "Cân bằng" },
+      { gia_tri: "kham_pha", nhan: "Khám phá nhiều" },
+    ];
+    const nganSachOpts = Array.isArray(gy.ngan_sach) ? gy.ngan_sach : [
+      { gia_tri: "binh_dan", nhan: "1 sao / đạt chuẩn" },
+      { gia_tri: "vua", nhan: "2–3 sao" },
+      { gia_tri: "cao", nhan: "4–5 sao" },
+      { gia_tri: "homestay", nhan: "Homestay" },
+    ];
+
+    function guiBoSung() {
+      if (khoa) return;
+      setDaDung(true);
+      const merged = { ...(nhap.truong || {}) };
+      if (boSung.tre_em != null) merged.tre_em = boSung.tre_em;
+      if (boSung.lon_tuoi != null) merged.lon_tuoi = boSung.lon_tuoi;
+      if (boSung.kieu_di) merged.kieu_di = boSung.kieu_di;
+      if (boSung.ngan_sach) merged.ngan_sach = boSung.ngan_sach;
+      if (!merged.nguoi_lon) merged.nguoi_lon = 2;
+      onAsk("Lập lịch trình du lịch Huế", { truong: merged, summary: nhap.tom_tat || "", bieuMau: true });
+    }
+
+    function guiNhanh() {
+      if (khoa) return;
+      setDaDung(true);
+      const macDinh = bs.xep_nhanh?.truong_mac_dinh || { nguoi_lon: 2, kieu_di: "can_bang", ...(nhap.truong || {}) };
+      onAsk("Lập lịch trình du lịch Huế", { truong: macDinh, summary: nhap.tom_tat || "Xếp nhanh", bieuMau: true });
+    }
+
+    return (
+      <div className="clarify bubble lap-lich-nhap">
+        <p className="clarify-title">{bs.ly_do || "Chọn nhanh vài chi tiết để lịch vừa với đoàn của bạn hơn:"}</p>
+        {nhap.tom_tat && <p className="clarify-sub">{nhap.tom_tat}</p>}
+        <div className="clarify-box">
+          <div className="clarify-row">
+            <span>Trẻ em:</span>
+            {treEmOpts.map(n => (
+              <button key={n} type="button" className="chip chip-sm" disabled={khoa} aria-pressed={boSung.tre_em === n}
+                      onClick={() => setBoSung(s => ({ ...s, tre_em: n }))}>
+                {n === 0 ? "Không có" : `${n} trẻ em`}
+              </button>
+            ))}
+            <button type="button" className="chip chip-sm" disabled={khoa} aria-pressed={boSung.lon_tuoi === true}
+                    onClick={() => setBoSung(s => ({ ...s, lon_tuoi: !s.lon_tuoi }))}>
+              Có người lớn tuổi
+            </button>
+          </div>
+          <div className="clarify-row">
+            <span>Nhịp đi:</span>
+            {kieuDiOpts.map(k => (
+              <button key={k.gia_tri} type="button" className="chip chip-sm" disabled={khoa} aria-pressed={boSung.kieu_di === k.gia_tri}
+                      onClick={() => setBoSung(s => ({ ...s, kieu_di: s.kieu_di === k.gia_tri ? null : k.gia_tri }))}>
+                {k.nhan}
+              </button>
+            ))}
+          </div>
+          <div className="clarify-row">
+            <span>Chỗ ở:</span>
+            {nganSachOpts.map(o => (
+              <button key={o.gia_tri} type="button" className="chip chip-sm" disabled={khoa} aria-pressed={boSung.ngan_sach === o.gia_tri}
+                      onClick={() => setBoSung(s => ({ ...s, ngan_sach: s.ngan_sach === o.gia_tri ? null : o.gia_tri }))}>
+                {o.nhan}
+              </button>
+            ))}
+          </div>
+        </div>
+        {(nhap.co_lich_cu === true || coLichHienHanh) && (
+          <p className="clarify-sub">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
+        )}
+        <div className="clarify-actions">
+          <button type="button" className="btn-gold" disabled={khoa} onClick={guiBoSung}>Xếp lịch theo lựa chọn</button>
+          <button type="button" className="btn-glass" disabled={khoa} onClick={guiNhanh}>{bs.xep_nhanh?.nhan || "Xếp nhanh ngay"}</button>
+          {onEditPlan && (
+            <button type="button" className="retry" disabled={khoaSua}
+                    onClick={() => { if (!khoaSua) { setDaDung(true); onEditPlan(null, nhap.truong || {}); } }}>
+              Sửa thông tin
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const tinhChinh = Array.isArray(nhap.tinh_chinh) ? nhap.tinh_chinh : [];
   return (
     <div className="clarify bubble lap-lich-nhap">
-      <p className="mb-1 font-semibold text-accent-deep">Xác nhận thông tin lịch trình</p>
-      {nhap.tom_tat && <p className="mb-2">{nhap.tom_tat}</p>}
+      <p className="clarify-title">Xác nhận thông tin lịch trình</p>
+      {nhap.tom_tat && <p className="clarify-sub">{nhap.tom_tat}</p>}
       {(nhap.co_lich_cu === true || coLichHienHanh) && (
-        <p className="mb-2 text-sm text-muted">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
+        <p className="clarify-sub">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
       )}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="clarify-actions">
         <button type="button" className="send" disabled={khoa}
                 onClick={() => {
                   if (khoa) return;
@@ -713,7 +1035,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
           Xếp lịch
         </button>
         {onEditPlan && (
-          <button type="button" className="retry mt-0" disabled={khoaSua}
+          <button type="button" className="retry" disabled={khoaSua}
                   onClick={() => {
                     if (khoaSua) return;
                     setDaDung(true);
@@ -723,6 +1045,20 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
           </button>
         )}
       </div>
+      {tinhChinh.length > 0 && (
+        <div className="followup-row" role="group" aria-label="Tinh chỉnh nhanh">
+          {tinhChinh.map(c => (
+            <button key={c.nhan} type="button" className="chip chip-sm" disabled={khoa}
+                    onClick={() => {
+                      if (khoa) return;
+                      setDaDung(true);
+                      onAsk(c.nhan, { truong: { ...(nhap.truong || {}), ...(c.truong_sua || {}) }, summary: c.nhan, bieuMau: true });
+                    }}>
+              {c.nhan}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -733,13 +1069,13 @@ function ClarifyCard({ clarify, onAsk, initial = {} }) {
   const summary = clarify.truong.filter(t => chosen[t.ten]).map(t => t.lua_chon.find(c => c.gia_tri === chosen[t.ten]).nhan).join(" · ");
   return (
     <div className="clarify bubble">
-      <p className="mb-2">Để gợi ý sát hơn, bạn chọn thêm:</p>
+      <p className="clarify-title">Để gợi ý sát hơn, bạn chọn thêm:</p>
       {clarify.truong.map(t => (
-        <fieldset key={t.ten} className="mb-2">
-          <legend className="text-sm font-semibold text-accent-deep">{t.nhan}{clarify.bat_buoc.includes(t.ten) ? "" : " (không bắt buộc)"}</legend>
-          <div className="flex flex-wrap gap-2 pt-1">
+        <fieldset key={t.ten} className="clarify-fs">
+          <legend>{t.nhan}{clarify.bat_buoc.includes(t.ten) ? "" : " (không bắt buộc)"}</legend>
+          <div className="clarify-row">
             {t.lua_chon.map(c => (
-              <button key={c.gia_tri} type="button" aria-pressed={chosen[t.ten] === c.gia_tri}
+              <button key={c.gia_tri} type="button" className="chip chip-sm" aria-pressed={chosen[t.ten] === c.gia_tri}
                       onClick={() => setChosen(old => ({ ...old, [t.ten]: old[t.ten] === c.gia_tri ? undefined : c.gia_tri }))}>
                 {c.nhan}
               </button>
@@ -747,7 +1083,7 @@ function ClarifyCard({ clarify, onAsk, initial = {} }) {
           </div>
         </fieldset>
       ))}
-      <div className="flex flex-wrap gap-2 pt-2">
+      <div className="clarify-actions">
         <button type="button" className="send" disabled={!ready}
                 onClick={() => onAsk(clarify.cau_goc, { truong: Object.fromEntries(Object.entries(chosen).filter(([, v]) => v)), summary })}>Gửi</button>
         <button type="button" className="retry" onClick={() => onAsk(clarify.cau_goc, { truong: {}, summary: "trả lời luôn" })}>Trả lời luôn</button>
@@ -756,8 +1092,6 @@ function ClarifyCard({ clarify, onAsk, initial = {} }) {
   );
 }
 
-// Thẻ khách sạn dưới câu trả lời (luật ở `theKhachSan.js`, code quyết). Bảng cơ sở tải MỘT lần từ `/api/cho_o` (cờ `luu_tru_lich` tắt ⇒ 404 ⇒ không thẻ).
-// Ảnh chỉ gốc tự host, link chỉ 2 gốc như ô Nơi ở; không giá, không "còn phòng".
 let coSoHua = null;
 function useCoSo(can) {
   const [ds, setDs] = useState(null);
@@ -770,45 +1104,84 @@ function useCoSo(can) {
   }, [can]);
   return ds;
 }
-const ANH_KS = "/anh/khach_san/";
-const anhKsHopLe = a => typeof a === "string" && a.startsWith(ANH_KS) && a.endsWith(".jpg") && !a.includes("..");
-function TheKhachSan({ turn }) {
+
+function khopNhomLuuTru(c, nhom) {
+  if (!nhom || nhom === "tat_ca") return true;
+  const hang = String(c.xep_hang || c.loai_hinh || c.nhom || "").toLowerCase();
+  if (nhom === "homestay") return hang.includes("homestay") || String(c.ten || "").toLowerCase().includes("homestay");
+  if (nhom === "cao") return /4|5/.test(hang);
+  if (nhom === "vua") return /2|3/.test(hang);
+  return true;
+}
+
+const BO_LOC_MAC_DINH = [
+  { gia_tri: "tat_ca", nhan: "Tất cả" },
+  { gia_tri: "cao", nhan: "4–5 sao" },
+  { gia_tri: "vua", nhan: "2–3 sao" },
+  { gia_tri: "homestay", nhan: "Homestay" },
+];
+
+function ChatKhachSan({ turn, onZoom }) {
+  const [boLoc, setBoLoc] = useState("tat_ca");
+  const ungVien = Array.isArray(turn.luuTru?.ung_vien) ? turn.luuTru.ung_vien : null;
   const tuDuLieu = Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0;
-  const coLuuTru = !tuDuLieu && turn.phase === "done" && Array.isArray(turn.sources) && turn.sources.some(s => typeof s.bai_id === "string" && s.bai_id.startsWith("travel/services/"));
+  const coLuuTru = !tuDuLieu && !ungVien && turn.phase === "done" && Array.isArray(turn.sources)
+    && turn.sources.some(s => typeof s.bai_id === "string" && s.bai_id.startsWith("travel/services/"));
   const coSo = useCoSo(coLuuTru);
-  const ds = tuDuLieu ? theKhachSan(turn, []) : (coSo ? theKhachSan(turn, coSo) : []);
-  if (!ds.length) return null;
+
+  const rawDs = ungVien
+    ? ungVien
+    : tuDuLieu
+      ? theKhachSan(turn, [])
+      : (coSo ? theKhachSan(turn, coSo) : []);
+
+  const hasFilterPool = Boolean(ungVien && ungVien.length > 0) || Boolean(turn.luuTru?.bo_loc_nhom?.length);
+  const filters = Array.isArray(turn.luuTru?.bo_loc_nhom) && turn.luuTru.bo_loc_nhom.length > 0
+    ? turn.luuTru.bo_loc_nhom
+    : BO_LOC_MAC_DINH;
+
+  const ds = hasFilterPool
+    ? (boLoc === "tat_ca" && tuDuLieu ? turn.luuTru.co_so : rawDs.filter(c => khopNhomLuuTru(c, boLoc))).slice(0, 5)
+    : rawDs;
+
+  if (!rawDs.length) return null;
+
   const ghiChuNoiHang = tuDuLieu && turn.luuTru?.da_noi_hang ? turn.luuTru.ghi_chu_noi_hang : null;
   const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng.";
+
   return (
-    <div className="the-ks-hang" aria-label="Chỗ ở được nhắc">
-      {ds.map(c => {
-        const ota = c.links || c.deep_links;
-        return (
-          <div key={`${c.ten}|${c.dia_chi}`} className="the-ks">
-            {anhKsHopLe(c.anh) ? <img src={`${import.meta.env.BASE_URL}${c.anh.slice(1)}`} alt={c.ten} loading="lazy" decoding="async" />
-              : <span className="the-ks-khong-anh" aria-hidden="true" />}
-            <span className="the-ks-ten">{c.ten}</span> <small>{c.xep_hang}</small>
-            {(c.dia_chi || c.vi_tri) && <span className="text-sm text-muted basis-full">{[c.dia_chi, c.vi_tri].filter(Boolean).join(" · ")}</span>}
-            <span className="the-ks-link">
-              {typeof c.map_url === "string" && c.map_url.startsWith(MAP_PREFIX) && <a href={c.map_url} target="_blank" rel="noopener noreferrer">Bản đồ</a>}
-              {ota
-                ? [["booking", "Booking"], ["agoda", "Agoda"], ["traveloka", "Traveloka"]].map(([k, nhan]) => (
-                    linkPhongHopLe(ota[k]) && <a key={k} href={ota[k]} target="_blank" rel="noopener noreferrer">{nhan}</a>
-                  ))
-                : linkPhongHopLe(c.link) && <a href={c.link} target="_blank" rel="noopener noreferrer">Tìm phòng</a>}
-            </span>
-          </div>
-        );
-      })}
+    <div className="the-ks-wrap">
+      {hasFilterPool && (
+        <div className="the-ks-loc" role="group" aria-label="Lọc nhanh chỗ ở">
+          {filters.map(f => (
+            <button key={f.gia_tri} type="button" className="chip chip-sm" aria-pressed={boLoc === f.gia_tri} onClick={() => setBoLoc(f.gia_tri)}>
+              {f.nhan}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {ds.length === 0 ? (
+        <p className="the-ks-nhan">Chưa có cơ sở thuộc nhóm này trong khu vực vừa chọn — bấm “Tất cả” để xem lại.</p>
+      ) : (
+        <div className="chat-hotels" aria-label="Chỗ ở gợi ý">
+          {ds.map(c => (
+            <TheKhachSan
+              key={`${c.ten}|${c.dia_chi}`}
+              coSo={c}
+              compact
+              onZoomImage={onZoom}
+            />
+          ))}
+        </div>
+      )}
+
       {ghiChuNoiHang && <p className="the-ks-nhan">{ghiChuNoiHang}</p>}
       <p className="the-ks-nhan">{nhanCu}</p>
     </div>
   );
 }
 
-// Ảnh dưới câu trả lời (luật ở `anhTraLoi.js`, code quyết): ảnh của bài nguồn, bấm mở bài; khung tỉ lệ cố định ⇒ không xô lệch khi ảnh tải.
-// 2–3 ảnh ⇒ một hàng ảnh nhỏ, tên nơi dưới mỗi ảnh (review E: câu so sánh 2 nơi không thành ảnh nơi A cạnh chữ nơi B); không chữ ghi công.
 function AnhTraLoi({ turn }) {
   const ds = anhTraLoi(turn);
   if (!ds.length) return null;
@@ -816,7 +1189,8 @@ function AnhTraLoi({ turn }) {
     const a = ds[0];
     return (
       <a className="anh-tra-loi" href={baiHref(a.baiId)} aria-label={`Đọc bài “${a.ten}”`}>
-        <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async" />
+        <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async"
+             onError={e => { e.currentTarget.closest(".anh-tra-loi").style.display = "none"; }} />
       </a>
     );
   }
@@ -824,7 +1198,10 @@ function AnhTraLoi({ turn }) {
     <div className="anh-tra-loi-hang">
       {ds.map(a => (
         <a key={a.baiId} className="anh-tra-loi-o" href={baiHref(a.baiId)} aria-label={`Đọc bài “${a.ten}”`}>
-          <span className="anh-tra-loi-khung"><img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async" /></span>
+          <span className="anh-tra-loi-khung">
+            <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async"
+                 onError={e => { e.currentTarget.style.display = "none"; }} />
+          </span>
           <span className="anh-tra-loi-ten">{a.ten}</span>
         </a>
       ))}

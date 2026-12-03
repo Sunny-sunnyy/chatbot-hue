@@ -15,6 +15,27 @@ _GENERIC_OTHER_EVENING_RE = re.compile(
     re.I,
 )
 _COFFEE_KW = ("ca phe", "cafe", "kafe", "coffee")
+_VAN_THAY = re.compile(r"(?<!\w)vẫn\s+(?:thay|đổi)(?!\w)", re.I)
+
+
+def _try_force_replace(s: m.EditState, giu_thay: dict, loai_thay: list[str], j: str, day_no: int) -> dict | None:
+    for d_m, k_m in ((day_no, None), (day_no, day_no), (None, day_no)):
+        if (k := pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j, day_moi=d_m, khu_moi=k_m)) is not None:
+            return k
+    return None
+
+
+def _find_same_session_drop(s: m.EditState, vt: dict, i: str, j: str) -> str | None:
+    slot = vt[i]
+    ngay = next(ng for ng in s.khung["ngay"] if ng["ngay"] == slot[0])
+    for z in ngay["buoi"][slot[1]]:
+        if z == i:
+            continue
+        giu_bot = {**{x: v for x, v in vt.items() if x not in (i, z)}, j: slot}
+        loai_bot = [x for x in s.loai if x != j] + [i, z]
+        if pl.thu_giu(s.bang, s.luu, s.ts, giu_bot, loai_bot, can=j) is not None:
+            return z
+    return None
 
 
 def _handle_ambiguous_name(s: m.EditState, h: m.HanhDong, vt: dict, mo_ho: list[str]) -> None:
@@ -476,11 +497,16 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
         return None
     giu_thay, loai_thay = {**{x: v for x, v in vt.items() if x != i}, j: vt[i]}, [x for x in s.loai if x != j] + [i]
     k = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j)
+    if k is None and s.opts.cau and _VAN_THAY.search(s.opts.cau) and vt[i][1] in s.bang.theo_id[j]["buoi"]:
+        k = _try_force_replace(s, giu_thay, loai_thay, j, vt[i][0])
     if k is None and s.opts.them_khong_the and vt[i][1] in s.bang.theo_id[j]["buoi"]:
         ma = v2.kiem_khung_v2(s.bang, pl.xep(s.bang, s.luu, s.ts, giu_thay, loai_thay))
         all_c = pl.cach_them(s.bang, s.luu, s.ts, s.khung, vt, s.loai, j, None, None)
-        s.reject(s.name(j), "thay_bi_chan", cu=s.name(i), dich=list(vt[i]),
-                 ly_do=m.loai_ly_do(ma), cach=pl.hai_cach(s.bang, s.ts, all_c, vt[i][0]))
+        van_thay_ok = _try_force_replace(s, giu_thay, loai_thay, j, vt[i][0]) is not None
+        bo_bot_id = _find_same_session_drop(s, vt, i, j)
+        s.reject(s.name(j), "thay_bi_chan", cu=s.name(i), cu_id=i, moi_id=j, dich=list(vt[i]),
+                 ly_do=m.loai_ly_do(ma), cach=pl.hai_cach(s.bang, s.ts, all_c, vt[i][0]),
+                 van_thay=van_thay_ok, bo_bot=bo_bot_id)
         return None
     if k is None:
         s.reject(s.name(j), "khong_buoi_hop_le" if vt[i][1] not in s.bang.theo_id[j]["buoi"] else "khong_hop_luat")
@@ -548,8 +574,16 @@ def ap(
     ts = m.ts_from_dict(khung["tham_so"])
     kq = {"da_ap": [], "khong_doi": [], "chua_lam": [], "doi_truong": [], "the": None, "ngay_di": None, "xep_lai": None}
     if sua_chon is not None:
-        hanh_dong = ([m.HanhDong(loai="bo_diem", ten=sua_chon["cu"])] if sua_chon["moi"] == "bo"
-                     else [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])])
+        vt_chon = sua_chon.get("van_thay")
+        if vt_chon is True:
+            hanh_dong = [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])]
+            cau = cau or "vẫn thay"
+        elif isinstance(vt_chon, dict):
+            hanh_dong = [m.HanhDong(loai="thay_diem", ten=vt_chon["cu"], ten_moi=vt_chon["moi"])]
+            cau = cau or "vẫn thay"
+        else:
+            hanh_dong = ([m.HanhDong(loai="bo_diem", ten=sua_chon["cu"])] if sua_chon["moi"] == "bo"
+                         else [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])])
     hanh_dong = m.hang_o_sau_cung(list(hanh_dong)[: m.MAX_HANH_DONG])
     if sua_chon is None and (early := _precheck_replace_card(bang, luu, ts, loai, hanh_dong, kq)) is not None:
         return early

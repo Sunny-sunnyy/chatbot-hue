@@ -1,4 +1,4 @@
-"""Itinerary export routes (`GET/POST /api/lich/pptx`, `GET /api/lich/ics`)."""
+"""Itinerary export routes (`GET/POST /api/lich/pptx`)."""
 import asyncio
 import json
 import logging
@@ -11,7 +11,6 @@ from llm.slide_designer import thiet_ke_slide
 
 from api.canonical_itinerary import normalize_itinerary
 from api.concurrency import PerLoopSemaphore
-from api.ics_export import MissingDepartureDateError, build_ics
 from api.pptx_catalog import ALLOWED_THEMES, chon_theme_mac_dinh
 from api.pptx_export import build_pptx, build_pptx_v2, build_v1_slides, build_v2_fallback_deck, plan_to_slides
 from api.route_deps import (
@@ -28,11 +27,7 @@ router = APIRouter()
 
 IMAGE_ASSETS_DIR = Path(__file__).resolve().parents[3] / "frontend" / "public"
 PPTX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-ICS_MEDIA_TYPE = "text/calendar; charset=utf-8"
 ITINERARY_EXPIRED_MESSAGE = "Chưa có lịch để tải hoặc lịch đã hết hạn — bấm Lên kế hoạch để tạo lại rồi tải."
-MISSING_DEPARTURE_DATE_MESSAGE = (
-    "Lịch chưa có ngày đi — hãy chọn ngày đi ở biểu mẫu hoặc nhắn ngày khởi hành để tải file .ics."
-)
 PPTX_SEMAPHORE = PerLoopSemaphore(2)
 
 
@@ -225,44 +220,11 @@ async def export_smart_pptx(request: Request, rev: str | None = Query(default=No
     )
 
 
-@router.get("/api/lich/ics")
-def export_ics(request: Request, rev: str | None = Query(default=None, max_length=64)):
-    """Export the saved itinerary as an RFC 5545 `.ics` calendar file."""
-    state = request.app.state
-    flags = get_flags(state)
-    if not getattr(flags, "xuat_nang_cao", False):
-        return error_response(404, "not_found", "Tính năng này chưa bật.")
-    store = getattr(state, "conversations", None)
-    cid = request.cookies.get(CONVERSATION_COOKIE)
-    saved, rev_err = _load_itinerary_and_check_rev(store, cid, rev)
-    if rev_err is not None:
-        return rev_err
-    if not saved.get("ngay_di"):
-        return error_response(400, "thieu_ngay_di", MISSING_DEPARTURE_DATE_MESSAGE)
-    itinerary, descriptions = build_saved_itinerary(saved, flags)
-    canonical = normalize_itinerary(
-        itinerary,
-        descriptions,
-        safety_notice=saved.get("an_toan"),
-        assets_dir=IMAGE_ASSETS_DIR,
-    )
-    try:
-        res = build_ics(canonical)
-    except MissingDepartureDateError as exc:
-        return error_response(400, "thieu_ngay_di", str(exc))
-    return Response(
-        res["ics"].encode("utf-8"),
-        media_type=ICS_MEDIA_TYPE,
-        headers={"Content-Disposition": 'attachment; filename="lich-trinh-hue.ics"', "Cache-Control": "no-store"},
-    )
-
-
 __all__ = [
     "IMAGE_ASSETS_DIR",
     "PPTX_SEMAPHORE",
     "STALE_ITINERARY_MESSAGE",
     "build_saved_itinerary",
-    "export_ics",
     "export_pptx",
     "export_smart_pptx",
     "router",

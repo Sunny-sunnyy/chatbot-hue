@@ -195,6 +195,7 @@ def _fixed_outcome_response(
         turn_id=new_turn_id(request, trace, trace.fixed_outcome),
         web=web_payload(trace),
         notice=trace.notice,
+        lodging=luu_tru_cho_giao_dien(trace),
     )
 
 

@@ -89,6 +89,8 @@ def cau_them(bang: v2.BangV2, k: dict) -> str:
           else f"vì đặt vào buổi nào cũng vướng: {vuong}" if vuong else mac_dinh)
     dau = (f"Chưa làm: thay {k['cu']} bằng {x} — {vi}." if k["ma_luat"] == "thay_bi_chan"
            else f"Chưa làm: thêm {x}" + (f" vào {noi}" if noi else "") + f" — {vi}.")
+    if k["ma_luat"] == "thay_bi_chan" and (k.get("van_thay") or k.get("bo_bot") or k["cach"]):
+        return f"{dau} Bạn chọn một phương án bên dưới hoặc nhắn tiếp nhé."
     if not k["cach"]:
         return f"{dau} Lịch này hiện không còn chỗ nào xếp được {x}."
     choices = " hoặc ".join(cach(g, True) for g in k["cach"])
@@ -237,7 +239,7 @@ def cau_goi_y(bang: v2.BangV2, kq: dict) -> tuple[str, ...]:
         + tuple(btn.cau_cach(bang, k["diem"], g, False) for k in kq["khong_doi"] for g in k.get("cach") or ())
         + tuple(c for k in kq["khong_doi"] if k["ma_luat"] == "bo_toi_hoi" for c in btn.cau_bo_toi(k))
         + tuple(
-            n["gui"] for k in kq["khong_doi"] if k["ma_luat"] == "toi_doi_cho_hoi"
+            n["gui"] for k in kq["khong_doi"] if k["ma_luat"] in ("toi_doi_cho_hoi", "thay_bi_chan")
             for n in btn.nut_khong_doi(bang, kq, k)
         )
     )
@@ -364,11 +366,14 @@ def thay_doi(bang: v2.BangV2, kq: dict) -> list[dict]:
 
     for k in kq["khong_doi"]:
         nut = btn.nut_them(bang, k) if k.get("hoi_truoc") else btn.nut_khong_doi(bang, kq, k)
-        is_hoi = k["ma_luat"] in ("bo_toi_hoi", "toi_doi_cho_hoi", "toi_ten_thieu_ngay") or k.get("hoi_truoc")
+        is_hoi = (
+            k["ma_luat"] in ("bo_toi_hoi", "toi_doi_cho_hoi", "toi_ten_thieu_ngay", "thay_bi_chan")
+            or k.get("hoi_truoc")
+        )
         item = {"cau": cau_kd(k), "duoc": False, **({"hoi": True} if is_hoi else {})}
         dong.append({**item, **({"nut": nut} if nut else {})})
 
-    co_dinh = {m.VIEC_KHAC: m.CAU_VIEC_KHAC, m.CHUA_HO_TRO: m.CAU_CHUA_HO_TRO}
+    co_dinh = {m.VIEC_KHAC: m.CAU_VIEC_KHAC, m.CHUA_HO_TRO: m.CAU_CHUA_HO_TRO, m.NGOAI_HUE: m.CAU_NGOAI_HUE}
     dong += [
         {"cau": co_dinh.get(t) or f"Chưa làm: {m.NHAN_HANH_DONG[t]} — bạn nhắn tiếp nhé.", "duoc": False}
         for t in kq["chua_lam"]
@@ -378,7 +383,9 @@ def thay_doi(bang: v2.BangV2, kq: dict) -> list[dict]:
     return dong
 
 
-def tin_nhan_hieu(bang: v2.BangV2, luu: dict, cau: str, goi_y: tuple[str, ...] = ()) -> str:
+def tin_nhan_hieu(
+    bang: v2.BangV2, luu: dict, cau: str, goi_y: tuple[str, ...] = (), history: tuple[tuple[str, str], ...] = (),
+) -> str:
     """Build deterministic prompt message for the schedule-edit intent parser LLM."""
     k, ts = luu["khung"], luu["khung"]["tham_so"]
     st_str = ", ".join(ts["so_thich"]) or "không chọn"
@@ -391,8 +398,17 @@ def tin_nhan_hieu(bang: v2.BangV2, luu: dict, cau: str, goi_y: tuple[str, ...] =
     con_lai = "; ".join(d["ten"] for d in bang.diem if d["id"] not in trong)
     dong += ["", f"Điểm khác có thể thêm / thay vào (chép đúng tên khi điền ten / ten_moi): {con_lai}"]
     them = ""
+    if history:
+        cac_luot = []
+        for u, a in history[-2:]:
+            u_s = " ".join((u or "").split())[:160]
+            a_s = " ".join((a or "").split())[:220]
+            if u_s or a_s:
+                cac_luot.append(f"- Khách: {u_s}\n  Trợ lý: {a_s}")
+        if cac_luot:
+            them += "\n\nNgữ cảnh 1–2 lượt gần nhất:\n" + "\n".join(cac_luot)
     if goi_y:
-        them = (
+        them += (
             "\n\nLượt ngay trước, trợ lý CHƯA làm một lệnh sửa của người dùng và đã đề nghị họ nhắn đủ một "
             "trong các câu sau:\n"
             + "\n".join(f"- {c}" for c in goi_y)

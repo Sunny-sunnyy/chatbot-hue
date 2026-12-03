@@ -2,9 +2,16 @@
 import dataclasses
 from pathlib import Path
 
-from core.constants import ITINERARY_IMAGE_PREFIX, TILE_TEMPLATE
+from core.constants import (
+    ITINERARY_IMAGE_PREFIX,
+    LODGING_IMAGE_PREFIX,
+    TILE_DARK_BASE_TEMPLATE,
+    TILE_DARK_REF_TEMPLATE,
+    TILE_TEMPLATE,
+)
 from fastapi import APIRouter, Query, Request
 from ingestion.source_state import read_source_lf
+from llm import distances as kc
 from llm import itinerary_lodging as ltl
 from llm import itinerary_v1 as lt
 from llm import itinerary_v2 as lt2
@@ -16,13 +23,18 @@ from api.route_deps import error_response, get_flags
 router = APIRouter()
 
 SUMMARY_MAX_CHARS = 200
+NEARBY_MAX_MINUTES = 15
+NEARBY_LIMIT = 3
 _NON_ARTICLE_PREFIXES = ("evaluation/", "meta/", "_source-dumps/")
 
 MAP_CONFIG = {
     "tile": TILE_TEMPLATE,
-    "nha_cung_cap": "OpenStreetMap Đức (FOSSGIS)",
-    "ten_ngan": "OSM Đức",
-    "trang_nha_cung_cap": "https://www.openstreetmap.de/",
+    "tile_toi": TILE_DARK_BASE_TEMPLATE,
+    "tile_toi_nhan": TILE_DARK_REF_TEMPLATE,
+    "max_zoom": 18,
+    "nha_cung_cap": "Esri",
+    "ten_ngan": "Esri",
+    "trang_nha_cung_cap": "https://www.esri.com/",
 }
 MODEL_PROVIDER_LABELS = {
     "openai": "OpenAI",
@@ -36,7 +48,7 @@ SAMPLE_FORM_FIELDS = {
     "ngan_sach": "vua",
 }
 _sample_itinerary_cache: dict[int, dict] = {}
-_map_points_cache: dict[int, list | None] = {}
+_map_points_cache: dict[int, dict | None] = {}
 _lodging_directory_cache: dict[tuple[int, bool], dict] = {}
 
 
@@ -108,6 +120,83 @@ async def list_explore_articles(request: Request):
     return {"bai": [{k: art[k] for k in fields} for art in articles.values()]}
 
 
+def _valid_asset_image(src: object, prefix: str) -> str | None:
+    if isinstance(src, str) and src.startswith(prefix) and src.endswith(".jpg") and ".." not in src:
+        return src
+    return None
+
+
+def _valid_coords(coords: object) -> list[float] | None:
+    if (
+        not isinstance(coords, (list, tuple))
+        or len(coords) != 2
+        or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in coords)
+    ):
+        return None
+    lat, lng = float(coords[0]), float(coords[1])
+    (vmin, vmax), (kmin, kmax) = lt.KHUNG_HUE
+    if not (vmin <= lat <= vmax and kmin <= lng <= kmax):
+        return None
+    return [lat, lng]
+
+
+def _place_image_map(flags) -> dict[str, str | None]:
+    img_table = getattr(flags, "anh_lich_bang", None) or {}
+    out: dict[str, str | None] = {}
+    for place_id, entry in img_table.items():
+        src = entry.get("src") if isinstance(entry, dict) else entry
+        out[place_id] = _valid_asset_image(src, ITINERARY_IMAGE_PREFIX)
+    return out
+
+
+def _nearby_points_for_article(article_id: str, flags) -> tuple[str | None, list[dict]]:
+    table = getattr(flags, "bang_lich_v2", None) or getattr(flags, "bang_lich", None)
+    if table is None:
+        return None, []
+    toa_do = getattr(flags, "toa_do_lich", None) or {}
+    matches = [p for p in table.diem if isinstance(p.get("nguon"), str) and p["nguon"].strip() == article_id]
+    if not matches:
+        return None, []
+    dist_table = getattr(flags, "khoang_cach_bang", None)
+    primary = next((p for p in matches if dist_table is not None and p["id"] in dist_table.ten), None)
+    if primary is None:
+        primary = next((p for p in matches if p["id"] in toa_do), matches[0])
+    ban_do_id = primary["id"] if primary["id"] in toa_do else None
+    if dist_table is None or primary["id"] not in dist_table.ten:
+        return ban_do_id, []
+    by_id = {p["id"]: p for p in table.diem}
+    img_by_id = _place_image_map(flags)
+    candidates: list[tuple[int, float, str, dict]] = []
+    for other_id, other_name in dist_table.ten.items():
+        if other_id == primary["id"]:
+            continue
+        pair = dist_table.cap.get(f"{primary['id']}|{other_id}")
+        if not pair:
+            continue
+        phut = int(pair["phut"] * kc.HE_SO_OSRM + 0.5) + kc.PHUT_CONG
+        if phut >= NEARBY_MAX_MINUTES:
+            continue
+        other_place = by_id.get(other_id, {})
+        raw_src = other_place.get("nguon")
+        other_bai_id = raw_src.strip() if isinstance(raw_src, str) and raw_src.strip() else None
+        km = round(float(pair["km"]), 1)
+        candidates.append((
+            phut,
+            km,
+            other_name,
+            {
+                "id": other_id,
+                "ten": other_name,
+                "phut": phut,
+                "km": km,
+                "bai_id": other_bai_id,
+                "anh": img_by_id.get(other_id),
+            },
+        ))
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+    return ban_do_id, [item[3] for item in candidates[:NEARBY_LIMIT]]
+
+
 @router.get("/api/kham_pha/bai")
 async def get_explore_article(request: Request, id: str = Query(min_length=1, max_length=300)):
     """Return full markdown for an exact known explore article ID."""
@@ -117,7 +206,12 @@ async def get_explore_article(request: Request, id: str = Query(min_length=1, ma
     article = None if _is_blocked_article_id(id) else articles.get(id)
     if article is None:
         return _not_found()
-    return {k: article[k] for k in ("id", "linh_vuc", "loai_con", "tieu_de", "markdown")}
+    flags = get_flags(request.app.state)
+    ban_do_id, diem_gan = _nearby_points_for_article(article["id"], flags)
+    payload = {k: article[k] for k in ("id", "linh_vuc", "loai_con", "tieu_de", "markdown")}
+    payload["ban_do_id"] = ban_do_id
+    payload["diem_gan"] = diem_gan
+    return payload
 
 
 @router.get("/api/thoi_tiet")
@@ -216,26 +310,17 @@ async def get_sample_itinerary(request: Request):
 
 
 def build_map_points(flags) -> list[dict] | None:
-    """Return map pins for all itinerary places with coordinates."""
+    """Return map pins for itinerary attraction places (`la_quan` lives in `quan` layer)."""
     table = flags.bang_lich_v2 or flags.bang_lich
     if not flags.ban_do_lich or table is None:
         return None
-    img_table = flags.anh_lich_bang or {}
+    img_by_id = _place_image_map(flags)
     out = []
     for place in table.diem:
-        if place["id"] not in flags.toa_do_lich:
+        if place["id"] not in flags.toa_do_lich or place.get("la_quan"):
             continue
         source = place.get("nguon")
         article_id = source.strip() if isinstance(source, str) and source.strip() else None
-        img_entry = img_table.get(place["id"])
-        src = img_entry.get("src") if isinstance(img_entry, dict) else img_entry
-        valid_img = (
-            isinstance(src, str)
-            and src.startswith(ITINERARY_IMAGE_PREFIX)
-            and src.endswith(".jpg")
-            and ".." not in src
-        )
-        img = src if valid_img else None
         out.append({
             "id": place["id"],
             "ten": place["ten"],
@@ -243,19 +328,156 @@ def build_map_points(flags) -> list[dict] | None:
             "toa_do": list(flags.toa_do_lich[place["id"]]),
             "map_url": lt.map_url(place["ten"]),
             "bai_id": article_id,
-            "anh": img,
+            "anh": img_by_id.get(place["id"]),
         })
     return out
 
 
+def _cafe_id_by_article(table) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    if table is None:
+        return mapping
+    for place in table.diem:
+        src = place.get("nguon")
+        if place.get("la_quan") and isinstance(src, str) and src.strip():
+            mapping.setdefault(src.strip(), place["id"])
+    return mapping
+
+
+def _collect_quan_bang_pins(
+    quan_bang: dict,
+    bai_to_diem_id: dict[str, str],
+    seen_ids: set[str],
+    seen_bai: set[str],
+) -> list[dict]:
+    pins: list[dict] = []
+    for places in quan_bang.values():
+        for idx, q in enumerate(places):
+            if q.get("nguon") != "kho":
+                continue
+            coords = _valid_coords(q.get("toa"))
+            if coords is None:
+                continue
+            bai_id = q.get("bai_id")
+            clean_bai = bai_id.strip() if isinstance(bai_id, str) and bai_id.strip() else None
+            pin_id = (
+                bai_to_diem_id[clean_bai]
+                if clean_bai and clean_bai in bai_to_diem_id
+                else (f"quan:{clean_bai}" if clean_bai else f"quan:{q['cum']}:{idx}")
+            )
+            if pin_id in seen_ids or (clean_bai and clean_bai in seen_bai):
+                continue
+            seen_ids.add(pin_id)
+            if clean_bai:
+                seen_bai.add(clean_bai)
+            pins.append({
+                "id": pin_id,
+                "ten": q["ten"],
+                "loai": q["loai"],
+                "cum": q["cum"],
+                "toa_do": coords,
+                "map_url": lt.map_url(q["ten"]),
+                "bai_id": clean_bai,
+                "gio_kho": q.get("gio_kho"),
+            })
+    return pins
+
+
+def _collect_table_cafe_pins(
+    table,
+    toa_do: dict,
+    seen_ids: set[str],
+    seen_bai: set[str],
+) -> list[dict]:
+    pins: list[dict] = []
+    if table is None:
+        return pins
+    for place in table.diem:
+        if not place.get("la_quan") or place["id"] not in toa_do:
+            continue
+        src = place.get("nguon")
+        clean_bai = src.strip() if isinstance(src, str) and src.strip() else None
+        if not clean_bai or clean_bai in seen_bai or place["id"] in seen_ids:
+            continue
+        coords = _valid_coords(list(toa_do[place["id"]]))
+        if coords is None:
+            continue
+        seen_ids.add(place["id"])
+        seen_bai.add(clean_bai)
+        pins.append({
+            "id": place["id"],
+            "ten": place["ten"],
+            "loai": "ca_phe",
+            "cum": place["cum"],
+            "toa_do": coords,
+            "map_url": lt.map_url(place["ten"]),
+            "bai_id": clean_bai,
+            "gio_kho": place.get("gio_toi"),
+        })
+    return pins
+
+
+def build_map_restaurants(flags) -> list[dict]:
+    """Return map pins for corpus-backed restaurants/cafes (`quan_bang` + `diem_v17` `la_quan`)."""
+    if not getattr(flags, "ban_do_lich", False):
+        return []
+    table = getattr(flags, "bang_lich_v2", None) or getattr(flags, "bang_lich", None)
+    quan_bang = getattr(flags, "quan_bang", None)
+    toa_do = getattr(flags, "toa_do_lich", None) or {}
+    bai_to_diem_id = _cafe_id_by_article(table)
+    seen_ids: set[str] = set()
+    seen_bai: set[str] = set()
+    out = _collect_quan_bang_pins(quan_bang, bai_to_diem_id, seen_ids, seen_bai) if isinstance(quan_bang, dict) else []
+    out.extend(_collect_table_cafe_pins(table, toa_do, seen_ids, seen_bai))
+    out.sort(key=lambda item: item["ten"])
+    return out
+
+
+def build_map_lodging(flags) -> list[dict]:
+    """Return map pins for lodging facilities that have estimated coordinates (`toa_do_uoc`)."""
+    luu_tru_bang = getattr(flags, "luu_tru_bang", None)
+    if not getattr(flags, "ban_do_lich", False) or not isinstance(luu_tru_bang, dict):
+        return []
+    out: list[dict] = []
+    for idx, c in enumerate(luu_tru_bang.get("co_so") or []):
+        coords = _valid_coords(c.get("toa_do_uoc"))
+        if coords is None:
+            continue
+        links = ltl.tao_deep_links_co_so(c["ten"], dia_chi=c.get("dia_chi"))
+        out.append({
+            "id": f"cho_o:{idx}",
+            "ten": c["ten"],
+            "xep_hang": c["xep_hang"],
+            "dia_chi": c.get("dia_chi"),
+            "khu": c.get("khu"),
+            "toa_do": coords,
+            "anh": _valid_asset_image(c.get("anh"), LODGING_IMAGE_PREFIX),
+            "map_url": links["ban_do"],
+            "deep_links": links,
+        })
+    return out
+
+
+def build_map_payload(flags) -> dict | None:
+    """Return all 3 map layers (`diem`, `quan`, `cho_o`) or `None` when map is disabled."""
+    points = build_map_points(flags)
+    if points is None:
+        return None
+    return {
+        "diem": points,
+        "quan": build_map_restaurants(flags),
+        "cho_o": build_map_lodging(flags),
+    }
+
+
 @router.get("/api/ban_do")
 async def get_map_points(request: Request):
-    """Return cached map pins for the Map page (`404` when disabled)."""
+    """Return cached 3-layer map pins for the Map page (`404` when disabled)."""
     flags = get_flags(request.app.state)
     if id(flags) not in _map_points_cache:
-        _map_points_cache[id(flags)] = build_map_points(flags)
-    points = _map_points_cache[id(flags)]
-    return _not_found() if points is None else {"diem": points}
+        _map_points_cache[id(flags)] = build_map_payload(flags)
+    payload = _map_points_cache[id(flags)]
+    return _not_found() if payload is None else payload
 
 
 @router.get("/api/cho_o")

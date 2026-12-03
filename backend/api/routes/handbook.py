@@ -1,4 +1,4 @@
-"""Trip handbook SSE generation route (`POST /api/so_tay`)."""
+"""Trip handbook SSE generation (`POST /api/so_tay`) and Word export (`GET /api/so_tay/docx`)."""
 import asyncio
 import json
 import logging
@@ -7,10 +7,13 @@ import time
 import anyio
 from core.schema import GenerationError, RetrievalDependencyError
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import Response
 from llm import trip_handbook as st
 from llm.generator_openai_full_corpus import CallLog
 from retrieval.full_corpus_context import FullCorpusContextBuilder
 
+from api.concurrency import PerLoopSemaphore
+from api.docx_export import DEFAULT_ASSETS_DIR, DOCX_MEDIA_TYPE, build_handbook_docx
 from api.route_deps import (
     CONVERSATION_COOKIE,
     SECTION_CONCURRENCY,
@@ -29,6 +32,8 @@ from api.route_deps import (
 router = APIRouter()
 logger = logging.getLogger("so_tay")
 NO_ITINERARY_MESSAGE = "Bạn cần một lịch để tạo sổ tay."
+MISSING_HANDBOOK_CACHE_MESSAGE = "Chưa có sổ tay cho lịch này — hãy mở Sổ tay để tạo trước khi tải file Word."
+DOCX_SEMAPHORE = PerLoopSemaphore(2)
 
 
 async def _build_model_section(
@@ -183,18 +188,24 @@ async def stream_handbook_events(
     state,
     flags,
     generator,
+    *,
+    store=None,
+    conversation_id: str | None = None,
+    itinerary_rev: str | None = None,
 ):
     """Stream SSE events (`dan_y`, `muc`*, `xong`) for the trip handbook."""
     started = time.perf_counter()
     counters = {"goi_model": 0, "bo_khong_nguon": 0, "bo_qua_dai": 0, "bo_gio_gia": 0, "bo_qua_tran": 0}
     tasks: list[asyncio.Task] = []
+    muc_by_id: dict[str, dict] = {}
     failed = 0
     stream_status = "loi"
+    tieu_de = f"Sổ tay cho chuyến đi Huế {len(itinerary['ngay'])} ngày"
     try:
         yield sse_event(
             "dan_y",
             {
-                "tieu_de": f"Sổ tay cho chuyến đi Huế {len(itinerary['ngay'])} ngày",
+                "tieu_de": tieu_de,
                 "so_ngay": len(itinerary["ngay"]),
                 "muc": [st.ra_giao_dien(sec) for sec in outline],
             },
@@ -212,8 +223,33 @@ async def stream_handbook_events(
         tasks = [asyncio.create_task(run_one(sec)) for sec in outline]
         for fut in asyncio.as_completed(tasks):
             result = await fut
+            muc_by_id[result["id"]] = result
             failed += result["trang_thai"] == "loi"
             yield sse_event("muc", result)
+        if store is not None and conversation_id and itinerary_rev and hasattr(store, "save_handbook_cache"):
+            cached_sections = [
+                {
+                    **st.ra_giao_dien(sec),
+                    **(muc_by_id.get(sec["id"]) or {"trang_thai": "loi", "doan": [], "nguon": []}),
+                }
+                for sec in outline
+            ]
+            cached_sources = [
+                src
+                for sec in cached_sections
+                for src in (sec.get("nguon") or ())
+            ]
+            store.save_handbook_cache(
+                conversation_id,
+                itinerary_rev,
+                {
+                    "tieu_de": tieu_de,
+                    "so_ngay": len(itinerary["ngay"]),
+                    "itinerary_rev": itinerary_rev,
+                    "muc": cached_sections,
+                    "nguon": cached_sources,
+                },
+            )
         seconds = round(time.perf_counter() - started, 1)
         stream_status = "hoan_tat"
         yield sse_event(
@@ -287,7 +323,53 @@ async def generate_handbook(request: Request, rev: str | None = Query(default=No
         return error_response(503, "generator_not_ready", "Không thể tạo sổ tay vào lúc này.")
     itinerary, _ = build_saved_itinerary(saved, flags)
     return ClosingStreamingResponse(
-        stream_handbook_events(st.dan_y(itinerary), itinerary, saved.get("an_toan"), state, flags, generator),
+        stream_handbook_events(
+            st.dan_y(itinerary),
+            itinerary,
+            saved.get("an_toan"),
+            state,
+            flags,
+            generator,
+            store=store,
+            conversation_id=cid,
+            itinerary_rev=current_rev,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/api/so_tay/docx")
+async def export_handbook_docx(request: Request, rev: str | None = Query(default=None, max_length=64)):
+    """Export cached trip handbook as a Word (`.docx`) document (0 USD)."""
+    state = request.app.state
+    flags = get_flags(state)
+    if not getattr(flags, "so_tay", False):
+        return error_response(404, "not_found", "Tính năng này chưa bật.")
+    store = getattr(state, "conversations", None)
+    cid = request.cookies.get(CONVERSATION_COOKIE)
+    if store is None:
+        saved, current_rev = None, None
+    elif hasattr(store, "get_itinerary_and_rev"):
+        saved, current_rev = store.get_itinerary_and_rev(cid)
+    else:
+        saved = store.get_itinerary(cid)
+        current_rev = store.get_itinerary_rev(cid) if hasattr(store, "get_itinerary_rev") else None
+    if saved is None:
+        return error_response(409, "khong_co_lich", NO_ITINERARY_MESSAGE)
+    rev_err = verify_itinerary_rev(store, cid, rev, current_rev=current_rev)
+    if rev_err is not None:
+        return rev_err
+    cached = store.get_handbook_cache(cid, current_rev) if hasattr(store, "get_handbook_cache") else None
+    if cached is None:
+        return error_response(404, "chua_co_so_tay", MISSING_HANDBOOK_CACHE_MESSAGE)
+    async with DOCX_SEMAPHORE.get():
+        docx_bytes = await asyncio.to_thread(build_handbook_docx, cached, DEFAULT_ASSETS_DIR)
+    return Response(
+        docx_bytes,
+        media_type=DOCX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": 'attachment; filename="so-tay-hue.docx"',
+            "Cache-Control": "no-store",
+        },
     )

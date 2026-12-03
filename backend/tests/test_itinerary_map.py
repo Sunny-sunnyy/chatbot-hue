@@ -130,7 +130,7 @@ def test_map_page_lists_every_itinerary_point_that_has_coordinates():
     app = create_app(SETTINGS)  # không chạy lifespan ⇒ gắn cờ tay (như test CSP ở trên)
     app.state.assistant_flags = on
     resp_on = TestClient(app).get("/api/ban_do")
-    assert resp_on.status_code == 200 and resp_on.json() == {"diem": diem}
+    assert resp_on.status_code == 200 and resp_on.json() == {"diem": diem, "quan": [], "cho_o": []}
     assert all(x["anh"] is None for x in resp_on.json()["diem"])
     app.state.assistant_flags = tat
     assert TestClient(app).get("/api/ban_do").status_code == 404
@@ -156,7 +156,8 @@ def test_map_page_includes_safe_self_hosted_photos_and_article_ids_without_attri
     resp = TestClient(app).get("/api/ban_do")
     assert resp.status_code == 200
     diem = resp.json()["diem"]
-    assert len(diem) == len(toa_do_v2) > 0
+    expected_ids = {p["id"] for p in bang_v2.diem if not p.get("la_quan") and p["id"] in toa_do_v2}
+    assert len(diem) == len(expected_ids) > 0
     co_anh = [d for d in diem if d["anh"] is not None]
     assert len(co_anh) > 0
     kho_root = BACKEND_DIR.parent / "knowledge-base-hue"

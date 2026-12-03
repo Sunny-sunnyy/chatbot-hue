@@ -390,7 +390,7 @@ async def before_model(
         **({"ve_them": ve_them} if ve_them else {}),
     )
     if trace.fixed_outcome == "refusal_no_sources" and not khop_luoi_cuoi(query, flags, trace.history):
-        noi_that_lam_thay(trace, trace.answer)
+        noi_that_lam_thay(trace, trace.answer, flags=flags, query=query)
     if not flags.tim_them:
         return None
     context = trace.packed.text
