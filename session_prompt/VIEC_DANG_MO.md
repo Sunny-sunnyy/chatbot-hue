@@ -1,23 +1,28 @@
-# Việc đang mở (sổ việc — cập nhật `23:24 03/12/2026`: ĐÃ GỘP `--squash` VÀO `main @ 820960a7`, CHỜ ĐẨY GITHUB & PHIÊN CARBON HIGH)
+# Việc đang mở (sổ việc — cập nhật `04:48 04/12/2026`: ĐÃ XONG ĐÁNH GIÁ `CARBON HIGH`, MỞ ĐỢT VÁ `3 P0 + CỤM P1` TRƯỚC ĐÓNG BĂNG)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Hiện trạng khi kết phiên `23:24 03/12/2026` (`main @ 820960a7`, chưa push `origin/main`)
+## A. Hiện trạng sau phiên `Gemini 4 Carbon (High)` (`04:48 04/12/2026`)
 
-- **Đã xong trọn vẹn tối `03/12` (`$0 USD` OpenAI):**
-  - Thi công song song 4 luồng (`be-rag`, `be-docx-plan`, `fe-design-system`, `fe-pages`) + tích hợp (`integrator`) + kiểm độc lập 2 vòng bởi `reviewer` (kết luận **`Đạt`**, đóng sạch `F1–F7` + `M1–M6` + `profiles.py`) → gộp `--squash` vào **`main @ 820960a7`** (84 file).
-  - Đã đồng bộ trên cây chính: `uv sync --offline` (`python-docx 1.2.0`), `npm --prefix frontend ci --offline && npm --prefix frontend run build` (`831ms`), `ruff check` sạch, kiểm nhanh 5 file pytest (`116 passed`).
-  - Đã soạn sẵn đề bài chi tiết cho phiên **`Gemini 4 Carbon (High)`** chạy xuyên đêm tại `data/danh_gia_carbon_2026-12-03/DE_BAI_CARBON_HIGH.md` (trần test thật OpenAI **`$2,00–$2,50 USD`**).
-- **Trạng thái máy:** `main` cục bộ đang đi trước `origin/main` (chủ dự án chọn đẩy sáng mai); nếu server `:8010` cũ từ `02/12` vẫn đang chạy thì cần khởi động lại bằng `scripts/bat_he_thong.sh` để nạp code mới.
+- **Đã hoàn tất xuyên đêm (`0` file code sửa, tổng chi phí OpenAI `$0,0648 USD` / `~$0,0738 USD` gồm Serper):**
+  - Báo cáo chính thức (`129 KB`): `data/danh_gia_carbon_2026-12-03/KET_QUA_DANH_GIA_CARBON_HIGH.md`.
+  - Bảng danh mục gốc đã thẩm định chéo & khử trùng lặp (`40` mục = **`3 P0 · 26 P1 · 11 P2`**, đã bác bỏ chính thức `2` dương tính giả `F-RAG-11` & `P1-UI-2`): `data/danh_gia_carbon_2026-12-03/nhap_08_final_master_list.md` (cùng `nhap_01..07.md`).
 - **Bộ B niêm phong (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`):** `35` ca / `60` lượt (`54` chat + `3` `.pptx`), **CHƯA TỪNG MỞ**.
 
-### A.1. Bước kế tiếp cho session mới (lần lượt)
-1. **Đẩy `main` lên GitHub (`git push origin main`):** làm ngay đầu buổi sáng (đêm `03/12` đã gác để chủ dự án nghỉ sớm).
-2. **Đọc kết quả đánh giá của `Gemini 4 Carbon (High)`:** đọc `data/danh_gia_carbon_2026-12-03/KET_QUA_DANH_GIA_CARBON_HIGH.md` (và các file nháp kèm theo nếu có), đối chiếu lại từng phát hiện trên hệ thống thật → trình chủ dự án và vá các lỗi `P0/P1` + cân nhắc các đề xuất tối ưu được duyệt.
-3. **Cập nhật Giáo trình `bai_hoc/giao_trinh/` (1 lượt):** sau khi xong bước 2, giao worker `d` cập nhật trọn vẹn cả đợt `03/12` + phần vá từ Carbon vào giáo trình và `00_GIAO_TRINH.md`.
-4. **Khoá bản đóng băng → Chấm Bộ B niêm phong (`1` lần duy nhất, trần `$1,00 USD`) + chạy bù kiểm chứng còn nợ.**
-5. **Kiểm gói Docker local (`deploy/02_*`) → triển khai AWS (`01 → 05`)** theo `deploy/HUONG_DAN_AGENT_DEPLOY.md` → xin duyệt dọn `18` worktree và nhánh cũ dưới đây.
+### A.1. Lộ trình thực thi cho Phiên điều phối A kế tiếp (theo thứ tự phụ thuộc an toàn)
+
+1. **Gói Vá A1 — Khắc phục lỗi Hiển thị, Bản đồ, RAG/Lập-Sửa lịch & Xanh 100% `pytest` (thuộc hàng "Tự làm", làm ngay trong `/swarm` worktree `share`):**
+   - **Tất cả `P0` UI/Demo:** `M-P0-01` (nâng `.bd-khung .leaflet-popup-*` ở `co.css:76-85` sửa chữ trắng trên nền trắng `1,13:1` ở Dark Mode) · `M-P0-02` (đổi ảnh mẫu #1 `HoiBangAnh.jsx:11` sang Ngọ Môn `dau_trang_ngo_mon_nho.jpg` + câu hỏi mở trung tính sửa lỗi VLM nhận nhầm *Lăng Tự Đức*).
+   - **Cụm UI & Bản đồ `P1`:** `M-P1-01` (bọc `.lkh-cot-trai` ở `LichV2.jsx` sửa vỡ lưới Split-View `1536×695` khi có `noticeAnToan`) · `M-P1-02` (bổ sung `--error`, `--border-hover`, `--card-shadow*` vào `.reading-paper` & class `KhamPha.jsx:234`) · `M-P1-05` (`gio_mo_cua` ở `portal.py:415` sửa sai giờ 14 quán cà phê mới) · `M-P1-06` (`toa_do or toa_do_uoc` ở `portal.py:443` cứu sống `40/40` Homestay + `11` KS/resort lên `166/176` & cập nhật `test_docx_export_and_map.py:219`) · `M-P1-18a` (`banDo` ở `LichV2.jsx:301`) + rebuild `frontend/dist`.
+   - **Cụm Backend RAG / Lưu trú / Lập-Sửa lịch / Test `P1`:** `M-P1-03` (gọt `"(theo kho)"` ở `catalog.py` & `Agoda/Traveloka` + biến thô ở `lodging_recommendations.py`) · `M-P1-04` (đồng bộ regex Booking.com cho 9 resort `"Khách sạn nghỉ dưỡng ..."`) · `M-P1-07` (mở rộng `_PHU_DINH_PHONG` ở `postprocess.py:51` chống tự bắn sập `event: error`) · `M-P1-08` (`_DOAN_DAC_THU` bỏ `"cặp đôi"` & sửa `_can_bo_sung`) · `M-P1-09` (trả sẵn `tinh_chinh` ở `thieu_ngay` & siết `_NGAY_TIEP_RE`) · `M-P1-10` (`la_dat_luu_tru` ở `delegated_action_guard.py`) · `M-P1-11` (chặn giá vàng/xổ số kể cả khi có chữ *"ở Huế"*) · `M-P1-13` (định dạng `[n]` tách rời + `CAU_Y_THIEU` cho câu đa thực thể & `goi_viet_lai`) · `M-P1-14` (`phia_bien` + `co_toi` cho `_o_dau_homestay`) · `M-P1-15` (2 lỗi `schedule_edit`) · `M-P1-16` (gắn nhánh `sua_lich_v2` vào `answer_turn` của `POST /api/chat`) · `M-P1-17` (xanh 2 bài `pytest` đang đỏ). *(Lưu ý `M-P1-12`: không mở lại phạm vi câu khẩn cấp mất ví theo chốt `09–16/11`, chỉ tắt `MAY_HAVE_CHANGED_NOTICE` khi `emergency_by is not None`.)*
+2. **Gói Vá A2 — Khóa Bảo mật, Chống OOM & Sẵn sàng Deploy AWS (kèm 2 câu hỏi nhỏ trình chủ dự án):**
+   - **Tự làm:** `M-P0-03` (bổ sung IAM `ssm:SendCommand`/`GetCommandInvocation` theo tag `Project=hue-rag` + sửa marker `/var/log/hue-may-chu-san-sang` ở `HUONG_DAN_AGENT_DEPLOY.md`) · `M-P1-18b` (replay `handbook_cache` `0 USD` khi F5 `#/so-tay` + giữ phiên trước `needsResetRef`) · `M-P1-19` (tách lưu `profile_json_cache`, lock theo `topic.ma`, bỏ trừ oan `weight=8` khi cache hit) · `M-P1-20` (đưa 2 route `.docx` vào `FILE_DOWNLOAD_PATHS` + 1 `EXPORT_SEMAPHORE(2)` timeout `10s`) · `M-P1-21` (`asyncio.to_thread` cho `/api/theo_doi`) · `M-P1-22` (**CẢNH BÁO:** lọc allowlist `#/` + Booking/Google trong `withSafeAnswerLinks`, **CẤM** dùng `WEB_SANITIZE_OPTIONS` làm hỏng link `#/cho-o`) · `M-P1-23` (Caddy `64KB / 12MB` + `--limit-concurrency 64`) · `M-P1-25` (smoke `.docx` + `anh_bai_map` + 2 lớp Esri Dark ở `dung_anh.sh` & `preflight.py`, `/health` `503` khi degraded) + chọn lọc các mục `P2` rẻ, rủi ro thấp (`M-P2-02..10`).
+   - **Hỏi chủ dự án 2 quyết định nhỏ:** **(1)** Duyệt bật mặc định `HUE_MO_SO_TAY_HO_SO=1` trong `dong_goi.sh` / Guide 2 **sau khi** đã vá xong `M-P1-19` + `M-P1-20` (`M-P1-24`); **(2)** Giữ nguyên `attributionControl: false` hay gắn 1 dòng credit nhỏ cho Esri (`M-P2-01`).
+   - Kiểm chứng lại bằng `reviewer` độc lập + chạy trọn bộ `pytest` xanh 100% + smoke Playwright `1536×695` & 5–8 ca live đã nổ → gộp `--squash` vào `main`.
+3. **Gói Vá A3 — Đồng bộ Giáo trình `bai_hoc/giao_trinh/` (`M-P1-26`, 1 lượt):** giao worker `d` viết lại kịch bản 18 bước `41_KE_LAI_TOAN_BO.md`, sửa mâu thuẫn nội bộ ở `06, 27, 30` và cập nhật `00, 05, 22, 25, 26, 31, 35, 36, 37, 38, 43, 44` + `RUNBOOK_BAN_GIAO.md`.
+4. **Khoá bản đóng băng (`tag` Git) → Chấm Bộ B niêm phong (`1` lần duy nhất, trần `$1,00 USD`) + chạy bù `1` lượt sửa lịch mức 1.**
+5. **Kiểm gói Docker (`deploy/02_*`) → Triển khai AWS (`01 → 05`, khuyến nghị Kịch bản 4 `~$63,16 / 45 ngày`)** → xin duyệt xoá `18` worktree/nhánh cũ dưới đây.
 
 ### A.2. Nhánh Git đang giữ (chờ chủ dự án duyệt xoá)
-- Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` + `refactor-2a-main` (`60a679b9`) + `tich-hop-spec-03-12` đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, các nhánh `refactor-2a-*` và `swarm-*` cũ (`tich-hop-spec-03-12` vẫn giữ ở `349c5cc8` nếu chưa xoá nhánh).
+- Đợt 9 + `deploy/` + `p28-*` + `p29-*` + `p30-*` + `refactor-2a-main` (`60a679b9`) + `tich-hop-spec-03-12` (`349c5cc8`) đã `--squash`: `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `stash@{0}`, các nhánh `refactor-2a-*` và `swarm-*` cũ.
 - 9 nhánh hồ sơ giữ đối chiếu: `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.

@@ -1,17 +1,18 @@
-# STATUS_A — ghi đè `23:24 03/12/2026`
+# STATUS_A — ghi đè `04:48 04/12/2026`
 
-1. Đang dở: không còn nhánh code mở của phiên tối `03/12`; toàn bộ Spec `7da2b950b60d` + vá `F1–F7`/`M1–M6` đã gộp `--squash` vào `main @ 820960a7` (cùng 1 commit tài liệu kết phiên kế tiếp), chưa `git push origin main` (gác sáng mai theo ý chủ dự án).
-2. Đã soạn / đã review, chưa gộp: không còn nhánh code chưa gộp; đề bài đánh giá toàn diện cho **`Gemini 4 Carbon (High)`** đã hoàn tất ngoài git tại `data/danh_gia_carbon_2026-12-03/DE_BAI_CARBON_HIGH.md` (chỉ còn cập nhật `sha` commit tài liệu cuối cùng trước khi kết thúc phiên).
+1. Đang dở: không còn việc dở của phiên đánh giá xuyên đêm **`Gemini 4 Carbon (High)`**; báo cáo hoàn chỉnh (`129 KB`) và 8 tệp phân tích/bằng chứng đã lưu xong tại `data/danh_gia_carbon_2026-12-03/KET_QUA_DANH_GIA_CARBON_HIGH.md` và `nhap_01..08.md` (`0` file code/kho/cấu hình bị sửa).
+2. Đã soạn / đã review, chưa gộp: không có nhánh code mới sinh ra trong phiên đánh giá; toàn bộ kết quả thẩm định chéo (`3 P0 · 26 P1 · 11 P2`, bác bỏ `2` dương tính giả) đã sẵn sàng cho phiên điều phối A kế tiếp thi công Gói Vá A1 → A2 → A3.
 3. Việc kế + "xong khi":
-   - Ngay đêm `03/12`: chủ dự án mở phiên mới **`Gemini 4 Carbon (High)`** (`agy --dangerously-skip-permissions` + `/swarm`) chạy xuyên đêm, xuất kết quả vào `data/danh_gia_carbon_2026-12-03/KET_QUA_DANH_GIA_CARBON_HIGH.md`.
-   - Phiên sau (sáng `04/12`): `git push origin main` → đọc `KET_QUA_DANH_GIA_CARBON_HIGH.md` → đối chiếu & vá `P0/P1` nếu có → cập nhật giáo trình `bai_hoc/giao_trinh/` (`d`) → khoá đóng băng → chấm Bộ B → Docker `02` → AWS `01 → 05`.
-4. Ai chờ mình ↔ mình chờ ai: không còn câu hỏi mở; chủ dự án nhận prompt mở phiên Carbon High rồi nghỉ, sáng mai quay lại xem báo cáo Carbon.
-5. Câu treo: không còn câu treo (chỉ giữ danh sách `18` worktree + nhánh cũ từ `p26–p30` chờ chủ dự án duyệt xoá cuối đợt).
+   - Mở phiên điều phối A mới: trình chủ dự án chốt 2 quyết định nhỏ (`M-P1-24` bật mặc định Sổ tay/Hồ sơ trong gói AWS sau khi vá rate-limit/lock, và `M-P2-01` dòng credit nhỏ trên bản đồ Esri) + chia `/swarm` thi công **Gói Vá A1 + A2** → `reviewer` kiểm độc lập + `pytest` xanh 100% (`2.773+` ca) + Playwright `1536×695` sạch lỗi → gộp `--squash` vào `main`.
+   - Giao worker `d` thực hiện **Gói Vá A3** cập nhật 1 lượt `bai_hoc/giao_trinh/` (`41_KE_LAI_TOAN_BO.md` + các bài lệch) & `RUNBOOK_BAN_GIAO.md`.
+   - Khoá `tag` đóng băng → chấm Bộ B niêm phong (`<= $1,00 USD`) + chạy bù sửa lịch mức 1 → kiểm Docker `02_*` → triển khai AWS `01 → 05` (Kịch bản 4 `~$63,16 / 45 ngày`).
+4. Ai chờ mình ↔ mình chờ ai: không ai bị nghẽn; chủ dự án đóng phiên đánh giá và mở phiên điều phối A khi bắt đầu ngày làm việc mới.
+5. Câu treo: 2 ý nhỏ chờ chủ dự án xác nhận ở đầu phiên tới (`M-P1-24`, `M-P2-01`) + danh sách `18` worktree/nhánh cũ từ `p26–p30` chờ duyệt xoá cuối đợt.
 6. Thứ đang chạy / rác:
-   - `git worktree list`: cây chính `/home/minhhieu/hue_rag` (`[main]`) + `18` worktree cũ (`p26–p30`) vẫn giữ nguyên theo yêu cầu chưa xoá; các worktree `/swarm` của phiên tối `03/12` (`be-rag`, `be-docx-plan`, `fe-design-system`, `fe-pages`, `integrator`) được `kill` sạch ngay sau khi commit tài liệu kết phiên.
-   - `ss -ltn | grep -E ':80[0-9][0-9]'`: `NO_LOCAL_80XX_IN_SANDBOX` (server tạm `:8019` của `reviewer` đã tắt sạch; server `:8010` và Qdrant `:6335` trên máy host nếu còn chạy từ `02/12` cần bật lại bằng `scripts/bat_he_thong.sh` để nạp bản `main` mới).
-   - Thư mục mới ngoài git: `data/danh_gia_carbon_2026-12-03/` (chứa `DE_BAI_CARBON_HIGH.md`) và 2 bảng mới `data/phase_9/lich_trinh/diem_v17.json` + `diem_toa_do_v12.json`.
-7. Bẫy của phiên:
-   - Trên máy thật, server `:8010` cũ từ `02/12` chưa tự nạp code mới — phải chạy lại `scripts/bat_he_thong.sh` (hoặc server test cổng `8011–8099`) trước khi kiểm chứng online.
-   - `22` ca pytest phụ thuộc Qdrant `:6335`, tile ảnh Esri qua internet thật, và hành vi `gpt-6-luna` thật ở Cụm 2–4 chưa chạy được trong sandbox (đã giao vào phạm vi test thật của phiên **Carbon High** dưới trần `$2,00–$2,50 USD`).
-   - `.git/` ở cây chính bị chặn ghi trong sandbox chuẩn — mọi lệnh `git merge` / `git commit` trên `main` cần `BypassSandbox: true`.
+   - `git worktree list`: cây chính `/home/minhhieu/hue_rag` (`[main]`) + `18` worktree cũ (`p26–p30`) giữ nguyên; 7 worker `/swarm` của phiên đánh giá đều dùng `workspace: "inherit"` chỉ đọc và đang ở trạng thái ngủ (`waiting`).
+   - `ss -ltn | grep -E ':80[0-9][0-9]'`: rỗng hoàn toàn (`PORT_8019_CLEAN`, không có server `:8010` hay `:8019` chạy nền); container `hue_rag-qdrant-1` (`:6335`) giữ nguyên vẹn; các tệp tạm `/tmp/hue_rag_*` đã xoá sạch.
+   - Chi phí OpenAI thực tế đã dùng trong phiên đánh giá: **`$0,0648 USD`** (`72` lượt `chat_metrics` = `$0,0527` + `12` lượt ngoài `chat_metrics` = `$0,0121`).
+7. Bẫy của phiên (ghi nhớ cho phiên vá kế tiếp):
+   - `scripts/dem_chat_metrics.py` hiện chưa cộng 4 nguồn chi phí OpenAI ngoài `chat_metrics` (`anh_metrics`, `so_tay done`, `ho_so done`, `slide_designer` — chiếm `18,7%` chi phí phiên thử) và 4 dòng log đó thiếu `git_sha`/`model` (`M-P2-04`).
+   - CẤM dùng `WEB_SANITIZE_OPTIONS` cho `renderAnswerHtml` khi vá `M-P1-22` (sẽ làm chết link nội bộ `#/cho-o`), và CẤM bật `HUE_MO_SO_TAY_HO_SO=1` (`M-P1-24`) trước khi khoá xong `M-P1-19` + `M-P1-20`.
+   - Không sửa nhầm `tl.css:3,183` vì tưởng `.nav-wrap` đè `#/tro-ly` (`P1-UI-2` đã chứng minh là dương tính giả trên Chromium thật, `overlapPx = 0`).
