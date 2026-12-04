@@ -93,6 +93,10 @@
 .kp2-luu { margin-top: 14px; font-size: var(--text-nho); color: var(--muted); }
 .kp2-hanh-dong { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .kp2-hanh-dong .ct-hoi, .kp2-hanh-dong .ct-ban-do { width: 100%; margin-top: 0; justify-content: center; text-decoration: none; }
+.ct-bao { margin-top: 14px; font-size: var(--text-chu-thich); color: var(--muted); }
+.ct-bao button { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ct-bao button:hover { color: var(--accent-hover); }
+.ct-bao button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* Điểm gần đây (< 15 phút đi) */
 .kp2-gan { background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 18px 20px; }
@@ -123,5 +127,3 @@
 
 .hieu-ung .kp2-the-anh img { transition: opacity .34s cubic-bezier(.22, 1, .36, 1), transform .7s var(--ease-mau3, ease); }
 .hieu-ung .kp2-the-anh:not(.da-hien) img { opacity: 0; }
-.hieu-ung .kp2-ben-anh img { animation: kp2-lo .9s var(--ease-mau3, ease) .25s both; }
-@keyframes kp2-lo { from { clip-path: inset(0 0 100% 0 round 0 0 18px 18px); } to { clip-path: inset(0 0 0 0); } }

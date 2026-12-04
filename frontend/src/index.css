@@ -554,6 +554,7 @@ picture { display: contents; }
 .khoi-p { margin-top: 8px; color: var(--muted); max-width: 62ch; }
 .khoi-p a, .vet a { text-decoration: underline; text-underline-offset: 3px; }
 .vet { font-size: var(--text-nho); color: var(--muted); }
+.ds-them { margin-top: 28px; text-align: center; }
 .ds-ghi { font-size: var(--text-nho); color: var(--muted); max-width: 70ch; margin: 24px auto 64px; text-align: center; }
 
 /* ── Shared <TheKhachSan> (3 nút thống nhất) ── */

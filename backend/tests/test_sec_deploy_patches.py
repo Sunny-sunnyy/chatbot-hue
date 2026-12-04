@@ -530,4 +530,3 @@ def test_frontend_static_cache_control_and_csp(tmp_path, monkeypatch):
     r_img = c.get("/static/anh/hue.jpg")
     assert r_img.status_code == 200
     assert r_img.headers.get("cache-control") == "public, max-age=86400"
-

@@ -225,6 +225,7 @@ export function Bai({ baiId, bai, onAskAbout }) {
   }, [baiId, coTrongDs]);
 
   const data = trang.id === baiId ? trang.data : docBaiCache(baiId);
+  const loi = trang.id === baiId ? trang.loi : "";
   const tach = useMemo(() => (data ? tachThongTin(data.markdown) : { nhanh: [], md: "" }), [data]);
   const html = useMemo(() => (data ? renderArticleHtml(tach.md) : ""), [data, tach]);
   const lv = data && LINH_VUC.find(x => x.id === data.linh_vuc);
@@ -234,11 +235,11 @@ export function Bai({ baiId, bai, onAskAbout }) {
   const diaDiem = tach.nhanh.find(([k]) => /^(Địa điểm|Địa chỉ)/i.test(k))?.[1];
   const diemGan = Array.isArray(data?.diem_gan) ? data.diem_gan.slice(0, 3) : [];
 
-  if (trang.loi) {
+  if (loi) {
     return (
       <div className="khung khoi-trang kp2-tai">
         <h1 className="trang-h">Không mở được bài</h1>
-        <p className="loi" role="alert">{trang.loi} <a href="#/kham-pha">Về Khám phá</a></p>
+        <p className="loi" role="alert">{loi} <a href="#/kham-pha">Về Khám phá</a></p>
       </div>
     );
   }
