@@ -104,3 +104,17 @@
   - `DE_BAI_01_DANH_GIA_E2E.md` (chạy nửa đêm, trần `$1,00 USD`, cổng `:8021`)
   - `DE_BAI_02_DINH_HUONG_NANG_CAP.md` (`0 USD`, 4 skill AI FDE + AI SDLC + papers/repos 2025–2026, chạy ngay)
   - `DE_BAI_03_DEVOPS_DEPLOY.md` (`0 USD`, Cloudflare vs VPS vs AWS vs PaaS + embedding local vs API, chạy ngay)
+
+
+---
+
+## 9. Cập nhật `18:59 04/12/2026` — Hoàn tất Đề bài 03 DevOps (`0 USD`) & Chốt Phương án B Deploy AWS (`100 USD` Credit)
+
+- **Hoàn tất Đề bài 03 (`data/danh_gia_carbon_2026-12-04/KET_QUA_03_DEVOPS_DEPLOY.md`, `0 USD`, `0` sửa code):**
+  - Đối sánh toàn diện Cloudflare (Containers / Workers / R2 / Durable Objects SQLite), Qdrant Cloud, VPS Singapore (Hetzner / OVHcloud / DigitalOcean / Vultr), AWS (`deploy/01 → 05` & Lightsail), Fly.io / Railway / Render / Google Cloud Run theo 3 mức lưu lượng thực tế, kèm phân tích định lượng đánh đổi giữa giữ `multilingual-e5-small` cục bộ (`3,5 GB`) với ONNX INT8 và OpenAI Embedding API (`~200 MB`).
+- **Kiểm toán chuyên sâu `deploy/01 → 05` & Quyết định `CHỦ DỰ ÁN XÁC NHẬN` (`data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`):**
+  - Chủ dự án xác nhận **đã có sẵn tài khoản AWS riêng kèm gói `100 USD` tín dụng** (hướng tới lễ bảo vệ `12/01/2027`) và chốt chọn **Phương án B** (hiện chỉ lưu hồ sơ thiết kế đầy đủ, chưa sửa code hay `deploy/` cho tới khi có lệnh thi công):
+    1. **Gói B.1 (`backend/`):** Nâng cấp lưu bền `ConversationStore` + bộ đệm Hồ sơ chủ đề xuống tệp `SQLite WAL` gắn đĩa ngoài container (`/srv/hue/state/hue_state.sqlite3`) sau biến môi trường `HUE_STATE_DB_PATH` (quy đổi TTL `monotonic` sang Unix epoch, chuyển đổi JSON tường minh không dùng `pickle`, giữ cục bộ quyền `0700`, không tải dữ liệu hội thoại lên mây) + tách từ điển đếm file & đuổi LRU cho `DailyRateLimiter`.
+    2. **Gói B.2 (Sao lưu góp ý):** Ghi riêng `feedback_events.jsonl` (`chat_bao_sai` & `chat_feedback`, không chứa dữ liệu cá nhân) và đồng bộ định kỳ lên `s3://hue-rag-artifacts-*/feedback-backups/*`, tải về máy trước Bước 3 xoá S3 của Guide 7.
+    3. **Gói B.3 (`deploy/01 → 05`):** Sửa `Dockerfile` bỏ layer `chown` nhân đôi `497 MB` & nhị phân `uv` (`56,8 MB`); mở rộng tầng `04` CloudWatch đo đủ 5 nguồn chi tiêu OpenAI (`so_tay done`, `ho_so done`, `anh_metrics`, `slide_designer`) + đưa `/health` ra trước `auth.caddy`; nâng trần mặc định `HUE_LUOT_MOI_NGAY=200` / `1000` chống chặn nhầm `429` trên Wi-Fi chung phòng bảo vệ; bổ sung lịch `auto_start` `07:00` đi cặp với `auto_stop` `23:30` và dời IAM Role của lịch về tầng `01`; sửa regex `variables.tf:39` mở khoá dòng máy AWS Free Plan (`c7i-flex.large` `4 GiB` / `m7i-flex.large` `8 GiB`), gia cố vòng chờ Qdrant `green`, và bổ sung hướng dẫn cài `session-manager-plugin` + tên miền `.id.vn` miễn phí.
+- *(Ghi nhận đồng bộ trên đĩa lúc `18:55 04/12/2026`: báo cáo Đề bài 02 `KET_QUA_02_DINH_HUONG_NANG_CAP.md` cũng đã xuất xong; chỉ còn Đề bài 01 E2E chạy nửa đêm.)*

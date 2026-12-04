@@ -1,9 +1,11 @@
-# Bàn giao hiện tại — hue_rag (`17:34 04/12/2026`, KẾT PHIÊN — Gói Vá B `b4d24ead` + Bộ 3 Đề bài Carbon High)
+# Bàn giao hiện tại — hue_rag (`18:59 04/12/2026`, KẾT PHIÊN — XONG ĐỀ BÀI 02 & 03 CARBON HIGH + CHỐT PHƯƠNG ÁN B DEPLOY AWS `$100`)
 
 ## Phiên sau đọc trước (bắt buộc)
 1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
-2. **Mốc code mới nhất:** `origin/main @ b4d24ead` (đã gộp **Gói Vá B** lên trên tag `freeze-2026-12-04 @ 8765110c`).
-3. **Bước kế tiếp ngay:** Hiếu chạy **Đề bài 02 & 03** Carbon High ngay (`0 USD`) và chạy **Đề bài 01** vào nửa đêm (`<= $1,00 USD`) → phiên sau đọc 3 báo cáo tại `data/danh_gia_carbon_2026-12-04/KET_QUA_01..03*.md`, lọc bằng kiểm chứng thật rồi trình Hiếu chốt hướng nâng cấp hệ thống & chọn nền tảng deploy (Cloudflare vs VPS vs AWS vs PaaS).
+2. **Mốc code sản phẩm mới nhất:** `origin/main` (code tại `b4d24ead` — đã gộp **Gói Vá B** lên trên tag `freeze-2026-12-04 @ 8765110c`; chưa sửa thêm code/deploy nào trong phiên DevOps).
+3. **Bước kế tiếp ngay:**
+   - Đã có sẵn kết quả **Đề bài 03** (`data/danh_gia_carbon_2026-12-04/KET_QUA_03_DEVOPS_DEPLOY.md`), đặc tả **Phương án B Deploy AWS `$100` Credit đã chốt** (`data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`) và kết quả **Đề bài 02** (`data/danh_gia_carbon_2026-12-04/KET_QUA_02_DINH_HUONG_NANG_CAP.md`).
+   - Sau khi Hiếu chạy nốt **Đề bài 01 E2E** vào nửa đêm (`<= $1,00 USD` → `KET_QUA_01_DANH_GIA_E2E.md`): phiên sau tổng hợp & đối chứng `0 USD` (`KET_QUA_01 + KET_QUA_02`), trình Hiếu chốt gói nâng cấp Agent/Harness/RAG/Eval, rồi thi công cùng **Phương án B Deploy AWS** khi Hiếu nói `"làm đi"`.
 
 ## 1. Tóm tắt Gói Vá B & Công việc cuối ngày `04/12/2026` (`16:20 → 17:18`)
 - **Gói Vá B (`p32-goi-va-b` → `origin/main @ b4d24ead`, 14 file):**
@@ -17,3 +19,12 @@
   - `DE_BAI_02_DINH_HUONG_NANG_CAP.md` (`0 USD`, mở tối đa không bó hướng, gắn tên đề tài B2C RAG + đánh giá khách quan B2C vs yếu tố cận SaaS nhẹ, 4 skill AI FDE + AI SDLC + papers/repos 2025–2026, chạy ngay với `/swarm` 3 worker chỉ đọc)
   - `DE_BAI_03_DEVOPS_DEPLOY.md` (`0 USD`, mở tối đa không bó nền tảng, Cloudflare vs VPS vs AWS vs PaaS & nền tảng khác + embedding local vs API, chạy 1 phiên đơn)
 - **Đề tài đăng ký (`17:20 04/12`):** *Xây dựng ứng dụng hỗ trợ trải nghiệm văn hóa và du lịch Huế dựa trên Retrieval-Augmented Generation* (ứng dụng B2C RAG công khai; không biến thành B2B SaaS thu phí/đa thuê bao).
+
+
+## 2. Hoàn tất Đề bài 03 DevOps (`0 USD`) & Chủ dự án chốt Phương án B Deploy AWS `100 USD` Credit (`17:21 → 18:59`)
+- **Đề bài 03 (`KET_QUA_03_DEVOPS_DEPLOY.md`, `0 USD`, `0` sửa code):** Hoàn tất so sánh chi tiết 5 nhóm nền tảng (Cloudflare Containers/Workers/R2/DO, Qdrant Cloud, VPS Singapore Hetzner/OVH/DO/Vultr, AWS `deploy/01 → 05` & Lightsail, Fly.io/Railway/Render/Google Cloud Run) theo 3 mức tải và phân tích nút thắt `e5-small` cục bộ (`3,5 GB`) vs ONNX vs OpenAI Embedding API.
+- **Kiểm toán chuyên sâu `deploy/01 → 05` trên tài khoản AWS `$100` credit đã có sẵn & Quyết định `CHỦ DỰ ÁN XÁC NHẬN`:**
+  - Chủ dự án xác nhận đã có tài khoản AWS riêng kèm **`100 USD` credit** và chốt chọn **Phương án B** (chỉ ghi hồ sơ đầy đủ tại `data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`, chưa sửa code hay `deploy/`):
+    1. **Gói B.1 (`backend/`):** Lưu bền `ConversationStore` + cache Hồ sơ xuống `SQLite WAL` (`/srv/hue/state/hue_state.sqlite3`) chỉ khi đặt `HUE_STATE_DB_PATH` (quy đổi TTL `monotonic` sang Unix epoch, JSON thuần cho `tuple`, cục bộ `0700`, không tải lên mây) + tách `_file_counts` & đuổi LRU cho `DailyRateLimiter`.
+    2. **Gói B.2 (Sao lưu góp ý):** Ghi riêng `feedback_events.jsonl` (`chat_bao_sai` + `chat_feedback`, `0` PII) và đồng bộ lên `s3://hue-rag-artifacts-*/feedback-backups/*`, tải về máy trước khi chạy phá sạch ở Guide 7.
+    3. **Gói B.3 (`deploy/01 → 05`):** Bỏ layer `chown` trùng `497 MB` + nhị phân `uv` (`56,8 MB`) trong `Dockerfile`; mở rộng tầng `04` CloudWatch đo đủ 5 nguồn OpenAI (`so_tay`, `ho_so`, `anh_metrics`, `slide_designer`) + đưa `/health` ra trước `auth.caddy`; nâng trần IP mặc định `200/1000` chống `429` Wi-Fi phòng bảo vệ; thêm cặp lịch `auto_stop` `23:30` / `auto_start` `07:00` + dời IAM Role lịch về tầng `01`; sửa regex `variables.tf:39` mở khoá dòng máy AWS Free Plan `c7i-flex.large` (`4 GiB`) / `m7i-flex.large` (`8 GiB`), chờ Qdrant `green`, và hướng dẫn cài `session-manager-plugin` + tên miền `.id.vn` miễn phí.
