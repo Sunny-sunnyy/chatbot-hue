@@ -527,11 +527,16 @@ def test_check_sentence_citations_bo_qua_nhan_luu_tru():
         res = check_sentence_citations(body)
         assert res["passed"] is True and res["missing_count"] == 0, f"Trượt với: {body!r}"
 
-    # Đối chứng: câu thật thiếu [n] đứng cùng dòng với nhãn vẫn bị bắt
-    bad = f"Khách sạn Hương Giang ở trung tâm Huế. {ltl.NHAN}"
-    res_bad = check_sentence_citations(bad)
-    assert res_bad["passed"] is False and res_bad["missing_count"] == 1
-    assert res_bad["missing_sentences"][0]["text"] == "Khách sạn Hương Giang ở trung tâm Huế."
+    # Đối chứng: câu thật thiếu [n] đứng cùng dòng với nhãn (cả cuối dòng lẫn đầu dòng) vẫn bị bắt
+    for bad in (
+        f"Khách sạn Hương Giang ở trung tâm Huế. {ltl.NHAN}",
+        "Gợi ý theo vị trí và hạng sao. Khách sạn Hương Giang ở 51 Lê Lợi.",
+        "**Gợi ý theo vị trí và hạng sao.** Khách sạn Hương Giang ở 51 Lê Lợi.",
+        "Hãy xem giá và phòng còn trống trên trang đặt phòng. Khách sạn Hương Giang ở 51 Lê Lợi.",
+        f"{ltl.NHAN} Khách sạn Hương Giang ở 51 Lê Lợi và giá rẻ.",
+    ):
+        res_bad = check_sentence_citations(bad)
+        assert res_bad["passed"] is False and res_bad["missing_count"] == 1, f"Bị lọt với: {bad!r}"
 
 
 def test_viet_lai_het_luot_cuu_luu_tru_du_phong_giu_the_ota():
@@ -608,3 +613,5 @@ def test_viet_lai_het_luot_cuu_luu_tru_du_phong_giu_the_ota():
         kiem_tra_luu_tru(tr, tr.answer)
         assert tr.citation_error is None
         assert check_sentence_citations(tr.answer)["passed"] is True
+        from llm.assistant_parts.rewrite import _eligible_sentence_rewrite
+        assert _eligible_sentence_rewrite("Gợi ý khách sạn", tr, AssistantFlags(tim_them=True, kiem_trich_dan_cau=True)) is False

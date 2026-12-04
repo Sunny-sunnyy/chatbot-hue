@@ -26,16 +26,20 @@ _SYSTEM_LINE_PREFIXES = (
     "Mình không theo dõi được tin bão / lũ hiện tại — dưới đây là thông tin chung từ tài liệu.",
     "Dưới đây là dự báo thời tiết Huế cho thời gian bạn hỏi",
     "Dưới đây là dự báo thời tiết Huế",
-    # Khớp `itinerary_lodging.NHAN` (không import `itinerary_lodging` để giữ sạch biên `test_boundaries.py`).
-    "Gợi ý theo vị trí và hạng sao.",
-    "Hãy xem giá và phòng còn trống trên trang đặt phòng.",
 )
-_LODGING_LABEL_TAIL_RE = re.compile(
-    r"\s+[*_]*(?:"
+# Khớp `itinerary_lodging.NHAN` (không import `itinerary_lodging` để giữ sạch biên `test_boundaries.py`).
+_LODGING_LABEL_SENTENCE = (
+    r"(?:"
     r"Gợi ý theo vị trí và hạng sao\.\s*Hãy xem giá và phòng còn trống trên trang đặt phòng\."
     r"|Gợi ý theo vị trí và hạng sao\."
     r"|Hãy xem giá và phòng còn trống trên trang đặt phòng\."
-    r")[*_]*\s*$"
+    r")"
+)
+_LODGING_LABEL_HEAD_RE = re.compile(
+    rf"^\s*[-*•_]*\s*[*_]*{_LODGING_LABEL_SENTENCE}[*_]*(?=\s|$)\s*"
+)
+_LODGING_LABEL_TAIL_RE = re.compile(
+    rf"(?:^|\s+)[*_]*{_LODGING_LABEL_SENTENCE}[*_]*\s*$"
 )
 _ABBREV_PATTERNS = (
     r"\bvd\.", r"\bv\.v\.", r"\bTP\.", r"\bT\.P\.", r"\bTX\.", r"\bTT\.",
@@ -102,10 +106,10 @@ def select_cited_sources(
     return tuple(by_id[source_id] for source_id in sorted(set(markers)))
 
 
-def _strip_lodging_label_tail(line: str) -> str:
+def _strip_lodging_labels(line: str) -> str:
     s = line
     while True:
-        trimmed = _LODGING_LABEL_TAIL_RE.sub("", s)
+        trimmed = _LODGING_LABEL_TAIL_RE.sub("", _LODGING_LABEL_HEAD_RE.sub("", s))
         if trimmed == s:
             return s
         s = trimmed
@@ -116,10 +120,9 @@ def _strip_system_blocks(text: str) -> str:
     t = _WEATHER_BLOCK_RE.sub("", t)
     lines: list[str] = []
     for line in t.splitlines():
-        cleaned = line.strip().lstrip("*-•_ ").rstrip("*_ ")
-        if any(cleaned.startswith(prefix) for prefix in _SYSTEM_LINE_PREFIXES):
+        if any(line.strip().startswith(prefix) for prefix in _SYSTEM_LINE_PREFIXES):
             continue
-        stripped = _strip_lodging_label_tail(line)
+        stripped = _strip_lodging_labels(line)
         if stripped.strip():
             lines.append(stripped)
     return "\n".join(lines).strip()

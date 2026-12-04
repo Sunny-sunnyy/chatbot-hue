@@ -330,7 +330,9 @@ def _eligible_sentence_rewrite(query: str, trace: AnswerTrace, flags: AssistantF
         or trace.lich is not None or trace.lich_v2 is not None
         or not ans or ans in REFUSAL_ANSWERS or not trace.cited
         or not trace.so_nguon or not any(p.strip() for p in trace.context_parts)
-        or la_luot_nguy_hiem_bao_lu(query, trace) or bool(trace.vet.get("p1_xoa_luu_tru"))
+        or la_luot_nguy_hiem_bao_lu(query, trace)
+        or bool(trace.vet.get("p1_xoa_luu_tru"))
+        or bool(trace.vet.get("luu_tru_du_phong"))
     )
 
 
