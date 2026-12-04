@@ -1,4 +1,4 @@
-import { lazy, Suspense, ViewTransition, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BedDouble,
   CalendarRange,
@@ -26,8 +26,10 @@ import { datNguonBanDo } from "./nguonBanDo.js";
 import { batHoanTac, batSlideDesigner, batSlideDesignerAi, batSoTay, batXuatLich, batXuatNangCao } from "./LichV2.jsx";
 import { SoTay, useSoTay } from "./SoTay.jsx";
 import { DaiChuDe, HoSoChuDe, LuoiChuDe, useHoSo } from "./HoSo.jsx";
+import { layBanDo, layChoO } from "./duLieuCache.js";
 
-const TrangBanDo = lazy(() => import("./TrangBanDo.jsx"));
+const taiTrangBanDo = () => import("./TrangBanDo.jsx");
+const TrangBanDo = lazy(taiTrangBanDo);
 const TheoDoi = lazy(() => import("./TheoDoi.jsx"));
 
 const TINH_NANG_TAT = { lich_trinh_bieu_mau: false, thoi_tiet: false, anh: false, tra_web: false, ban_do_lich: false };
@@ -84,6 +86,23 @@ export default function App() {
   useEffect(() => {
     if (tinhNang.thoi_tiet) getJson("/api/thoi_tiet").then(setThoiTiet).catch(() => setThoiTiet(null));
   }, [tinhNang.thoi_tiet]);
+
+  useEffect(() => {
+    if (!daCoTinhNang) return undefined;
+    const warm = () => {
+      layChoO().catch(() => {});
+      if (tinhNang.ban_do_lich) {
+        taiTrangBanDo().catch(() => {});
+        layBanDo().catch(() => {});
+      }
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 1500 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 800);
+    return () => window.clearTimeout(timer);
+  }, [daCoTinhNang, tinhNang.ban_do_lich]);
 
   useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
   useEffect(() => { batHoanTac(chat.hoanTac); });
@@ -216,6 +235,15 @@ export default function App() {
     { href: "#/gioi-thieu", ten: "Giới thiệu", ngan: "Giới thiệu", on: route.page === "gioi-thieu", Icon: Info },
   ];
 
+  const preTaiTrang = useCallback(href => {
+    if (href === "#/ban-do" && tinhNang.ban_do_lich) {
+      taiTrangBanDo().catch(() => {});
+      layBanDo().catch(() => {});
+    } else if (href === "#/cho-o") {
+      layChoO().catch(() => {});
+    }
+  }, [tinhNang.ban_do_lich]);
+
   // Thanh đáy điện thoại giữ Trang chủ, Khám phá, Bản đồ, Trợ lý (giữa), Kế hoạch, Chỗ ở; Giới thiệu nằm ngay thanh trên cạnh nút Sáng/Tối.
   const navDuoiTruoc = nav.filter(x => ["#/", "#/kham-pha", "#/ban-do"].includes(x.href));
   const navDuoiSau = nav.filter(x => ["#/len-ke-hoach", "#/cho-o"].includes(x.href));
@@ -239,7 +267,14 @@ export default function App() {
             {nav.map(item => {
               const NavIcon = item.Icon;
               return (
-                <a key={item.href} href={item.href} className="nav-btn" aria-current={item.on ? "page" : undefined}>
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="nav-btn"
+                  aria-current={item.on ? "page" : undefined}
+                  onMouseEnter={() => preTaiTrang(item.href)}
+                  onFocus={() => preTaiTrang(item.href)}
+                >
                   <NavIcon size={15} aria-hidden="true" />
                   <span>{item.ten}</span>
                 </a>
@@ -271,8 +306,7 @@ export default function App() {
         </nav>
       </header>
 
-      <ViewTransition>
-        <main className="noi-dung">
+      <main className="noi-dung">
           {route.page === "trang-chu" && (
             <TrangChu
               bai={bai}
@@ -321,14 +355,14 @@ export default function App() {
               : <div className="khung"><p>Trang sổ tay chưa bật. <a href="#/len-ke-hoach">Về trang Lên kế hoạch</a></p></div>
           )}
           {route.page === "theo-doi" && (
-            <Suspense fallback={<div className="khung co-cho" aria-busy="true" />}>
+            <Suspense fallback={<div className="khung co-than co-cho" aria-busy="true" role="status"><p className="co-cho-nhan">Đang tải trang theo dõi…</p></div>}>
               <TheoDoi />
             </Suspense>
           )}
           {route.page === "ban-do" && daCoTinhNang && (
             tinhNang.ban_do_lich
               ? (
-                <Suspense fallback={<div className="khung co-cho" aria-busy="true" />}>
+                <Suspense fallback={<div className="khung co-than co-cho" aria-busy="true" role="status"><h1 className="co-h">Bản đồ du lịch Huế</h1><p className="co-cho-nhan">Đang mở bản đồ…</p></div>}>
                   <TrangBanDo diemId={route.diemId} onAskAbout={askAbout} />
                 </Suspense>
               )
@@ -337,7 +371,6 @@ export default function App() {
           {route.page === "gioi-thieu" && <GioiThieu tinhNang={tinhNang} daCo={daCoTinhNang} muc={route.muc} onAskAbout={askAbout} />}
           {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} hoiAnh={!!route.hoiAnh} />}
         </main>
-      </ViewTransition>
 
       {!onTroLy && (
         <footer className="ft">
@@ -398,7 +431,14 @@ export default function App() {
         {navDuoiTruoc.map(item => {
           const NavIcon = item.Icon;
           return (
-            <a key={item.href} href={item.href} className="td-a" aria-current={item.on ? "page" : undefined}>
+            <a
+              key={item.href}
+              href={item.href}
+              className="td-a"
+              aria-current={item.on ? "page" : undefined}
+              onMouseEnter={() => preTaiTrang(item.href)}
+              onFocus={() => preTaiTrang(item.href)}
+            >
               <NavIcon size={18} aria-hidden="true" />
               <span>{item.ngan}</span>
             </a>
@@ -411,7 +451,14 @@ export default function App() {
         {navDuoiSau.map(item => {
           const NavIcon = item.Icon;
           return (
-            <a key={item.href} href={item.href} className="td-a" aria-current={item.on ? "page" : undefined}>
+            <a
+              key={item.href}
+              href={item.href}
+              className="td-a"
+              aria-current={item.on ? "page" : undefined}
+              onMouseEnter={() => preTaiTrang(item.href)}
+              onFocus={() => preTaiTrang(item.href)}
+            >
               <NavIcon size={18} aria-hidden="true" />
               <span>{item.ngan}</span>
             </a>

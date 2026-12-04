@@ -1074,11 +1074,7 @@ dialog.lightbox-dialog::backdrop {
   .lich button, .lich a, .lich-v2 button, .lich-v2 a, .sua-the button, .lap-lich-nhap button, .clarify button, .suggest button { scroll-margin-bottom: 140px; }
 }
 
-/* ── Hiệu ứng React 19.3 ViewTransition + CSS Scroll-Driven ── */
-.hieu-ung::view-transition-old(root) { animation: vt-ra 220ms var(--ease-mau3) both; }
-.hieu-ung::view-transition-new(root) { animation: vt-vao 320ms var(--ease-mau3) both; }
-@keyframes vt-ra { to { opacity: 0; transform: translateY(-6px); } }
-@keyframes vt-vao { from { opacity: 0; transform: translateY(10px); } }
+/* ── Hiệu ứng CSS Scroll-Driven & Xuất hiện khi cuộn ── */
 
 @supports (animation-timeline: scroll()) {
   .hieu-ung .nav-pill {

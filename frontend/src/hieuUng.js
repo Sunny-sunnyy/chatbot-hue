@@ -138,6 +138,10 @@ export function batHieuUng() {
     }))).observe(document.body, { childList: true, subtree: true });
   }
 
+  window.addEventListener("hashchange", () => {
+    window.requestAnimationFrame(() => quet(document));
+  });
+
   document.addEventListener("focusin", e => {
     const goc = e.target?.closest?.(BO_CHON_HIEN);
     if (!goc) return;

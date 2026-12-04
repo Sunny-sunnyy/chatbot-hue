@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 // Điều hướng bằng hash: 0 gói router ngoài, server chỉ phục vụ `/` ⇒ tải lại / chia sẻ link vẫn đúng trang.
 //   #/                       trang chủ
@@ -46,18 +46,16 @@ export function banDoHref(id) {
   return `#/ban-do/${String(id).split("/").map(encodeURIComponent).join("/")}`;
 }
 
-/** Hook điều hướng hash kết hợp React 19.3 startTransition để kích hoạt <ViewTransition>. */
+/** Hook điều hướng hash đồng bộ tức thì và cuộn đầu trang ngay khi DOM trang mới vừa commit. */
 export function useRoute() {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
   useEffect(() => {
-    const onChange = () => {
-      startTransition(() => {
-        setRoute(parseHash(window.location.hash));
-      });
-      window.scrollTo(0, 0);
-    };
+    const onChange = () => setRoute(parseHash(window.location.hash));
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [route]);
   return route;
 }

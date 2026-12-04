@@ -3,6 +3,7 @@ import { MapPin, Search, X } from "lucide-react";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan } from "./TheKhachSan.jsx";
 import { boDau } from "./timBai.js";
+import { docChoOCache, layChoO } from "./duLieuCache.js";
 import "./co.css";
 
 // Trang "Chỗ ở": mọi cơ sở lưu trú (khách sạn, homestay) theo khu & hạng sao / loại hình (`/api/cho_o`).
@@ -10,7 +11,7 @@ import "./co.css";
 const coDau = s => String(s || "").normalize("NFC").toLowerCase();
 
 export function ChoO({ khu }) {
-  const [du, setDu] = useState(null);
+  const [du, setDu] = useState(() => docChoOCache());
   const [loi, setLoi] = useState(false);
   const [chon, setChon] = useState(khu || null);
   const [muc, setMuc] = useState(null);
@@ -18,8 +19,13 @@ export function ChoO({ khu }) {
   const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
-    fetch("/api/cho_o").then(r => (r.ok ? r.json() : Promise.reject(r.status))).then(setDu).catch(() => setLoi(true));
-  }, []);
+    if (du) return undefined;
+    let huy = false;
+    layChoO()
+      .then(d => { if (!huy) setDu(d); })
+      .catch(() => { if (!huy) setLoi(true); });
+    return () => { huy = true; };
+  }, [du]);
   useEffect(() => setChon(khu || null), [khu]);
 
   const khopKhu = n => !!chon && (n.khu === chon || n.khu.startsWith(chon + ":"));
@@ -52,7 +58,17 @@ export function ChoO({ khu }) {
   }, [du, coKhop, chon, muc, qTrim, qBo, qDau]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loi) return <div className="khung co-than"><p className="loi">Chưa tải được danh sách chỗ ở. Thử tải lại trang.</p></div>;
-  if (!du) return <div className="khung co-than co-cho" aria-busy="true" />;
+  if (!du) {
+    return (
+      <div className="khung co-than co-cho" aria-busy="true" role="status">
+        <header className="co-dau-ngan">
+          <p className="vet"><a href="#/">Trang chủ</a> / Chỗ ở</p>
+          <h1 className="co-h">Chỗ ở tại Huế</h1>
+          <p className="co-cho-nhan">Đang tải danh sách khách sạn, khu nghỉ dưỡng và homestay…</p>
+        </header>
+      </div>
+    );
+  }
 
   return (
     <div className="khung co-than">

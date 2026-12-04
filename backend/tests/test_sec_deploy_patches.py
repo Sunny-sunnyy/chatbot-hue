@@ -502,3 +502,32 @@ def test_m_p2_11_max_tracked_ips_retry_after_and_security_headers(monkeypatch):
     assert int(r_429.headers["retry-after"]) >= 1
     assert r_429.headers.get("x-content-type-options") == "nosniff"
     assert r_429.headers.get("permissions-policy") == "camera=(), microphone=(), geolocation=()"
+
+
+def test_frontend_static_cache_control_and_csp(tmp_path, monkeypatch):
+    import api.app as app_mod
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "anh").mkdir(parents=True)
+    (dist / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+    (dist / "assets" / "app-abc123.js").write_text("console.log(1);", encoding="utf-8")
+    (dist / "anh" / "hue.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+    monkeypatch.setattr(app_mod, "FRONTEND_DIR", dist)
+
+    app = create_app()
+    c = TestClient(app)
+
+    r_idx = c.get("/")
+    assert r_idx.status_code == 200
+    assert r_idx.headers.get("cache-control") == "no-cache"
+    assert "default-src 'self'" in r_idx.headers.get("content-security-policy", "")
+
+    r_js = c.get("/static/assets/app-abc123.js")
+    assert r_js.status_code == 200
+    assert r_js.headers.get("cache-control") == "public, max-age=31536000, immutable"
+
+    r_img = c.get("/static/anh/hue.jpg")
+    assert r_img.status_code == 200
+    assert r_img.headers.get("cache-control") == "public, max-age=86400"
+

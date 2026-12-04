@@ -125,4 +125,3 @@
 .hieu-ung .kp2-the-anh:not(.da-hien) img { opacity: 0; }
 .hieu-ung .kp2-ben-anh img { animation: kp2-lo .9s var(--ease-mau3, ease) .25s both; }
 @keyframes kp2-lo { from { clip-path: inset(0 0 100% 0 round 0 0 18px 18px); } to { clip-path: inset(0 0 0 0); } }
-.hieu-ung::view-transition-group(*) { animation-duration: .45s; animation-timing-function: var(--ease-mau3, ease); }

@@ -137,6 +137,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
               className={heroIdx === 0 ? "show" : ""}
               src={ANH_DAU_TRANG.ngoMon.src}
               alt="Ngọ Môn Đại Nội Huế"
+              decoding="async"
+              fetchPriority="high"
             />
           </picture>
           <picture>
@@ -145,6 +147,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
               className={heroIdx === 1 ? "show" : ""}
               src={ANH_DAU_TRANG.song.src}
               alt="Sông Hương Huế lúc hoàng hôn"
+              decoding="async"
             />
           </picture>
         </div>

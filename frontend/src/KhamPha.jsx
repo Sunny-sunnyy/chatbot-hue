@@ -3,7 +3,8 @@ import { Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search
 import { renderArticleHtml } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
 import { ANH_DAU_TRANG } from "./anh.js";
-import { anhCuaBai, khoaBai } from "./anhBai.js";
+import { anhCuaBai } from "./anhBai.js";
+import { docBaiCache, layBai } from "./duLieuCache.js";
 import { timBai } from "./timBai.js";
 import { Anh, LINH_VUC, LOAI_CON, TRANG, loaiCua } from "./chung.jsx";
 import { Lightbox } from "./Lightbox.jsx";
@@ -22,8 +23,6 @@ function IconLv({ lv, lon = false }) {
   const Icon = ICON_LV[lv] || Compass;
   return <Icon className={lon ? "kp-ic-lon" : "kp-ic"} size={lon ? 56 : 16} aria-hidden="true" />;
 }
-
-const tenChuyenCanh = id => `kp-anh-${khoaBai(id)}`;
 
 function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const [lv, setLv] = useState(linhVuc ?? null);
@@ -168,7 +167,6 @@ function TheBai({ b, n }) {
             alt=""
             loading="lazy"
             decoding="async"
-            style={{ viewTransitionName: tenChuyenCanh(b.id) }}
             onError={() => setAnhLoi(true)}
           />
         ) : (
@@ -198,7 +196,10 @@ function tachThongTin(md) {
 }
 
 export function Bai({ baiId, bai, onAskAbout }) {
-  const [trang, setTrang] = useState({ id: null, data: null, loi: "" });
+  const [trang, setTrang] = useState(() => {
+    const cached = docBaiCache(baiId);
+    return cached ? { id: baiId, data: cached, loi: "" } : { id: null, data: null, loi: "" };
+  });
   const [zoom, setZoom] = useState(null);
   const [anhLoi, setAnhLoi] = useState(false);
   const coTrongDs = bai === null ? null : bai.some(b => b.id === baiId);
@@ -206,20 +207,24 @@ export function Bai({ baiId, bai, onAskAbout }) {
   useEffect(() => {
     setAnhLoi(false);
     let huy = false;
+    const cached = docBaiCache(baiId);
+    if (cached) {
+      setTrang({ id: baiId, data: cached, loi: "" });
+      return undefined;
+    }
     setTrang({ id: baiId, data: null, loi: "" });
     if (coTrongDs === null) return undefined;
     if (!coTrongDs) {
       setTrang({ id: baiId, data: null, loi: "Không tìm thấy bài này." });
       return undefined;
     }
-    fetch(`/api/kham_pha/bai?id=${encodeURIComponent(baiId)}`)
-      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+    layBai(baiId)
       .then(data => !huy && setTrang({ id: baiId, data, loi: "" }))
       .catch(status => !huy && setTrang({ id: baiId, data: null, loi: status === 404 ? "Không tìm thấy bài này." : "Chưa tải được bài — thử lại sau." }));
     return () => { huy = true; };
   }, [baiId, coTrongDs]);
 
-  const data = trang.id === baiId ? trang.data : null;
+  const data = trang.id === baiId ? trang.data : docBaiCache(baiId);
   const tach = useMemo(() => (data ? tachThongTin(data.markdown) : { nhanh: [], md: "" }), [data]);
   const html = useMemo(() => (data ? renderArticleHtml(tach.md) : ""), [data, tach]);
   const lv = data && LINH_VUC.find(x => x.id === data.linh_vuc);
@@ -249,8 +254,7 @@ export function Bai({ baiId, bai, onAskAbout }) {
         <div className="khung kp2-hai-cot">
           <div className="kp2-bai-than kp2-cho-bai" role="status">Đang tải bài…</div>
           <div className="kp2-ben">{anhCuaBai(baiId) && (
-            <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async"
-                                                 style={{ viewTransitionName: tenChuyenCanh(baiId) }} /></figure>)}</div>
+            <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" /></figure>)}</div>
         </div>
       </div>
     );
@@ -285,7 +289,6 @@ export function Bai({ baiId, bai, onAskAbout }) {
                   src={heroSrc}
                   alt={data.tieu_de}
                   decoding="async"
-                  style={{ viewTransitionName: tenChuyenCanh(data.id) }}
                   onError={() => setAnhLoi(true)}
                 />
                 <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>

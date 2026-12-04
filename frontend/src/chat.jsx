@@ -9,6 +9,7 @@ import { ChoSong } from "./song/Song.jsx";
 import { linhVuc, trangTriTraLoi } from "./song/nhin.js";
 import { anhTraLoi } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
+import { layChoO } from "./duLieuCache.js";
 import { baiHref } from "./route.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
@@ -1098,14 +1099,12 @@ function ClarifyCard({ clarify, onAsk, initial = {} }) {
   );
 }
 
-let coSoHua = null;
 function useCoSo(can) {
   const [ds, setDs] = useState(null);
   useEffect(() => {
-    if (!can) return;
-    coSoHua ??= fetch("/api/cho_o").then(r => (r.ok ? r.json() : null)).then(phangCoSo).catch(() => []);
+    if (!can) return undefined;
     let con = true;
-    coSoHua.then(x => con && setDs(x));
+    layChoO().then(phangCoSo).catch(() => []).then(x => { if (con) setDs(x); });
     return () => { con = false; };
   }, [can]);
   return ds;

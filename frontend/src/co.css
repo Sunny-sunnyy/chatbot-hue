@@ -1,6 +1,7 @@
 /* Trang Chỗ ở & Bản đồ (Mẫu 3 Sáng/Tối tokens) */
 .co-than { padding-top: 28px; padding-bottom: 56px; }
 .co-cho { min-height: 60vh; }
+.co-cho-nhan { margin: 6px 0 0; font-size: var(--text-phu); color: var(--muted); }
 .co-dau-ngan { margin-bottom: 18px; }
 .bd-dau-hang { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
 .co-h { margin: 6px 0 6px; font-family: var(--font-serif); font-weight: 600; font-size: clamp(30px, 4vw, 44px); line-height: 1.08; color: var(--ink); }

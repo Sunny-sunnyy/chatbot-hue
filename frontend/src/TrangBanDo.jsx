@@ -10,6 +10,7 @@ import { boDau } from "./timBai.js";
 import { baiHref, banDoHref } from "./route.js";
 import { anhCuaBai } from "./anhBai.js";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
+import { docBanDoCache, layBanDo } from "./duLieuCache.js";
 import "./co.css";
 
 const LOAI = BIEU_MAU.find(t => t.ten === "so_thich").chon;  // [mã, nhãn]
@@ -159,7 +160,7 @@ function oGhim(d, onAsk) {
 }
 
 export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
-  const [duLieu, setDuLieu] = useState(null);
+  const [duLieu, setDuLieu] = useState(() => docBanDoCache());
   const [loi, setLoi] = useState(false);
   const [lopBat, setLopBat] = useState({ diem: true, quan: true, cho_o: false });
   const [loai, setLoai] = useState(null);
@@ -186,20 +187,13 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   const nguon = nguonBanDo();
 
   useEffect(() => {
-    fetch("/api/ban_do")
-      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(d => {
-        const mkUid = (lop, x) => {
-          const raw = String(x.id ?? x.ten);
-          return raw.startsWith(`${lop}:`) ? raw : `${lop}:${raw}`;
-        };
-        const diem = (d.diem || []).filter(x => toaDoHopLe(x.toa_do)).map(x => ({ ...x, lop: "diem", uid: mkUid("diem", x) }));
-        const quan = (d.quan || []).filter(x => toaDoHopLe(x.toa_do)).map(x => ({ ...x, lop: "quan", uid: mkUid("quan", x) }));
-        const choO = (d.cho_o || []).filter(x => toaDoHopLe(x.toa_do)).map(x => ({ ...x, lop: "cho_o", uid: mkUid("cho_o", x) }));
-        setDuLieu({ diem, quan, choO, tatCa: [...diem, ...quan, ...choO] });
-      })
-      .catch(() => setLoi(true));
-  }, []);
+    if (duLieu) return undefined;
+    let huy = false;
+    layBanDo()
+      .then(d => { if (!huy) setDuLieu(d); })
+      .catch(() => { if (!huy) setLoi(true); });
+    return () => { huy = true; };
+  }, [duLieu]);
 
   const hien = useMemo(() => {
     if (!duLieu) return [];
@@ -396,7 +390,17 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   }
 
   if (loi) return <div className="khung co-than"><p className="loi">Chưa tải được bản đồ. Thử tải lại trang.</p></div>;
-  if (!duLieu) return <div className="khung co-than co-cho" aria-busy="true" />;
+  if (!duLieu) {
+    return (
+      <div className="khung co-than bd-trang co-cho" aria-busy="true" role="status">
+        <header className="co-dau-ngan">
+          <p className="vet"><a href="#/">Trang chủ</a> / Bản đồ</p>
+          <h1 className="co-h">Bản đồ du lịch Huế</h1>
+          <p className="co-cho-nhan">Đang tải điểm tham quan, quán ăn, cà phê và chỗ ở tại Huế…</p>
+        </header>
+      </div>
+    );
+  }
 
   return (
     <div className="khung co-than bd-trang">

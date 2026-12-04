@@ -88,12 +88,18 @@ class SecurityHeadersMiddleware:
 
 
 class FrontendStaticFiles(StaticFiles):
-    """Serve static frontend assets while attaching CSP on HTML responses."""
+    """Serve static frontend assets while attaching CSP on HTML and Cache-Control on assets."""
 
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
         if response.media_type == "text/html":
             response.headers["Content-Security-Policy"] = frontend_csp(scope["app"].state)
+        elif response.status_code == 200:
+            norm = path.lstrip("/")
+            if norm.startswith("assets/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+            elif norm.startswith("anh/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
         return response
 
 
@@ -272,7 +278,10 @@ def _register_frontend_and_limits(app: FastAPI) -> None:
     async def frontend_index(request: Request):
         return FileResponse(
             FRONTEND_DIR / "index.html",
-            headers={"Content-Security-Policy": frontend_csp(request.app.state)},
+            headers={
+                "Content-Security-Policy": frontend_csp(request.app.state),
+                "Cache-Control": "no-cache",
+            },
         )
 
 
