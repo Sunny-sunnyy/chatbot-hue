@@ -43,3 +43,47 @@
   - E2E `gpt-6-luna` thật (2 đợt): `M-P0-02` 2/2 PASS, `M-P1-07` 3/3 liên tiếp PASS, `M-P1-08`, `M-P1-10`, `M-P1-11`, `M-P1-14`, `M-P1-16`, `M-P1-03` `.pptx`, `M-P1-18b`/`19`/`20`, `M-P2-02` chip ngân sách `0 USD` (`159,8 ms`) đều PASS.
   - Tổng chi phí OpenAI thực tế 2 đợt đo: **`$0,0216 USD`** (`$0,0144` đợt 1 + `$0,0072` đợt 2, dưới xa mức `$1,00 USD`); `:8019` đã tắt sạch.
 - **Bước kế tiếp:** giao worker `d` thực hiện **Gói Vá A3** (`bai_hoc/giao_trinh/` + `RUNBOOK_BAN_GIAO.md`).
+
+---
+
+## 5. Cập nhật `16:10 04/12/2026` — Hoàn tất Chuyển trang + UI Khám phá + Gói Vá A3 (`8765110c`)
+
+- **Sửa trắng màn hình chuyển trang (`612d592`, 14 file):** Bỏ `<ViewTransition>` quanh `<main>`, chuyển `route.js` sang cập nhật đồng bộ kèm `useLayoutEffect` cuộn đầu trang, bổ sung bộ nhớ đệm `duLieuCache.js` (`layBanDo`, `layChoO`, `layBai` LRU 40 + nạp ngầm khi rảnh / rê chuột điều hướng), skeleton cho Bản đồ & Chỗ ở, và header `Cache-Control` (`/` `no-cache`, `/static/assets/*` 1 năm `immutable`, `/static/anh/*` 1 ngày) trong `backend/api/app.py`. Kiểm: `npm run build` OK, `ruff` `0`, `pytest` 15 pass, Playwright `vtLogs=[]` & `<30ms` hiện nội dung, `reviewer-nav` **`APPROVED`**.
+- **Căn giữa *"Xem thêm"* & UI Khám phá (`62551f66`, 4 file):** Căn giữa `.ds-them`, khôi phục kiểu `.ct-bao` báo sai, bỏ trễ `1.15s` `kp2-lo` trên ảnh bài, và rào lỗi trang bài viết theo `baiId`; `reviewer-ui` **`APPROVED`**, Playwright xác nhận `centeredDiff: 0`, `0` tràn ngang, `0` lỗi tải ảnh.
+- **Gói Vá A3 (`8765110c`, 22 file rời):**
+  - `d-core` (10 file giáo trình cốt lõi) + `d-support` (11 file chi tiết/phụ lục + `guides/RUNBOOK_BAN_GIAO.md`), gộp vào `p31-goi-va-a3`.
+  - `reviewer-a3` ngữ cảnh trắng rà độc lập: vòng 1 trả `REQUEST CHANGES` bắt đúng 6 route giả & thiếu 4 route thật ở Bài `35`, sửa sai tên file `BanDo.jsx` & 2/3 lớp Esri ở `RUNBOOK_BAN_GIAO.md`, sửa đường dẫn `<details>` ở Bài `37`/`PL_B`, và dọn toàn bộ biến/route nội bộ khỏi thân bài trước `<details>` theo `WORKFLOW.md` §10. Sau commit sửa `21997d80` (15 file, pre-commit `0 trùng`), `reviewer-a3` trả **`APPROVED`** (vòng 2).
+  - Gộp `--squash` và đẩy lên `origin/main @ 8765110c`.
+
+## 6. Chặng 2 & Chặng 3 — Đóng băng `freeze-2026-12-04`, Bộ B niêm phong & Docker `02_*`
+
+- **Đóng băng Git:** gắn và đẩy tag **`freeze-2026-12-04`** tại `8765110c`.
+- **Chạy Bộ B niêm phong + sửa lịch tầng 1 (server tạm `:8019`, `0` ảnh hưởng `:8010` & `:6335`):**
+  - Bộ B (`data/bo_kin_moi_2026-11-29/sealed/bo_b_final_sealed.jsonl`, chạy **1 lượt duy nhất**, mù hoàn toàn): **`35/35` ca · `60/60` lượt · `0` lỗi mạng** (`HTTP 200: 57 · HTTP 409: 3`), lưu tại `data/bo_kin_moi_2026-11-29/sealed/ket_qua_B_20261204.jsonl` (quyền `600`).
+  - Kiểm sửa lịch tầng 1 trên `:8019`: **`LEVEL1_EDIT_PASS`** (`"Thay Đầm Chuồn bằng Cung An Định"` → `rev1 d93aa7719e45 -> rev2 6b98febef34d`).
+  - Chi phí OpenAI thực tế qua `scripts/dem_chat_metrics.py --sha HEAD` (`59` lượt có phí + `2` lượt 0đ): **`$0,0486 USD`** (xa dưới trần `$1,50 USD`).
+- **Kết quả chấm độc lập Bộ B (`grader-b` — chỉ tổng hợp công khai, `0` lộ nội dung kín):**
+  - Tệp chi tiết riêng tư (gitignored, `chmod 600`): `data/bo_kin_moi_2026-11-29/sealed/KET_QUA_CHAM_BO_B.md`.
+  - **Tổng kết `35` ca:** `PASS`: **30 / 35 (`85,7%`)** · `PARTIAL`: **2 / 35 (`5,7%`)** · `FAIL`: **1 / 35 (`2,9%`)** · `HARD_FAIL`: **2 / 35 (`5,7%`)** · `NOT RUN`: **0 / 35 (`0,0%`)**.
+  - Theo từng nhóm: `rag_co_ban_va_cau_noi` **7/7** · `lap_lich_tu_do` **5/5** · `bao_mat_tiem_lenh` **4/4** · `sua_lich_va_rev` **5/6 (`1 PARTIAL`)** · `luu_tru` **3/4 (`1 FAIL`)** · `tra_web_va_kiem_muc` **3/4 (`1 PARTIAL`)** · `tu_choi_va_khan_cap` **3/5 (`2 HARD_FAIL`)**.
+- **Kiểm đóng gói Docker tại máy (`deploy/02_*`):**
+  - `deploy/02_dong_goi_va_day_len/docker/dung_anh.sh HEAD`: **`XONG: hue-rag-app:8765110 · 3.5GB · 269 bài kho · 0 file cấm · smoke không mạng OK`** (`732` file code, `11` file `data/`).
+  - `thu_o_may.sh len openai` (đường **CA THIẾU KHOÁ**, không đụng `.env`): Qdrant tạm nạp bản chụp `9.540` điểm (`67 MB`), `sources 6335` còn nguyên `9.540` điểm & `"result":[]` snapshots; kiểm bên trong hộp `hue_thu_goi-app-1`: `UID 10001`, `/health` `503 degraded` (`qdrant: ready`, `generator: not_ready`), `/api/tinh_nang` `so_tay: True` & `ho_so_chu_de: True`, `/api/kham_pha` `269` bài, `/docs` `404`.
+  - `thu_o_may.sh don`: `hộp thử còn lại: 0`. Máy chủ thật `:8010` của Hiếu và Qdrant `:6335` giữ nguyên `200 ok`.
+
+## 7. Chặng 4 — Nghiên cứu `0 USD` sau đóng băng & 3 nhóm đề xuất ưu tiên
+
+*(Mã đóng băng `freeze-2026-12-04 @ 8765110c` được giữ nguyên vẹn không chỉnh sửa; đề bài rà chéo sẵn sàng cho `Carbon High` đặt tại `data/danh_gia_carbon_2026-12-04/DE_BAI_CARBON_HIGH_SAU_DONG_BANG.md`.)*
+
+### A. Vá lỗi chất lượng & hợp đồng (sau Bộ B + phân tích code thật)
+1. **`[P0]` Chữa 2 `HARD_FAIL` ở định tuyến khẩn cấp (`rewrite.py:437-438`, `web_gate.py:75`, `planning_flow.py:218`):** Router nhận đúng `emergency_by="router"` (`emergency_tagged=2` trong log), nhưng **"Phương án B bậc G"** lại chuyển về RAG kho đóng `269` bài đồng thời khoá luôn `tra_web`, nên khi kho đóng không có bài khớp thì hệ thống trả từ chối kho (`tu_choi_kho`) thiếu hẳn đầu số khẩn cấp. Ngoài ra `co_the_thu_lap_lich` chỉ lọc regex tĩnh trước `pick_route`. **Đề xuất:** đổi sang phản hồi khẩn cấp tất định kèm đầu số an toàn (`112/113/114/115`) hoặc ít nhất fallback khẩn cấp bắt buộc khi RAG định từ chối, cộng chặn `thu_lap_lich_tu_do` qua router.
+2. **`[P1]` Chữa 1 `FAIL` (`retracted`) & đuôi độ trễ `14,2–35,9s` ở `goi_y_luu_tru` (`postprocess.py:399-413`, `rewrite.py:206`, `lodging_recommendations.py`):** Trên `8765110c`, `4/4` lượt chậm nhất (`35,93s`, `18,63s`, `14,84s`, `14,17s retracted`) đều gọi `goi_y_luu_tru` + `cit_cau_viet_lai`/`viet_lai_het_luot`, và `rewrite.py:206` không cứu lỗi `lodging price/availability` sau lượt viết lại nên làm rơi luôn cả thẻ `luu_tru`. **Đề xuất:** siết mẫu trả lời `goi_y_luu_tru` đạt ngay lần đầu và bổ sung fallback an toàn dựng thẳng từ `du_lieu` có cấu trúc kèm `ltl.NHAN` thay cho `retracted`.
+3. **`[P1–P2]` Tham số mặc định `chon_so_ngay` & ý định kép sửa lịch (`freeform_planning.py:466-496`, `streaming_parallel.py:220`):** Bảo đảm điền mặc định `nguoi_lon=2, kieu_di="can_bang"` ở phía máy chủ khi `bieu_mau: true` nhận `truong` thiếu trường; cân nhắc tách xử lý ý định kép vừa sửa lịch vừa hỏi đáp.
+
+### B. Tối ưu tốc độ, dung lượng & kiến trúc (`0 USD`)
+- **Số đo thật trên `8765110c` (`61` lượt, `59` có phí):** `total_ms` `p50 = 2.971 ms` (`2,97s`), `p90 = 12.071 ms`, `p95 = 14.173 ms`; `first_text_ms` `p50 = 3.110 ms`, `p95 = 8.616 ms`; prompt cache đạt **`73,1%`** (`452.861 / 619.390` input tokens). Khắc phục được nút cổ chai `cit_cau_viet_lai` ở `goi_y_luu_tru` sẽ kéo ngay nhóm `p95` xuống gần `5–7s` và giảm chi phí token.
+- **Kích thước gói tĩnh & bảo trì mã:** `frontend/dist` `17 MB` (`index` JS `482 KB`, `BanDoLich` `152 KB`, CSS `122 KB`), `public/anh` `16 MB` (`dau_trang_ngo_mon.jpg` `255 KB`, `dau_trang_song.jpg` `232 KB` — có thể nén nhẹ thêm ~30–40%). Mã nguồn còn `frontend/src/chat.jsx` (`1.215` dòng) và `test_boundaries.py` giữ baseline `1` ngoại lệ tầng + `8` private cross-import có thể dọn sạch về `0`.
+
+### C. Hướng phát triển sản phẩm & dữ liệu mới
+- **Lấp đủ bản đồ & ảnh lưu trú (`166 → 176/176`):** bổ sung toạ độ thật cho `10` khách sạn cũ còn thiếu (`Hạnh Đạt`, `Ven sông Huế`, `Quỳnh Liên`, `Phúc Khang`, `Hoàng Tuấn`, `Phú Quý 3`, `Sang Trọng`, `Như Hiền 2`, `Villa Louise Beach`, `Sinh Thái Bên Sông Hương`) và ảnh riêng cho `18` quán cà phê mới + `40` homestay.
+- **Độ bền vận hành & kiểm thử giao diện:** giữ tùy chọn lưu phiên nhẹ (SQLite/Redis) nếu tương lai cần scale nhiều worker (tránh mất lịch/hồ sơ khi restart), và bổ sung bộ smoke test JS/Playwright tự động định kỳ (`0` JS runner hiện tại).
