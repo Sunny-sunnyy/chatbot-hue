@@ -216,7 +216,7 @@ def test_esri_map_config_three_layers_and_article_diem_gan():
     assert len(map_data["diem"]) == 41
     assert not any(flags.bang_lich_v2.theo_id[d["id"]].get("la_quan") for d in map_data["diem"])
     assert len(map_data["quan"]) == 55
-    assert len(map_data["cho_o"]) == 115
+    assert len(map_data["cho_o"]) == 166
     assert {d["bai_id"] for d in map_data["diem"] if d["bai_id"]} & {q["bai_id"] for q in map_data["quan"]} == set()
     for q in map_data["quan"]:
         assert set(q) == {"id", "ten", "loai", "cum", "toa_do", "map_url", "bai_id", "gio_kho"}

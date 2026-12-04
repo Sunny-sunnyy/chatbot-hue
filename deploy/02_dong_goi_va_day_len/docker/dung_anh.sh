@@ -26,11 +26,14 @@ read -r CAM CO < <(docker run --rm --network none --entrypoint bash "hue-rag-app
   'cd /app && echo "$(find data knowledge-base-hue frontend/dist -type f | grep -ciE "sealed|\.env$|/rieng/|_source-dumps|/evaluation/") $(find knowledge-base-hue -name "*.md" | wc -l)"')
 [ "$CAM" = 0 ] || { echo "DỪNG: ảnh có $CAM file cấm ở phần dữ liệu — không dùng ảnh này"; exit 1; }
 [ "$CO" = "$MONG" ] || { echo "DỪNG: ảnh có $CO bài kho, bản ghi dựng có $MONG"; exit 1; }
-# Smoke không mạng: import module native (PIL, tiktoken, pptx, torch), khởi tạo + encode 1 câu bằng e5-small và tạo .pptx tối thiểu trong /tmp
+# Smoke không mạng: import module native (PIL, tiktoken, pptx, docx, torch), kiểm anh_bai_map.json, khởi tạo + encode 1 câu bằng e5-small và tạo .pptx + .docx tối thiểu trong /tmp
 docker run --rm --network none --entrypoint python "hue-rag-app:$SHA" -c "
+import json
+from pathlib import Path
 import PIL.Image
 import tiktoken
 import pptx
+import docx
 import torch
 from huggingface_hub import snapshot_download
 from sentence_transformers import SentenceTransformer
@@ -47,10 +50,23 @@ assert vec.shape == (1, 384), vec.shape
 
 prs = pptx.Presentation()
 prs.slides.add_slide(prs.slide_layouts[6])
-out = '/tmp/smoke_test.pptx'
-prs.save(out)
-with open(out, 'rb') as f:
+out_pptx = '/tmp/smoke_test.pptx'
+prs.save(out_pptx)
+with open(out_pptx, 'rb') as f:
     assert len(f.read()) > 0
-" || { echo "DỪNG: ảnh không vượt qua smoke không mạng (PIL / tiktoken / pptx / torch / e5-small)" >&2; exit 1; }
+
+doc = docx.Document()
+doc.add_paragraph('Huế')
+out_docx = '/tmp/smoke_test.docx'
+doc.save(out_docx)
+with open(out_docx, 'rb') as f:
+    assert len(f.read()) > 0
+
+anh_map = json.loads(Path('/app/backend/api/anh_bai_map.json').read_text(encoding='utf-8'))
+assert isinstance(anh_map, dict) and len(anh_map) >= 200, len(anh_map)
+pub_root = Path('/app/frontend/public')
+missing = [src for src in anh_map.values() if not (pub_root / src.lstrip('/')).is_file()]
+assert not missing, f'thieu anh_bai_map: {missing[:5]}'
+" || { echo "DỪNG: ảnh không vượt qua smoke không mạng (PIL / tiktoken / pptx / docx / anh_bai_map / torch / e5-small)" >&2; exit 1; }
 echo "XONG: hue-rag-app:$SHA · $(docker images "hue-rag-app:$SHA" --format '{{.Size}}') · $CO bài kho · 0 file cấm · smoke không mạng OK"
 echo "Chạy thử ở máy này: HUE_IMAGE=hue-rag-app:$SHA $GOI/thu_o_may.sh len"

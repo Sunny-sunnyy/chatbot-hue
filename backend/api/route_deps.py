@@ -443,7 +443,11 @@ def load_conversation_state(
             trace.sua_chon = body.edit_choice.model_dump(by_alias=True)
         if flags.sua_lich_them_khong_the:
             trace.goi_y_sua = store.get_suggested_edits(conversation_id)
-    if flags.lap_lich_tu_do:
+    if body.from_form:
+        if hasattr(store, "get_planning_draft"):
+            store.get_planning_draft(conversation_id)
+        trace.nhap_lap_lich_truoc = None
+    elif flags.lap_lich_tu_do:
         trace.nhap_lap_lich_truoc = store.get_planning_draft(conversation_id)
 
 

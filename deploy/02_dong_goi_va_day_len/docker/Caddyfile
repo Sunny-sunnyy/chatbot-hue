@@ -1,9 +1,14 @@
 # HUE_SITE = tên miền thật hoặc <IP>.sslip.io (Caddy tự xin chứng chỉ Let's Encrypt và bật HTTP/3 UDP 443); ":80" = http để thử ở máy (không TLS).
 {$HUE_SITE}
 
-# Trần cỡ yêu cầu ở cửa vào: thân lớn nhất app nhận là ảnh hỏi 10 MB ⇒ 12 MB cho cả phần bọc của biểu mẫu.
-request_body {
+# Trần cỡ yêu cầu ở cửa vào: 12 MB riêng cho route tải ảnh (tối đa 10 MB + phần bọc), 64 KB cho các route JSON/khác để chống DoS RAM.
+@anh path /api/anh/ung_vien
+request_body @anh {
 	max_size 12MB
+}
+@khac not path /api/anh/ung_vien
+request_body @khac {
+	max_size 64KB
 }
 
 # Security headers ở cửa vào: KHÔNG đặt Content-Security-Policy ở đây vì FastAPI tự gắn `FRONTEND_CSP` / `FRONTEND_CSP_BAN_DO`.
@@ -11,6 +16,7 @@ header {
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "strict-origin-when-cross-origin"
 	X-Frame-Options "DENY"
+	Permissions-Policy "camera=(), microphone=(), geolocation=()"
 }
 @https protocol https
 header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bus, Calendar, Check, Copy, Info, Landmark, Music, RotateCcw, Send, Sparkles, Square, Utensils } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
@@ -265,6 +265,10 @@ export function useChat({ onNew } = {}) {
     }
   }
 
+  const giuPhien = useCallback(() => {
+    needsResetRef.current = false;
+  }, []);
+
   async function hoanTac(ma) {
     if (pending || resetting) return { ok: false, hetHieuLuc: false, cau: "Trợ lý đang trả lời — đợi xong rồi bấm lại." };
     try {
@@ -303,8 +307,9 @@ export function useChat({ onNew } = {}) {
       return all.map(t => {
         if (t.key !== turnKey || !t.lapLichNhap) return t;
         const nhap = t.lapLichNhap;
-        const nextTruong = { ...(nhap.truong || {}), so_ngay: soNgay };
-        const tomTatMoi = nhap.tom_tat ? `${nhan} · ${nhap.tom_tat}` : nhan;
+        const nextTruong = { ...(nhap.truong_mac_dinh || nhap.truong || {}), so_ngay: soNgay };
+        const baseTomTat = nhap.tom_tat_khi_co_ngay || nhap.tom_tat;
+        const tomTatMoi = baseTomTat ? `${nhan} · ${baseTomTat}` : nhan;
         if (nhap.can_bo_sung_khi_co_ngay) {
           const bs = nhap.bo_sung || {};
           const macDinhCu = bs.xep_nhanh?.truong_mac_dinh || {};
@@ -336,6 +341,7 @@ export function useChat({ onNew } = {}) {
             cau_hoi: "",
             truong: nextTruong,
             tom_tat: tomTatMoi,
+            tinh_chinh: Array.isArray(nhap.tinh_chinh_khi_co_ngay) ? nhap.tinh_chinh_khi_co_ngay : (nhap.tinh_chinh || []),
             co_lich_cu: nhap.co_lich_cu === true || coLichHienHanh,
           },
         };
@@ -343,7 +349,7 @@ export function useChat({ onNew } = {}) {
     });
   }
 
-  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, chonNgayNhap };
+  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, chonNgayNhap, giuPhien };
 }
 
 const CHU_DE = [

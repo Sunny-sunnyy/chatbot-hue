@@ -21,6 +21,8 @@ DEFAULT_ASSETS_DIR = Path(__file__).resolve().parents[2] / "frontend" / "public"
 ANH_BAI_MAP = Path(__file__).resolve().with_name("anh_bai_map.json")
 
 _CITATION_RE = re.compile(r"\s*\[\s*(?:nguồn\s*)?\d+\s*\]", re.IGNORECASE)
+_BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
+_INLINE_CODE_MD_RE = re.compile(r"`([^`]+)`")
 _SPACE_PUNCT_RE = re.compile(r"\s+([.,;:!?])")
 _SLOT_LABELS = {"sang": "Buổi sáng", "chieu": "Buổi chiều", "toi": "Buổi tối"}
 
@@ -34,11 +36,13 @@ CLOSING_NOTE = "Giờ mở cửa, giá vé có thể thay đổi theo thời đi
 
 
 def _clean_text(value: object) -> str:
-    """Strip any `[n]` citation tags and normalize whitespace/NFC."""
+    """Strip any `[n]` citation tags, simple inline Markdown (`**bold**`), and normalize whitespace/NFC."""
     if value is None:
         return ""
     text = unicodedata.normalize("NFC", str(value))
     text = _CITATION_RE.sub("", text)
+    text = _BOLD_MD_RE.sub(r"\1", text)
+    text = _INLINE_CODE_MD_RE.sub(r"\1", text)
     text = _SPACE_PUNCT_RE.sub(r"\1", text)
     return " ".join(text.split()).strip()
 
@@ -72,10 +76,14 @@ def _article_image_lookup(anh_bai_path: Path = ANH_BAI_MAP) -> dict[str, str]:
     }
 
 
-def _image_src_for_article(article_id: str | None) -> str | None:
+def image_src_for_article(article_id: str | None) -> str | None:
+    """Resolve self-hosted `/anh/kp/*.jpg` path for a corpus `article_id`, or None."""
     if not isinstance(article_id, str) or not article_id.strip() or "sealed" in article_id:
         return None
     return _article_image_lookup().get(_khoa_bai(article_id.strip()))
+
+
+_image_src_for_article = image_src_for_article
 
 
 def _prepare_image_stream(src: str | None, assets_dir: Path, *, max_side_px: int = 960) -> io.BytesIO | None:

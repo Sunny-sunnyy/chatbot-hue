@@ -46,7 +46,7 @@ CAU_TOI = {
     "xa": "Tối nghỉ sau chuyến đi xa.",
     "tre_em": "Để trống — đi cùng trẻ nhỏ nên lịch chỉ xếp buổi sáng và chiều.",
     "lon_tuoi": "Để trống — đi cùng người lớn tuổi nên lịch chỉ xếp buổi sáng và chiều.",
-    "khong_co": "Tối tự do — kho chưa có hoạt động buổi tối hợp ngày này.",
+    "khong_co": "Tối tự do — chưa có hoạt động buổi tối phù hợp cho ngày này.",
     # `da_bo` (dấu `toi_trong`): người dùng bỏ hoạt động tối hoặc bỏ hết điểm ban ngày của ngày đi xa
     "da_bo": "Tối tự do — buổi tối của ngày này để trống.",
     "het_nhe": "Tối nghỉ — các hoạt động tối nhẹ gần trung tâm đã có ở những tối khác.",
@@ -89,13 +89,13 @@ CAU_GHI_CHU = {
     ),
     "so_thich": "Chưa chọn sở thích nên mình gợi ý điểm tiêu biểu, thêm một điểm thiên nhiên mỗi ngày.",
     "so_thich_khong_du": "Chưa chọn sở thích nên mình gợi ý các điểm tiêu biểu.",
-    "thay_bac_thang": "{diem} có nhiều bậc thang (theo kho) nên mình xếp {thay} cùng khu thay vào.",
+    "thay_bac_thang": "{diem} có nhiều bậc thang nên mình xếp {thay} cùng khu thay vào.",
     "thieu_uu_tien": (
         "Lịch này chưa xếp được điểm tiêu biểu nhất cho sở thích {so_thich}"
         " — thêm ngày thì mình xếp được nhiều điểm hơn."
     ),
-    "tam_dung_mua": "{diem} đang tạm dừng đón khách vào thời gian này trong năm (theo kho) nên mình chưa xếp.",
-    "bac_thang": "{diem} có nhiều bậc thang (theo kho) — cân nhắc khi đi cùng trẻ nhỏ hoặc người lớn tuổi.",
+    "tam_dung_mua": "{diem} đang tạm dừng đón khách vào thời gian này trong năm nên mình chưa xếp.",
+    "bac_thang": "{diem} có nhiều bậc thang — cân nhắc khi đi cùng trẻ nhỏ hoặc người lớn tuổi.",
 }
 TEN_CHANG = {
     "kinh_thanh": "Kinh thành",

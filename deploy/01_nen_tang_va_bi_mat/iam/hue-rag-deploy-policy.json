@@ -238,6 +238,37 @@
       "Resource": "arn:aws:ssm:ap-southeast-1:*:document/SSM-SessionManagerRunShell"
     },
     {
+      "Sid": "GuiLenhSSMChoMayMangTheDuAn",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:ap-southeast-1:*:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "ssm:resourceTag/Project": "hue-rag"
+        }
+      }
+    },
+    {
+      "Sid": "TaiLieuChayLenhSSM",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:ap-southeast-1::document/AWS-RunShellScript"
+    },
+    {
+      "Sid": "DocKetQuaLenhSSM",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-southeast-1"
+        }
+      }
+    },
+    {
       "Sid": "DongVaNoiLaiPhienCuaChinhMinh",
       "Effect": "Allow",
       "Action": [

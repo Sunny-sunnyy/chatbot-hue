@@ -41,7 +41,10 @@ CUM_DI_TRONG_NGAY = {"nam_xa"}
 PHIA_CUM = {"dong_bien": "bac", "nam_xa": "nam"}
 LINK_TIM = "https://www.google.com/search?q="  # link tìm giá & đặt phòng (Google Search), chỉ mở khi người dùng bấm
 ALLOWED_OTA_HOSTS = frozenset({"www.booking.com", "www.google.com"})
-_KHACH_SAN_PREFIX = re.compile(r"^khách\s+sạn\s+", re.IGNORECASE)
+_KHACH_SAN_PREFIX = re.compile(
+    r"^(?:khách\s+sạn(?:\s+ngh[ỉĩ]\s+dưỡng)?|khu\s+ngh[ỉĩ]\s+dưỡng(?:\s+và\s+spa|\s+sinh\s+thái)?)\s+",
+    re.IGNORECASE,
+)
 _CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
 ANH_GOC = "/anh/khach_san/"  # ảnh tự host; bảng ghi đường khác gốc này ⇒ không khởi động
 NHAN = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -80,10 +83,12 @@ link_phong_hop_le = kiem_tra_ota_url
 
 
 def _clean_booking_name(ten: str) -> str:
-    """Bỏ tiền tố tiếng Việt `'Khách sạn '` trước khi ghép `ss` cho Booking.com."""
+    """Bỏ tiền tố tiếng Việt (`Khách sạn [nghỉ dưỡng] `, `Khu nghỉ dưỡng ... `) trước khi ghép `ss` cho Booking.com."""
     ten_sach = sach_chuoi_tham_so(ten)
     cleaned = _KHACH_SAN_PREFIX.sub("", ten_sach).strip()
-    return cleaned or ten_sach or "Huế"
+    if not cleaned or cleaned[0].islower():
+        return ten_sach or "Huế"
+    return cleaned
 
 
 def _booking_url(ten: str, checkin: str | None, checkout: str | None, adults: int, children: int, rooms: int) -> str:

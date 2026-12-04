@@ -329,14 +329,14 @@ export function HoSoChuDe({ ma, hoSo }) {
             </ul>
           )}
           <div className="st-nut">
-            {dung && pha === "xong" && (
+            {dung && pha === "xong" && ds.length > 0 && (
               <button type="button" className="nut st-nut-sang" disabled={docxDang} onClick={taiWord}>
                 <Download size={16} aria-hidden="true" />
                 {docxDang ? "Đang tạo Word…" : "Tải Word (.docx)"}
               </button>
             )}
             <a className="nut st-nut-vien" href="#/kham-pha/chu-de">Chủ đề khác</a>
-            {dung && pha === "loi" && loi?.ma !== KHONG_CO_CHU_DE && (
+            {dung && ((pha === "loi" && loi?.ma !== KHONG_CO_CHU_DE && loi?.ma !== "404") || (pha === "xong" && (xong?.so_muc_loi || 0) >= 1)) && (
               <button type="button" className="nut st-nut-vien" onClick={() => tao(ma)}>
                 <RotateCcw size={15} aria-hidden="true" />
                 Thử lại

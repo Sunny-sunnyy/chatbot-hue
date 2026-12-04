@@ -289,20 +289,26 @@ html[data-theme="light"] .date-in { color-scheme: light; }
 .lkh-toi-mau { display: none; }
 .lkh-cho { min-height: 100vh; }
 
+.lkh-cot-trai { min-width: 0; }
+.lkh-cot-trai > .lkh-tong,
+.lkh-cot-trai > .lkh-doi,
+.lkh-topbar + .lkh-cot-trai,
+.notice-an-toan + .lkh-cot-trai,
+.lkh-cot-trai + .bd { margin-top: 14px; }
+
 /* Split-View: Trái Lịch trình ↔ Phải Bản đồ Sticky */
 @media screen and (min-width: 1080px) {
   .lkh-than .lich-v2:has(> .bd) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 420px;
-    column-gap: 22px;
+    gap: 14px 22px;
     align-items: start;
   }
-  .lkh-than .lich-v2:has(> .bd) > * { grid-column: 1; min-width: 0; }
+  .lkh-than .lich-v2:has(> .bd) > .lkh-cot-trai { grid-column: 1; min-width: 0; margin-top: 0; }
   .lkh-than .lich-v2:has(> .bd) > .lkh-topbar,
-  .lkh-than .lich-v2:has(> .bd) > .notice-an-toan { grid-column: 1 / -1; }
+  .lkh-than .lich-v2:has(> .bd) > .notice-an-toan { grid-column: 1 / -1; margin-bottom: 0; }
   .lkh-than .lich-v2:has(> .bd) > .bd {
     grid-column: 2;
-    grid-row: 2 / span 40;
     position: sticky;
     top: 88px;
     padding: 16px;
@@ -310,7 +316,7 @@ html[data-theme="light"] .date-in { color-scheme: light; }
     border: 1px solid var(--line);
     border-radius: var(--radius-l);
     box-shadow: var(--card-shadow);
-    margin-top: 14px;
+    margin-top: 0;
   }
   .lkh-than .lich-v2:has(> .bd) > .bd .bd-khung {
     height: clamp(260px, calc(100vh - 340px), 420px);

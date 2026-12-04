@@ -27,7 +27,7 @@ from llm.assistant_parts.trace import (
 )
 from llm.citations import CITATION_PATTERN
 from llm.clarify_form import TRUONG_THEO_LOAI, the_hoi_lai
-from llm.delegated_action_guard import DAT_CHO, goi_y_dat_cho
+from llm.delegated_action_guard import DAT_CHO, goi_y_dat_cho, la_dat_luu_tru
 from llm.full_corpus_prompt import (
     CAU_LAM_THAY,
     CAU_Y_THIEU,
@@ -49,8 +49,13 @@ _CO_PHONG_LUU_TRU = re.compile(
     re.IGNORECASE,
 )
 _PHU_DINH_PHONG = re.compile(
-    r"(?:chưa\s+kiểm(?:\s+tra)?|không\s+(?:có\s+thông\s+tin|kiểm\s+tra(?:\s+được)?|rõ)|"
-    r"chưa\s+rõ|tự\s+kiểm\s+tra|kiểm\s+tra\s+(?:trực\s+tiếp|lại|trên))[^.!?\n]{0,40}$",
+    r"(?:chưa\s+(?:thể\s+(?:kiểm\s+tra|xác\s+(?:nhận|minh)|biết)|kiểm(?:\s+tra)?|xác\s+(?:nhận|minh)|biết|cập\s+nhật)|"
+    r"không\s+(?:thể\s+(?:kiểm\s+tra|xác\s+(?:nhận|minh)|đảm\s+bảo|biết)|có\s+(?:thông\s+tin|dữ\s+liệu)|kiểm\s+tra(?:\s+được)?|rõ|"
+    r"(?:xác\s+nhận|xác\s+minh|biết|đảm\s+bảo|cập\s+nhật|nêu|hiển\s+thị)(?:\s+được)?)|"
+    r"chưa\s+rõ|tự\s+kiểm\s+tra|"
+    r"(?:xem|tra|hỏi)\s+(?:giá\s+(?:phòng\s+)?và\s+|tình\s+trạng\s+|trực\s+tiếp\s+)|"
+    r"(?:cần\s+kiểm\s+tra|kiểm\s+tra\s+tình\s+trạng)\s+(?:giá\s+(?:phòng\s+)?và\s+|trực\s+tiếp\s+)?|"
+    r"kiểm\s+tra\s+(?:trực\s+tiếp|lại|trên))[^.!?\n]{0,70}$",
     re.IGNORECASE,
 )
 _GIA_TIEN_LUU_TRU = re.compile(r"(\d[\d.,]*)\s*(?:đồng|vnd|vnđ|k\b|triệu|tr\b|usd|\$|đ(?:/|\b))", re.IGNORECASE)
@@ -213,7 +218,7 @@ def set_notice(trace: AnswerTrace, flags: AssistantFlags) -> None:
         and not hoi_ve_mot_noi(trace.xin_danh_sach, [src.title for src in trace.cited])
     ):
         dong.append(CAU_DANH_SACH)
-    if flags.may_have_changed_notice and trace.cited and (
+    if flags.may_have_changed_notice and trace.emergency_by is None and trace.cited and (
         any(src.source.startswith(NOTICE_SOURCE_PREFIXES) for src in trace.cited)
         or any(bai.rel.startswith(NOTICE_SOURCE_PREFIXES) for bai in bai_neu)
     ):
@@ -240,7 +245,12 @@ def dat_ket_thuc_lam_thay(
     """Đặt kết thúc cố định `lam_thay`; với `dat_cho` gắn kèm 3–5 gợi ý lưu trú 0 USD từ bảng thật."""
     set_fixed(trace, CAU_LAM_THAY[trace.lam_thay], "lam_thay")
     trace.citation_error = None
-    if trace.lam_thay == DAT_CHO and flags is not None and flags.luu_tru_bang is not None:
+    if (
+        trace.lam_thay == DAT_CHO
+        and la_dat_luu_tru(query)
+        and flags is not None
+        and flags.luu_tru_bang is not None
+    ):
         du_lieu = goi_y_dat_cho(query, flags.luu_tru_bang, flags.bang_lich_v2)
         trace.goi_y_luu_tru = [{"du_lieu": du_lieu}] if du_lieu is not None else None
     else:

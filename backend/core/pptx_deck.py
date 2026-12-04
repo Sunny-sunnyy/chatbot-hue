@@ -20,10 +20,18 @@ _MUC_TOI_DA_V2 = 6  # ngày > 6 điểm tự tách thành Phần 1 / Phần 2 đ
 
 
 def valid_itinerary_image(anh: dict | None) -> dict | None:
-    """Ảnh tự host của bảng ảnh: `src` ngay dưới `/anh/lich/` (không thư mục con, không ".."). Chỉ giữ `src`."""
-    src = str((anh or {}).get("src") or "")
-    if src.startswith(ITINERARY_IMAGE_PREFIX) and "/" not in src[len(ITINERARY_IMAGE_PREFIX) :] and ".." not in src:
-        return {"src": src}
+    """Ảnh tự host của lịch: `/anh/lich/<file>` hoặc fallback `/anh/kp/<file>.jpg` (không thư mục con, không "..")."""
+    src = str((anh or {}).get("src") or "").strip()
+    if ".." in src or "\r" in src or "\n" in src or "\0" in src:
+        return None
+    if src.startswith(ITINERARY_IMAGE_PREFIX):
+        fname = src[len(ITINERARY_IMAGE_PREFIX) :]
+        if fname and "/" not in fname and "\\" not in fname:
+            return {"src": src}
+    if src.startswith("/anh/kp/") and src.lower().endswith(".jpg"):
+        fname = src[len("/anh/kp/") :]
+        if fname and "/" not in fname and "\\" not in fname:
+            return {"src": src}
     return None
 
 

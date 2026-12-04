@@ -1,6 +1,6 @@
 /* Trang Trợ lý Huế & Khung chat + Hỏi bằng ảnh (Mẫu 3 Sáng/Tối tokens) */
 
-.tro-ly-trang.khung { max-width: 1280px; padding-top: 0; }
+.tro-ly-trang.khung { max-width: 1280px; }
 .tl-cot { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 24px; padding-bottom: 36px; }
 .tl-ben { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 14px; }
 .tl-hop { background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 18px 20px; }
@@ -144,7 +144,7 @@
 
 .hoi-anh-goi-y { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 .hoi-anh-goi-y-nhan { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-chu-thich); color: var(--accent); font-weight: 600; margin-right: 4px; }
-.hoi-anh-the { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 36px 12px 12px; margin-bottom: 10px;
+.hoi-anh-the { position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: 12px; padding: 12px 36px 12px 12px; margin-bottom: 10px;
   border-radius: var(--radius-m); background: var(--bg-surface); border: 1px solid var(--line-accent); }
 .hoi-anh-the.hoi-anh-loi { border-color: var(--coral); }
 .hoi-anh-dong { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line);
@@ -180,11 +180,11 @@
   .tl-cot { grid-template-columns: 1fr; padding-top: 0; gap: 0; }
   .tl-ben { display: none; }
   .tl-chat { border-radius: 0; border: 0; min-height: calc(100vh - 68px); }
-  .tro-ly-trang.khung { padding: 0; }
+  .tro-ly-trang.khung { padding-left: 0; padding-right: 0; }
   .tl-chat .chat-turns { padding: 16px 14px; }
   .tra-av { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 820px) {
   .tro-ly-trang .tl-chat .chat-form { bottom: 64px; }
   .tro-ly-trang .tl-chat .chat-turns { scroll-padding-bottom: 140px; }
   .tro-ly-trang .turn button, .tro-ly-trang .turn a { scroll-margin-bottom: 140px; }

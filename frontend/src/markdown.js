@@ -10,15 +10,16 @@ export const SANITIZE_OPTIONS = {
   ALLOWED_ATTR: ["href", "title", "align", "start"],
 };
 
-// Cùng mẫu với `backend/llm/citations.py` CITATION_PATTERN: model viết cả `[n]` lẫn `[Nguồn n]`, mà chữ hiện dần là chữ thô chưa chuẩn hoá (yêu cầu 18).
+// Cùng mẫu với `backend/llm/citations.py` CITATION_PATTERN: model viết cả `[n]` lẫn `[Nguồn n]` (hoặc dạng gộp `[1, 2]`, `[1-3]`).
 const CITATION = /\[\s*(?:nguồn\s*)?(\d+)\s*\]/giu;
-// Cổng đợt 1 D1: chữ hiển thị KHÔNG có số [n] (tầng máy vẫn giữ + kiểm). Bỏ cả khoảng trắng đứng trước số; chữ đang hiện dần có thể dừng giữa
-// một mã ("… [1") ⇒ bỏ luôn phần mã dở ở cuối.
-const CITATION_SHOWN = /\s*\[\s*(?:nguồn\s*)?\d+\s*\]/giu;
-const CITATION_TAIL = /\s*\[\s*(?:n(?:g(?:u(?:ồ(?:n)?)?)?)?\s*)?\d*\s*$/iu;
+// Cổng đợt 1 D1: chữ hiển thị KHÔNG có số [n] (tầng máy vẫn giữ + kiểm). Bỏ cả khoảng trắng đứng trước số và mã gộp; chữ đang hiện dần có thể
+// dừng giữa một mã ("… [1" hoặc "… [1, ") ⇒ bỏ luôn phần mã dở ở cuối.
+const CITATION_SHOWN = /\s*\[\s*(?:nguồn\s*)?\d+(?:\s*(?:,|;|[-–—])\s*(?:nguồn\s*)?\d+)*\s*\]/giu;
+const CITATION_TAIL = /\s*\[\s*(?:(?:nguồn\s*)?\d+(?:\s*(?:,|;|[-–—])\s*(?:n(?:g(?:u(?:ồ(?:n)?)?)?)?\s*)?\d*)*|(?:n(?:g(?:u(?:ồ(?:n)?)?)?)?\s*)?\d*)\s*$/iu;
 const WEB_CITATION_SHOWN = /\s*\[\s*w\s*\d+\s*\]/giu;
 const WEB_CITATION_TAIL = /\s*\[\s*w?\s*\d*\s*$/iu;
 const EXTERNAL = /^(https?:)?\/\//i;  // cả link `//host` (cùng giao thức) — review S4 m-f1
+const ALLOWED_ANSWER_HOSTS = new Set(["www.booking.com", "www.google.com"]);
 
 // Thứ tự nguồn ở dòng "Nguồn: …" (B3 D9 (c)): theo lần xuất hiện đầu tiên của mã trong câu; nguồn được trích mà không thấy mã (không nên có) xếp cuối.
 // Trả Map(số gốc dạng chuỗi ⇒ thứ tự 1..k).
@@ -45,6 +46,38 @@ function withSafeLinks(html) {
   return template.innerHTML;
 }
 
+function laLinkTraLoiHopLe(href) {
+  if (typeof href !== "string") return { ok: false, external: false };
+  const s = href.trim();
+  if (!s || /[\r\n\0]/.test(s)) return { ok: false, external: false };
+  if (s.startsWith("#/")) return { ok: true, external: false };
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" || !ALLOWED_ANSWER_HOSTS.has(u.hostname.toLowerCase())) {
+      return { ok: false, external: false };
+    }
+    return { ok: true, external: true };
+  } catch {
+    return { ok: false, external: false };
+  }
+}
+
+// Chỉ giữ link nội bộ `#/` (như `#/cho-o`) và link đặt phòng/bản đồ allowlist; hạ thẻ `<a>` host lạ về chữ thường.
+function withSafeAnswerLinks(html) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  for (const link of template.content.querySelectorAll("a")) {
+    const check = laLinkTraLoiHopLe(link.getAttribute("href"));
+    if (!check.ok) {
+      link.replaceWith(...link.childNodes);
+    } else if (check.external) {
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer");
+    }
+  }
+  return template.innerHTML;
+}
+
 // Markdown của câu trả lời ⇒ HTML đã lọc, bỏ số [n] (D1). Bỏ trên chữ thô trước khi dựng (chữ trong code cũng mất số — không hại).
 // "Lên kế hoạch" bản 2: câu của từng mục là chữ thường (không Markdown) — chỉ bỏ mã trích dẫn như chữ trả lời; React tự thoát ký tự HTML.
 export function boMaTrichDan(text) {
@@ -52,8 +85,8 @@ export function boMaTrichDan(text) {
 }
 
 export function renderAnswerHtml(raw) {
-  const text = raw.replace(CITATION_SHOWN, "").replace(CITATION_TAIL, "");
-  return withSafeLinks(DOMPurify.sanitize(marked.parse(text), SANITIZE_OPTIONS));
+  const text = boMaTrichDan(raw);
+  return withSafeAnswerLinks(DOMPurify.sanitize(marked.parse(text), SANITIZE_OPTIONS));
 }
 
 // Bài kho ở trang Khám phá (D11): cùng bộ lọc; bỏ dòng tiêu đề `# …` đầu bài (trang đã có tiêu đề lớn).

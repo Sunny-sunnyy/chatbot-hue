@@ -241,7 +241,7 @@ docker compose --env-file hue.env -f compose.yml exec app \
   python -m ops.preflight --profile aws --strict-demo --json
 ```
 
-- *Vì sao:* lệnh `ops.preflight --profile aws --strict-demo --json` chạy trực tiếp bên trong container đích kiểm tra đồng loạt **`7` hạng mục**: `openai` (khoá & model `gpt-6-luna`), `qdrant` (`9.540` điểm + tìm kiếm thật), `serper` (`SKIPPED` nếu `HUE_TRA_WEB=false`, hoặc `OK` nếu `true`), `open_meteo`, `nchmf`, `osm_tiles`, và `local_assets` (`frontend/dist/index.html`, `47` ảnh lịch, `136` cơ sở lưu trú). Bắt buộc `exit_code: 0` và không có mục nào `BLOCKED`/`DEGRADED`!
+- *Vì sao:* lệnh `ops.preflight --profile aws --strict-demo --json` chạy trực tiếp bên trong container đích kiểm tra đồng loạt **`7` hạng mục**: `openai` (khoá & model `gpt-6-luna`), `qdrant` (`9.540` điểm + tìm kiếm thật), `serper` (`SKIPPED` nếu `HUE_TRA_WEB=false`, hoặc `OK` nếu `true`), `open_meteo`, `nchmf`, `osm_tiles` (3 lớp tile Esri Sáng + Tối), và `local_assets` (`frontend/dist/index.html`, `python-docx`, `anh_bai_map.json` `217` ảnh bài viết, bảng ảnh lịch và `176` cơ sở lưu trú). Bắt buộc `exit_code: 0` và không có mục nào `BLOCKED`/`DEGRADED`!
 
 Thoát phiên máy chủ về máy WSL của bạn (`exit` 2 lần):
 
@@ -277,7 +277,7 @@ curl -s -N -u "$AUTH_USER" -X POST "https://$SITE/api/chat/stream" -H 'Content-T
 echo
 ```
 
-*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `$AUTH_USER` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.ics`/`.pptx`.)*
+*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `$AUTH_USER` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.pptx` và Sổ tay / Hồ sơ `.docx`.)*
 
 ---
 

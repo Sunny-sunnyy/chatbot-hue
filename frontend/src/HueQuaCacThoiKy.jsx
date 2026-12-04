@@ -99,9 +99,9 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
         <h2 id="tk-h" className="khoi-h">Huế qua các thời kỳ</h2>
         <p className="tk-phu">Sáu mốc lịch sử, từ vùng đất Thuận Hóa tới thành phố di sản hôm nay — bấm vào từng mốc để chuyển nhanh.</p>
 
-        <div className="tk-nav" role="tablist" aria-label="Chọn mốc thời kỳ">
+        <div className="tk-nav" role="group" aria-label="Chọn mốc thời kỳ">
           {MOC.map((m, i) => (
-            <button key={m.id} type="button" role="tab" className="chip chip-sm" aria-selected={i === dang} onClick={() => nhayToi(i)}>
+            <button key={m.id} type="button" className="chip chip-sm" aria-pressed={i === dang} onClick={() => nhayToi(i)}>
               {m.nam}
             </button>
           ))}

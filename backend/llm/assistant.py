@@ -1,5 +1,6 @@
 """Lõi chung của trợ lý (facade mỏng): điều phối `assistant_parts/` và giữ nguyên hợp đồng symbol."""
 
+import asyncio
 import logging
 import time
 
@@ -266,7 +267,35 @@ async def answer_turn(
         return
     if await thu_lap_lich_tu_do(query, generator, trace, flags):
         return
-    await pick_route(query, generator, trace, flags)
+    if flags.sua_lich_v2 and trace.lich_luu is not None and not trace.bieu_mau and generator is not None:
+        from llm import planning_service
+
+        if trace.sua_chon is not None:
+            kq = await planning_service.hieu_va_ap(query, generator, trace, flags)
+            await planning_service.answer_sua(query, retrieval_service, context_builder, generator, trace, flags, kq)
+            set_notice(trace, flags)
+            return
+        route_trace = AnswerTrace(**{k: getattr(trace, k) for k in ROUTE_INPUTS})
+        kq, _ = await asyncio.gather(
+            planning_service.hieu_va_ap(query, generator, trace, flags),
+            pick_route(query, generator, route_trace, flags),
+        )
+        if kq is not None and route_trace.emergency_by != "router":
+            trace.llm_calls += route_trace.llm_calls
+            trace.usd_bo = round(sum(c.get("usd") or 0 for c in route_trace.llm_calls), 6) or None
+            await planning_service.answer_sua(query, retrieval_service, context_builder, generator, trace, flags, kq)
+            set_notice(trace, flags)
+            return
+        for attr in (
+            "route", "route_error", "routing_ms", "emergency_by",
+            "cau_tim", "cau_tim_rong", "fixed_outcome", "answer", "cited",
+        ):
+            setattr(trace, attr, getattr(route_trace, attr))
+        trace.llm_calls += route_trace.llm_calls
+        if trace.sua is not None or route_trace.emergency_by == "router":
+            trace.sua = {**(trace.sua or {}), "khan_cap": route_trace.emergency_by == "router"}
+    else:
+        await pick_route(query, generator, trace, flags)
     if trace.fixed_outcome is not None:
         return
     if trace.route == ROUTE_TRO_CHUYEN:

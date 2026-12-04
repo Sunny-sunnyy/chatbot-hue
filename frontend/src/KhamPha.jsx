@@ -231,8 +231,8 @@ export function Bai({ baiId, bai, onAskAbout }) {
 
   if (trang.loi) {
     return (
-      <div className="khung ct kp2-tai">
-        <h1 className="ct-h">Không mở được bài</h1>
+      <div className="khung khoi-trang kp2-tai">
+        <h1 className="trang-h">Không mở được bài</h1>
         <p className="loi" role="alert">{trang.loi} <a href="#/kham-pha">Về Khám phá</a></p>
       </div>
     );

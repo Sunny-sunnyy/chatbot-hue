@@ -12,7 +12,7 @@ from llm import trip_handbook as st
 from llm.generator_openai_full_corpus import CallLog
 from retrieval.full_corpus_context import FullCorpusContextBuilder
 
-from api.concurrency import PerLoopSemaphore
+from api.concurrency import EXPORT_SEMAPHORE, EXPORT_SEMAPHORE_TIMEOUT_S, run_bounded_task
 from api.docx_export import DEFAULT_ASSETS_DIR, DOCX_MEDIA_TYPE, build_handbook_docx
 from api.route_deps import (
     CONVERSATION_COOKIE,
@@ -28,12 +28,13 @@ from api.route_deps import (
     sse_event,
     verify_itinerary_rev,
 )
+from api.routes.chat_metrics import GIT_SHA
 
 router = APIRouter()
 logger = logging.getLogger("so_tay")
 NO_ITINERARY_MESSAGE = "Bạn cần một lịch để tạo sổ tay."
 MISSING_HANDBOOK_CACHE_MESSAGE = "Chưa có sổ tay cho lịch này — hãy mở Sổ tay để tạo trước khi tải file Word."
-DOCX_SEMAPHORE = PerLoopSemaphore(2)
+DOCX_SEMAPHORE = EXPORT_SEMAPHORE
 
 
 async def _build_model_section(
@@ -287,11 +288,59 @@ async def stream_handbook_events(
                     "output_tokens": counters.get("output_tokens", 0),
                     "cached_tokens": counters.get("cached_tokens", 0),
                     "usd": round(counters.get("usd", 0.0), 6),
+                    "model": getattr(generator, "model", None),
+                    "git_sha": GIT_SHA,
                     "dropped": {k: v for k, v in counters.items() if k.startswith("bo_") and v},
                 },
                 ensure_ascii=False,
             ),
         )
+
+
+def _is_complete_handbook_cache(cached: dict | None) -> bool:
+    return bool(cached) and all(sec.get("trang_thai") != "loi" for sec in (cached.get("muc") or ()))
+
+
+async def _replay_handbook_events(cached: dict):
+    sections = list(cached.get("muc") or ())
+    outline_items = [
+        {k: v for k, v in sec.items() if k not in {"trang_thai", "doan", "nguon", "giay"}}
+        for sec in sections
+    ]
+    yield sse_event(
+        "dan_y",
+        {
+            "tieu_de": cached.get("tieu_de"),
+            "so_ngay": cached.get("so_ngay"),
+            "muc": outline_items,
+        },
+    )
+    safety_lines = 0
+    for sec in sections:
+        blocks = sec.get("doan") or ()
+        safety_lines += sum(1 for blk in blocks if blk.get("kieu") == "an_toan")
+        yield sse_event(
+            "muc",
+            {
+                "id": sec["id"],
+                "trang_thai": sec.get("trang_thai", "xong"),
+                "doan": blocks,
+                "nguon": sec.get("nguon") or (),
+                "giay": 0.0,
+            },
+        )
+    yield sse_event(
+        "xong",
+        {
+            "giay": 0.0,
+            "so_muc": len(sections),
+            "so_muc_loi": 0,
+            "so_loi_goi_model": 0,
+            "y_bi_bo": {},
+            "so_dong_tro_an_toan": safety_lines,
+            "tu_dem": True,
+        },
+    )
 
 
 @router.post("/api/so_tay")
@@ -315,6 +364,13 @@ async def generate_handbook(request: Request, rev: str | None = Query(default=No
     rev_err = verify_itinerary_rev(store, cid, rev, current_rev=current_rev)
     if rev_err is not None:
         return rev_err
+    cached = store.get_handbook_cache(cid, current_rev) if hasattr(store, "get_handbook_cache") else None
+    if _is_complete_handbook_cache(cached):
+        return ClosingStreamingResponse(
+            _replay_handbook_events(cached),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
     not_ready = retrieval_not_ready_response(state, None)
     if not_ready is not None:
         return not_ready
@@ -363,8 +419,16 @@ async def export_handbook_docx(request: Request, rev: str | None = Query(default
     cached = store.get_handbook_cache(cid, current_rev) if hasattr(store, "get_handbook_cache") else None
     if cached is None:
         return error_response(404, "chua_co_so_tay", MISSING_HANDBOOK_CACHE_MESSAGE)
-    async with DOCX_SEMAPHORE.get():
-        docx_bytes = await asyncio.to_thread(build_handbook_docx, cached, DEFAULT_ASSETS_DIR)
+    try:
+        docx_bytes = await run_bounded_task(
+            DOCX_SEMAPHORE,
+            EXPORT_SEMAPHORE_TIMEOUT_S,
+            build_handbook_docx,
+            cached,
+            DEFAULT_ASSETS_DIR,
+        )
+    except asyncio.TimeoutError:
+        return error_response(503, "service_busy", "Hệ thống đang bận xuất tệp. Vui lòng thử lại sau.")
     return Response(
         docx_bytes,
         media_type=DOCX_MEDIA_TYPE,

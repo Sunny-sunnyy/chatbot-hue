@@ -12,6 +12,7 @@ from llm.generator_openai_full_corpus import CallLog
 from llm.image_recognition import AnhKhongHopLe, chuan_bi_anh, doan_ten
 
 from api.concurrency import PerLoopSemaphore
+from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("chat")
 router = APIRouter()
@@ -35,6 +36,8 @@ IMAGE_METRIC_FIELDS = (
     "ms_xu_ly",
     "ms_model",
     "ms_tong",
+    "model",
+    "git_sha",
 )
 
 
@@ -107,7 +110,7 @@ async def _prepare_jpeg(data: bytes, cfg: dict, metrics: dict) -> tuple[bytes | 
 async def identify_image_candidates(request: Request):
     """Identify candidate Hue places/dishes from an uploaded raw image."""
     started = time.perf_counter()
-    metrics: dict = {"n_llm_calls": 0}
+    metrics: dict = {"n_llm_calls": 0, "git_sha": GIT_SHA}
     cfg = getattr(request.app.state, "anh", None)
     if cfg is None:
         metrics["outcome"] = "tat"
@@ -161,6 +164,7 @@ async def identify_image_candidates(request: Request):
         n_ung_vien=len(candidates),
         n_llm_calls=len(calls),
         ms_tong=round((time.perf_counter() - started) * 1000, 1),
+        model=(calls[-1].get("model") if calls else None) or getattr(generator, "model", None),
     )
     for key in ("input_tokens", "cached_tokens", "output_tokens", "reasoning_tokens", "usd"):
         values = [c.get(key) for c in calls if c.get(key) is not None]

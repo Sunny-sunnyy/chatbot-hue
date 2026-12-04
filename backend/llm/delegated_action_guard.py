@@ -43,6 +43,17 @@ _YEU_CAU = re.compile(
 )
 
 
+_LUU_TRU_DAT_RE = re.compile(
+    r"\b(?:phòng|khách\s*sạn|homestay|resort|villa|nhà\s*nghỉ|chỗ\s*ở|lưu\s*trú)\b",
+    re.IGNORECASE,
+)
+
+
+def la_dat_luu_tru(cau: str) -> bool:
+    """True khi câu nhờ đặt chỗ thuộc nhóm lưu trú (phòng/khách sạn/homestay/resort)."""
+    return bool(_LUU_TRU_DAT_RE.search(" ".join((cau or "").casefold().split())))
+
+
 def nho_lam_thay(cau: str) -> str | None:
     """Loại việc 'làm thay' của câu người dùng, hoặc None. Thứ tự: tình trạng ⇒ gửi ⇒ đặt chỗ."""
     chu = " ".join((cau or "").casefold().split())
@@ -160,7 +171,7 @@ def goi_y_dat_cho(cau: str, bang_luu_tru: dict | None, bang_v2=None) -> dict | N
     from llm import lodging_recommendations as gylt
 
     khu, gan_diem, hang = _phan_tich_dat_cho(cau, bang_v2)
-    chon, bo_loc, da_noi_hang = gylt._loc_co_so_chi_tiet(
+    chon, bo_loc, da_noi_hang = gylt.loc_co_so_chi_tiet(
         bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=hang, toi_da=5,
     )
     if not chon:
@@ -174,7 +185,7 @@ def goi_y_dat_cho(cau: str, bang_luu_tru: dict | None, bang_v2=None) -> dict | N
 
     def _to_card(c: dict) -> dict:
         cum_ref = cum_mt or c.get("cum_gan")
-        km_val = gylt._km_den(c, cum_ref)
+        km_val = gylt.km_den(c, cum_ref)
         cum_entry = bang_v2.cum.get(cum_ref) if (bang_v2 is not None and cum_ref) else cum_ref
         ten_cum = cum_entry.get("ten") if isinstance(cum_entry, dict) else (cum_entry or cum_ref)
         vi_tri = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
@@ -184,7 +195,7 @@ def goi_y_dat_cho(cau: str, bang_luu_tru: dict | None, bang_v2=None) -> dict | N
     seen = {(c["ten"], c.get("dia_chi", "")) for c in chon}
     ung_vien = list(co_so_cards)
     for tier in ("cao", "vua", "homestay", "binh_dan"):
-        extra, _, _ = gylt._loc_co_so_chi_tiet(
+        extra, _, _ = gylt.loc_co_so_chi_tiet(
             bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=tier, toi_da=5,
         )
         for c in extra:

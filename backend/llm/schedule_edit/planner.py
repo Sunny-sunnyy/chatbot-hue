@@ -219,7 +219,7 @@ def dat_toi(
     ma = (
         "toi_ten_ban_ngay" if m_id in vt else
         "toi_ten_han_che" if ts.han_che and not bang.toi_nhe else
-        "toi_ten_khong_nhe" if ts.han_che and m_id not in bang.toi_nhe else
+        "toi_ten_khong_nhe" if ts.han_che and m_id not in bang.toi_nhe and not bang.theo_id[m_id].get("la_quan") else
         "toi_ten_ngay_xa" if any(bang.theo_id[j]["cum"] == v2.CUM_XA for b in v2.BUOI_NGAY for j in ng["buoi"][b]) else
         "toi_ten_theo_thu" if bang.theo_id[m_id].get("ngay_hoat_dong") else "khong_hop_luat"
     )

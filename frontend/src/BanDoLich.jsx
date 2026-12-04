@@ -63,6 +63,7 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
   const mapRef = useRef(null);
   const tileGroupRef = useRef(null);
   const overlayGroupRef = useRef(null);
+  const polylineRef = useRef(null);
   const markersRef = useRef(new Map());
   const pendingFocusRef = useRef(null);
   const bayXongRef = useRef(null);
@@ -116,6 +117,7 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
       markersRef.current.clear();
       tileGroupRef.current = null;
       overlayGroupRef.current = null;
+      polylineRef.current = null;
       mapRef.current = null;
       map.remove();
     };
@@ -165,10 +167,11 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
     if (!map || !group || !coKhung) return undefined;
     group.clearLayers();
     markersRef.current.clear();
+    polylineRef.current = null;
 
     const mauTuyen = (isDark ? MAU_TUYEN_NGAY : MAU_TUYEN_NGAY_SANG)[(ngay - 1) % 5];
     if (coToaDo.length >= 2) {
-      L.polyline(coToaDo.map(i => i.toa_do), {
+      polylineRef.current = L.polyline(coToaDo.map(i => i.toa_do), {
         color: mauTuyen,
         weight: 3,
         opacity: 0.82,
@@ -220,7 +223,14 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
     return () => {
       map.off("zoomend", tachGhim);
     };
-  }, [ngay, khoa, isDark, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ngay, khoa, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Đổi màu đường nối khi đổi Sáng↔Tối mà giữ nguyên zoom, tâm bản đồ và popup đang mở
+  useEffect(() => {
+    if (!polylineRef.current) return;
+    const mauTuyen = (isDark ? MAU_TUYEN_NGAY : MAU_TUYEN_NGAY_SANG)[(ngay - 1) % 5];
+    polylineRef.current.setStyle({ color: mauTuyen });
+  }, [isDark, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đồng bộ từ bên ngoài (`NgayLich` bấm điểm -> bay tới ghim và bật popup)
   useEffect(() => {

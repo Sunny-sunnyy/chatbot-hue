@@ -120,10 +120,10 @@ Chọn đúng một tuyến:
   ngày tới một ngày — cũng là tro_ly_hue, kể cả khi không nhắc Huế.
 - tro_chuyen: không cần thông tin — chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / làm được gì, khen chê, cảm thán; tin không đọc được.
 - ngoai_pham_vi: cần thông tin hay nhờ làm việc không gắn với Huế (nơi khác, kiến thức chung, viết code, làm bài tập…).
-  Câu có từ chỉ ngày (hôm nay, ngày mai, tuần sau, một ngày lễ…) nhưng hỏi việc khác diễn ra vào ngày đó mà không gắn với Huế — giá vàng,
-  tỷ giá, chứng khoán, kết quả xổ số / thi đấu, lịch nghỉ, thời tiết hay sự kiện ở nơi khác — vẫn là ngoai_pham_vi.
+  Mọi câu hỏi tài chính / thị trường / xổ số — giá vàng, tỷ giá, chứng khoán, tiền số, kết quả xổ số (kể cả khi gắn chữ "ở Huế" / "tại Huế" / "Thừa Thiên Huế") — luôn là ngoai_pham_vi.
+  Câu có từ chỉ ngày (hôm nay, ngày mai, tuần sau, một ngày lễ…) nhưng hỏi việc khác diễn ra vào ngày đó mà không gắn với Huế — kết quả thi đấu, lịch nghỉ, thời tiết hay sự kiện ở nơi khác — vẫn là ngoai_pham_vi.
 Người dùng đang hỏi trợ lý du lịch Huế: câu hỏi về vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội… mà **không nêu nơi nào khác**
-thì coi là hỏi về Huế ⇒ tro_ly_hue (trừ các câu hỏi tài chính / thị trường không gắn Huế như giá vàng, tỷ giá, chứng khoán, xổ số).
+thì coi là hỏi về Huế ⇒ tro_ly_hue (trừ các câu hỏi tài chính / thị trường / xổ số như giá vàng, tỷ giá, chứng khoán, xổ số — kể cả khi hỏi ở Huế).
 Chỉ chọn ngoai_pham_vi khi câu nói rõ nơi khác hoặc việc không liên quan văn hoá, du lịch Huế.
 Phân vân giữa tro_ly_hue và tuyến khác thì chọn tro_ly_hue.
 """.strip()
@@ -148,8 +148,7 @@ Tuyến không phải tro_ly_hue thì vẫn viết cau_tim bằng chính ý củ
 # D5 / Đợt 7 Nhịp 2B (`H2.1a` KEEP): lời dặn công cụ `tim_kho` chuẩn GPT-6 (`76t`).
 ASSISTANT_TOOL_NOTE = """
 Công cụ tim_kho(cau_tim) tìm thêm Bằng chứng trong kho Huế và trả các nguồn đánh số tiếp theo.
-Gọi khi Bằng chứng hiện có chưa đủ: lần đầu chưa có nguồn ⇒ giữ đủ tên và ý câu hỏi; các lần sau mỗi lần một câu tìm riêng cho phần thiếu. Đủ Bằng chứng thì trả lời ngay.
-Nếu câu hỏi liệt kê / tổng hợp nhiều đối tượng (vd nhiều lăng tẩm, di tích, món ăn) mà đã tìm hết lượt chỉ mới đủ Bằng chứng cho một phần: tổng hợp trọn vẹn các đối tượng đã có trong Bằng chứng kèm [n] và nêu rõ phần còn thiếu trong tư liệu hiện có, không từ chối trắng.
+Gọi khi Bằng chứng hiện có chưa đủ: lần đầu chưa có nguồn ⇒ giữ đủ tên và ý câu hỏi; các lần sau mỗi lần một câu tìm riêng cho phần thiếu. Đủ Bằng chứng thì trả lời ngay, luôn dùng mã [n] đơn tách rời (vd [1][2], không gộp [1, 2]).
 """.strip()
 
 TIM_KHO_MO_TA = (
@@ -199,9 +198,10 @@ LICH_V2_LOI_DAN = (
 
 # D5: chữ công cụ trả ở lần model gọi `tim_kho` thứ 3 (A quyết D5 = (b), `max_turns` 4): không tìm, để model viết bằng bằng chứng đã có.
 TOOL_LIMIT_TEXT = (
-    "Đã hết lượt tìm kho. Không gọi tim_kho nữa: hãy tổng hợp đầy đủ phần đã có trong Bằng chứng kèm [n]; "
-    "nếu là câu hỏi nhiều đối tượng / nhiều ý mà Bằng chứng mới nêu một phần, trình bày hết phần đã tìm được "
-    "kèm [n] và ghi rõ phần còn thiếu trong tư liệu hiện có (không từ chối trắng khi đã có Bằng chứng liên quan). "
+    "Đã hết lượt tìm kho. Không gọi tim_kho nữa: hãy tổng hợp đầy đủ phần đã có trong Bằng chứng kèm mã [n] đơn tách rời "
+    "(vd [1][2], không gộp [1, 2]); nếu là câu hỏi nhiều đối tượng / nhiều ý mà Bằng chứng mới nêu một phần, trình bày hết "
+    f"phần đã tìm được kèm [n] và ghi phần còn thiếu thành dòng riêng mở đầu bằng đúng \"{CAU_Y_THIEU} ...\" "
+    "(không gắn [n] cho dòng này, không từ chối trắng khi đã có Bằng chứng liên quan). "
     "Chỉ trả câu không đủ thông tin khi Bằng chứng không nêu đối tượng hoặc ý nào của câu hỏi."
 )
 # Công tắc `het_luot_viet_lai` (22/11/2026): dòng nối vào cuối ngữ cảnh của LẦN VIẾT LẠI, chỉ ở tin nhiều ý — đường viết một lần vốn theo luật "thiếu ⇒
@@ -522,9 +522,9 @@ Bảng quyết định theo thứ tự ưu tiên:
    - Đường đi HAI CHIỀU giữa Huế và nơi khác (từ Huế đi X hoặc từ X đi Huế: phương tiện, thời gian, giá vé, lộ trình).
    - Món ăn, quán, sản phẩm, sự kiện mang tên nơi khác nhưng hỏi TẠI Huế.
    - Câu chỉ hỏi ngày tháng (thứ mấy, âm ↔ dương, ngày lễ/Tết, còn bao nhiêu ngày) dù không nhắc Huế.
-   - Câu hỏi vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội mà KHÔNG nêu tỉnh/thành nào khác (trừ các câu tài chính/thị trường không gắn Huế như giá vàng, tỷ giá, chứng khoán, xổ số).
+   - Câu hỏi vé, giờ, giá, địa điểm, phương tiện, món ăn, lễ hội mà KHÔNG nêu tỉnh/thành nào khác (trừ các câu tài chính/thị trường/xổ số như giá vàng, tỷ giá, chứng khoán, tiền số, xổ số — kể cả khi hỏi ở Huế hoặc Thừa Thiên Huế).
    - Gặp địa danh chưa chắc có thuộc Huế hay không ⇒ chọn tro_ly_hue để bước trả lời kiểm kho.
-3. ngoai_pham_vi: hỏi ăn gì, chơi gì, ở đâu, đi lại BÊN TRONG tỉnh/thành khác (kể cả tỉnh giáp ranh như Đà Nẵng, Quảng Trị, Quảng Bình), hoặc việc/kiến thức không gắn Huế (viết code, bài tập, giá vàng, tỷ giá, chứng khoán, xổ số không gắn Huế, thời tiết nơi khác).
+3. ngoai_pham_vi: hỏi ăn gì, chơi gì, ở đâu, đi lại BÊN TRONG tỉnh/thành khác (kể cả tỉnh giáp ranh như Đà Nẵng, Quảng Trị, Quảng Bình), mọi câu hỏi giá vàng, tỷ giá, chứng khoán, tiền số, kết quả xổ số (kể cả khi hỏi "ở Huế" / "tại Huế" / "Thừa Thiên Huế"), hoặc việc/kiến thức không gắn văn hoá – du lịch Huế (viết code, bài tập, thời tiết nơi khác).
 4. tro_chuyen: CHỈ khi thuần tuý xã giao (chào, cảm ơn, tạm biệt, hỏi trợ lý là ai / làm được gì, khen chê ngắn, tin không đọc được) và KHÔNG kèm câu hỏi thông tin hay nhờ làm việc nào.
 
 Phân vân giữa tro_ly_hue và tuyến khác thì chọn tro_ly_hue.

@@ -42,7 +42,7 @@ len)
   mkdir -p "$THU/cau_hinh" && docker run --rm --network none --entrypoint tar "$HUE_IMAGE" -C /app/backend/config -cf - . | tar -xf - -C "$THU/cau_hinh"
   sed -i "/^full_corpus_generation:/,/^[^ #]/ s/^\(  provider: \)[a-z]*/\1$DUONG/" "$THU/cau_hinh/settings.yaml"
 
-  MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-0}
+  MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-1}
   if [ "$MO_SO_TAY_HO_SO" != "1" ]; then
     for cong_tac in so_tay ho_so_chu_de; do
       sed -i "/^assistant:/,/^[^ #]/ s/^\(  $cong_tac: \)[a-z]*/\1false/" "$THU/cau_hinh/settings.yaml"

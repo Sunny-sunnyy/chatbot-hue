@@ -1,5 +1,6 @@
 """Thuật toán xếp lịch tham quan v2 (`xep_v2`) và tính giờ ngày dày."""
 import datetime as dt
+from collections import Counter
 
 from llm import itinerary_lodging as ltl
 from llm.itinerary_v1 import BUOI, CUM_XA, cum_hop
@@ -418,6 +419,7 @@ def _o_dau_homestay(
     cums: list[str],
     so_ngay: int,
     han_che: bool = False,
+    co_toi: bool = False,
     ngay_di: str | None = None,
     nguoi_lon: int | None = None,
     tre_em: int = 0,
@@ -426,12 +428,30 @@ def _o_dau_homestay(
         return None
     from llm.delegated_action_guard import tao_the_co_so
 
-    khu, _ = ltl.chon_khu(bang_luu_tru, cums, han_che)
     ung = [c for c in bang_luu_tru.get("co_so", ()) if c.get("xep_hang") == ltl.HANG_HOMESTAY]
     if not ung:
         return None
-    trong_khu = [c for c in ung if c.get("khu") == khu] or ung
-    cum_dau = cums[0] if cums else None
+    if co_toi:
+        khu = ltl.KHU_LOI
+        ly_do = "Khu trung tâm — các hoạt động buổi tối của lịch đều ở trung tâm, về chỗ ở gần."
+    else:
+        khu, _ = ltl.chon_khu(bang_luu_tru, cums, han_che)
+        ly_do = f"Ưu tiên homestay trong khu {ltl.TEN_KHU[khu].lower()} để tiện di chuyển."
+    cum_trong_khu = [c for c in cums if bang_luu_tru["cum_ve_khu"][c] == khu]
+    cum_dau = Counter(cum_trong_khu).most_common(1)[0][0] if cum_trong_khu else (cums[0] if cums else None)
+    phia = ltl.PHIA_CUM.get(cum_dau) if khu == ltl.KHU_BIEN else None
+    trong_khu = [
+        c for c in ung
+        if c.get("khu") == khu and (phia is None or c.get("phia_bien") == phia)
+    ]
+    if not trong_khu:
+        khu = ltl.KHU_LOI
+        ly_do = (
+            "Khu trung tâm — ven biển phía này chưa có homestay trong danh mục."
+            if phia is not None
+            else f"Ưu tiên homestay trong khu {ltl.TEN_KHU[khu].lower()} để tiện di chuyển."
+        )
+        trong_khu = [c for c in ung if c.get("khu") == khu] or ung
     trong_khu.sort(
         key=lambda c: (
             float((c.get("km_toi_cum") or {}).get(cum_dau, 999.0)) if cum_dau else 999.0,
@@ -446,7 +466,7 @@ def _o_dau_homestay(
     return {
         "khu": khu,
         "ten_khu": ltl.TEN_KHU[khu],
-        "ly_do": f"Ưu tiên homestay trong khu {ltl.TEN_KHU[khu].lower()} để tiện di chuyển.",
+        "ly_do": ly_do,
         "co_so": co_so,
         "nhan": ltl.NHAN,
         "nguon": nguon,
@@ -457,15 +477,16 @@ def o_dau_khung(bang_luu_tru: dict, bang: BangV2, khung: dict, ngan_sach: str | 
     """Ô 'Nơi ở' của một khung với mức hạng `ngan_sach`."""
     ts = khung["tham_so"]
     cums = [bang.theo_id[j]["cum"] for j in diem_ban_ngay(khung)]
+    toi = [j for ng in khung["ngay"] for j in ng["buoi"]["toi"] if j in bang.theo_id]
+    co_toi = bool(toi) and all(bang_luu_tru["cum_ve_khu"][bang.theo_id[j]["cum"]] == ltl.KHU_LOI for j in toi)
     if ngan_sach == "homestay":
         ngay_di = (khung.get("ngay_thang") or [None])[0]
         return _o_dau_homestay(
             bang_luu_tru, cums, len(khung["ngay"]),
             han_che=bool(ts["tre_em"] or ts["lon_tuoi"]),
+            co_toi=co_toi,
             ngay_di=ngay_di, nguoi_lon=ts.get("nguoi_lon"), tre_em=ts.get("tre_em") or 0,
         )
-    toi = [j for ng in khung["ngay"] for j in ng["buoi"]["toi"] if j in bang.theo_id]
-    co_toi = bool(toi) and all(bang_luu_tru["cum_ve_khu"][bang.theo_id[j]["cum"]] == ltl.KHU_LOI for j in toi)
     return ltl.o_dau(
         bang_luu_tru,
         cums,

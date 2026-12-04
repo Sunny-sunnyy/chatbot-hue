@@ -72,16 +72,23 @@
 .leaflet-marker-icon.ghim-bd.ghim-bd-ca_phe { background: #78350F; }
 .leaflet-marker-icon.ghim-bd.ghim-bd-cho_o { background: #334155; }
 
-/* Popup Leaflet theo token Mẫu 3 */
-.leaflet-popup-content-wrapper { background: var(--bg-surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--nav-shadow); }
-.leaflet-popup-tip { background: var(--bg-surface); }
+/* Popup & nút bản đồ Leaflet theo token Mẫu 3 (thắng chunk leaflet.css nạp sau) */
+.bd-khung .leaflet-popup-content-wrapper { background: var(--bg-surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-m); box-shadow: var(--nav-shadow); }
+.bd-khung .leaflet-popup-tip { background: var(--bg-surface); }
+.bd-khung.leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+.bd-khung.leaflet-container a.leaflet-popup-close-button:hover,
+.bd-khung.leaflet-container a.leaflet-popup-close-button:focus { color: var(--ink); }
 .bd-pop { display: flex; flex-direction: column; gap: 6px; min-width: 210px; max-width: 255px; }
 .bd-pop-anh { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: var(--radius-s); background: var(--photo-bg); }
 .bd-pop-ten { display: block; font-size: var(--text-phu); font-weight: 600; line-height: 1.3; color: var(--ink); }
 .bd-pop-loai { font-size: var(--text-nho); line-height: 1.35; color: var(--muted); }
 .bd-pop-links { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 2px; font-size: var(--text-chu-thich); }
-.bd-pop-links a, .bd-pop-btn { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
-.bd-pop-links a:hover, .bd-pop-btn:hover { color: var(--accent-hover); }
+.bd-khung .bd-pop-links a, .bd-pop-btn { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+.bd-khung .bd-pop-links a:hover, .bd-pop-btn:hover { color: var(--accent-hover); }
+.bd-khung.leaflet-container .leaflet-bar a { background-color: var(--bg-surface); color: var(--ink); border-color: var(--line); }
+.bd-khung.leaflet-container .leaflet-bar a:hover,
+.bd-khung.leaflet-container .leaflet-bar a:focus { background-color: var(--surface-hover); color: var(--accent); }
+.bd-khung.leaflet-container .leaflet-bar a.leaflet-disabled { background-color: var(--bg-alt); color: var(--muted); }
 
 /* Bản đồ lịch trình (BanDoLich) */
 .bd-dau { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }

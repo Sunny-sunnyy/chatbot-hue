@@ -3,6 +3,7 @@
 Requires `HUE_KHOA_THEO_DOI` (>= 16 chars) and matching `X-Khoa-Theo-Doi` header; returns 404 when
 disabled, 403 on wrong key, and 429 for 15 minutes after 5 consecutive failed attempts.
 """
+import asyncio
 import hmac
 import json
 import os
@@ -10,6 +11,7 @@ import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from core.logging_setup import LOG_FILE_NAME, LOGS_DIR
 from fastapi import APIRouter, Request
@@ -33,6 +35,7 @@ NO_LATENCY_COLUMNS = ("loi", "ngat")
 
 MAX_WRONG_KEY_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
+VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 _failed_attempts: dict[str, tuple[int, float]] = {}
 
 
@@ -134,7 +137,11 @@ async def get_monitoring_summary(request: Request):
     wrong_count, unlock_at = _failed_attempts.get(ip, (0, 0.0))
     if wrong_count >= MAX_WRONG_KEY_ATTEMPTS:
         if now < unlock_at:
-            return JSONResponse({"detail": "Nhập sai khoá quá nhiều lần. Chờ 15 phút rồi thử lại."}, status_code=429)
+            return JSONResponse(
+                {"detail": "Nhập sai khoá quá nhiều lần. Chờ 15 phút rồi thử lại."},
+                status_code=429,
+                headers={"Retry-After": str(max(1, int(unlock_at - now)))},
+            )
         wrong_count = 0
     if not valid:
         if len(_failed_attempts) > 10_000:
@@ -142,8 +149,12 @@ async def get_monitoring_summary(request: Request):
         _failed_attempts[ip] = (wrong_count + 1, now + LOCKOUT_SECONDS)
         return JSONResponse({"detail": "Sai khoá."}, status_code=403)
     _failed_attempts.pop(ip, None)
-    return {
-        **summarize_metrics_logs(read_rotated_logs()),
-        "doc_luc": datetime.now().strftime("%H:%M %d/%m/%Y"),
-        "so_ngay": SUMMARY_DAYS,
-    }
+    summary = await asyncio.to_thread(lambda: summarize_metrics_logs(read_rotated_logs()))
+    return JSONResponse(
+        content={
+            **summary,
+            "doc_luc": datetime.now(VIETNAM_TZ).strftime("%H:%M %d/%m/%Y"),
+            "so_ngay": SUMMARY_DAYS,
+        },
+        headers={"Cache-Control": "no-store"},
+    )

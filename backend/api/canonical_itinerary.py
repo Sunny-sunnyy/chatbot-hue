@@ -24,11 +24,16 @@ def strip_citations(text: str | None) -> str | None:
 
 
 def is_valid_itinerary_image(image: dict | str | None, assets_dir: Path | None = None) -> str | None:
-    """Allow only flat self-hosted image paths under `/anh/lich/`."""
+    """Allow flat self-hosted image paths under `/anh/lich/` or fallback `/anh/kp/*.jpg`."""
     src = str((image.get("src") if isinstance(image, dict) else image) or "").strip()
-    if not src.startswith(ITINERARY_IMAGE_PREFIX) or ".." in src or "\r" in src or "\n" in src or "\0" in src:
+    if ".." in src or "\r" in src or "\n" in src or "\0" in src:
         return None
-    filename = src[len(ITINERARY_IMAGE_PREFIX):]
+    if src.startswith(ITINERARY_IMAGE_PREFIX):
+        filename = src[len(ITINERARY_IMAGE_PREFIX):]
+    elif src.startswith("/anh/kp/") and src.lower().endswith(".jpg"):
+        filename = src[len("/anh/kp/"):]
+    else:
+        return None
     if not filename or "/" in filename or "\\" in filename:
         return None
     if assets_dir is not None and not (assets_dir / src.lstrip("/")).is_file():
@@ -68,6 +73,8 @@ def _normalize_days(
     descriptions: dict[str, str],
     assets_dir: Path | None,
 ) -> tuple[list[dict], dict[str, str]]:
+    from api.docx_export import image_src_for_article
+
     normalized_days = []
     place_manifest: dict[str, str] = {}
     for day in days:
@@ -75,6 +82,8 @@ def _normalize_days(
         for item in day.get("muc") or []:
             item_id = str(item.get("id_muc") or "")
             img_src = is_valid_itinerary_image(item.get("anh"), assets_dir=assets_dir)
+            if img_src is None and item.get("bai_id"):
+                img_src = is_valid_itinerary_image(image_src_for_article(item.get("bai_id")), assets_dir=assets_dir)
             if img_src and item.get("id_diem"):
                 place_manifest[str(item["id_diem"])] = img_src
             elif img_src and item_id:

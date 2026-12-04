@@ -24,3 +24,17 @@ class PerLoopSemaphore:
                 sem = asyncio.Semaphore(self.limit)
                 self._by_loop[loop] = sem
             return sem
+
+
+EXPORT_SEMAPHORE = PerLoopSemaphore(2)
+EXPORT_SEMAPHORE_TIMEOUT_S = 10.0
+
+
+async def run_bounded_task(sem: PerLoopSemaphore, timeout_s: float, fn, *args):
+    """Acquire `sem` within `timeout_s` and run synchronous `fn(*args)` in a worker thread."""
+    s = sem.get()
+    await asyncio.wait_for(s.acquire(), timeout=timeout_s)
+    try:
+        return await asyncio.to_thread(fn, *args)
+    finally:
+        s.release()

@@ -174,7 +174,7 @@ async def dong_thoi_tiet_lich(bang, khung: dict, query: str, du_bao, trace: Answ
     """B5b D9/D10: dòng dự báo theo ngày đi + gợi ý thay điểm khi mưa + nhắc bậc thang."""
     ids = lt.diem_trong_khung(khung)
     dong = [
-        f"{bang.theo_id[i]['ten']} có nhiều bậc thang (theo kho)."
+        f"{bang.theo_id[i]['ten']} có nhiều bậc thang."
         for i in ids
         if khung["tham_so"].get("di_cung") == "nguoi_lon_tuoi" and bang.theo_id[i].get("bac_thang") == "nhieu"
     ]

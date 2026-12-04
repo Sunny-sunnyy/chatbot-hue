@@ -44,6 +44,10 @@ _NOI_MACH_SUA = re.compile(
     r"[\s,]*(?:đi|nhé|nha|luôn|vậy|thế|thôi|ạ)?[.!]*$",
     re.I,
 )
+_NOI_MACH_MO = re.compile(
+    r"^(?:vậy|thế|thì|ok|ừ|uh|rồi)\b|\b(?:đó|này|kia|ấy|nãy)\b|(?:đổi|thay)\s+(?:sang|thành|bằng)\b",
+    re.I,
+)
 
 
 async def du_bao_lich(
@@ -168,8 +172,10 @@ async def chuan_bi(
         nut = sl.nut_hoan_tac(khung, ngay_di, sua["thay_doi"]) if flags.sua_lich_hoan_tac else None
         if nut:
             lich["hoan_tac"] = nut
+    cau_cu = sua["cau_cu"] if sua else (trace.lich_luu.get("cau") if trace.lich_luu else None)
+    if cau_cu:
         for m in lt2.moi_muc(lich):
-            cu = sua["cau_cu"].get(m["id_diem"])
+            cu = cau_cu.get(m["id_diem"])
             if cu and m["nguon"] is not None:
                 giu_cau[m["id_muc"]] = CITATION_PATTERN.sub(f"[{m['nguon']}]", cu)
     trace.lich_v2 = {
@@ -247,6 +253,16 @@ def hoan_tat(trace: AnswerTrace, flags: AssistantFlags, cau: dict[str, str], loi
     check_citations(trace)
 
 
+def _verify_kept_sentences(bang, lich: dict, giu_cau: dict[str, str]) -> dict[str, str]:
+    """Kiểm từng câu tái dùng từ lịch trước; sai quy tắc thì thay bằng câu dự phòng 0 USD."""
+    by_id = {m["id_muc"]: m for m in lt2.moi_muc(lich)}
+    out: dict[str, str] = {}
+    for id_muc, cu in giu_cau.items():
+        item = by_id[id_muc]
+        out[id_muc] = cu if not lt2.kiem_cau(bang, item, cu) else lt2.cau_du_phong(bang, item)
+    return out
+
+
 async def answer_v2(
     query: str,
     retrieval_service,
@@ -255,11 +271,21 @@ async def answer_v2(
     trace: AnswerTrace,
     flags: AssistantFlags,
     today: str | None,
+    sua: dict | None = None,
 ) -> None:
-    """`POST /api/chat`: một lần gọi không stream."""
+    """`POST /api/chat`: một lần gọi không stream (dùng chung cho biểu mẫu và sửa lịch v2)."""
     if generator is None:
         raise GeneratorNotReadyError("generator is not ready")
-    prompt = await chuan_bi(query, retrieval_service, context_builder, trace, flags, today)
+    prompt = await chuan_bi(query, retrieval_service, context_builder, trace, flags, today, sua)
+    bang, lich = flags.bang_lich_v2, trace.lich_v2["lich"]
+    giu_cau = trace.lich_v2["giu_cau"]
+    muc = {m["id_muc"]: m for m in lt2.moi_muc(lich) if m["id_muc"] not in giu_cau}
+    cau = _verify_kept_sentences(bang, lich, giu_cau)
+    loi: dict[str, str] = {}
+    if not muc:
+        trace.lich_v2["loi_model"] = None
+        hoan_tat(trace, flags, cau, loi)
+        return
     call_log, started = CallLog(), time.perf_counter()
     tu_model: list[dict] = []
     try:
@@ -269,12 +295,18 @@ async def answer_v2(
     finally:
         trace.generation_ms = elapsed_ms(started)
         record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
-    cau, loi = lt2.chon_cau(flags.bang_lich_v2, trace.lich_v2["lich"], tu_model)
+    sub_lich = {
+        **lich,
+        "ngay": [{**ng, "muc": [m for m in ng["muc"] if m["id_muc"] not in giu_cau]} for ng in lich["ngay"]],
+    }
+    cau_moi, loi_moi = lt2.chon_cau(bang, sub_lich, tu_model)
+    cau.update(cau_moi)
+    loi.update(loi_moi)
     da_ghi: set[str] = set()
     for x in tu_model:
-        if loi.get(x.get("id_muc")) not in (None, "thieu") and x["id_muc"] not in da_ghi:
+        if loi_moi.get(x.get("id_muc")) not in (None, "thieu") and x["id_muc"] not in da_ghi:
             da_ghi.add(x["id_muc"])
-            ghi_cau_bi_loai(trace, x["id_muc"], loi[x["id_muc"]], x.get("cau") or "")
+            ghi_cau_bi_loai(trace, x["id_muc"], loi_moi[x["id_muc"]], x.get("cau") or "")
     hoan_tat(trace, flags, cau, loi)
 
 
@@ -342,13 +374,10 @@ async def stream_v2(
     giu_cau = trace.lich_v2["giu_cau"]
     muc = {m["id_muc"]: m for m in lt2.moi_muc(lich) if m["id_muc"] not in giu_cau}
     yield "lich_khung", lich
-    da_phat: dict[str, str] = {}
+    da_phat = _verify_kept_sentences(bang, lich, giu_cau)
     loi: dict[str, str] = {}
-    for id_muc, cau in giu_cau.items():
-        item = next(m for m in lt2.moi_muc(lich) if m["id_muc"] == id_muc)
-        ma = lt2.kiem_cau(bang, item, cau)
-        da_phat[id_muc] = cau if not ma else lt2.cau_du_phong(bang, item)
-        yield "lich_cau", {"id_muc": id_muc, "cau": da_phat[id_muc]}
+    for id_muc, cau in da_phat.items():
+        yield "lich_cau", {"id_muc": id_muc, "cau": cau}
     if not muc:
         trace.lich_v2["loi_model"] = None
         yield "lich_xong", {"so_cau_du_phong": 0}
@@ -410,7 +439,10 @@ async def _parse_edit_actions(
             if goi_y
             else sl.loc_bo_thay(bang, hanh_dong, query, trong)
         )
-        if khong_neo and hist and _NOI_MACH_SUA.fullmatch((query or "").strip()):
+        q_clean = (query or "").strip()
+        if khong_neo and hist and (
+            _NOI_MACH_SUA.fullmatch(q_clean) or (_NOI_MACH_MO.search(q_clean) and "?" not in q_clean)
+        ):
             ctx_cau = " ".join(f"{u or ''} {a or ''}" for u, a in hist)
             _, khong_neo_ctx = sl.loc_bo_thay(bang, khong_neo, ctx_cau, trong)
             rescued = [h for h in khong_neo if h not in khong_neo_ctx]
@@ -573,6 +605,39 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         **({"hoi_them": True} if kq.get("hoi_them") else {}),
     }
     return kq
+
+
+async def answer_sua(
+    query: str,
+    retrieval_service,
+    context_builder,
+    generator,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    kq: dict,
+) -> None:
+    """Lượt sửa không stream (`POST /api/chat`): thẻ chọn `sua_the` hoặc cập nhật lịch v2."""
+    bang = flags.bang_lich_v2
+    if kq["the"] is not None and not kq["da_ap"]:
+        trace.answer = f"Bạn muốn thay {kq['the']['ten_cu']} bằng điểm nào?"
+        trace.fixed_outcome = "sua_the"
+        return
+    luu = trace.lich_luu
+    thay_doi = sl.thay_doi(bang, kq)
+    n_duoc = sum(d["duoc"] for d in thay_doi)
+    thay_doi[n_duoc:n_duoc] = dong_quan_doi(bang, luu["khung"], kq["khung"], flags)
+    sua = {
+        "khung": kq["khung"],
+        "ngay_di": kq["luu"]["ngay_di"],
+        "thay_doi": thay_doi,
+        "cau_cu": dict(luu.get("cau") or {}),
+        "sua_ap": sl.sua_ap(kq),
+        "lich_id": luu.get("lich_id"),
+    }
+    await answer_v2(
+        query, retrieval_service, context_builder, generator, trace, flags, _today_v2(flags, trace), sua=sua
+    )
+    trace.lich_v2["loai"] = kq["luu"]["loai"]
 
 
 async def stream_sua(

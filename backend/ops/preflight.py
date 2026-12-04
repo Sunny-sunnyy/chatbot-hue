@@ -18,10 +18,11 @@ import os
 import re
 import time
 from dataclasses import asdict, dataclass
+from importlib.util import find_spec
 from typing import Any
 
 import httpx
-from core.constants import TILE_TEMPLATE
+from core.constants import TILE_DARK_BASE_TEMPLATE, TILE_DARK_REF_TEMPLATE, TILE_TEMPLATE
 from core.settings_loader import BACKEND_DIR, load_settings
 from llm import weather_forecast as tt
 from llm import web_fallback as tw
@@ -376,21 +377,32 @@ async def probe_osm_tiles(
     if not (settings.get("assistant") or {}).get("ban_do_lich", False):
         return CheckResult("osm_tiles", "SKIPPED", False, _elapsed_ms(started), None, "feature_disabled")
     z, x, y = HUE_TILE_COORDS
-    tile_url = TILE_TEMPLATE.format(z=z, x=x, y=y)
-    try:
-        resp = await client.get(tile_url, timeout=TARGET_TIMEOUT_S, headers={"User-Agent": "hue-rag-preflight/1.0"})
-    except httpx.TimeoutException:
-        return CheckResult("osm_tiles", "DEGRADED", required, _elapsed_ms(started), None, "timeout")
-    except httpx.HTTPError:
-        return CheckResult("osm_tiles", "DEGRADED", required, _elapsed_ms(started), None, "network_error")
+    tile_urls = (
+        TILE_TEMPLATE.format(z=z, x=x, y=y),
+        TILE_DARK_BASE_TEMPLATE.format(z=z, x=x, y=y),
+        TILE_DARK_REF_TEMPLATE.format(z=z, x=x, y=y),
+    )
 
+    async def _fetch_one(url: str) -> tuple[int | None, str | None]:
+        try:
+            resp = await client.get(url, timeout=TARGET_TIMEOUT_S, headers={"User-Agent": "hue-rag-preflight/1.0"})
+        except httpx.TimeoutException:
+            return None, "timeout"
+        except httpx.HTTPError:
+            return None, "network_error"
+        ctype = (resp.headers.get("content-type") or "").lower()
+        if resp.status_code == 200 and ctype.startswith("image/") and len(resp.content) > 0:
+            return 200, None
+        if resp.status_code != 200:
+            return resp.status_code, f"http_{resp.status_code}"
+        return resp.status_code, "invalid_tile_content"
+
+    results = await asyncio.gather(*(_fetch_one(url) for url in tile_urls))
     ms = _elapsed_ms(started)
-    ctype = (resp.headers.get("content-type") or "").lower()
-    if resp.status_code == 200 and ctype.startswith("image/") and len(resp.content) > 0:
-        return CheckResult("osm_tiles", _ok_or_slow(ms), required, ms, resp.status_code, "osm_tile_ok")
-    if resp.status_code != 200:
-        return CheckResult("osm_tiles", "DEGRADED", required, ms, resp.status_code, f"http_{resp.status_code}")
-    return CheckResult("osm_tiles", "DEGRADED", required, ms, resp.status_code, "invalid_tile_content")
+    for http_st, err_code in results:
+        if err_code is not None:
+            return CheckResult("osm_tiles", "DEGRADED", required, ms, http_st, err_code)
+    return CheckResult("osm_tiles", _ok_or_slow(ms), required, ms, 200, "osm_tile_ok")
 
 
 def _check_itinerary_image_assets(assistant_cfg: dict, pub_anh: Any) -> str | None:
@@ -430,6 +442,31 @@ def _check_lodging_image_assets(assistant_cfg: dict, pub_anh: Any) -> str | None
     return None
 
 
+def _check_docx_and_article_images(assistant_cfg: dict, pub_anh: Any) -> str | None:
+    if not (assistant_cfg.get("so_tay") or assistant_cfg.get("ho_so_chu_de")):
+        return None
+    if find_spec("docx") is None:
+        return "missing_python_docx"
+    api_dir = BACKEND_DIR / "api"
+    if not api_dir.is_dir():
+        return None
+    map_path = api_dir / "anh_bai_map.json"
+    if not map_path.is_file():
+        return "missing_anh_bai_map"
+    try:
+        mapping = json.loads(map_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "invalid_anh_bai_map"
+    if not isinstance(mapping, dict) or not mapping:
+        return "invalid_anh_bai_map"
+    for src in mapping.values():
+        if not isinstance(src, str) or not src.startswith("/anh/") or ".." in src:
+            return "invalid_anh_bai_map"
+        if not (pub_anh.parent / src.lstrip("/")).is_file():
+            return "missing_anh_bai_file"
+    return None
+
+
 def _check_packaging_files(profile: str) -> tuple[str, str] | None:
     docker_dir = REPO_ROOT / "deploy" / "02_dong_goi_va_day_len" / "docker"
     if not (docker_dir / "dong_goi.sh").is_file() and not (docker_dir / "compose.yml").is_file():
@@ -455,8 +492,10 @@ def check_local_assets_and_packaging(settings: dict, profile: str, *, required: 
     pub_anh = REPO_ROOT / "frontend" / "public" / "anh"
     assistant_cfg = settings.get("assistant") or {}
 
-    err_code = _check_itinerary_image_assets(assistant_cfg, pub_anh) or _check_lodging_image_assets(
-        assistant_cfg, pub_anh
+    err_code = (
+        _check_itinerary_image_assets(assistant_cfg, pub_anh)
+        or _check_lodging_image_assets(assistant_cfg, pub_anh)
+        or _check_docx_and_article_images(assistant_cfg, pub_anh)
     )
     if err_code:
         return CheckResult("local_assets", "BLOCKED", required, _elapsed_ms(started), None, err_code)

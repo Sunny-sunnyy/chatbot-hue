@@ -4,7 +4,7 @@ import { BedDouble, ExternalLink, MapPin, Search, ZoomIn } from "lucide-react";
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
 const ALLOWED_BOOKING_HOSTS = new Set(["www.booking.com", "www.google.com"]);
-const TIEN_TO_KHACH_SAN = /^(khách sạn(?:\s+nghỉ dưỡng|\s+nghĩ dưỡng)?)\s+/iu;
+const TIEN_TO_KHACH_SAN = /^(?:khách\s+sạn(?:\s+ngh[ỉĩ]\s+dưỡng)?|khu\s+ngh[ỉĩ]\s+dưỡng(?:\s+và\s+spa|\s+sinh\s+thái)?)\s+/iu;
 
 /** Kiểm tra link đặt phòng / tìm giá hợp lệ (chỉ nhận HTTPS sạch từ Booking.com hoặc Google). */
 export function linkPhongHopLe(url) {
@@ -47,7 +47,10 @@ function isGoogleSearchUrl(url) {
 }
 
 export function lamSachTenKhachSan(ten) {
-  return String(ten || "").normalize("NFC").trim().replace(TIEN_TO_KHACH_SAN, "").trim();
+  const goc = String(ten || "").normalize("NFC").trim();
+  const sach = goc.replace(TIEN_TO_KHACH_SAN, "").trim();
+  if (!sach || (sach[0] === sach[0].toLowerCase() && sach[0] !== sach[0].toUpperCase())) return goc;
+  return sach;
 }
 
 function anhKsHopLe(anh) {

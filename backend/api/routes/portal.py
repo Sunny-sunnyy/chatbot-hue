@@ -412,7 +412,7 @@ def _collect_table_cafe_pins(
             "toa_do": coords,
             "map_url": lt.map_url(place["ten"]),
             "bai_id": clean_bai,
-            "gio_kho": place.get("gio_toi"),
+            "gio_kho": place.get("gio_mo_cua"),
         })
     return pins
 
@@ -434,13 +434,13 @@ def build_map_restaurants(flags) -> list[dict]:
 
 
 def build_map_lodging(flags) -> list[dict]:
-    """Return map pins for lodging facilities that have estimated coordinates (`toa_do_uoc`)."""
+    """Return map pins for lodging facilities that have coordinates (`toa_do` or `toa_do_uoc`)."""
     luu_tru_bang = getattr(flags, "luu_tru_bang", None)
     if not getattr(flags, "ban_do_lich", False) or not isinstance(luu_tru_bang, dict):
         return []
     out: list[dict] = []
     for idx, c in enumerate(luu_tru_bang.get("co_so") or []):
-        coords = _valid_coords(c.get("toa_do_uoc"))
+        coords = _valid_coords(c.get("toa_do") or c.get("toa_do_uoc"))
         if coords is None:
             continue
         links = ltl.tao_deep_links_co_so(c["ten"], dia_chi=c.get("dia_chi"))

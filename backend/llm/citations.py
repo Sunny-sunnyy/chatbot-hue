@@ -11,6 +11,10 @@ from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER, OUT_OF_SCOP
 # Context gắn nhãn mỗi nguồn là "[Nguồn n]" nên model đôi khi trích đúng dạng đó thay vì "[n]";
 # hai dạng cùng nghĩa (C-09, rà code 25/10).
 CITATION_PATTERN = re.compile(r"\[\s*(?:nguồn\s*)?(\d+)\s*\]", re.IGNORECASE)
+_GROUPED_CITATION_RE = re.compile(
+    r"\[\s*(?:nguồn\s*)?(\d+(?:\s*(?:,|[-–])\s*(?:nguồn\s*)?\d+)+)\s*\]",
+    re.IGNORECASE,
+)
 _LEADING_CITS_RE = re.compile(r"^((?:\[\s*(?:nguồn\s*)?\d+\s*\]\s*)+)", re.IGNORECASE)
 _WEATHER_BLOCK_RE = re.compile(
     r"\n*\*\*Dự báo thời tiết Huế\*\*.*?(?=\n\n(?:Với bão, lũ, ngập:|Mình chỉ có dự báo 7 ngày tới)|$)",
@@ -40,19 +44,44 @@ _SHORT_VERDICTS = {
 }
 
 
+def _expand_grouped_match(match: re.Match[str]) -> str:
+    body = re.sub(r"nguồn\s*", "", match.group(1), flags=re.IGNORECASE)
+    ids: list[int] = []
+    for part in body.split(","):
+        part = part.strip()
+        range_m = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)", part)
+        if range_m:
+            start, end = int(range_m.group(1)), int(range_m.group(2))
+            if 1 <= start <= end <= 200 and end - start <= 20:
+                ids.extend(range(start, end + 1))
+            else:
+                return match.group(0)
+        elif part.isdigit():
+            ids.append(int(part))
+        else:
+            return match.group(0)
+    return "".join(f"[{idx}]" for idx in ids) if ids else match.group(0)
+
+
+def expand_grouped_citations(answer: str) -> str:
+    """Tách mã trích dẫn gộp kiểu `[1, 2]` hoặc `[1-3]` thành `[1][2]`, `[1][2][3]`."""
+    return _GROUPED_CITATION_RE.sub(_expand_grouped_match, answer or "")
+
+
 def normalize_citations(answer: str) -> str:
     """Đưa mọi citation về dạng "[n]" — dạng UI tách thành link."""
-    return CITATION_PATTERN.sub(r"[\1]", answer)
+    return CITATION_PATTERN.sub(r"[\1]", expand_grouped_citations(answer))
 
 
 def select_cited_sources(
     answer: str, sources: Sequence[PackedSource]
 ) -> tuple[PackedSource, ...]:
-    markers = [int(value) for value in CITATION_PATTERN.findall(answer)]
-    if INSUFFICIENT_ANSWER in answer:
+    normalized = expand_grouped_citations(answer)
+    markers = [int(value) for value in CITATION_PATTERN.findall(normalized)]
+    if INSUFFICIENT_ANSWER in normalized:
         if markers:
             raise CitationIntegrityError("Fallback answer must not contain citations")
-        if answer.strip() == INSUFFICIENT_ANSWER:
+        if normalized.strip() == INSUFFICIENT_ANSWER:
             return ()
     if not markers:
         raise CitationIntegrityError("Grounded answer has no citation")
@@ -111,7 +140,7 @@ def _protect_dots(line: str) -> str:
 
 def split_sentences_vi(text: str) -> list[dict]:
     """Tách văn bản tiếng Việt thành các đơn vị câu cần kiểm citation (bỏ qua tiêu đề, dòng thiếu, khối hệ thống)."""
-    cleaned = _strip_system_blocks(text)
+    cleaned = _strip_system_blocks(expand_grouped_citations(text))
     if not cleaned:
         return []
     units: list[dict] = []

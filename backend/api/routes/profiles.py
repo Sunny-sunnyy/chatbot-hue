@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import time
 
 import anyio
@@ -14,7 +15,7 @@ from llm.generator_openai_full_corpus import CallLog
 from pydantic import BaseModel, ConfigDict, Field
 from retrieval.full_corpus_context import FullCorpusContextBuilder
 
-from api.concurrency import PerLoopSemaphore
+from api.concurrency import EXPORT_SEMAPHORE, EXPORT_SEMAPHORE_TIMEOUT_S, PerLoopSemaphore, run_bounded_task
 from api.docx_export import DEFAULT_ASSETS_DIR, DOCX_MEDIA_TYPE, build_profile_docx
 from api.route_deps import (
     SECTION_CONCURRENCY,
@@ -27,11 +28,25 @@ from api.route_deps import (
     retrieval_not_ready_response,
     sse_event,
 )
+from api.routes.chat_metrics import GIT_SHA
 
 router = APIRouter()
 logger = logging.getLogger("ho_so")
-DOCX_SEMAPHORE = PerLoopSemaphore(2)
+DOCX_SEMAPHORE = EXPORT_SEMAPHORE
 MISSING_PROFILE_CACHE_MESSAGE = "Chưa có dữ liệu hồ sơ cho chủ đề này — hãy tạo hồ sơ trước khi tải file Word."
+_TOPIC_LOCKS_GUARD = threading.Lock()
+
+
+def _get_topic_lock(state, topic_code: str) -> PerLoopSemaphore:
+    with _TOPIC_LOCKS_GUARD:
+        locks = getattr(state, "ho_so_locks", None)
+        if locks is None:
+            locks = state.ho_so_locks = {}
+        lock = locks.get(topic_code)
+        if lock is None:
+            lock = PerLoopSemaphore(1)
+            locks[topic_code] = lock
+        return lock
 
 
 class TopicProfileRequest(BaseModel):
@@ -300,18 +315,18 @@ async def stream_profile_events(
             "y_bi_bo": {k[3:]: v for k, v in counters.items() if k.startswith("bo_")},
             "so_dong_tro_an_toan": counters["tro_an_toan"],
         }
+        if profile_json_cache is not None and sections:
+            profile_json_cache[topic.ma] = {
+                "chu_de": topic_payload,
+                "dan_y": outline_payload,
+                "muc_by_id": muc_by_id,
+                "nguon": [
+                    src
+                    for sec in sections
+                    for src in (muc_by_id.get(sec["id"]) or {}).get("nguon", ())
+                ],
+            }
         if not failed and not outline_fallback:
-            if profile_json_cache is not None and sections:
-                profile_json_cache[topic.ma] = {
-                    "chu_de": topic_payload,
-                    "dan_y": outline_payload,
-                    "muc_by_id": muc_by_id,
-                    "nguon": [
-                        src
-                        for sec in sections
-                        for src in (muc_by_id.get(sec["id"]) or {}).get("nguon", ())
-                    ],
-                }
             profile_cache[topic.ma] = [*emitted, sse_event("xong", {**summary, "tu_dem": True})]
         stream_status = "hoan_tat"
         yield sse_event("xong", {**summary, "tu_dem": False})
@@ -341,6 +356,8 @@ async def stream_profile_events(
                     "output_tokens": counters.get("output_tokens", 0),
                     "cached_tokens": counters.get("cached_tokens", 0),
                     "usd": round(counters.get("usd", 0.0), 6),
+                    "model": getattr(generator, "model", None),
+                    "git_sha": GIT_SHA,
                 },
                 ensure_ascii=False,
             ),
@@ -382,16 +399,27 @@ async def generate_topic_profile(body: TopicProfileRequest, request: Request):
     generator = get_ready_generator(state)
     if generator is None:
         return error_response(503, "generator_not_ready", "Không thể tạo hồ sơ vào lúc này.")
+    topic_lock = _get_topic_lock(state, topic.ma)
+
+    async def _stream_profile_locked():
+        async with topic_lock.get():
+            if topic.ma in profile_cache:
+                async for event in _replay_events(profile_cache[topic.ma]):
+                    yield event
+                return
+            async for event in stream_profile_events(
+                topic,
+                articles,
+                state,
+                flags,
+                generator,
+                profile_cache,
+                profile_json_cache=profile_json_cache,
+            ):
+                yield event
+
     return ClosingStreamingResponse(
-        stream_profile_events(
-            topic,
-            articles,
-            state,
-            flags,
-            generator,
-            profile_cache,
-            profile_json_cache=profile_json_cache,
-        ),
+        _stream_profile_locked(),
         media_type="text/event-stream",
         headers=headers,
     )
@@ -413,8 +441,16 @@ async def export_profile_docx(request: Request, ma: str = Query(min_length=1, ma
     cached = json_cache.get(topic.ma)
     if cached is None:
         return error_response(404, "chua_co_ho_so", MISSING_PROFILE_CACHE_MESSAGE)
-    async with DOCX_SEMAPHORE.get():
-        docx_bytes = await asyncio.to_thread(build_profile_docx, cached, DEFAULT_ASSETS_DIR)
+    try:
+        docx_bytes = await run_bounded_task(
+            DOCX_SEMAPHORE,
+            EXPORT_SEMAPHORE_TIMEOUT_S,
+            build_profile_docx,
+            cached,
+            DEFAULT_ASSETS_DIR,
+        )
+    except asyncio.TimeoutError:
+        return error_response(503, "service_busy", "Hệ thống đang bận xuất tệp. Vui lòng thử lại sau.")
     return Response(
         docx_bytes,
         media_type=DOCX_MEDIA_TYPE,

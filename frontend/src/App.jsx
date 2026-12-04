@@ -46,6 +46,12 @@ export default function App() {
   const soTay = useSoTay();
   const chat = useChat({ onNew: soTay.xoa });
   const hoSo = useHoSo();
+
+  useEffect(() => {
+    if (soTay.danY && (soTay.pha === "dang" || soTay.pha === "xong")) {
+      chat.giuPhien();
+    }
+  }, [soTay.danY, soTay.pha, chat.giuPhien]);
   const [tinhNang, setTinhNang] = useState(TINH_NANG_TAT);
   const [daCoTinhNang, setDaCoTinhNang] = useState(false);
   const [bai, setBai] = useState(null);
@@ -96,7 +102,7 @@ export default function App() {
     daMoRef.current = true;
     panelRef.current?.focus({ preventScroll: true });
 
-    const mq = window.matchMedia("(max-width: 760px)");
+    const mq = window.matchMedia("(max-width: 820px)");
     const prevOverflow = document.body.style.overflow;
     const syncOverflow = () => {
       document.body.style.overflow = mq.matches ? "hidden" : prevOverflow;

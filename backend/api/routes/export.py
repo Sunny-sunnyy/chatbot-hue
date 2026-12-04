@@ -10,7 +10,7 @@ from llm import weather_forecast as tt
 from llm.slide_designer import thiet_ke_slide
 
 from api.canonical_itinerary import normalize_itinerary
-from api.concurrency import PerLoopSemaphore
+from api.concurrency import EXPORT_SEMAPHORE, EXPORT_SEMAPHORE_TIMEOUT_S, run_bounded_task
 from api.pptx_catalog import ALLOWED_THEMES, chon_theme_mac_dinh
 from api.pptx_export import build_pptx, build_pptx_v2, build_v1_slides, build_v2_fallback_deck, plan_to_slides
 from api.route_deps import (
@@ -21,6 +21,7 @@ from api.route_deps import (
     get_flags,
     verify_itinerary_rev,
 )
+from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("slide_designer")
 router = APIRouter()
@@ -28,13 +29,12 @@ router = APIRouter()
 IMAGE_ASSETS_DIR = Path(__file__).resolve().parents[3] / "frontend" / "public"
 PPTX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 ITINERARY_EXPIRED_MESSAGE = "Chưa có lịch để tải hoặc lịch đã hết hạn — bấm Lên kế hoạch để tạo lại rồi tải."
-PPTX_SEMAPHORE = PerLoopSemaphore(2)
+PPTX_SEMAPHORE = EXPORT_SEMAPHORE
 
 
 async def _render_pptx_async(fn, *args) -> bytes:
     """Render `.pptx` in a bounded thread pool to protect RAM/CPU."""
-    async with PPTX_SEMAPHORE.get():
-        return await asyncio.to_thread(fn, *args)
+    return await run_bounded_task(PPTX_SEMAPHORE, EXPORT_SEMAPHORE_TIMEOUT_S, fn, *args)
 
 
 def _load_itinerary_and_check_rev(store, cid: str | None, rev: str | None):
@@ -97,6 +97,7 @@ async def _build_pptx_v2_response(
             use_llm=effective_use_llm,
             plan_to_slides_fn=plan_to_slides,
             fallback_deck_fn=build_v2_fallback_deck,
+            git_sha=GIT_SHA,
         )
         rev_err = verify_itinerary_rev(store, cookie, expected_rev)
         if rev_err is not None:
@@ -123,6 +124,8 @@ async def _build_pptx_v2_response(
                     "output_tokens": 0,
                     "retries": 0,
                     "layouts": cached_layouts,
+                    "model": (cfg or {}).get("model") if effective_use_llm else None,
+                    "git_sha": GIT_SHA,
                 },
                 ensure_ascii=False,
             ),
@@ -132,7 +135,10 @@ async def _build_pptx_v2_response(
     layouts_hdr = ",".join(
         dict.fromkeys(s.get("layout_id", "") for s in (deck or {}).get("slides", []) if s.get("layout_id"))
     )
-    pptx_bytes = await _render_pptx_async(build_pptx_v2, deck, IMAGE_ASSETS_DIR)
+    try:
+        pptx_bytes = await _render_pptx_async(build_pptx_v2, deck, IMAGE_ASSETS_DIR)
+    except asyncio.TimeoutError:
+        return error_response(503, "service_busy", "Hệ thống đang bận xuất tệp. Vui lòng thử lại sau.")
     return Response(
         pptx_bytes,
         media_type=PPTX_MEDIA_TYPE,
@@ -173,7 +179,10 @@ async def export_pptx(
         created_date=f"{today.day}/{today.month}/{today.year}",
         safety_notice=saved.get("an_toan"),
     )
-    pptx_bytes = await _render_pptx_async(build_pptx, slides, IMAGE_ASSETS_DIR)
+    try:
+        pptx_bytes = await _render_pptx_async(build_pptx, slides, IMAGE_ASSETS_DIR)
+    except asyncio.TimeoutError:
+        return error_response(503, "service_busy", "Hệ thống đang bận xuất tệp. Vui lòng thử lại sau.")
     return Response(
         pptx_bytes,
         media_type=PPTX_MEDIA_TYPE,

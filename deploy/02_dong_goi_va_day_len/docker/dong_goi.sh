@@ -65,7 +65,7 @@ mkdir -p cau_hinh && docker run --rm --network none --entrypoint tar "hue-rag-ap
 
 sed -i "/^full_corpus_generation:/,/^[^ #]/ s/^\(  provider: \)[a-z]*/\1$PROVIDER/" cau_hinh/settings.yaml
 
-MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-0}
+MO_SO_TAY_HO_SO=${HUE_MO_SO_TAY_HO_SO:-1}
 if [ "$MO_SO_TAY_HO_SO" != "1" ]; then
   for cong_tac in so_tay ho_so_chu_de; do
     sed -i "/^assistant:/,/^[^ #]/ s/^\(  $cong_tac: \)[a-z]*/\1false/" cau_hinh/settings.yaml

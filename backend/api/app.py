@@ -27,6 +27,7 @@ from llm.web_fallback import SERPER_API_KEY_ENV, tim_web
 from PIL import Image
 from retrieval.full_corpus import build_full_corpus_retrieval_service, build_record_path, candidate_by_id
 from retrieval.full_corpus_context import FullCorpusContextBuilder
+from starlette.datastructures import MutableHeaders
 
 from api.answer_cache import AnswerCache, version_digest
 from api.conversations import ConversationStore
@@ -63,6 +64,27 @@ def frontend_csp(app_state) -> str:
     """Select CSP header with optional map tile host when `ban_do_lich` is enabled."""
     flags = getattr(app_state, "assistant_flags", None)
     return FRONTEND_CSP_BAN_DO if flags is not None and flags.ban_do_lich else FRONTEND_CSP
+
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware attaching baseline defense-in-depth headers without buffering SSE."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("x-content-type-options", "nosniff")
+                headers.setdefault("permissions-policy", "camera=(), microphone=(), geolocation=()")
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
 
 
 class FrontendStaticFiles(StaticFiles):
@@ -239,6 +261,7 @@ def _register_frontend_and_limits(app: FastAPI) -> None:
     per_ip_limit, total_limit = limit_from_env(), limit_from_env(TOTAL_DAILY_LIMIT_ENV)
     if per_ip_limit or total_limit:
         app.add_middleware(RateLimitMiddleware, limiter=DailyRateLimiter(per_ip_limit, total_limit))
+    app.add_middleware(SecurityHeadersMiddleware)
 
     if not FRONTEND_DIR.is_dir():
         logger.warning("Frontend build not found at frontend/dist — run `npm ci && npm run build` in frontend/")

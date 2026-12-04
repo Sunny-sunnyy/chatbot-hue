@@ -118,7 +118,7 @@ cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr
 ```
 
-- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, `assistant.so_tay: false`, `assistant.ho_so_chu_de: false`, `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
+- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, mặc định `HUE_MO_SO_TAY_HO_SO=1` giữ `assistant.so_tay: true`, `assistant.ho_so_chu_de: true` đã có rate-limit & semaphore xuất `.docx`, vẫn hỗ trợ đặt `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp, và luôn ép `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
 
 ### Bước 6 — Đẩy ảnh Docker lên ECR Private & đẩy đúng bảng kê lên S3
 
@@ -156,7 +156,7 @@ export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=a
 # 1. Xác nhận mã băm gói ở máy khớp 100% (PASS khi mọi dòng đều OK)
 ( cd "$HOME/hue_goi_$SHA" && sha256sum -c SHA256SUMS )
 
-# 2. Xác nhận cấu hình gói đặt đúng provider: openai và tắt tính năng tốn RAM/chi phí
+# 2. Xác nhận cấu hình gói đặt đúng provider: openai, bật so_tay/ho_so_chu_de (đã có rate-limit & semaphore) và tắt slide_use_llm (0 USD)
 uv run --project /home/minhhieu/hue_rag/backend --no-sync python -c '
 import yaml
 d = yaml.safe_load(open("'"$HOME/hue_goi_$SHA/cau_hinh/settings.yaml"'", encoding="utf-8"))

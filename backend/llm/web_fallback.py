@@ -427,12 +427,14 @@ def _check_web_free_claims(doan: list[str], so_theo_id: dict[int, dict], loi: li
 _CAU_PHU_DINH_THUC_THE = re.compile(
     r"(?:không|chưa)\s+(?:tìm\s+thấy|xác\s+nhận(?:\s+được)?|có\s+(?:thông\s+tin|dữ\s+liệu|căn\s+cứ)|"
     r"thấy\s+(?:thông\s+tin|dữ\s+liệu)|đề\s+cập|nhắc(?:\s+(?:đến|tới))?|ghi\s+nhận|xác\s+định\s+được|tồn\s+tại)"
-    r"|(?:không|chưa)\s+xác\s+minh\s+được\s+(?:đúng\s+|sự\s+tồn\s+tại\s+|quán\s+|nơi\s+|địa\s+điểm\s+|cơ\s+sở\s+|đối\s+tượng\s+)",
+    r"|(?:không|chưa)\s+xác\s+minh\s+được\s+(?:đúng\s+|sự\s+tồn\s+tại\s+|quán\s+|nơi\s+|địa\s+điểm\s+|cơ\s+sở\s+|đối\s+tượng\s+|"
+    r"từ\s+(?:các\s+)?nguồn|thông\s+tin(?:\s+về)?\s+|tên\s+|mức\s+giá\s+|địa\s+chỉ\s+|dịch\s+vụ\s+|tuyến\s+)",
     re.IGNORECASE,
 )
 _CAU_CHI_NHAC_HOAC_RONG = re.compile(
     r"^(?:tuy\s+nhiên[,\s]+|hiện(?:\s+tại)?[,\s]+)?"
     r"(?:(?:các\s+)?(?:đoạn\s+trích|kết\s+quả|nguồn)(?:\s+\w+){0,3}\s+(?:chỉ|không|chưa)\b"
+    r"|(?:[^,;.?!]{1,40}\s+)?trong\s+(?:các\s+)?(?:kết\s+quả|nguồn|đoạn\s+trích)(?:\s+tìm\s+kiếm)?\s+(?:chỉ|không|chưa)\b"
     r"|chỉ\s+(?:thấy|ghi\s+nhận|nhắc|đề\s+cập|có\s+thông\s+tin)\b)",
     re.IGNORECASE,
 )

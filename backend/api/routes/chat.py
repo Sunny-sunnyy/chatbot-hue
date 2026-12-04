@@ -222,7 +222,7 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
     async with lock_context_for(store, conversation_id, need_lock):
         if need_lock and store is not None:
             refresh_turn_history(store, conversation_id, trace, metrics, raw_query)
-        load_conversation_state(request, conversation_id, body, trace, flags, load_edit=False)
+        load_conversation_state(request, conversation_id, body, trace, flags, load_edit=True)
         trace_box.update(trace=trace, query=query)
 
         def fix_error(msg: str) -> str:
@@ -267,6 +267,8 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
             save_answer_cache(cache_store, query, trace, metrics, flags.web_chi_khi_tu_choi)
         if flags.sua_lich_v2 and conversation_id is not None and trace.lich_v2 is not None:
             save_turn_itinerary(store, conversation_id, trace, flags)
+        if flags.sua_lich_v2 and conversation_id is not None and flags.sua_lich_them_khong_the and trace.goi_y_moi:
+            store.save_suggested_edits(conversation_id, trace.goi_y_moi)
         return ChatResponse(
             answer=normalize_citations(trace.answer),
             sources=source_responses(trace.cited, explore_article_ids(state)),

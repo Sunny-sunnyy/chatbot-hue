@@ -138,9 +138,9 @@ def test_replacing_evening_activity_with_unknown_same_daytime_or_ambiguous_name(
     kw = dict(them_khong_the=True, bo_toi_hoi_lai=True, toi_goi_ten=True, them_hoi_truoc=True)
 
     # 1. Tên mới không có trong bảng ⇒ `ngoai_bang` nguyên tên mới
-    kq_la = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi="ANH KAFE")], **kw)
-    assert kq_la["khung"] == k and kq_la["khong_doi"] == [{"diem": "ANH KAFE", "ma_luat": "ngoai_bang"}]
-    assert s.thay_doi(B, kq_la)[0]["cau"] == "“ANH KAFE” chưa có trong danh sách điểm của lịch."
+    kq_la = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi="QUÁN CÀ PHÊ SAO HOẢ")], **kw)
+    assert kq_la["khung"] == k and kq_la["khong_doi"] == [{"diem": "QUÁN CÀ PHÊ SAO HOẢ", "ma_luat": "ngoai_bang"}]
+    assert s.thay_doi(B, kq_la)[0]["cau"] == "“QUÁN CÀ PHÊ SAO HOẢ” chưa có trong danh sách điểm của lịch."
 
     # 2. Tên mới là điểm chỉ đi ban ngày ⇒ `toi_ten_ban_ngay`
     kq_ngay = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="thay_diem", ten=ten_t, ten_moi=B.theo_id[x]["ten"])], **kw)

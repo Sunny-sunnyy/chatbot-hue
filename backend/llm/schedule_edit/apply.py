@@ -15,7 +15,10 @@ _GENERIC_OTHER_EVENING_RE = re.compile(
     re.I,
 )
 _COFFEE_KW = ("ca phe", "cafe", "kafe", "coffee")
-_VAN_THAY = re.compile(r"(?<!\w)vẫn\s+(?:thay|đổi)(?!\w)", re.I)
+_VAN_THAY = re.compile(
+    r"(?<!\w)(?:vẫn\s+(?:thay|đổi)|cứ\s+(?:thay|đổi)(?:\s+đi)?|(?:thay|đổi)\s+luôn)(?!\w)",
+    re.I,
+)
 
 
 def _try_force_replace(s: m.EditState, giu_thay: dict, loai_thay: list[str], j: str, day_no: int) -> dict | None:
@@ -514,9 +517,19 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     xep_toi = pl.toi_xep_lai(s.khung, k)
     s.khung, s.loai = k, loai_thay
     ng_j = m.vi_tri(k)[j][0]
-    khu_van = {"khu_van": m.chang_khu(s.bang, k, ng_j)} if ng_j in (k.get("khu_them") or ()) else {}
+    da_khu = ng_j in {*(s.luu["khung"].get("khu_them") or ()), *(s.luu.get("khu_them") or ())}
+    khu_marks = k.get("khu_them") or ()
+    khu_key = "khu_van" if da_khu else "khu"
+    khu_val = {khu_key: m.chang_khu(s.bang, k, ng_j)} if ng_j in khu_marks else {}
+    ng_obj = next(x for x in k["ngay"] if x["ngay"] == ng_j)
+    vuot = ng_j in (k.get("day_them") or ()) and v2.ngay_vuot_nhip(s.bang, k["tham_so"], ng_obj, ng_j in khu_marks)
+    day_val = {"day": m.tin_day(k, ng_j, s.bang)} if vuot else {}
+    if k.get("day_them"):
+        s.luu["day_them"] = sorted({*(s.luu.get("day_them") or ()), *k["day_them"]})
+    if khu_marks:
+        s.luu["khu_them"] = sorted({*(s.luu.get("khu_them") or ()), *khu_marks})
     xep_k = {"toi_xep_lai": xep_toi} if xep_toi else {}
-    s.kq["da_ap"].append({"loai": "thay_diem", "diem": i, "moi": j, **xep_k, **khu_van})
+    s.kq["da_ap"].append({"loai": "thay_diem", "diem": i, "moi": j, **xep_k, **day_val, **khu_val})
     return None
 
 

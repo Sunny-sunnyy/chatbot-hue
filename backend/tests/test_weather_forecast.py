@@ -262,7 +262,7 @@ def test_staircase_note_only_for_elderly():
     if co["id"] not in lt.diem_trong_khung(khung):
         pytest.skip("điểm nhiều bậc không xếp được cho người lớn tuổi")
     dong = asyncio.run(_dong_thoi_tiet_lich(V4, khung, "Lên lịch 1 ngày", nguon(), AnswerTrace(lich={})))
-    assert f"{co['ten']} có nhiều bậc thang (theo kho)." in dong
+    assert f"{co['ten']} có nhiều bậc thang." in dong
 
 
 # ---------- nối vào lõi: SDK thật + client kịch bản + Qdrant thật ----------

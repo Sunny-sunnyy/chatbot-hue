@@ -8,9 +8,9 @@ const KHONG_NHAN_RA = "Mình chưa nhận ra ảnh này — bạn gõ tên nơi 
 const TEN_CHUA_NHAN_RA = "ảnh vừa gửi chưa nhận ra được là nơi / món nào — không phải nơi hay món của các câu trước";
 
 export const ANH_MAU_HUYEN = [
-  { id: "dai_noi", ten: "Đại Nội Huế", src: `${import.meta.env.BASE_URL}anh/lich/dai_noi.jpg`, hoi: "Giới thiệu về Đại Nội Huế" },
-  { id: "bun_bo", ten: "Bún bò Huế", src: `${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`, hoi: "Bún bò Huế có gì đặc biệt?" },
-  { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: `${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`, hoi: "Giờ mở cửa và giá vé Lăng Khải Định?" },
+  { id: "kinh_thanh", ten: "Ngọ Môn – Kinh thành Huế", src: `${import.meta.env.BASE_URL}anh/dau_trang_ngo_mon_nho.jpg`, hoi: "Đây là đâu và có gì đặc biệt?" },
+  { id: "bun_bo", ten: "Bún bò Huế", src: `${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`, hoi: "Món này là gì và ăn ở đâu ngon?" },
+  { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: `${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`, hoi: "Công trình này có kiến trúc và giá vé thế nào?" },
 ];
 
 const GOI_Y_ANH = [

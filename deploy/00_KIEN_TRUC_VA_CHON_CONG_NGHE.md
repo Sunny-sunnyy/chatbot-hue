@@ -42,8 +42,8 @@ Mọi lựa chọn hạ tầng AWS trong bộ `deploy/` đều xuất phát từ
 
 1. **Kho tri thức tĩnh, gọn nhẹ:** `269` bài viết Markdown (`~14 MB`) đã nạp thành **`9.540` điểm vector** trong Qdrant (tìm kiếm lai `dense` `384` chiều `intfloat/multilingual-e5-small` + `sparse` BM25 tiếng Việt, gộp RRF). Container Qdrant đo thực tế tốn **`222 MiB` RAM** (giới hạn an toàn `mem_limit: 768m`).
 2. **Giao diện tĩnh tự host gọn:** toàn bộ `frontend/dist/` (gồm `269` ảnh Khám phá, `47` ảnh lịch, `70` ảnh cơ sở lưu trú) nặng **`17 MB`**, được phục vụ trực tiếp từ hộp `app` qua `Caddy`.
-3. **Lõi ứng dụng Python (`backend/`):** FastAPI + BM25 + `e5-small` chạy CPU (`HF_HUB_OFFLINE=1` đóng sẵn trong ảnh Docker) + `OpenAI Agents SDK` + `python-pptx`, đo thực tế tốn **`1.021 MiB` RAM** (`mem_limit: 2g`). Đã tích hợp `PerLoopSemaphore(2)` cho giải mã ảnh và xuất PowerPoint để giữ ổn định RAM.
-4. **76 tính năng mở / 9 tính năng tắt (`backend/config/settings.yaml`):** sinh câu trả lời mặc định qua OpenAI `gpt-6-luna` (`provider: openai`), có cổng kiểm `python -m ops.preflight --profile aws --strict-demo --json` kiểm tra đủ `7` hạng mục (OpenAI, Qdrant `9.540` điểm, Serper nếu bật, Open-Meteo, NCHMF, OSM tiles, cùng `frontend/dist` & bảng ảnh).
+3. **Lõi ứng dụng Python (`backend/`):** FastAPI + BM25 + `e5-small` chạy CPU (`HF_HUB_OFFLINE=1` đóng sẵn trong ảnh Docker) + `OpenAI Agents SDK` + `python-pptx` + `python-docx`, đo thực tế tốn **`1.021 MiB` RAM** (`mem_limit: 2g`). Đã tích hợp `EXPORT_SEMAPHORE(2)` dùng chung cho xuất `.pptx`/`.docx` và `IMAGE_SEMAPHORE(2)` cho giải mã ảnh để giữ ổn định RAM.
+4. **76 tính năng mở / 9 tính năng tắt (`backend/config/settings.yaml`):** sinh câu trả lời mặc định qua OpenAI `gpt-6-luna` (`provider: openai`), có cổng kiểm `python -m ops.preflight --profile aws --strict-demo --json` kiểm tra đủ `7` hạng mục (OpenAI, Qdrant `9.540` điểm, Serper nếu bật, Open-Meteo, NCHMF, 3 lớp ô bản đồ Esri Sáng/Tối, cùng `frontend/dist`, `python-docx`, `anh_bai_map.json` & bảng ảnh).
 5. **Hai ràng buộc kiến trúc sống còn của bản local hiện tại:**
    - **Phát chữ liên tục qua SSE:** một lượt chat nhiều ý hoặc lập lịch có thể giữ kết nối mở vài chục giây; proxy phía trước không được cắt sớm ở ngưỡng 30s/120s và không được gom bộ đệm nén.
    - **Trạng thái phiên nằm trong RAM của đúng `1` tiến trình FastAPI (`--workers = 1`):** lịch sử hội thoại (`30` phút), `CanonicalItinerary` đang chỉnh sửa, phiên bản lịch `lich_rev`, và bộ đếm giới hạn lượt nằm trong bộ nhớ tiến trình. Nếu chạy nhiều worker hoặc tách serverless không trạng thái (Lambda) mà chưa chuyển toàn bộ trạng thái ra Redis/DynamoDB, tính năng hỏi nối tiếp và sửa lịch sẽ hỏng ngay.
@@ -167,7 +167,7 @@ Thay vì nhồi tất cả vào một thư mục Terraform (dễ đụng lỗi p
    - Giới hạn song song giải mã ảnh / xuất PPTX bằng `PerLoopSemaphore(2)` trong code để không làm treo vòng lặp SSE khi nhiều người bấm cùng lúc.
 2. **Tối ưu chi phí trong trần `$100 USD`:**
    - SSM Parameter Store Standard (`$0`), CloudWatch tận dụng Free Tier (`3` dashboard, `< 5 GB` log, `10` custom metric đầu — cần đếm series thực tế gồm raw disk/CPU sau khi chạy để kiểm soát phần vượt nếu có), kéo ảnh ECR cùng vùng (`$0`).
-   - File `dong_goi.sh` tự động ép tắt các tính năng ngốn nhiều token dài (`so_tay: false`, `ho_so_chu_de: false` nếu không đặt `HUE_MO_SO_TAY_HO_SO=1`, và luôn ép `slide_designer_cfg.use_llm: false`) trên bản deploy.
+   - File `dong_goi.sh` mặc định `HUE_MO_SO_TAY_HO_SO=1` (giữ bật `so_tay: true`, `ho_so_chu_de: true` sau khi đã khóa rate-limit và semaphore xuất `.docx`, vẫn giữ công tắc `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp), và luôn ép `slide_designer_cfg.use_llm: false` (`0 USD`) trên bản deploy.
    - Trần lượt theo IP (`HUE_LUOT_MOI_NGAY=50`) và toàn máy (`HUE_LUOT_TONG_MOI_NGAY=500`) đứng chặn trước API OpenAI; phía OpenAI đặt thêm **trần cứng tháng (`Enforce a hard limit`)** và tắt tự nạp tiền.
    - Hỗ trợ EventBridge Scheduler tự dừng máy lúc `23:30` giờ Việt Nam (`auto_stop_enabled = false` mặc định để phục vụ 24/7, bật `true` chỉ bằng 1 biến).
 3. **Tối ưu quan sát mà giữ riêng tư:**
@@ -194,15 +194,15 @@ Kịch bản dự toán dưới đây tính cho trường hợp **bật máy 24/
 
 ---
 
-## 7. Giải thích giữ ẩn ghi nguồn OpenStreetMap trên bản đồ (`attributionControl: false`)
+## 7. Giải thích giữ ẩn ghi nguồn trên bản đồ (`attributionControl: false`)
 
-Trên cả hai màn hình bản đồ (`frontend/src/BanDoLich.jsx` dòng `14` và `frontend/src/TrangBanDo.jsx` dùng chung `TUY_CHON_BAN_DO`), hệ thống đang giữ thiết lập:
+Trên cả hai màn hình bản đồ (`frontend/src/BanDoLich.jsx` và `frontend/src/TrangBanDo.jsx` dùng chung `TUY_CHON_BAN_DO`), hệ thống dùng nguồn ô bản đồ **Esri ArcGIS Online** (`World_Topo_Map` cho Sáng; `World_Dark_Gray_Base` + `World_Dark_Gray_Reference` cho Tối) và giữ thiết lập:
 
 ```javascript
 export const TUY_CHON_BAN_DO = { scrollWheelZoom: false, dragging: !L.Browser.mobile, attributionControl: false };
 ```
 
-và không hiển thị dòng chữ ghi công tác giả/giấy phép trên ảnh bài viết/lịch.
+và không hiển thị dòng chữ ghi công tác giả/giấy phép trên ảnh bài viết/lịch hay bản đồ.
 
-- **Lý do giữ nguyên trên bản deploy AWS này:** theo xác nhận trực tiếp của chủ dự án lúc `20:19 29/11/2026`, bản deploy lên AWS chỉ phục vụ **trình bày đồ án tốt nghiệp với giảng viên**, tuyệt đối **không thương mại hoá và không phát triển công khai đại chúng** (mặc định bật mật khẩu cửa vào `/srv/hue/config/auth.caddy` trên Caddy chỉ cấp cho giảng viên khi chấm, và chỉ mở cửa tự do tạm thời sát ngày demo).
-- **Lưu ý khi chuyển sang mở công khai thật sau này:** theo điều khoản sử dụng ô bản đồ của OpenStreetMap, nếu sản phẩm được mở rộng phục vụ công chúng hoặc thương mại, cần bật lại `attributionControl: true` trước khi phát hành công khai.
+- **Lý do giữ nguyên trên bản deploy AWS này:** theo xác nhận trực tiếp của chủ dự án (`20:19 29/11/2026` và `09:31 04/12/2026`), bản deploy lên AWS chỉ phục vụ **trình bày đồ án tốt nghiệp với giảng viên**, tuyệt đối **không thương mại hoá và không phát triển công khai đại chúng** (mặc định bật mật khẩu cửa vào `/srv/hue/config/auth.caddy` trên Caddy chỉ cấp cho giảng viên khi chấm, và chỉ mở cửa tự do tạm thời sát ngày demo).
+- **Lưu ý khi chuyển sang mở công khai thật sau này:** theo điều khoản sử dụng dịch vụ bản đồ của Esri ArcGIS Online, nếu sản phẩm được mở rộng phục vụ công chúng hoặc thương mại, cần bật lại `attributionControl: true` kèm dòng ghi nguồn Esri theo ToS trước khi phát hành công khai.

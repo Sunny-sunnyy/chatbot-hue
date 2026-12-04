@@ -1,6 +1,6 @@
 """Công cụ `goi_y_luu_tru` — Đợt 6 (6.3b, mặc định tắt).
 
-Tái sử dụng trực tiếp `llm.itinerary_lodging` (bảng cơ sở lưu trú, deep link 3 sàn Booking/Agoda/Traveloka,
+Tái sử dụng trực tiếp `llm.itinerary_lodging` (bảng cơ sở lưu trú, deep link Tìm giá / Booking.com / Bản đồ,
 danh sách tên miền cho phép `ALLOWED_OTA_HOSTS`).
 Bất biến cứng:
 - Luôn kèm đúng `ltl.NHAN`: "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -14,7 +14,7 @@ from llm import itinerary_lodging as ltl
 from llm import itinerary_v2 as lt2
 
 TIEU_DE_NGUON = "Gợi ý cơ sở lưu trú Huế (theo vị trí và hạng)"
-MUC_NGUON = "Danh sách gợi ý lưu trú (kèm link Booking / Agoda / Traveloka)"
+MUC_NGUON = "Danh sách gợi ý lưu trú (kèm link Tìm giá / Booking.com / Bản đồ)"
 NGUON_SOURCE = "he_thong://goi_y_luu_tru"
 NHAN = ltl.NHAN
 
@@ -64,7 +64,7 @@ def _chuan_khu_theo_diem(khu: str, gan_diem: str) -> str:
     return khu_chuan
 
 
-def _km_den(c: dict, cum_id: str | None) -> float:
+def km_den(c: dict, cum_id: str | None) -> float:
     km_map = c.get("km_toi_cum")
     if isinstance(km_map, dict):
         key = cum_id or c.get("cum_gan")
@@ -89,7 +89,7 @@ def _parse_date(s: str) -> dt.date | None:
     return None
 
 
-def _loc_co_so_chi_tiet(
+def loc_co_so_chi_tiet(
     bang_luu_tru: dict,
     bang_v2: lt2.BangV2 | None,
     khu: str = "bat_ky",
@@ -129,10 +129,10 @@ def _loc_co_so_chi_tiet(
             pool = pool_co_sao
 
     if cum_muc_tieu:
-        pool.sort(key=lambda c: (_km_den(c, cum_muc_tieu), -_HANG_RANK.get(c.get("xep_hang", ""), 0), c["ten"]))
+        pool.sort(key=lambda c: (km_den(c, cum_muc_tieu), -_HANG_RANK.get(c.get("xep_hang", ""), 0), c["ten"]))
         chon = pool[:toi_da]
     else:
-        pool.sort(key=lambda c: (-_HANG_RANK.get(c.get("xep_hang", ""), 0), _km_den(c, None), c["ten"]))
+        pool.sort(key=lambda c: (-_HANG_RANK.get(c.get("xep_hang", ""), 0), km_den(c, None), c["ten"]))
         chon = pool[:toi_da]
 
     bo_loc = _TEN_KHU_LUA_CHON[khu_chuan]
@@ -149,7 +149,7 @@ def _loc_co_so(
     hang_sao: str = "tat_ca",
     toi_da: int = 5,
 ) -> tuple[list[dict], str]:
-    chon, bo_loc, _ = _loc_co_so_chi_tiet(
+    chon, bo_loc, _ = loc_co_so_chi_tiet(
         bang_luu_tru,
         bang_v2,
         khu=khu,
@@ -171,7 +171,7 @@ def ket_qua_co_kieu(
     so_khach: int = 2,
     toi_da: int = 5,
 ) -> tuple[str, dict]:
-    """Trả `(văn_bản_gợi_ý, dữ_liệu_có_kiểu)` có link Booking/Agoda/Traveloka an toàn và đúng `NHAN`."""
+    """Trả `(văn_bản_gợi_ý, dữ_liệu_có_kiểu)` có link Tìm giá / Booking.com / Bản đồ an toàn và đúng `NHAN`."""
     from urllib.parse import quote
 
     d_nhan = _parse_date(ngay_nhan)
@@ -180,7 +180,7 @@ def ket_qua_co_kieu(
         d_tra = None
     so_nguoi = max(int(so_khach or 2), 1)
     hang_chuan = hang_sao if hang_sao in _HANG_TAP else "tat_ca"
-    chon, mo_ta_loc, da_noi_hang = _loc_co_so_chi_tiet(
+    chon, mo_ta_loc, da_noi_hang = loc_co_so_chi_tiet(
         bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=hang_chuan, toi_da=toi_da
     )
     cum_muc_tieu = (
@@ -189,7 +189,14 @@ def ket_qua_co_kieu(
         else None
     )
 
-    _HANG_NHAN = {"binh_dan": "bình dân", "vua": "vừa", "cao": "cao", "homestay": "homestay"}
+    _HANG_NHAN = {
+        "binh_dan": "bình dân",
+        "vua": "vừa",
+        "cao": "cao",
+        "homestay": "homestay",
+        "tat_ca": "tất cả các hạng",
+    }
+    _TEN_NUT_LUU_TRU = {"tim_gia": "Tìm giá", "booking": "Booking.com", "ban_do": "Xem bản đồ"}
     hang_nhan = _HANG_NHAN.get(hang_chuan, hang_chuan)
     ghi_chu_noi_hang = f"Đã nới hạng vì khu vực chưa có hạng {hang_nhan}." if da_noi_hang else None
     hang_mo_ta = (
@@ -214,13 +221,17 @@ def ket_qua_co_kieu(
     }
     if not chon:
         so_cs = len(bang_luu_tru.get("co_so") or [])
-        dong.append(f"Chưa có cơ sở lưu trú phù hợp bộ lọc này trong bảng {so_cs} cơ sở.")
+        if so_cs == 0:
+            dong.append("Chưa có cơ sở lưu trú phù hợp bộ lọc này (0 cơ sở).")
+        else:
+            dong.append("Chưa có cơ sở lưu trú phù hợp bộ lọc này.")
         return "\n".join(dong), du_lieu
 
     so_dem = (d_tra - d_nhan).days if (d_nhan is not None and d_tra is not None) else 1
     for idx, c in enumerate(chon, 1):
         links = ltl.tao_deep_links_co_so(
             c["ten"],
+            dia_chi=c.get("dia_chi"),
             ngay_di=d_nhan.isoformat() if d_nhan else None,
             so_ngay=so_dem + 1,
             nguoi_lon=so_nguoi,
@@ -229,10 +240,10 @@ def ket_qua_co_kieu(
         cum_ref = cum_muc_tieu or c.get("cum_gan")
         cum_entry = bang_v2.cum.get(cum_ref) if (bang_v2 is not None and cum_ref) else cum_ref
         ten_cum = cum_entry.get("ten") if isinstance(cum_entry, dict) else (cum_entry or cum_ref)
-        km_val = _km_den(c, cum_ref)
+        km_val = km_den(c, cum_ref)
         vi_tri_ngan = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
         vi_tri = f" · {vi_tri_ngan}" if vi_tri_ngan else ""
-        links_md = " · ".join(f"[{san}]({url})" for san, url in links.items())
+        links_md = " · ".join(f"[{_TEN_NUT_LUU_TRU.get(san, san)}]({url})" for san, url in links.items())
         dong.append(
             f"{idx}. **{c['ten']}** ({c.get('xep_hang', '')}) — {c.get('dia_chi', '')}{vi_tri} "
             f"[nguồn: {c.get('nguon', '')}] · Tìm phòng: {links_md}"
@@ -263,7 +274,7 @@ def ket_qua(
     so_khach: int = 2,
     toi_da: int = 5,
 ) -> tuple[str, int]:
-    """Trả `(văn_bản_gợi_ý, số_cơ_sở)` có link Booking/Agoda/Traveloka an toàn và đúng `NHAN`."""
+    """Trả `(văn_bản_gợi_ý, số_cơ_sở)` có link Tìm giá / Booking.com / Bản đồ an toàn và đúng `NHAN`."""
     text_out, du_lieu = ket_qua_co_kieu(
         bang_luu_tru,
         bang_v2,
@@ -290,7 +301,7 @@ _MO_TA_CACH_DUNG = (
     "(như trung tâm / hai bờ sông Hương, gần Đại Nội, phía tây Kim Long/Thủy Xuân, Thuận An, "
     "Lăng Cô), HÃY GỌI công cụ này "
     "thay vì chỉ tự liệt kê từ bài kho để trả đủ danh sách từ bảng cơ sở lưu trú, "
-    "3 link Booking/Agoda/Traveloka và nhãn chuẩn "
+    "3 link Tìm giá / Booking.com / Bản đồ và nhãn chuẩn "
     "(không gọi cho câu ngoài Huế như Đà Nẵng, hoặc câu chỉ hỏi giá/phòng trống của "
     "1 khách sạn cụ thể).\n"
     "- khu: trung_tam (hai bờ sông Hương, Bờ Nam, Kinh thành, gần Đại Nội/Đông Ba), "

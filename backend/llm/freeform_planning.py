@@ -38,7 +38,7 @@ _NHAN_NGAN_SACH = {
 _DOAN_DAC_THU = re.compile(
     r"(?<!\w)(?:gia\s*đình|nhóm\s*bạn|hội\s*bạn|bạn\s*bè|bố\s*mẹ|ba\s*mẹ|cha\s*mẹ|ông\s*bà|"
     r"trẻ\s*em|trẻ\s*nhỏ|em\s*bé|con\s*nhỏ|người\s*lớn\s*tuổi|người\s*cao\s*tuổi|người\s*già|"
-    r"cặp\s*đôi|hai\s*vợ\s*chồng|2\s*vợ\s*chồng|công\s*ty|teambuilding|team\s*building)(?!\w)",
+    r"công\s*ty|teambuilding|team\s*building)(?!\w)",
     re.I,
 )
 CAU_HOI_BO_SUNG = "Chọn nhanh vài chi tiết để lịch vừa với đoàn của bạn hơn:"
@@ -195,10 +195,14 @@ _SO_NGAY_CHU = {
     "năm": "5",
 }
 _NGAY_TIEP_RE = re.compile(
-    r"^(?:(?:mình|tôi|em|anh|chị|nhóm|đoàn|gia đình)\s+)?"
+    r"^(?:"
+    r"(?:(?:chọn|lấy)\s+)?(1|2|3|4|5)(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
+    r"|"
+    r"(?:(?:mình|tôi|em|anh|chị|nhóm|đoàn|gia đình)\s+)?"
     r"(?:(?:muốn|định|sẽ|chắc|khoảng|tầm|chọn|lấy|đi|lên lịch|xếp|tạo)\s+){0,3}"
-    r"(1|2|3|4|5|một|hai|ba|bốn|năm)(?:\s*(?:ngày|ngay))?"
-    r"(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?$",
+    r"(1|2|3|4|5|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n)(?!\w)"
+    r"(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
+    r")$",
     re.I,
 )
 
@@ -311,7 +315,10 @@ def doc_so_ngay_tiep(query: str) -> str | None:
     if not q or len(q) > 48:
         return None
     m = _NGAY_TIEP_RE.match(q)
-    return _SO_NGAY_CHU.get(m.group(1).lower()) if m else None
+    if not m:
+        return None
+    so = m.group(1) or m.group(2)
+    return _SO_NGAY_CHU.get(so.lower()) if so else None
 
 
 def tom_tat_truong(truong: dict) -> str:
@@ -437,14 +444,13 @@ def _chuan_hoa_truong_dict(
 
 
 def _can_bo_sung(raw: dict, query: str) -> bool:
-    """True nếu câu có `so_ngay` nhưng nhắc đoàn đặc thù mà còn thiếu từ 2 trường thành phần/nhịp/chỗ ở."""
+    """True nếu câu có `so_ngay` và nhắc đoàn nhạy cảm chưa rõ thành phần `tre_em` / `lon_tuoi`."""
     q = _chuan_hoa_chu_vao(query)
     if not q or not _DOAN_DAC_THU.search(q):
         return False
     if raw.get("so_ngay") not in ("1", "2", "3", "4", "5"):
         return False
-    thieu = sum(raw.get(f) is None for f in ("nguoi_lon", "kieu_di", "ngan_sach"))
-    return thieu >= 2
+    return raw.get("tre_em") is None and not raw.get("lon_tuoi")
 
 
 def _tao_payload(
@@ -484,10 +490,13 @@ def _tao_payload(
     }
     if trang_thai == "thieu_ngay":
         can_bs_sau = _can_bo_sung({**raw, "so_ngay": "2"}, query)
+        mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
         payload["cau_goc"] = query
         payload["can_bo_sung_khi_co_ngay"] = can_bs_sau
+        payload["truong_mac_dinh"] = mac_dinh
+        payload["tinh_chinh_khi_co_ngay"] = goi_y_tinh_chinh({**mac_dinh, "so_ngay": "2"})
+        payload["tom_tat_khi_co_ngay"] = tom_tat_truong(mac_dinh)
         if can_bs_sau:
-            mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
             payload["bo_sung"] = {
                 "ly_do": CAU_HOI_BO_SUNG,
                 "goi_y_nhanh": {

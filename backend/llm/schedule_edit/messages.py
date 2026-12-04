@@ -308,6 +308,8 @@ def _format_da_ap_entry(bang: v2.BangV2, a: dict) -> list[str]:
         toi_ng = f" ở buổi tối ngày {a['toi_ngay']}." if a.get("toi_ngay") else "."
         return [f"Đã thay {m.ten_cua_diem(bang, a['diem'])} bằng {m.ten_cua_diem(bang, a['moi'])}{toi_ng}"
                 + (cau_toi_doi_cho(bang, a["toi_doi_cho"]) if a.get("toi_doi_cho") else "")
+                + (cau_day(a["day"]) if a.get("day") else "")
+                + (cau_khu(a["khu"]) if a.get("khu") else "")
                 + (cau_khu(a["khu_van"], True) if a.get("khu_van") else "") + toi_note]
     if t == "doi_cho_ngay":
         lines = [
@@ -389,7 +391,16 @@ def tin_nhan_hieu(
     """Build deterministic prompt message for the schedule-edit intent parser LLM."""
     k, ts = luu["khung"], luu["khung"]["tham_so"]
     st_str = ", ".join(ts["so_thich"]) or "không chọn"
-    dong = [f"Tham số: {ts['so_ngay']} ngày · kiểu đi {ts['kieu_di']} · sở thích {st_str}", "Lịch hiện tại:"]
+    han_che_parts = []
+    if ts.get("tre_em"):
+        han_che_parts.append(f"{ts['tre_em']} trẻ em")
+    if ts.get("lon_tuoi"):
+        han_che_parts.append("có người lớn tuổi")
+    han_che_txt = f" · {' · '.join(han_che_parts)}" if han_che_parts else ""
+    dong = [
+        f"Tham số: {ts['so_ngay']} ngày · kiểu đi {ts['kieu_di']} · sở thích {st_str}{han_che_txt}",
+        "Lịch hiện tại:",
+    ]
     for ng in k["ngay"]:
         for b in v2.BUOI:
             if ten := [m.ten_cua_diem(bang, j) for j in ng["buoi"][b]]:
@@ -402,7 +413,7 @@ def tin_nhan_hieu(
         cac_luot = []
         for u, a in history[-2:]:
             u_s = " ".join((u or "").split())[:160]
-            a_s = " ".join((a or "").split())[:220]
+            a_s = " ".join((a or "").split())[:420]
             if u_s or a_s:
                 cac_luot.append(f"- Khách: {u_s}\n  Trợ lý: {a_s}")
         if cac_luot:

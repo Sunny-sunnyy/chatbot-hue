@@ -228,7 +228,7 @@ function tinhNgayTra(ngayDi, soNgay) {
   if (!ngayDi || !Number.isFinite(soNgay) || soNgay < 1) return "";
   const d = new Date(`${ngayDi}T00:00:00`);
   if (Number.isNaN(d.getTime())) return "";
-  d.setDate(d.getDate() + soNgay);
+  d.setDate(d.getDate() + Math.max(1, soNgay - 1));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
@@ -298,7 +298,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
           ) : <span />}
           {xong && (
             <div className="lkh-topbar-actions">
-              <LuuLich getText={() => vanBanLich(turn, boMaTrichDan(turn.text || ""), [])} />
+              <LuuLich getText={() => vanBanLich(turn, boMaTrichDan(turn.text || ""), banDo)} />
               {laLichHienHanh ? (
                 XUAT_LICH && turn.key !== "mau" && <XuatLich lichRev={lich.lich_rev} />
               ) : (
@@ -311,49 +311,67 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
         </div>
       )}
 
-      {/* Gộp gọn thông tin tóm tắt đầu thẻ lịch thành 1 khối mạch lạc */}
-      <div className="lkh-thanh">
-        <div className="lkh-thanh-grid">
-          {ngayDau?.ngay_thang && <div><small>Bắt đầu</small><b>{THU_V2[ngayDau.thu]} {ngayDau.ngay_thang.split("-").reverse().join("/")}</b></div>}
-          {diCung && <div><small>Đi cùng</small><b>{diCung}</b></div>}
-          <div><small>Thời gian</small><b>{lich.ngay.length} ngày{KIEU_V2[ts.kieu_di] ? ` · ${KIEU_V2[ts.kieu_di]}` : ""}</b></div>
+      <div className="lkh-cot-trai">
+        {/* Gộp gọn thông tin tóm tắt đầu thẻ lịch thành 1 khối mạch lạc */}
+        <div className="lkh-thanh">
+          <div className="lkh-thanh-grid">
+            {ngayDau?.ngay_thang && <div><small>Bắt đầu</small><b>{THU_V2[ngayDau.thu]} {ngayDau.ngay_thang.split("-").reverse().join("/")}</b></div>}
+            {diCung && <div><small>Đi cùng</small><b>{diCung}</b></div>}
+            <div><small>Thời gian</small><b>{lich.ngay.length} ngày{KIEU_V2[ts.kieu_di] ? ` · ${KIEU_V2[ts.kieu_di]}` : ""}</b></div>
+          </div>
+          {hieuSach && <p className="lich-hieu">{hieuSach}</p>}
         </div>
-        {hieuSach && <p className="lich-hieu">{hieuSach}</p>}
-      </div>
 
-      {Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0 && (
-        <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} />
-      )}
+        {Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0 && (
+          <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} />
+        )}
 
-      <section className="lkh-tong" aria-label="Tổng quan">
-        <p className="lkh-tong-h">Tổng quan lộ trình</p>
-        <ol>{lich.ngay.map(ng => (
-          <li key={ng.ngay}>
-            <a href={`#ngay-${turn.key}-${ng.ngay}`} onClick={e => {
-              e.preventDefault();
-              document.getElementById(`ngay-${turn.key}-${ng.ngay}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}>Ngày {ng.ngay}</a>{" "}
-            {ng.muc.filter(m => LOAI_MUC_V2.has(m.loai)).map(m => m.ten).join(" → ")}
-          </li>
-        ))}</ol>
-      </section>
+        <section className="lkh-tong" aria-label="Tổng quan">
+          <p className="lkh-tong-h">Tổng quan lộ trình</p>
+          <ol>{lich.ngay.map(ng => (
+            <li key={ng.ngay}>
+              <a href={`#ngay-${turn.key}-${ng.ngay}`} onClick={e => {
+                e.preventDefault();
+                document.getElementById(`ngay-${turn.key}-${ng.ngay}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}>Ngày {ng.ngay}</a>{" "}
+              {ng.muc.filter(m => LOAI_MUC_V2.has(m.loai)).map(m => m.ten).join(" → ")}
+            </li>
+          ))}</ol>
+        </section>
 
-      <div className="lkh-ngay-ds">
-        {lich.ngay.map((ng, i) => (
-          <NgayLich
-            key={ng.ngay}
-            ng={ng}
-            turnKey={turn.key}
-            cau={cau}
-            xong={xong}
-            theoNgay={theoNgay}
-            i={i}
-            an={(lich.an || []).filter(a => a.ngay === ng.ngay)}
-            activeStopKey={activeStopKey}
-            onFocusStop={m => setActiveStopKey(m.id_muc)}
-            onZoom={setZoom}
-          />
-        ))}
+        <div className="lkh-ngay-ds">
+          {lich.ngay.map((ng, i) => (
+            <NgayLich
+              key={ng.ngay}
+              ng={ng}
+              turnKey={turn.key}
+              cau={cau}
+              xong={xong}
+              theoNgay={theoNgay}
+              i={i}
+              an={(lich.an || []).filter(a => a.ngay === ng.ngay)}
+              activeStopKey={activeStopKey}
+              onFocusStop={m => setActiveStopKey(m.id_muc)}
+              onZoom={setZoom}
+            />
+          ))}
+        </div>
+
+        {chung.length > 0 && (
+          <div className="lich-ghi-chu">
+            <p className="font-semibold">Ghi chú của lịch</p>
+            <ul>{chung.map((g, i) => <li key={i} className={`lkh-gc-${g.ma || "khac"}`}>{g.cau}</li>)}</ul>
+          </div>
+        )}
+
+        {lich.o_dau ? (
+          <NoiO o={lich.o_dau} ngayNhan={ngayNhan} ngayTra={ngayTra} soNguoi={soNguoi} onZoom={setZoom} />
+        ) : lich.cho_o_link === true && (
+          <p className="lkh-o-them"><a href="#/cho-o">Cần chỗ ở? Xem gợi ý theo khu</a>, hoặc nhắn trợ lý hạng sao / homestay bạn muốn.</p>
+        )}
+
+        {turn.sources?.length > 0 && <SourceLine turn={turn} />}
+        {turn.notice && <p className="notice">{turn.notice}</p>}
       </div>
 
       {banDo.length > 0 && (
@@ -366,22 +384,6 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
           />
         </Suspense>
       )}
-
-      {chung.length > 0 && (
-        <div className="lich-ghi-chu">
-          <p className="font-semibold">Ghi chú của lịch</p>
-          <ul>{chung.map((g, i) => <li key={i} className={`lkh-gc-${g.ma || "khac"}`}>{g.cau}</li>)}</ul>
-        </div>
-      )}
-
-      {lich.o_dau ? (
-        <NoiO o={lich.o_dau} ngayNhan={ngayNhan} ngayTra={ngayTra} soNguoi={soNguoi} onZoom={setZoom} />
-      ) : lich.cho_o_link === true && (
-        <p className="lkh-o-them"><a href="#/cho-o">Cần chỗ ở? Xem gợi ý theo khu</a>, hoặc nhắn trợ lý hạng sao / homestay bạn muốn.</p>
-      )}
-
-      {turn.sources?.length > 0 && <SourceLine turn={turn} />}
-      {turn.notice && <p className="notice">{turn.notice}</p>}
 
       <Lightbox
         open={!!zoom}

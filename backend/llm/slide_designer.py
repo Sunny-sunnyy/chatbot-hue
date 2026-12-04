@@ -11,8 +11,10 @@ import json
 import logging
 import os
 import re
+import subprocess
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
 from core.pptx_contract import (
@@ -31,6 +33,26 @@ from pydantic import BaseModel, ConfigDict, Field
 from llm.pricing import cost_usd
 
 logger = logging.getLogger("slide_designer")
+
+
+def _read_git_sha() -> str:
+    from_env = os.environ.get("HUE_GIT_SHA", "").strip()
+    if from_env:
+        return from_env
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "khong_ro"
+    return res.stdout.strip() if res.returncode == 0 and res.stdout.strip() else "khong_ro"
+
+
+_DEFAULT_GIT_SHA = _read_git_sha()
 
 _URL_LA = re.compile(r"https?://|www\.|\.(?:vn|com|net|org|io|gov)(?:/|\b)", re.IGNORECASE)
 _MA_NGUON = re.compile(r"\s*\[(?:Nguồn\s*)?\d+\]")
@@ -317,7 +339,12 @@ def _build_prompt(canonical: dict, theme_hint: str | None, overflow_errors: list
     return json.dumps(payload, ensure_ascii=False)
 
 
-def _log_design_result(res: SlideDesignResult) -> SlideDesignResult:
+def _log_design_result(
+    res: SlideDesignResult,
+    *,
+    model: str | None = None,
+    git_sha: str | None = None,
+) -> SlideDesignResult:
     layouts = list(
         dict.fromkeys(s.get("layout_id", "") for s in (res.deck_plan or {}).get("slides", []) if s.get("layout_id"))
     )
@@ -328,6 +355,8 @@ def _log_design_result(res: SlideDesignResult) -> SlideDesignResult:
                 "slide_designer": True,
                 "used_llm": res.used_llm,
                 "fallback_reason": res.fallback_reason,
+                "model": model,
+                "git_sha": git_sha or _DEFAULT_GIT_SHA,
                 "usd": res.usd,
                 "input_tokens": res.input_tokens,
                 "cached_tokens": res.cached_tokens,
@@ -372,6 +401,7 @@ async def thiet_ke_slide(
     use_llm: bool = True,
     plan_to_slides_fn=None,
     fallback_deck_fn=None,
+    git_sha: str | None = None,
 ) -> SlideDesignResult:
     """Thiết kế `SlideDeckPlan` qua LLM có vòng tự kiểm tràn chữ, fallback về code thuần nếu lỗi/tắt LLM."""
     to_slides = plan_to_slides_fn or plan_sang_cac_trang
@@ -385,6 +415,7 @@ async def thiet_ke_slide(
     theme_mac_dinh = theme_id if theme_id in ALLOWED_THEMES else chon_theme_mac_dinh(canonical.get("tham_so"))
 
     def fallback(reason: str, calls: list[dict], retries: int, errs: list[dict]) -> SlideDesignResult:
+        used_model = (calls[-1].get("model") if calls else None) or (model if use_llm else None)
         return _log_design_result(
             SlideDesignResult(
                 deck_plan=fallback_builder(canonical, theme_id=theme_mac_dinh),
@@ -397,7 +428,9 @@ async def thiet_ke_slide(
                 usd=sum(c["usd"] for c in calls),
                 retries=retries,
                 overflow_errors=errs,
-            )
+            ),
+            model=used_model,
+            git_sha=git_sha,
         )
 
     if not use_llm:
@@ -470,7 +503,9 @@ async def thiet_ke_slide(
                         usd=sum(c["usd"] for c in calls),
                         retries=retries,
                         overflow_errors=overflow_errors,
-                    )
+                    ),
+                    model=(calls[-1].get("model") if calls else None) or model,
+                    git_sha=git_sha,
                 )
             retries += 1
             msg = (

@@ -116,8 +116,8 @@ def chan_doan_viet_lai(citation_error: CitationIntegrityError | None, n_nguon: i
     if msg == "lodging availability without source":
         return (
             "Lưu ý sửa lỗi (bản nháp trước trượt kiểm tình trạng phòng): không khẳng định tình trạng còn/hết phòng, "
-            "chỉ nêu gợi ý theo vị trí và hạng sao, đồng thời mời người dùng xem giá và phòng còn trống trên trang "
-            "đặt phòng."
+            "chỉ nêu gợi ý theo vị trí và hạng sao, kết thúc bằng nguyên câu 'Hãy xem giá và phòng còn trống trên "
+            "trang đặt phòng.' và không nêu mức giá phòng."
         )
     if msg == "lodging price without source":
         return (
@@ -149,7 +149,8 @@ async def goi_viet_lai(
 ) -> None:
     """Chạy một lần viết lại không công cụ trên mọi Bằng chứng đã gom của lượt, rồi qua `finish_generated`."""
     rieng = CallLog() if call_log is None else None
-    context = "\n\n".join(trace.context_parts) + (f"\n\n{VIET_LAI_NHIEU_Y_TEXT}" if trace.nhieu_y else "")
+    dung_nhieu_y = trace.nhieu_y or (flags.dinh_tuyen_gpt6 and len(trace.context_parts) >= 2)
+    context = "\n\n".join(trace.context_parts) + (f"\n\n{VIET_LAI_NHIEU_Y_TEXT}" if dung_nhieu_y else "")
     if chan_doan:
         context = f"{context}\n\n{chan_doan}"
     kwargs = {"call_log": rieng or call_log} if today is None else {"call_log": rieng or call_log, "today": today}
