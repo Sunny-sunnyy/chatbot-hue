@@ -12,7 +12,7 @@ from llm import assistant as a
 from llm import itinerary_v2 as v2
 from llm import schedule_edit as s
 from llm.assistant import AnswerTrace, AssistantFlags, answer_turn_stream_parallel
-from llm.full_corpus_prompt import OUT_OF_SCOPE_ANSWER, ROUTER_INSTRUCTIONS, SUA_LICH_LOI_DAN, SUA_LICH_LOI_DAN_CHT
+from llm.full_corpus_prompt import EMERGENCY_ANSWER, OUT_OF_SCOPE_ANSWER, ROUTER_INSTRUCTIONS, SUA_LICH_LOI_DAN, SUA_LICH_LOI_DAN_CHT
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from test_portal_routes import chu_gui, flags_from
 from test_parallel_streaming_speed import Client, TimedResponses, _request_bytes, deps  # noqa: F401 (`deps`: fixture đường tìm thật)
@@ -195,9 +195,13 @@ def test_tro_chuyen_va_ngoai_pham_vi_trong_cuoc_co_lich_khong_nhan_nguon(deps):
     assert ngoai.so_nguon == [] and ngoai.tools == [] and ngoai.fixed_outcome == "out_of_scope"
 
 
-def test_dinh_tuyen_chon_khan_cap_di_duong_tro_ly_hue_nen_co_nguon(deps):
-    trace, _, calls = chay(deps, ON, lich_2_ngay(), route="khan_cap", query="Tôi bị lạc ở Đại Nội")
-    assert trace.emergency_by == "router" and co_nguon(calls) == ["khac"] and [t["name"] for t in trace.tools].count("lich_dang_co") == 1
+def test_dinh_tuyen_chon_khan_cap_tra_ngay_cau_co_dinh_va_khong_sua_lich(deps):
+    trace, su_kien, calls = chay(deps, ON, lich_2_ngay(), route="khan_cap", query="Tôi bị lạc ở Đại Nội")
+    assert trace.route == "khan_cap" and trace.emergency_by == "router"
+    assert trace.fixed_outcome == "emergency" and trace.answer == EMERGENCY_ANSWER
+    assert trace.documents is None and trace.cited == () and trace.lich_v2 is None and trace.sua_dong == ()
+    assert [d for k, d in su_kien if k == "delta"] == [EMERGENCY_ANSWER]
+    assert co_nguon(calls) == [] and "lich_dang_co" not in [t["name"] for t in trace.tools]
 
 
 # ---------- Phép kiểm số không nhận số của nguồn lịch ----------

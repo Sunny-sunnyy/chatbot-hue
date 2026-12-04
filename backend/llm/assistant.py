@@ -292,6 +292,9 @@ async def answer_turn(
         ):
             setattr(trace, attr, getattr(route_trace, attr))
         trace.llm_calls += route_trace.llm_calls
+        if route_trace.fixed_outcome is not None:
+            trace.sua_dong = ()
+            trace.goi_y_moi = ()
         if trace.sua is not None or route_trace.emergency_by == "router":
             trace.sua = {**(trace.sua or {}), "khan_cap": route_trace.emergency_by == "router"}
     else:

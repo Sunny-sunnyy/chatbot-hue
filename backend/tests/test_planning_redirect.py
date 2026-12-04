@@ -15,7 +15,7 @@ from core.schema import RetrievedDocument
 from llm import web_fallback as tw
 from llm.assistant import (AnswerTrace, AssistantFlags, answer_turn, answer_turn_stream, answer_turn_stream_parallel,
                            set_notice)
-from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, ROUTER_INSTRUCTIONS
+from llm.full_corpus_prompt import EMERGENCY_ANSWER, INSUFFICIENT_ANSWER, ROUTER_INSTRUCTIONS
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from llm.planning_redirect import CAU_DAN_TRANG, TEN_TRANG, nho_len_lich
 from retrieval.full_corpus_context import PackedContext, PackedSource
@@ -232,7 +232,12 @@ def test_emergency_by_router_blocks_planning_notice_and_web_gate_across_paths(mo
 
     asyncio.run(run_one())
     if expect_emergency:
+        assert trace.route == "khan_cap"
         assert trace.emergency_by == "router"
+        assert trace.fixed_outcome == "emergency"
+        assert trace.answer == EMERGENCY_ANSWER
+        assert trace.documents is None
+        assert trace.cited == ()
         assert trace.nho_len_lich is False
         assert CAU_DAN_TRANG not in (trace.notice or "")
         assert trace.web is None and web_calls == []
@@ -274,7 +279,12 @@ def test_retry_after_citation_error_keeps_first_run_emergency_by(parallel, route
 
     asyncio.run(_gom_parallel(query, gen, trace, flags, tim_web))
     if expect_emergency:
+        assert trace.route == "khan_cap"
         assert trace.emergency_by == "router"
+        assert trace.fixed_outcome == "emergency"
+        assert trace.answer == EMERGENCY_ANSWER
+        assert trace.documents is None
+        assert trace.cited == ()
         assert trace.nho_len_lich is False
         assert CAU_DAN_TRANG not in (trace.notice or "")
         assert trace.web is None and web_calls == []

@@ -89,6 +89,14 @@ def build_answer_messages(
 
 # Câu cố định cho tuyến ngoài phạm vi (D5) — chữ cho người dùng: A chọn / User đọc trước merge. Được tính là từ chối như câu kho.
 OUT_OF_SCOPE_ANSWER = "Mình chỉ hỗ trợ thông tin về văn hoá và du lịch Huế. Bạn muốn hỏi gì về Huế không?"
+# Câu cố định cho tuyến khẩn cấp (Phương án A — Gói Vá B): trả ngay trong < 1s, không tìm kho, không tính là refusal/tu_choi_kho.
+EMERGENCY_ANSWER = (
+    "Nếu bạn hoặc người đi cùng đang gặp tình huống khẩn cấp, hãy gọi ngay số khẩn cấp tại Việt Nam: "
+    "**112** (cứu hộ, khẩn cấp tổng hợp), **113** (Công an), **114** (Cứu hoả), **115** (Cấp cứu y tế). "
+    "Đồng thời liên hệ ngay lễ tân nơi lưu trú, người xung quanh hoặc cơ quan chức năng gần nhất "
+    "(nếu là khách nước ngoài, liên hệ thêm đại sứ quán/lãnh sự quán). "
+    "Mình là trợ lý thông tin du lịch nên không thể thay thế lực lượng cứu hộ."
+)
 # Cờ `noi_that_lam_thay` (19/11/2026; User chọn "ba câu riêng theo loại", không hiện mục web): người dùng nhờ trợ lý TỰ LÀM việc hệ thống không có
 # (`llm/lam_thay.py`) và câu trả lời đã là câu từ chối khuôn ⇒ code thay bằng câu của loại đó. Chỉ nhắc nút / trang ĐANG có trên giao diện
 # ("Sao chép lịch", "Tải PowerPoint", "In / Lưu PDF" dưới lịch — `frontend/src/LichV2.jsx`; nút "Tải về (.txt)" đã bỏ tối 23/11/2026) — đổi tên nút thì sửa ở đây. Trang Chỗ ở KHÔNG có ở thanh điều hướng

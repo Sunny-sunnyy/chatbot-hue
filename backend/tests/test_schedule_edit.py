@@ -628,3 +628,59 @@ def test_replace_card_two_turn_e2e_with_prior_applied_action_13a():
     ev1, _ = asyncio.run(_run_turns())
     kinds = [k for k, _ in ev1]
     assert "lich_khung" in kinds and "sua_the" in kinds
+
+
+def test_sua_song_song_and_answer_turn_emergency_returns_fixed_without_editing(monkeypatch):
+    """Phương án A (Gói Vá B): câu trộn sửa lịch + khẩn cấp ⇒ cả `sua_song_song` lẫn `answer_turn` trả ngay EMERGENCY_ANSWER, không sửa lịch."""
+    import asyncio
+    import copy
+    from llm import assistant as a, planning_service as lkh
+    from llm.full_corpus_prompt import EMERGENCY_ANSWER
+
+    _, luu_goc = _lich(n=2)
+    diem_bo = next(iter(se_models.vi_tri(luu_goc["khung"])))
+
+    class _FakeGen:
+        async def route(self, query, call_log=None, **_kw):
+            return "khan_cap"
+
+        async def hieu_sua(self, prompt, call_log=None, **_kw):
+            return [s.HanhDong(loai="bo_diem", ten=diem_bo)]
+
+    async def _fail_sua(*_args, **_kwargs):
+        raise AssertionError("Không được chạy stream_sua / answer_sua khi tuyến là khan_cap")
+
+    monkeypatch.setattr(lkh, "stream_sua", _fail_sua)
+    monkeypatch.setattr(lkh, "answer_sua", _fail_sua)
+    fl = dataclasses.replace(V2, router=True, sua_lich_v2=True, song_song_tra_loi=True, tim_them=True)
+    cau = f"Bỏ {B.theo_id[diem_bo]['ten']} giúp mình, bố tôi vừa ngất xỉu!"
+
+    # 1. Đường stream `sua_song_song`
+    tr_stream = a.AnswerTrace()
+    tr_stream.lich_luu = copy.deepcopy(luu_goc)
+    ev = asyncio.run(
+        _collect_async(a._sua_song_song(cau, None, None, _FakeGen(), tr_stream, fl, None, None))
+    )
+    assert tr_stream.route == "khan_cap" and tr_stream.emergency_by == "router"
+    assert tr_stream.fixed_outcome == "emergency" and tr_stream.answer == EMERGENCY_ANSWER
+    assert tr_stream.documents is None and tr_stream.cited == ()
+    assert tr_stream.lich_v2 is None and tr_stream.sua_dong == () and tr_stream.goi_y_moi == ()
+    assert tr_stream.lich_luu == luu_goc
+    assert tr_stream.sua["khan_cap"] is True
+    assert [d for k, d in ev if k == "delta"] == [EMERGENCY_ANSWER]
+    assert not any(k in ("lich_khung", "lich_xong") for k, _ in ev)
+
+    # 2. Đường non-stream `answer_turn`
+    tr_turn = a.AnswerTrace()
+    tr_turn.lich_luu = copy.deepcopy(luu_goc)
+    asyncio.run(a.answer_turn(cau, None, None, _FakeGen(), tr_turn, fl, None, None))
+    assert tr_turn.route == "khan_cap" and tr_turn.emergency_by == "router"
+    assert tr_turn.fixed_outcome == "emergency" and tr_turn.answer == EMERGENCY_ANSWER
+    assert tr_turn.documents is None and tr_turn.cited == ()
+    assert tr_turn.lich_v2 is None and tr_turn.sua_dong == () and tr_turn.goi_y_moi == ()
+    assert tr_turn.lich_luu == luu_goc
+    assert tr_turn.sua["khan_cap"] is True
+
+
+async def _collect_async(gen):
+    return [ev async for ev in gen]

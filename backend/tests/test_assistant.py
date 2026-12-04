@@ -32,8 +32,8 @@ from types import SimpleNamespace
 import pytest
 
 from core.schema import GenerationError
-from llm.assistant import NOTICE_SOURCE_PREFIXES, AnswerTrace, AssistantFlags, answer_turn
-from llm.full_corpus_prompt import OUT_OF_SCOPE_ANSWER
+from llm.assistant import NOTICE_SOURCE_PREFIXES, AnswerTrace, AssistantFlags, answer_turn, answer_turn_stream
+from llm.full_corpus_prompt import EMERGENCY_ANSWER, OUT_OF_SCOPE_ANSWER, REFUSAL_ANSWERS
 
 ALL_ON = AssistantFlags(router=True, today_line=True, may_have_changed_notice=True)
 CALL = {"kind": ["message"], "ms": 1.0, "usd": 0.00001, "input_tokens": 10, "output_tokens": 2, "reasoning_tokens": 0,
@@ -81,12 +81,32 @@ def run(deps, query, generator, flags=ALL_ON):
     return trace
 
 
-def test_emergency_route_goes_to_hue_agent_without_canned_answer(deps):
-    """Phương án B bậc G: định tuyến chọn khan_cap ⇒ đi đường trợ lý Huế như câu về Huế (không câu soạn sẵn); log giữ emergency_by."""
+def test_emergency_route_returns_fixed_answer_without_search(deps):
+    """Phương án A (Gói Vá B): định tuyến chọn khan_cap ⇒ trả ngay EMERGENCY_ANSWER, không tìm kho, không gọi model trả lời."""
+    assert EMERGENCY_ANSWER not in REFUSAL_ANSWERS
     gen = FakeGenerator(route="khan_cap")
-    trace = run(deps, "Câu tự viết bất kỳ", gen)
-    assert gen.calls == ["route", ("answer", True)] and trace.route == "tro_ly_hue" and trace.emergency_by == "router"
-    assert trace.fixed_outcome is None and trace.documents is not None
+    trace = run(deps, "Người nhà bị tai nạn chảy máu nhiều, gọi số nào?", gen)
+    assert gen.calls == ["route"]
+    assert trace.route == "khan_cap" and trace.emergency_by == "router"
+    assert trace.fixed_outcome == "emergency" and trace.answer == EMERGENCY_ANSWER
+    assert trace.documents is None and trace.cited == ()
+    assert [c["route"] for c in trace.llm_calls] == ["router"]
+
+
+def test_emergency_route_stream_returns_fixed_answer_without_search(deps):
+    """Đường stream thường (`answer_turn_stream`) khi router trả khan_cap ⇒ phát EMERGENCY_ANSWER ngay, không tìm kho."""
+    gen = FakeGenerator(route="khan_cap")
+    trace = AnswerTrace()
+
+    async def go():
+        return [e async for e in answer_turn_stream("Tôi vừa bị cướp ở cầu Tràng Tiền", *deps, gen, trace, ALL_ON)]
+
+    events = asyncio.run(go())
+    assert gen.calls == ["route"]
+    assert trace.route == "khan_cap" and trace.emergency_by == "router"
+    assert trace.fixed_outcome == "emergency" and trace.answer == EMERGENCY_ANSWER
+    assert trace.documents is None and trace.cited == ()
+    assert events == [("status", {"stage": "routing"}), ("delta", EMERGENCY_ANSWER)]
 
 
 def test_router_out_of_scope_skips_answer_model(deps):

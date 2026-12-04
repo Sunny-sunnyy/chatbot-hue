@@ -10,12 +10,14 @@ from retrieval.full_corpus_context import FullCorpusContextBuilder, PackedSource
 from llm import distances as kc
 from llm import events_by_date as sk
 from llm import itinerary_v2 as lt2
+from llm import lodging_recommendations as gylt
 from llm import lunar_calendar as nl
 from llm.assistant_parts.flags import AssistantFlags
 from llm.assistant_parts.postprocess import (
     dat_tu_choi_max_turns,
     finish_generated,
     khop_luoi_cuoi,
+    kiem_tra_luu_tru,
     noi_that_lam_thay,
     thoi_tiet_cuoi,
 )
@@ -37,6 +39,7 @@ from llm.assistant_parts.trace import (
     TEN_VIET_LAI,
     TEN_VIET_LAI_CAU,
     AnswerTrace,
+    check_citations,
     elapsed_ms,
     history_kwargs,
     la_luot_nguy_hiem_bao_lu,
@@ -48,6 +51,7 @@ from llm.citations import check_sentence_citations
 from llm.delegated_action_guard import nho_lam_thay
 from llm.freeform_planning import so_y, so_y_gpt6
 from llm.full_corpus_prompt import (
+    EMERGENCY_ANSWER,
     INSUFFICIENT_ANSWER,
     OUT_OF_SCOPE_ANSWER,
     REFUSAL_ANSWERS,
@@ -186,6 +190,68 @@ def du_dieu_kien_viet_lai_loi_kiem(trace: AnswerTrace, flags: AssistantFlags) ->
     return not msg.startswith(LOI_KHONG_VIET_LAI)
 
 
+_LOI_LUU_TRU_DU_PHONG = (
+    "lodging availability without source",
+    "lodging price without source",
+)
+
+
+def _cuu_luu_tru_du_phong(trace: AnswerTrace) -> bool:
+    """Dựng câu trả lời gợi ý lưu trú an toàn từ `du_lieu['co_so']` khi viết lại vẫn dính lỗi giá/phòng trống."""
+    if trace.citation_error is None or str(trace.citation_error) not in _LOI_LUU_TRU_DU_PHONG:
+        return False
+    du_lieu = next(
+        (
+            item["du_lieu"]
+            for item in reversed(trace.goi_y_luu_tru or ())
+            if isinstance(item, dict) and isinstance(item.get("du_lieu"), dict) and item["du_lieu"].get("co_so")
+        ),
+        None,
+    )
+    if du_lieu is None:
+        return False
+    src = next((s for s in reversed(trace.so_nguon) if s.source == gylt.NGUON_SOURCE), None)
+    if src is None:
+        return False
+    sid = src.id
+    lines = [f"Dưới đây là một số gợi ý lưu trú phù hợp [{sid}]:"]
+    for c in du_lieu["co_so"]:
+        ten = (c.get("ten") or "").strip()
+        if not ten:
+            continue
+        xep_hang = (c.get("xep_hang") or "").strip()
+        dia_chi = (c.get("dia_chi") or "").strip()
+        vi_tri = (c.get("vi_tri") or "").strip()
+        dong = f"- **{ten}**"
+        if xep_hang:
+            dong += f" ({xep_hang})"
+        if dia_chi:
+            dong += f" — {dia_chi}"
+        if vi_tri:
+            dong += f" ({vi_tri})"
+        lines.append(f"{dong} [{sid}]")
+    if len(lines) == 1:
+        return False
+    ghi_chu = (du_lieu.get("ghi_chu_noi_hang") or "").strip()
+    if ghi_chu:
+        lines.append(f"{ghi_chu} [{sid}]")
+    lines.append(gylt.NHAN)
+    text = "\n".join(lines)
+    snap = (trace.answer, trace.cited, trace.citation_error, trace.thoi_tiet_noi, trace.thoi_tiet_dau)
+    trace.answer = text
+    trace.cited = (src,)
+    trace.citation_error = None
+    trace.thoi_tiet_noi = None
+    trace.thoi_tiet_dau = None
+    check_citations(trace)
+    kiem_tra_luu_tru(trace, trace.answer)
+    if trace.citation_error is not None:
+        trace.answer, trace.cited, trace.citation_error, trace.thoi_tiet_noi, trace.thoi_tiet_dau = snap
+        return False
+    trace.vet["luu_tru_du_phong"] = True
+    return True
+
+
 async def viet_lai_het_luot(
     query: str,
     generator,
@@ -203,12 +269,18 @@ async def viet_lai_het_luot(
     await goi_viet_lai(
         query, generator, trace, flags, today, call_log, **({"chan_doan": chan_doan} if chan_doan else {})
     )
+    du_phong = _cuu_luu_tru_du_phong(trace) if trace.citation_error is not None else False
+    if du_phong and flags.thoi_tiet:
+        thoi_tiet_cuoi(trace)
     con_loi = trace.citation_error is not None and str(trace.citation_error).startswith(LOI_KHONG_MA_NGUON)
     if con_loi:
         trace.citation_error, trace.answer, trace.cited = None, INSUFFICIENT_ANSWER, ()
         if flags.thoi_tiet:
             thoi_tiet_cuoi(trace)
-    trace.tools.append({"name": TEN_VIET_LAI, "ms": elapsed_ms(started), "tu_choi": con_loi})
+    entry = {"name": TEN_VIET_LAI, "ms": elapsed_ms(started), "tu_choi": con_loi}
+    if du_phong:
+        entry["luu_tru_du_phong"] = True
+    trace.tools.append(entry)
     return True
 
 
@@ -418,7 +490,7 @@ async def before_model(
 
 
 async def pick_route(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> None:
-    """Định tuyến (model) ⇒ câu cố định cho `ngoai_pham_vi`; `khan_cap` đi agent Huế."""
+    """Định tuyến (model) ⇒ câu cố định cho `ngoai_pham_vi` và `khan_cap`."""
     if flags.router and generator is not None:
         started = time.perf_counter()
         call_log = CallLog()
@@ -435,6 +507,7 @@ async def pick_route(query: str, generator, trace: AnswerTrace, flags: Assistant
             trace.routing_ms = elapsed_ms(started)
             record_llm_calls(trace, call_log.calls, "router", chi_tiet=getattr(call_log, "chi_tiet", None))
     if trace.route == ROUTE_KHAN_CAP:
-        trace.route, trace.emergency_by = ROUTE_TRO_LY_HUE, "router"
+        trace.emergency_by = "router"
+        set_fixed(trace, EMERGENCY_ANSWER, "emergency")
     elif trace.route == ROUTE_NGOAI_PHAM_VI:
         set_fixed(trace, OUT_OF_SCOPE_ANSWER, "out_of_scope")

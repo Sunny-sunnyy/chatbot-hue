@@ -151,7 +151,7 @@ class StreamEvents:
 
     def done(self, answered: bool = False) -> bytes:
         data: dict = {"outcome": self.metrics["outcome"]}
-        if self.metrics.get("refusal") and self.metrics["outcome"] not in ("out_of_scope", "lam_thay"):
+        if self.metrics.get("refusal") and self.metrics["outcome"] not in ("out_of_scope", "lam_thay", "emergency"):
             data["tu_choi_kho"] = True
         if answered and self.new_turn_id is not None:
             data["turn_id"] = self.metrics["turn_id"] = self.new_turn_id()

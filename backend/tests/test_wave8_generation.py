@@ -510,3 +510,101 @@ def test_cluster2_tool_limit_partial_synthesis_and_router_finance_out_of_scope()
         low = prompt.casefold()
         for kw in ("giá vàng", "tỷ giá", "chứng khoán", "xổ số"):
             assert kw in low
+
+
+def test_check_sentence_citations_bo_qua_nhan_luu_tru():
+    from llm import itinerary_lodging as ltl
+    from llm.citations import check_sentence_citations
+
+    co_so = "Khách sạn Hương Giang ở trung tâm Huế [1]."
+    for body in (
+        f"{co_so}\n{ltl.NHAN}",
+        f"{co_so}\n*{ltl.NHAN}*",
+        f"{co_so}\n**{ltl.NHAN}**",
+        f"{co_so} {ltl.NHAN}",
+        f"{co_so} *{ltl.NHAN}*",
+    ):
+        res = check_sentence_citations(body)
+        assert res["passed"] is True and res["missing_count"] == 0, f"Trượt với: {body!r}"
+
+    # Đối chứng: câu thật thiếu [n] đứng cùng dòng với nhãn vẫn bị bắt
+    bad = f"Khách sạn Hương Giang ở trung tâm Huế. {ltl.NHAN}"
+    res_bad = check_sentence_citations(bad)
+    assert res_bad["passed"] is False and res_bad["missing_count"] == 1
+    assert res_bad["missing_sentences"][0]["text"] == "Khách sạn Hương Giang ở trung tâm Huế."
+
+
+def test_viet_lai_het_luot_cuu_luu_tru_du_phong_giu_the_ota():
+    from core.schema import CitationIntegrityError
+    from llm import itinerary_lodging as ltl
+    from llm import lodging_recommendations as gylt
+    from llm.assistant import TEN_VIET_LAI, _viet_lai_het_luot, luu_tru_cho_giao_dien
+    from llm.assistant_parts.postprocess import kiem_tra_luu_tru
+    from llm.citations import check_sentence_citations
+    from retrieval.full_corpus_context import PackedSource
+
+    du_lieu_mau = {
+        "nhan": ltl.NHAN,
+        "pham_vi": "Trung tâm",
+        "hang_sao": "cao",
+        "da_noi_hang": True,
+        "ghi_chu_noi_hang": "Đã nới hạng vì khu vực chưa có hạng cao.",
+        "co_so": [
+            {
+                "ten": "Khách sạn Hương Giang",
+                "xep_hang": "4 sao",
+                "dia_chi": "51 Lê Lợi, TP. Huế",
+                "vi_tri": "cách cụm Sông Hương khoảng 0.4 km",
+                "links": {"tim_gia": "https://www.google.com/search?q=Huong+Giang"},
+            },
+            {
+                "ten": "Khách sạn Sài Gòn Morin",
+                "xep_hang": "4 sao",
+                "dia_chi": "30 Lê Lợi, TP. Huế",
+                "vi_tri": "",
+                "links": {"tim_gia": "https://www.google.com/search?q=Morin"},
+            },
+        ],
+    }
+    src = PackedSource(
+        id=1,
+        title=gylt.TIEU_DE_NGUON,
+        heading_path=(gylt.MUC_NGUON,),
+        excerpts=(ltl.NHAN, "1. **Khách sạn Hương Giang** (4 sao) — 51 Lê Lợi, TP. Huế · cách cụm Sông Hương khoảng 0.4 km"),
+        source=gylt.NGUON_SOURCE,
+    )
+    block = "[1] Gợi ý lưu trú\n1. Khách sạn Hương Giang (4 sao)"
+    fl = AssistantFlags(tim_them=True, het_luot_viet_lai=True, dinh_tuyen_gpt6=True)
+
+    for err_msg, bad_rewrite in (
+        ("lodging price without source", "Khách sạn Hương Giang giá khoảng 900.000 đồng/đêm [1]."),
+        ("lodging availability without source", "Khách sạn Hương Giang hiện vẫn còn phòng trống [1]."),
+    ):
+        tr = AnswerTrace(
+            so_nguon=[src],
+            context_parts=[block],
+            goi_y_luu_tru=[{"khu": "trung_tam", "n": 2, "du_lieu": du_lieu_mau}],
+            citation_error=CitationIntegrityError(err_msg),
+        )
+        gen = OpenAIFullCorpusGenerator(
+            client=ScriptedClient(lambda n, kw, r=bad_rewrite: [answer(r)]),
+            model="gpt-6-luna",
+            dinh_tuyen_gpt6=True,
+            tro_ly_cau_noi_gpt6=True,
+        )
+        ok = asyncio.run(_viet_lai_het_luot("Gợi ý khách sạn tầm 1 triệu", gen, tr, fl, None, None))
+        assert ok is True
+        assert tr.citation_error is None
+        assert tr.tools[-1]["name"] == TEN_VIET_LAI
+        assert tr.tools[-1]["tu_choi"] is False
+        assert tr.tools[-1]["luu_tru_du_phong"] is True
+        assert tr.vet.get("luu_tru_du_phong") is True
+        assert ltl.NHAN in (tr.answer or "")
+        assert "Khách sạn Hương Giang" in (tr.answer or "") and "Khách sạn Sài Gòn Morin" in (tr.answer or "")
+        assert du_lieu_mau["ghi_chu_noi_hang"] in (tr.answer or "")
+
+        card = luu_tru_cho_giao_dien(tr)
+        assert card is not None and len(card["co_so"]) == 2
+        kiem_tra_luu_tru(tr, tr.answer)
+        assert tr.citation_error is None
+        assert check_sentence_citations(tr.answer)["passed"] is True
