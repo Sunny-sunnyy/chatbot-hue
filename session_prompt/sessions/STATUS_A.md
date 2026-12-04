@@ -1,17 +1,18 @@
-# STATUS_A — KẾT PHIÊN `18:59 04/12/2026`
+# STATUS_A — KẾT PHIÊN `19:40 04/12/2026`
 
-1. Đang dở: **KẾT PHIÊN SẠCH.** Đã hoàn tất Gói Vá B (`b4d24ead`, `$0,0087 USD`), hoàn tất báo cáo **Đề bài 03 DevOps** (`KET_QUA_03_DEVOPS_DEPLOY.md`, `0 USD`) & **Đề bài 02** (`KET_QUA_02_DINH_HUONG_NANG_CAP.md`, `0 USD`), và ghi trọn hồ sơ kiểm toán + đặc tả **Phương án B Deploy AWS `$100` Credit** đã được chủ dự án xác nhận (`KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`). Chưa sửa bất kỳ tệp code hay `deploy/` nào.
-2. Đã soạn / đã review, chưa gộp: không có nhánh code chờ gộp (`origin/main` giữ nguyên code sản phẩm tại `b4d24ead`). Hồ sơ nghiên cứu & đặc tả ngoài Git nằm tại `data/danh_gia_carbon_2026-12-04/`.
+1. Đang dở: **KẾT PHIÊN SẠCH (`0` câu hỏi tồn đọng ở cả Đề bài 02 & 03).** Đã hoàn tất Gói Vá B (`b4d24ead`, `$0,0087 USD`), hoàn tất báo cáo toàn văn **Đề bài 02** (`KET_QUA_02_DINH_HUONG_NANG_CAP.md` `2.159` dòng + `nhap_02_a..f.md`, `0 USD`, `/swarm` 7 worker, `verifier` `APPROVED` vòng 2) kèm quyết định **`CHỦ DỰ ÁN XÁC NHẬN: Phương án A`**, và hoàn tất **Đề bài 03 DevOps** (`KET_QUA_03_DEVOPS_DEPLOY.md` + `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`, `0 USD`) kèm quyết định **`CHỦ DỰ ÁN XÁC NHẬN: Phương án B Deploy AWS $100 Credit`**. Chưa sửa bất kỳ tệp code sản phẩm hay `deploy/` nào.
+2. Đã soạn / đã review, chưa gộp: không có nhánh code chờ gộp (`origin/main` giữ nguyên code sản phẩm tại `b4d24ead`). Toàn bộ hồ sơ nghiên cứu, biên bản kiểm toán & đặc tả đã chốt nằm tại `data/danh_gia_carbon_2026-12-04/`.
 3. Việc kế + "xong khi":
-   - Chạy nốt **Đề bài 01 E2E** nửa đêm (`<= $1,00 USD`, cổng `:8021`) → tổng hợp & đối chứng `KET_QUA_01 + KET_QUA_02` trình Hiếu chốt gói nâng cấp hệ thống.
-   - Khi Hiếu chốt xong đợt nâng cấp và nói `"làm đi"`: thi công đợt vá hợp nhất + **Phương án B Deploy AWS** (3 gói `B.1 SQLite WAL`, `B.2 S3 bao_sai`, `B.3 deploy/01 → 05`, vượt đủ 6 cổng nghiệm thu tại `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`).
-4. Ai chờ mình ↔ mình chờ ai: chờ kết quả Đề bài 01 E2E nửa đêm từ Hiếu và lệnh mở đợt thi công kế tiếp.
-5. Câu treo: chọn gói nâng cấp sau khi đối chiếu `KET_QUA_01 + KET_QUA_02`, và duyệt xoá 18 worktree/nhánh cũ (`VIEC_DANG_MO.md` mục `A.2`). *(Nền tảng deploy đã chốt xong: AWS `$100` credit — Phương án B.)*
-6. Thứ đang chạy / rác (kiểm bằng máy lúc `18:59 04/12/2026`):
-   - `git worktree list`: cây chính `/home/minhhieu/hue_rag [main]` + `18` worktree swarm cũ từ `p26..p30` chờ duyệt xoá (không tạo worktree mới trong phiên này); `/tmp/hr_*`: rỗng (`0` thư mục tạm).
-   - `ss -ltn | grep -E ':80[0-9][0-9]|:6335'`: chỉ có `127.0.0.1:6335` (Qdrant `9.540` điểm); toàn bộ cổng `:8010–8099` đóng sạch (`0` server tạm, `0` subagent đang chạy).
-   - Chi phí OpenAI thực tế phiên Đề bài 03 & lập kế hoạch AWS: **`$0,0000 USD`** (tổng toàn ngày `04/12` giữ nguyên **`$0,1437 USD`**).
-7. Bẫy của phiên (phải nhớ khi thi công Phương án B & đợt vá tới):
-   - Khi viết lưu bền SQLite cho `ConversationStore` (`conversations.py:129`), `expires_at` dùng `time.monotonic()` nên **bắt buộc quy đổi sang giờ thực Unix khi ghi đĩa** và dùng JSON thuần cho các trường/khoá `tuple` (`slide_cache`), chỉ kích hoạt khi có `HUE_STATE_DB_PATH` và giữ cục bộ `/srv/hue/state/` quyền `0700` (không bao giờ đẩy lên S3/CloudWatch).
-   - Regex `instance_type` tại `deploy/03_mang_va_may_chu/terraform/variables.tf:39` (`^[a-z0-9]+\.[a-z0-9]+$`) hiện chặn dấu `-` của họ máy `c7i-flex.large` / `m7i-flex.large` trên AWS Free Plan; máy WSL hiện chưa cài `session-manager-plugin`.
-   - Câu lưu trú kèm ngân sách (`500k–1tr`) còn rơi từ chối kho + `tra_web` `17,4s` dù giữ 5 thẻ `luu_tru`; chạy `pytest` không truyền `--env-file .env` sẽ báo thiếu `OPENAI_API_KEY` ở 5 bài test.
+   - Chạy nốt **Đề bài 01 E2E** nửa đêm (`<= $1,00 USD`, cổng `:8021`) → đọc đối chứng `KET_QUA_01` bổ sung các lỗi E2E thực chiến mới (nếu có) vào lộ trình đã chốt.
+   - Khi Hiếu nói `"làm đi"`: thi công hợp nhất **Gói Nâng cấp `Phương án A` (Đề bài 02: Hạng `#1→#10` kỹ thuật/bảo mật/cache/`CiteFix`/harness Pha 1 + CI nhẹ + 2 tiện ích UI `F2` Link/QR `#s=...` & `F5` Chip đổi buổi mưa)** cùng **`Phương án B` Deploy AWS `$100` Credit** (`B.1..B.3`), vượt đủ cổng nghiệm thu và cập nhật 1 lượt giáo trình `bai_hoc/giao_trinh/`.
+4. Ai chờ mình ↔ mình chờ ai: chờ kết quả Đề bài 01 E2E nửa đêm từ Hiếu và lệnh `"làm đi"` mở đợt thi công.
+5. Câu treo: chỉ còn duyệt xoá 18 worktree/nhánh cũ (`VIEC_DANG_MO.md` mục `A.2`). *(Cả phạm vi nâng cấp sản phẩm Đề bài 02 `Phương án A` lẫn nền tảng Deploy AWS Đề bài 03 `Phương án B` đều đã chốt xong 100%, `0` câu hỏi treo.)*
+6. Thứ đang chạy / rác (kiểm bằng máy lúc `19:40 04/12/2026`):
+   - `git worktree list`: cây chính `/home/minhhieu/hue_rag [main]` + `18` worktree swarm cũ từ `p26..p30` chờ duyệt xoá (không tạo worktree mới trong phiên này); `/tmp/hr_*`: rỗng (`0` thư mục tạm — đã dọn sạch `/tmp/hr_ed_undercover` & `/tmp/hr_ed_accountable`).
+   - `ss -ltn | grep -E ':80[0-9][0-9]|:6335'`: chỉ có `127.0.0.1:6335` (Qdrant `9.540` điểm); toàn bộ cổng `:8010–8099` đóng sạch (`0` server tạm; các worker `/swarm` đều ở trạng thái `waiting` ngủ yên).
+   - Chi phí OpenAI thực tế cả hai phiên Đề bài 02 & 03: **`$0,0000 USD`** (tổng toàn ngày `04/12` giữ nguyên **`$0,1437 USD`**).
+7. Bẫy của phiên (phải nhớ khi thi công `Phương án A` nâng cấp + `Phương án B` AWS):
+   - Tam giác lỗi ca lưu trú ngân sách `500k–1tr` (`17,41s`): phải sửa đồng bộ cả 3 chỗ (`postprocess.py:408-413` miễn trừ số tiền trong `query`, `lodging_recommendations.py:263-264` bỏ cấm lặp ngân sách khách hỏi, `web_gate.py:78-80` thêm `and not trace.goi_y_luu_tru`).
+   - Gọt 85 cờ `settings.yaml` bắt buộc đi theo **2 Pha** (`KET_QUA_02` Phán quyết #3): Pha 1 giữ mặc định `= True` ngầm trong `AssistantFlags` để không làm gãy `2.798` bài test `replace(flags, ...)`; cổng `scripts/check_fast.sh` tuyệt đối **cấm `pytest -n auto`** (bảo vệ trần `15 GB RAM`).
+   - Khớp nối phiên hội thoại: `Lazy Session` (`SEC-03` không cấp ô cho phiên rỗng, không đuổi phiên có lịch) đi cùng `SQLite WAL` (`Gói B.1` khi có `HUE_STATE_DB_PATH` trên AWS, quy đổi `monotonic` sang Unix epoch, quyền `0700`); giữ nguyên `P0-5` 1 mật khẩu cửa vào chỉ tháo sát ngày bảo vệ + `HUE_LUOT_TONG_MOI_NGAY` (không đẻ thêm biến trần USD mới).
+   - Regex `variables.tf:39` hiện chặn dấu `-` của `c7i-flex.large` / `m7i-flex.large`; `TrangBanDo.jsx:215` đang kế thừa nhầm `dragging: !L.Browser.mobile` làm liệt kéo 1 ngón trên điện thoại thật.
