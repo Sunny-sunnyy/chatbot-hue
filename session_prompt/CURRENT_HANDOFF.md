@@ -1,4 +1,4 @@
-# Bàn giao hiện tại — hue_rag (`17:18 04/12/2026`, Hoàn tất Gói Vá B `b4d24ead` + 3 Đề bài Carbon High)
+# Bàn giao hiện tại — hue_rag (`17:34 04/12/2026`, KẾT PHIÊN — Gói Vá B `b4d24ead` + Bộ 3 Đề bài Carbon High)
 
 ## Phiên sau đọc trước (bắt buộc)
 1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
@@ -14,5 +14,6 @@
   - **Kiểm trên `main @ b4d24ead`:** `uv run pytest -q backend/tests/` → **`2.798 passed`** (5 lỗi thiếu key không nạp `.env` + 1 lỗi cũ có sẵn `test_wave8_generation.py:507`). Kiểm 4 câu công khai trên `:8019` (`$0,0087 USD`): `0 retracted`, `0 cit_cau_viet_lai`, khẩn cấp y tế -> `emergency` (`3,88s`), homestay sông Hương -> `8,15s`, khách sạn trung tâm -> `12,17s`, khách sạn kèm ngân sách `500k–1tr` -> không `retracted` nhưng vẫn rơi từ chối kho + web `17,41s` (giữ đủ 5 thẻ `luu_tru`). Đã tắt `:8019` sạch.
 - **Bộ 3 đề bài Carbon High (`data/danh_gia_carbon_2026-12-04/`):**
   - `DE_BAI_01_DANH_GIA_E2E.md` (API + Playwright E2E, trần `$1 USD`, cổng `:8021`, nửa đêm)
-  - `DE_BAI_02_DINH_HUONG_NANG_CAP.md` (`0 USD`, 4 skill AI FDE + AI SDLC + papers/repos 2025–2026, chạy ngay)
-  - `DE_BAI_03_DEVOPS_DEPLOY.md` (`0 USD`, Cloudflare vs VPS vs AWS vs PaaS + embedding local vs API, chạy ngay)
+  - `DE_BAI_02_DINH_HUONG_NANG_CAP.md` (`0 USD`, mở tối đa không bó hướng, gắn tên đề tài B2C RAG + đánh giá khách quan B2C vs yếu tố cận SaaS nhẹ, 4 skill AI FDE + AI SDLC + papers/repos 2025–2026, chạy ngay với `/swarm` 3 worker chỉ đọc)
+  - `DE_BAI_03_DEVOPS_DEPLOY.md` (`0 USD`, mở tối đa không bó nền tảng, Cloudflare vs VPS vs AWS vs PaaS & nền tảng khác + embedding local vs API, chạy 1 phiên đơn)
+- **Đề tài đăng ký (`17:20 04/12`):** *Xây dựng ứng dụng hỗ trợ trải nghiệm văn hóa và du lịch Huế dựa trên Retrieval-Augmented Generation* (ứng dụng B2C RAG công khai; không biến thành B2B SaaS thu phí/đa thuê bao).
