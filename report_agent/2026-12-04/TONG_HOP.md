@@ -87,3 +87,20 @@
 ### C. Hướng phát triển sản phẩm & dữ liệu mới
 - **Lấp đủ bản đồ & ảnh lưu trú (`166 → 176/176`):** bổ sung toạ độ thật cho `10` khách sạn cũ còn thiếu (`Hạnh Đạt`, `Ven sông Huế`, `Quỳnh Liên`, `Phúc Khang`, `Hoàng Tuấn`, `Phú Quý 3`, `Sang Trọng`, `Như Hiền 2`, `Villa Louise Beach`, `Sinh Thái Bên Sông Hương`) và ảnh riêng cho `18` quán cà phê mới + `40` homestay.
 - **Độ bền vận hành & kiểm thử giao diện:** giữ tùy chọn lưu phiên nhẹ (SQLite/Redis) nếu tương lai cần scale nhiều worker (tránh mất lịch/hồ sơ khi restart), và bổ sung bộ smoke test JS/Playwright tự động định kỳ (`0` JS runner hiện tại).
+
+---
+
+## 8. Cập nhật `17:18 04/12/2026` — Hoàn tất Gói Vá B (`b4d24ead`) & Xuất Bộ 3 Đề bài Carbon High
+
+- **Chốt hướng với Hiếu (`16:32–17:10 04/12`):** chọn Phương án A cho luồng khẩn cấp (trả khối cố định nhanh, gọn, không over-engineer), triển khai luôn **Gói Vá B**, và tách đánh giá/nghiên cứu xuyên đêm thành **3 đề bài riêng** (`01` E2E `$1 USD`, `02` Nghiên cứu & Nâng cấp `0 USD`, `03` DevOps Cloudflare vs VPS vs AWS vs PaaS `0 USD`).
+- **Thi công & Review chéo (`p32-goi-va-b` → `origin/main @ b4d24ead`, `14` file):**
+  - `B-P0-01`: thêm `EMERGENCY_ANSWER` (`112/113/114/115`, ngoài `REFUSAL_ANSWERS`), `pick_route` đặt `emergency_by="router"` + `set_fixed(trace, EMERGENCY_ANSWER, "emergency")`, `chat_stream.py` miễn `tu_choi_kho` cho `"emergency"`, `assistant.py` xoá `sua_dong`/`goi_y_moi` khi có `fixed_outcome`, cập nhật `settings.yaml` và tests cả 4 đường thực thi.
+  - `B-P1-01`: `citations.py` gỡ nhãn `ltl.NHAN` ở đầu/cuối dòng kể cả Markdown mà không nuốt câu thiếu `[n]`; `lodging_recommendations.py` nhắc gắn `[n]`, không nêu giá/còn phòng, giữ `NHAN`; `rewrite.py` thêm `_cuu_luu_tru_du_phong` dựng câu an toàn từ dữ liệu bảng cơ sở lưu trú khi hết lượt viết lại vì lỗi lưu trú (giữ nguyên thẻ `luu_tru`, chặn `viet_lai_trich_dan_cau` chạy lại).
+  - `reviewer-b`: vòng 1 bắt `[P1]` kẽ hở `startswith` khi nhãn lưu trú đứng đầu dòng + `[P2]` ở `_eligible_sentence_rewrite` (`41c3c27`); sau vá (`7baaeea`), vòng 2 chốt **`APPROVED`** (`8/8 GOOD + 7/7 BAD PASS`, `162 passed`, 176/176 cơ sở lưu trú `0` lỗi).
+- **Kiểm chứng trên `origin/main @ b4d24ead`:**
+  - `uv run pytest -q backend/tests/`: **`2.798 passed`** (5 lỗi thiếu `OPENAI_API_KEY` do không nạp `.env` + 1 lỗi có sẵn từ trước `test_wave8_generation.py:507`).
+  - Kiểm thật 4 câu công khai trên server tạm `:8019` (`$0,0087 USD` thực tế, đã tắt `:8019` sạch): câu khẩn cấp y tế → `emergency` (`3,88s`, `0` tìm kho); homestay sông Hương → `success` (`8,15s`, `0` `thay_chu`, `0` viết lại, `5` thẻ); khách sạn 3 sao trung tâm → `success` (`12,17s`, `0` `retracted`, `5` thẻ); khách sạn kèm ngân sách `500k–1tr` → `0` `retracted` và giữ `5` thẻ `luu_tru`, nhưng model tự chọn từ chối kho + gọi `tra_web` (bị chặn `gia_luu_tru`) tổng `17,41s` (đã ghi vào đề bài nghiên cứu E2E).
+- **Bộ 3 đề bài Carbon High (`data/danh_gia_carbon_2026-12-04/`):**
+  - `DE_BAI_01_DANH_GIA_E2E.md` (chạy nửa đêm, trần `$1,00 USD`, cổng `:8021`)
+  - `DE_BAI_02_DINH_HUONG_NANG_CAP.md` (`0 USD`, 4 skill AI FDE + AI SDLC + papers/repos 2025–2026, chạy ngay)
+  - `DE_BAI_03_DEVOPS_DEPLOY.md` (`0 USD`, Cloudflare vs VPS vs AWS vs PaaS + embedding local vs API, chạy ngay)
