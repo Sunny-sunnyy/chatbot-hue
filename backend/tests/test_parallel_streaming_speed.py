@@ -12,7 +12,7 @@ from openai.types.responses import Response, ResponseCompletedEvent, ResponseCre
 from core.settings_loader import load_settings
 from evaluation.full_corpus_eval import build_context_builder, build_retrieval
 from llm.assistant import AnswerTrace, AssistantFlags, answer_turn_stream, answer_turn_stream_parallel
-from llm.full_corpus_prompt import OUT_OF_SCOPE_ANSWER, ROUTER_INSTRUCTIONS
+from llm.full_corpus_prompt import EMERGENCY_ANSWER, OUT_OF_SCOPE_ANSWER, ROUTER_INSTRUCTIONS
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 
 ON = AssistantFlags(router=True, tim_them=True, song_song_tra_loi=True)
@@ -167,11 +167,14 @@ def test_early_answer_error_is_dropped_when_route_is_other(deps):
     assert [d for k, d, _ in events if k == "delta"] == [OUT_OF_SCOPE_ANSWER] and trace.n_tra_loi_bo == 1
 
 
-def test_emergency_route_keeps_early_answer(deps):
-    """Phương án B bậc G: khan_cap đi đường trợ lý Huế ⇒ giữ phần đã chạy song song như tuyến tro_ly_hue."""
+def test_emergency_route_drops_early_answer_and_returns_fixed(deps):
+    """Phương án A (Gói Vá B): khan_cap trả ngay EMERGENCY_ANSWER, huỷ nhánh chạy song song tro_ly_hue."""
     trace, events, _ = collect(deps, answer_turn_stream_parallel, ON, route="khan_cap", router_delay=0.2, answer_delay=0)
-    assert trace.route == "tro_ly_hue" and trace.emergency_by == "router" and trace.n_tra_loi_bo == 0
-    assert any(k == "delta" for k, _, _ in events)
+    assert trace.route == "khan_cap" and trace.emergency_by == "router"
+    assert trace.fixed_outcome == "emergency" and trace.answer == EMERGENCY_ANSWER
+    assert trace.documents is None and trace.cited == ()
+    assert trace.n_tra_loi_bo == 1
+    assert [d for k, d, _ in events if k == "delta"] == [EMERGENCY_ANSWER]
 
 
 # ---------- B161 M-1: lượt mang giá trị nút (B4b / B5) — phần chạy trước nhận đủ đầu vào route đặt ----------

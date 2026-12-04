@@ -27,6 +27,20 @@ _SYSTEM_LINE_PREFIXES = (
     "Dưới đây là dự báo thời tiết Huế cho thời gian bạn hỏi",
     "Dưới đây là dự báo thời tiết Huế",
 )
+# Khớp `itinerary_lodging.NHAN` (không import `itinerary_lodging` để giữ sạch biên `test_boundaries.py`).
+_LODGING_LABEL_SENTENCE = (
+    r"(?:"
+    r"Gợi ý theo vị trí và hạng sao\.\s*Hãy xem giá và phòng còn trống trên trang đặt phòng\."
+    r"|Gợi ý theo vị trí và hạng sao\."
+    r"|Hãy xem giá và phòng còn trống trên trang đặt phòng\."
+    r")"
+)
+_LODGING_LABEL_HEAD_RE = re.compile(
+    rf"^\s*[-*•_]*\s*[*_]*{_LODGING_LABEL_SENTENCE}[*_]*(?=\s|$)\s*"
+)
+_LODGING_LABEL_TAIL_RE = re.compile(
+    rf"(?:^|\s+)[*_]*{_LODGING_LABEL_SENTENCE}[*_]*\s*$"
+)
 _ABBREV_PATTERNS = (
     r"\bvd\.", r"\bv\.v\.", r"\bTP\.", r"\bT\.P\.", r"\bTX\.", r"\bTT\.",
     r"\bQ\.", r"\bP\.", r"\bĐ\.", r"\bTh\.S\.", r"\bTS\.", r"\bGS\.",
@@ -92,13 +106,25 @@ def select_cited_sources(
     return tuple(by_id[source_id] for source_id in sorted(set(markers)))
 
 
+def _strip_lodging_labels(line: str) -> str:
+    s = line
+    while True:
+        trimmed = _LODGING_LABEL_TAIL_RE.sub("", _LODGING_LABEL_HEAD_RE.sub("", s))
+        if trimmed == s:
+            return s
+        s = trimmed
+
+
 def _strip_system_blocks(text: str) -> str:
     t = unicodedata.normalize("NFC", text or "").strip()
     t = _WEATHER_BLOCK_RE.sub("", t)
-    lines = [
-        line for line in t.splitlines()
-        if not any(line.strip().startswith(prefix) for prefix in _SYSTEM_LINE_PREFIXES)
-    ]
+    lines: list[str] = []
+    for line in t.splitlines():
+        if any(line.strip().startswith(prefix) for prefix in _SYSTEM_LINE_PREFIXES):
+            continue
+        stripped = _strip_lodging_labels(line)
+        if stripped.strip():
+            lines.append(stripped)
     return "\n".join(lines).strip()
 
 

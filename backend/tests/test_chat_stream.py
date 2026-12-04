@@ -15,7 +15,7 @@ from api.routes.chat import STREAM_METRIC_FIELDS, StreamEvents, sse_event, strea
 from core.schema import GenerationError
 from llm.answer_stream import AnswerTextStream, decode_partial_string, displayable_prefix
 from llm.citations import normalize_citations
-from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER
+from llm.full_corpus_prompt import EMERGENCY_ANSWER, INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER
 from llm.assistant import AnswerTrace, check_citations
 from retrieval.full_corpus_context import PackedContext, PackedSource
 
@@ -280,6 +280,11 @@ def test_kho_refusal_marks_done_so_ui_shows_ask_tips():
     out = StreamEvents(dict.fromkeys(STREAM_METRIC_FIELDS), time.perf_counter())
     events = parse_sse(out.fixed(AnswerTrace(answer=OUT_OF_SCOPE_ANSWER, cited=(), fixed_outcome="out_of_scope")))
     assert events[-1] == ("done", {"outcome": "out_of_scope"})
+    em_metrics = dict.fromkeys(STREAM_METRIC_FIELDS)
+    em_stream = StreamEvents(em_metrics, time.perf_counter())
+    em_events = parse_sse(em_stream.fixed(AnswerTrace(answer=EMERGENCY_ANSWER, cited=(), fixed_outcome="emergency", emergency_by="router")))
+    assert em_events[-1] == ("done", {"outcome": "emergency"})
+    assert em_metrics["refusal"] is False and "tu_choi_kho" not in em_events[-1][1]
 
 
 def test_any_error_after_stream_opened_ends_with_error_then_done():
