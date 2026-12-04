@@ -26,3 +26,20 @@
 1. Thực thi **Gói Vá A1 + A2** (trình chủ dự án chốt 2 ý nhỏ `M-P1-24` & `M-P2-01`) → kiểm độc lập bởi `reviewer` + xanh 100% `pytest` + Playwright `1536×695` → gộp `--squash` vào `main`.
 2. Giao worker `d` cập nhật 1 lượt `bai_hoc/giao_trinh/` & `RUNBOOK_BAN_GIAO.md` (**Gói Vá A3**).
 3. Khoá đóng băng → chấm Bộ B niêm phong (`<= $1,00 USD`) → kiểm Docker `02_*` → triển khai AWS `01 → 05` (theo Kịch bản 4 `~$63,16 / 45 ngày` trong gói `$100`).
+
+---
+
+## 4. Cập nhật `10:58 04/12/2026` — Hoàn tất Gói Vá A1 + A2 vào `main @ 9121154e`
+
+- **Chốt đầu phiên với chủ dự án (`09:31 04/12/2026`):** `M-P1-24` bật mặc định `HUE_MO_SO_TAY_HO_SO=1` trong `dong_goi.sh` & `thu_o_may.sh` **sau khi** khoá `M-P1-19` & `M-P1-20`; `M-P2-01` giữ nguyên `attributionControl: false` trên cả 2 bản đồ (không thêm dòng ghi nguồn Esri).
+- **Thi công & Review chéo (`/swarm`):**
+  - 3 nhánh thực thi không chồng file (`68` file rời): `fe-map @ 69eb0cf2` (14 file), `sec-deploy @ 828d1136` (24 file), `be-rag @ 64573fa9` (30 file).
+  - `reviewer` ngữ cảnh trắng (`workspace: "inherit"`): **`APPROVED`** (`0` blocker, `0` major, 4 gợi ý minor ở Giỏ 3) trên bản ghép thử (`652` test tổng hợp) và **`APPROVED`** trên delta sửa cuối (`d05a5ab2..b0464abc`).
+  - Đã áp 3 minor Giỏ 3 (`citations.py` `<= 200`, `postprocess.py` siết `_PHU_DINH_PHONG`, `TheKhachSan.jsx` guard chữ thường) + xử lý 3 điểm `live-tester` phát hiện (`ASSISTANT_TOOL_NOTE` bỏ `CAU_Y_THIEU`, `HoiBangAnh.jsx:11` đồng bộ `kinh_thanh`, `_PHU_DINH_PHONG` + `chan_doan_viet_lai` cho `M-P1-07`) tại `p31-goi-va-a1-a2 @ b0464abc`, rồi gộp `--squash` lên `origin/main @ 9121154e`.
+- **Bằng chứng kiểm chứng (`[máy kiểm]` & `[người thứ hai kiểm]`):**
+  - `uv run ruff check backend scripts/dem_chat_metrics.py`: `0` lỗi; `npm run build` (`frontend/`): OK; `git diff --check`: OK.
+  - `uv run pytest backend/tests/` (Qdrant `:6335`): `2.797 passed, 2 failed` trên `f1304157` → vá 2 ca `test_multi_part_queries.py` → **`74/74 passed`** (`0 failed`) trên 4 file chạm ở `b0464abc`.
+  - Playwright (`1536×695` & `390×844` trên `:8019`): `0` CSP, `0` `pageerror`, Esri `200 OK`, popup Dark Mode `15,22:1`, `166` chỗ ở (`40` homestay), *CỦI Coffee* giờ thật, `.reading-paper` `--error: #A4262C`, `0` `.leaflet-control-attribution`, Split-View `.lkh-cot-trai` cân, nút mẫu #1 gửi khớp `kinh_thanh`.
+  - E2E `gpt-6-luna` thật (2 đợt): `M-P0-02` 2/2 PASS, `M-P1-07` 3/3 liên tiếp PASS, `M-P1-08`, `M-P1-10`, `M-P1-11`, `M-P1-14`, `M-P1-16`, `M-P1-03` `.pptx`, `M-P1-18b`/`19`/`20`, `M-P2-02` chip ngân sách `0 USD` (`159,8 ms`) đều PASS.
+  - Tổng chi phí OpenAI thực tế 2 đợt đo: **`$0,0216 USD`** (`$0,0144` đợt 1 + `$0,0072` đợt 2, dưới xa mức `$1,00 USD`); `:8019` đã tắt sạch.
+- **Bước kế tiếp:** giao worker `d` thực hiện **Gói Vá A3** (`bai_hoc/giao_trinh/` + `RUNBOOK_BAN_GIAO.md`).
