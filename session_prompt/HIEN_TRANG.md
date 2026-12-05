@@ -1,7 +1,7 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `22:24 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1 `cd6612b6` + NHỊP 2 `5b4fb25c` + NHỊP 3 `3A..3C`, KẾ = `4A`):**
-- **Code trên `origin/main` (Nhịp 1 `cd6612b6` + Nhịp 2 `5b4fb25c` + Nhịp 3 `3C` `APPROVED`):** Đã gộp `--squash` trọn Nhịp 3 (`3A @ 26b5f705` + `3B @ 39622ae4`, `v_review_nhip3.md` `APPROVED` Vòng 2, `$0,00 USD`): `F2` nút chép link nén `#s=...` stateless + QR bìa `.pptx`/`.docx` (`segno==1.6.6`) + nguồn cuối `.docx` + mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, không giá phòng) cuối `#/so-tay` & `.docx`; `F5` chip 1-chạm đổi buổi mưa có mái che (`POST /api/lich/doi_mua`, lọc `dung_thu`/`tam_dung`) trên `LichV2.jsx` kèm `Hoàn tác`. Kiểm: `npm build` `680ms`, `ruff` 0 lỗi, `check_fast` `14.15s` (`28 passed`), `59 passed`.
+Cập nhật: `22:28 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1 `cd6612b6` + NHỊP 2 `5b4fb25c` + NHỊP 3 `d06f157a`, KẾ = `4A`):**
+- **Code trên `origin/main` (`d06f157a`, Nhịp 1..3 `APPROVED`):** Đã gộp `--squash` trọn Nhịp 3 (`3A @ 26b5f705` + `3B @ 39622ae4`, `v_review_nhip3.md` `APPROVED` Vòng 2, `$0,00 USD`): `F2` nút chép link nén `#s=...` stateless + QR bìa `.pptx`/`.docx` (`segno==1.6.6`) + nguồn cuối `.docx` + mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, không giá phòng) cuối `#/so-tay` & `.docx`; `F5` chip 1-chạm đổi buổi mưa có mái che (`POST /api/lich/doi_mua`, lọc `dung_thu`/`tam_dung`) trên `LichV2.jsx` kèm `Hoàn tác`. Kiểm: `npm build` `680ms`, `ruff` 0 lỗi, `check_fast` `14.15s` (`28 passed`), `59 passed`.
 - **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Phiên mới mở bằng `START_SESSION.md` (vai A) tự làm nối từ **`[KẾ TIẾP]` = `4A`** (nhánh p36-nhip4-b1-b2-state sẽ tạo trong `/tmp/hr_4a`).
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 05/12: `git show 336bca04:session_prompt/HIEN_TRANG.md`.
 
@@ -27,7 +27,7 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 |---|---|---|
 | 1–17 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Carbon High, Gói Vá A+B, Bộ 3 Đề bài (`01..03`) | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **18** | **Nhịp 1 (`1A..1D` — `$0 USD`): 2 P0, `SEC-01..06`, `diem_v17` `lang_tu_duc`, 4 Bẫy, `check_fast.sh`** | **ĐÃ XONG & VÀO `main @ cd6612b6` (`v_review_nhip1.md` `APPROVED`)** |
-| **19** | **Nhịp 2 (`2A..2E`, `5b4fb25c`) & Nhịp 3 (`3A..3C` — `F2` + `F5`, `$0 USD`)** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2` & `v_review_nhip3` `APPROVED`)** |
+| **19** | **Nhịp 2 (`2A..2E`, `5b4fb25c`) & Nhịp 3 (`3A..3C`, `d06f157a` — `F2` + `F5`, `$0`)** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2` & `v_review_nhip3` `APPROVED`)** |
 | **20** | **Nhịp 4 (`4A..4D` — AWS `$100` Phương án B + Giáo trình)** | **`[KẾ TIẾP] = 4A` tại `LO_TRINH_4_NHIP_CHIA_NHO.md`** |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Hoãn tới `4D` để cập nhật 1 lượt (hiện đồng bộ tới `8765110c`) |
 
