@@ -39,7 +39,7 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 ## 3. Đang chờ User & ranh giới
 
-- **Đã chốt `04/12/2026` (`0` câu hỏi sản phẩm/dữ liệu tồn đọng):** chủ dự án đã xác nhận `M-P1-24`, `M-P2-01`, `B-P0-01`, **`Phương án A` Đề bài 02**, **`Phương án B` Deploy AWS `$100` credit (Đề bài 03)** và **cả 3 quyết định `Phương án 1` của Đề bài 01 E2E** (mục 4 dưới; chờ lệnh `"làm đi"` để mở đợt thi công hợp nhất); chỉ còn danh sách `18` worktree/nhánh cũ (`VIEC_DANG_MO.md` mục `A.2`) chờ duyệt dọn.
+- **Đã chốt `04/12/2026` (`0` câu hỏi sản phẩm/dữ liệu tồn đọng):** chủ dự án đã xác nhận `M-P1-24`, `M-P2-01`, `B-P0-01`, **`Phương án A` Đề bài 02**, **`Phương án B` Deploy AWS `$100` credit (Đề bài 03)** và **cả 3 quyết định `Phương án 1` của Đề bài 01 E2E** (mục 4 dưới; đã duyệt chạy tiếp sức 16 bước con `1A..4D` tại `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`, bắt đầu từ `1A` — chỉ dừng hỏi lại trước khi chạy `terraform apply` thật trên AWS); chỉ còn danh sách nhánh Git cũ (`VIEC_DANG_MO.md` mục `A.2`) chờ duyệt dọn (`18` worktree cũ đã dọn sạch).
 - **Gác tới khi User TỰ mở lại (không nhắc):** ngày 5/12, quyền stream Bedrock, **tiền Bedrock**, buổi tự test, **bảo vệ đồ án / trình bày**, Codex thay Claude, giọng nói, 10 quán kho thiếu giờ (`v5`) / quán ngoài kho, ngắt dòng PPTX, dòng "có thể đã thay đổi", câu khẩn cấp mất ví/cướp giật (`09–16/11` đã chốt ngoài phạm vi — không mở lại từ `M-P1-12`). **ĐÃ ĐÓNG HẲN:** thuê GPU fine-tune ảnh (`27/11`), Đợt 5B Google OAuth (`28/11`), Google Cloud Vision (`28/11`), **MCP Server ngoài** (`29/11`).
 - **Chưa hỏi, không tự mở:** giá phòng cụ thể · bổ sung kho loại khác (SĐT…) · vị trí người dùng.
 

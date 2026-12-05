@@ -57,3 +57,8 @@
 - Kiểm nhanh thực tế máy sạch: `main @ 059438e6` (code `b4d24ead`), `.githooks` bật đúng, Qdrant `:6335` (`hue_full_corpus_7a2_e5_small_384`, `9.540` điểm), RAM khả dụng `12 GiB / 15 GiB`, `/tmp/hr_*` trống, không có uvicorn/Chromium nền, `19` dòng `git worktree list` (`18` worktree cũ).
 - Đã đọc trực tiếp Phần 1 của cả 3 báo cáo `KET_QUA_01..03` + toàn văn `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`; phát hiện 1 chỗ lệch nhỏ trong `HIEN_TRANG.md` (`50bcf1ee` → `059438e6`) và 1 chỗ lệch vị trí `E2E-P1-10` giữa `VIEC_DANG_MO.md` (Nhịp 2) với `KET_QUA_01` mục `6.2.2` (Nhịp 1).
 - Ghi nhận 3 đề xuất tinh chỉnh `[CHƯA chốt]` tại `VIEC_DANG_MO.md` §A.1 và thực hiện kết phiên nhẹ (`$0,00 USD`, `0` sửa code/`deploy/`) để Hiếu mở phiên mới **Carbon High + Neon High**.
+
+## 6. Phiên cứu 3 nhánh Nhịp 1 & Chuyển chế độ Tiếp sức Gói Pro (`10:54 → 11:24 05/12/2026`)
+- Cứu lưu an toàn toàn bộ phần việc của phiên `/swarm` bị ngắt lúc `10:41` vào 3 nhánh cục bộ (`p33-nhip1-fe-ui @ ba289205` xong 100%, `p33-nhip1-sec-api @ c956da2d`, `p33-nhip1-llm-data @ 29e94754`) và dọn sạch 3 worktree mồ côi (`git worktree list` còn `1` dòng `[main]`).
+- Lập lộ trình chia nhỏ 4 Nhịp (`16` bước con `1A..4D`) tại `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` cho chế độ chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`), đẩy lên `origin/main @ e0c25650`.
+- Chi phí phiên: **`$0,00 USD`**, `0` thay đổi code/`deploy/` trên `main`, máy sạch (`9.540` điểm Qdrant `:6335`, RAM trống `12 GiB / 15 GiB`, `/tmp/hr_*` & `:80xx` trống).
