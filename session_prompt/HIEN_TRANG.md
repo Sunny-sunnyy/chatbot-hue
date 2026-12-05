@@ -1,8 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `12:58 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — ĐÃ XONG NHỊP 1 `cd6612b6`, BƯỚC KẾ = `2A`):**
-- **Code sản phẩm trên `origin/main` (`cd6612b6`, Nhịp 1 `1D` `APPROVED`, nền trước: `b4d24ead`):** Khoá đủ `2 P0 + 12 P1 + 10 P2` Nhịp 1 gồm 4 Bẫy Thi công (`usd_bo` không cộng đúp trên `sua_lich`, `\u200b` trả `422` tại `ChatRequest`, `theKhachSan.js:34`, `undo.py` + `.leaflet-container` Sáng↔Tối), `slide_designer_cfg.use_llm: false`, `lang_tu_duc` bậc `"vua"` (`960/960` lịch), `scripts/check_fast.sh` (`< 25s`), kiểm `129` file pytest offline + `.env` + `5/5` kiểm khói `:8022` PASS (`$0,00 USD`).
-- **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Phiên mới mở bằng `START_SESSION.md` (vai A) tự làm nối từ bước **`[KẾ TIẾP]` = `2A`** (nhánh 2A sẽ tạo) phủ trọn Đề bài `01 + 02 + 03`.
+Cập nhật: `15:38 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1 `cd6612b6` + BƯỚC `2A` `52fdc822`, KẾ = `2B`):**
+- **Code trên `origin/main` (`cd6612b6`, Nhịp 1 `1D` `APPROVED`, nền trước: `b4d24ead`) + Nhánh `2A` cục bộ (`p34-nhip2-luutru-cache @ 52fdc822`):** Nhịp 1 khoá `2 P0 + 12 P1 + 10 P2` (`4` Bẫy Thi công, `slide_designer_cfg.use_llm: false`, `lang_tu_duc` `"vua"`, `check_fast.sh < 25s`, `129` file pytest, `5/5` smoke `:8022`, `$0,00 USD`). **Bước `2A` (`52fdc822`, `$0,00 USD`, chưa gộp `main`)** vá xong tam giác lưu trú `500k–1tr`, nén `9` tool `8.279t → 5.349t` (`$defs/$ref` + chuẩn hóa mờ), đẩy `3` prompt phụ `>= 1.084t`, hợp nhất `hue_assistant_lh_v2*`, `goi_viet_lai` giữ prefix `tool_choice="none"`, *Mask Don't Remove* (`215 passed` + `check_fast` `16.07s` `28 passed`).
+- **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Phiên mới mở bằng `START_SESSION.md` (vai A) tự làm nối từ bước **`[KẾ TIẾP]` = `2B`** (nhánh p34-nhip2-citefix-harness sẽ tạo trong `/tmp/hr_2b`).
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 05/12: `git show 336bca04:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
@@ -27,7 +27,7 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 |---|---|---|
 | 1–17 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Carbon High, Gói Vá A+B, Bộ 3 Đề bài (`01..03`) | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **18** | **Nhịp 1 (`1A..1D` — `$0 USD`): 2 P0, `SEC-01..06`, `diem_v17` `lang_tu_duc`, 4 Bẫy, `check_fast.sh`** | **ĐÃ XONG & VÀO `main @ cd6612b6` (`v_review_nhip1.md` `APPROVED`)** |
-| **19** | **Nhịp 2 (`2A..2E`), Nhịp 3 (`3A..3C`), Nhịp 4 (`4A..4D` — AWS `$100` Phương án B + Giáo trình)** | **Đang làm (`[KẾ TIẾP] = 2A` tại `LO_TRINH_4_NHIP_CHIA_NHO.md`)** |
+| **19** | **Nhịp 2 (`2A..2E`), Nhịp 3 (`3A..3C`), Nhịp 4 (`4A..4D` — AWS `$100` Phương án B + Giáo trình)** | **Xong `2A @ 52fdc822`; `[KẾ TIẾP] = 2B` tại `LO_TRINH_4_NHIP_CHIA_NHO.md`** |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Hoãn tới `4D` để cập nhật 1 lượt (hiện đồng bộ tới `8765110c`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
