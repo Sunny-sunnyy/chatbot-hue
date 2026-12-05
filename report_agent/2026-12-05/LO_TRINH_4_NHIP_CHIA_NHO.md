@@ -1,0 +1,67 @@
+# Lộ trình 4 Nhịp Chia nhỏ — Chạy tiếp sức Phiên đơn (`16` Bước con)
+
+Cập nhật: `11:20 05/12/2026` (giờ `date`) — Chế độ gói **Pro** chạy tiếp sức phiên đơn qua `START_SESSION.md` (**KHÔNG `/swarm`**). Toàn văn thiết kế chi tiết nằm tại `data/danh_gia_carbon_2026-12-04/` (`KET_QUA_01_DANH_GIA_E2E.md` Mục `5a, 6.2.2–6.5`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md` Mục `5.3–6.2`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` §4 & §6).
+
+## 1. Quy tắc chạy tiếp sức (Relay Protocol — bắt buộc giữ)
+1. **Quyền đã duyệt sẵn:** Chủ dự án đã xác nhận `Phương án 1` (Đề bài 01), `Phương án A` (Đề bài 02), `Phương án B` AWS `$100` (Đề bài 03), 3 tinh chỉnh Nhịp 1–2 và lệnh `"làm đi"` cho phần code, kiểm thử và đóng gói local theo lộ trình này. **DỪNG hỏi lại Hiếu CHỈ KHI:** chạy `terraform apply` tạo tài nguyên AWS thật, xóa nhánh Git cũ ở `VIEC_DANG_MO.md` §A.2, phát sinh chi phí `> $1,00 USD`/việc, hoặc gặp thay đổi chạm nội dung `knowledge-base-hue/` hay đổi hành vi trái `HIEN_TRANG.md` mục 4.
+2. **Tự động nhận việc khi mở phiên mới (`START_SESSION.md` vai A):** Ngay sau khi kiểm nhanh và báo ngắn mở phiên, phiên mới **làm thẳng bước đang gắn `[KẾ TIẾP]`** trong Bảng Trạng thái bên dưới (KHÔNG chờ hỏi lại, KHÔNG bật `/swarm`).
+3. **Cách giữ `/home/minhhieu/hue_rag` luôn ở `main` sạch giữa các bước:**
+   - Mọi bước sửa code/docs (`1A, 1B, 2A..2C, 3A..3B, 4A..4B, 4D`) làm trong worktree tạm ở `/tmp/hr_<mã>` (nhánh đã có: `git worktree add /tmp/hr_1a p33-nhip1-sec-api`; nhánh mới: `git worktree add -b <nhánh> /tmp/hr_<mã> main`).
+   - Chạy test dùng `VIRTUAL_ENV=/home/minhhieu/hue_rag/.venv uv run --active ...`; nếu cần `data/` hay `frontend/node_modules` thì `ln -s` tạm rồi **bắt buộc `unlink` trước khi `git commit` và trước khi `git worktree remove`**.
+   - Commit cục bộ trên nhánh (KHÔNG push nhánh lẻ), xóa worktree tạm (`git worktree remove /tmp/hr_<mã>`). Cây chính `/home/minhhieu/hue_rag` luôn đứng yên sạch sẽ ở `main`.
+   - Ngoại lệ `data/` ngoài Git: `1B` sửa `lang_tu_duc` trực tiếp tại `/home/minhhieu/hue_rag/data/phase_9/lich_trinh/diem_v17.json` (đã có backup `diem_v17.bak_20261205_nhip1.json`).
+4. **Cập nhật sổ ngay sau MỖI bước con:** Đổi trạng thái bước vừa xong sang `[XONG] (<sha>)`, đổi bước kế sang `[KẾ TIẾP]`, và ghi đè ngắn `session_prompt/sessions/STATUS_A.md` (cập nhật thêm `CURRENT_HANDOFF.md` nếu kết phiên hoặc sắp hết quota). Còn quota & ngữ cảnh nhẹ thì làm nối tiếp bước `[KẾ TIẾP]`; sắp hết quota thì dừng sạch để phiên sau tiếp sức!
+5. **Luật Review chéo (`1C, 2D, 3C, 4C`):** TUYỆT ĐỐI không tự duyệt nhánh do chính phiên mình vừa viết. Nếu phiên hiện tại vừa viết code xong và còn quota ⇒ gọi **1 sub-agent ngữ cảnh trắng** (`invoke_subagent`, vai Reviewer chỉ đọc) kiểm toán diff và ghi biên bản `v_review_nhip<k>.md`; nếu hết quota ⇒ dừng sạch để phiên mới ngữ cảnh trắng làm bước review đó.
+6. **Luật kỹ thuật máy & Repo:** Python luôn `uv run`; **CẤM `pytest -n auto`**; kiểm `free -m >= 4000` trước việc nặng; **CẤM xóa** `backend/llm/itinerary_v1.py`, `backend/api/ics_export.py`, `frontend/src/lich_ics.js`; **CẤM** `--no-verify`, `git add -A`, đọc `.env` hay `*sealed*`; đường dẫn báo cho Hiếu dạng text thuần `/home/minhhieu/hue_rag/...` (không backtick, không `[...](file://...)`); gộp `main` cuối mỗi Nhịp bắt buộc `git merge --squash` + `scripts/commit_push.sh` + hộp 5 dòng *"Cổng Tự Giải thích 3 Phút"*.
+
+---
+
+## 2. Bảng Trạng thái Trực tiếp (`16` Bước con — `4` Nhịp)
+
+> Tiền đề Nhịp 1: Nhánh `p33-nhip1-fe-ui` (`ba289205`, 14 tệp + `e_nhip1_fe_ui.md`) đã xong code + build + Playwright; nhánh `p33-nhip1-sec-api` (`c956da2d`, 7 tệp lõi) và `p33-nhip1-llm-data` (`29e94754`, 11 tệp) đã lưu sẵn trên nền `main @ f4b0bc84`.
+
+| Mã | Nhánh Git | Mục tiêu chính | Trạng thái | Ghi chú / SHA |
+| :-: | :--- | :--- | :-: | :--- |
+| **1A** | `p33-nhip1-sec-api` | Nốt 6 route API (`chat`, `stream`, `undo`, `portal`, `images`, `handbook`) + test + báo cáo | **`[KẾ TIẾP]`** | Đang có sẵn `c956da2d` (7 tệp lõi) |
+| **1B** | `p33-nhip1-llm-data` | `lang_tu_duc` `diem_v17` + 960 lịch, lập/sửa lịch, vá `usd_bo`, `check_fast.sh` `< 25s`, `conftest` | `[CHỜ]` | Đang có sẵn `29e94754` (11 tệp) |
+| **1C** | *Chỉ đọc 3 nhánh* | Review chéo ngữ cảnh trắng `fe-ui`, `sec-api`, `llm-data` (10 nhóm + 4 bẫy) → `v_review_nhip1.md` | `[CHỜ]` | Không tự duyệt nhánh mình vừa sửa |
+| **1D** | `main` (`--squash`) | Gộp 3 nhánh, `npm run build`, `check_fast.sh`, `pytest` offline 1 lượt, smoke `:8022`, push & `mo_ngay` | `[CHỜ]` | Chỉ chạy khi `1C` `APPROVED` |
+| **2A** | `p34-nhip2-luutru-cache` | Hạng `#1` tam giác lưu trú `500k–1tr` + Hạng `#3` nén `$defs/$ref` & bịt 4 lỗ rò Prompt Cache | `[CHỜ]` | Nền `main` sau `1D` (`$0 USD`) |
+| **2B** | `p34-nhip2-citefix-harness` | Hạng `#5` `SentenceStreamBuffer + CiteFix` + `#6,#8` (`UUID5`, `manifest`, Haversine) + `#7` `SuaLich` | `[CHỜ]` | Nền `main` sau `1D` (`$0 USD`) |
+| **2C** | `p34-nhip2-config-fe-ci` | Hạng `#9` gọt `settings.yaml < 60` dòng Pha 1, sửa Eval `[11+]`, CI gọn + `#10` kéo 1 ngón, `tachGhim`, `lazy` | `[CHỜ]` | Không tách hết `chat.jsx`, không `Vitest` |
+| **2D** | *Đo + Review 3 nhánh* | Đo cặp `run-experiment` (`< $0,10 USD`) + Review chéo ngữ cảnh trắng 3 nhánh `p34-nhip2-*` | `[CHỜ]` | Ghi `v_review_nhip2.md` |
+| **2E** | `main` (`--squash`) | Gộp Nhịp 2, `npm run build`, `check_fast.sh`, `pytest` offline 1 lượt, push & đồng bộ sổ (`0` lệch) | `[CHỜ]` | Chỉ chạy khi `2D` `APPROVED` |
+| **3A** | `p35-nhip3-f2-sotay` | `F2` link nén `#s=...` + QR góc bìa `.pptx`/`.docx` + mục *Nơi ở gợi ý* cuối `#/so-tay` & `.docx` + nguồn | `[CHỜ]` | Nền `main` sau `2E` (`$0 USD`) |
+| **3B** | `p35-nhip3-f5-mua` | `F5` chip 1-chạm đổi buổi mưa có mái che trên `LichV2.jsx` kèm `Hoàn tác` + kiểm Playwright 2 khung nhìn | `[CHỜ]` | Nền `main` sau `2E` (`$0 USD`) |
+| **3C** | `main` (`--squash`) | Review chéo 2 nhánh `p35-nhip3-*` → `v_review_nhip3.md` → gộp `--squash`, build, `check_fast.sh`, push | `[CHỜ]` | Chỉ chạy khi review `APPROVED` |
+| **4A** | `p36-nhip4-b1-b2-state` | Gói `B.1` `state_sqlite.py` (`SQLite WAL` sau `HUE_STATE_DB_PATH`) + `B.2` `feedback_events.jsonl` + test | `[CHỜ]` | Nền `main` sau `3C` (`$0 USD`) |
+| **4B** | `p36-nhip4-b3-deploy` | Gói `B.3` vá 5 điểm `deploy/01→05`, sửa Guides `0,1,3,4,6,7`, test Docker cục bộ `<= ~2,95 GB` | `[CHỜ]` | KHÔNG tự chạy `terraform apply` |
+| **4C** | `main` (`--squash`) | Review chéo `p36-nhip4-*` → `v_review_nhip4.md` → gộp `--squash`, `check_fast.sh` + `pytest` offline, push | `[CHỜ]` | Hỏi Hiếu riêng trước bước lên AWS |
+| **4D** | `p36-nhip4-giao-trinh` | Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, sub-agent đối chiếu số → gộp `main` | `[CHỜ]` | Đưa `mo_ngay.sh kiem` về `0 chỗ lệch` |
+
+---
+
+## 3. Đặc tả ngắn gọn từng Nhịp
+
+### Nhịp 1 (`1A..1D` — `$0,00 USD`, khóa P0/P1, bảo mật & dữ liệu tất định)
+- **`1A` (`p33-nhip1-sec-api`, từ `c956da2d`):** Chỉ sửa phần còn thiếu ở 6 route (`routes/chat.py`: gọi `apply_safety_to_notice(trace)` & trả `sua_the`; `chat_stream.py`: lưu `goi_y_moi` cho `sua_the`; `undo.py`: giữ khớp `[n]` khi chung bài MD + giữ `dong_du_bao` & `tinh_chinh` qua `build_saved_itinerary`; `portal.py:290`: truyền `toa_do_lich` cho Lịch mẫu; `images.py`: kiểm `Sec-Fetch-Site`/`Origin`, chỉ chặn `Content-Length` khi có gửi & `> max_bytes`, lỗi qua `error_response`; `handbook.py`: gửi `lich_rev` trong `dan_y` & sửa đếm `mua_mua`), thêm `backend/tests/test_nhip1_sec_api.py`, chạy `ruff` + test chạm đường đổi, viết `report_agent/2026-12-05/b_nhip1_sec_api.md`, commit lên nhánh.
+- **`1B` (`p33-nhip1-llm-data`, từ `29e94754`):** (1) Đổi `lang_tu_duc` trong `data/phase_9/lich_trinh/diem_v17.json` về bậc vừa `"vua"` (chỉ giữ `"nhieu"` cho *Lăng Khải Định, Đồi Vọng Cảnh, Núi Ngự Bình*) + mô phỏng `960` lịch `0 USD`; (2) `planning_flow.py` giữ cố định `goi_y_luu_tru_fn` trong mảng tools (*Mask, Don't Remove*), `postprocess.py:489` bỏ `and trace.nhieu_y`, thoát sớm `< 5ms` cho `dat_cho` lưu trú đơn ý (không bão lũ, giữ câu "đặt bàn quán ăn"), `freeform_planning.py` bắt `"3 ngày 2 đêm"`/`"3n2đ"` + bỏ `nhóm bạn|bạn bè` khỏi `_DOAN_DAC_THU` + báo trần `1–5 ngày`, `lunar_calendar.py` thêm `"bánh", "cơ sở", "buổi"`, `schedule_edit/apply.py:482` trả `"tham_so_chua_ro"` rõ nghĩa khi tên rỗng/`"?"`; (3) sửa nguồn phát `trace.usd_bo` ở `streaming_parallel.py`, `assistant.py`, `trace.py`, `dem_chat_metrics.py` (CẤM cộng đúp `phu.llm_calls` đã nằm trong `usd` trên `sua_lich`) + cập nhật `TOOL_PATH_OVERHEAD` ở `full_corpus_context.py`; (4) `conftest.py` skip test cần key khi offline, sửa `test_wave8_generation.py:507`, tạo `scripts/check_fast.sh` (`< 25s`, cấm `-n auto`), tạo `backend/tests/test_nhip1_llm_data.py` & `report_agent/2026-12-05/c_nhip1_llm_data.md`, commit lên nhánh.
+- **`1C` (Review chéo ngữ cảnh trắng):** Đọc `REVIEWER.md` & `risk-gated-agent-review`; kiểm `0` chồng lấn file giữa `fe-ui`, `sec-api`, `llm-data`; kiểm 10 nhóm + 4 Bẫy Thi công (`usd_bo`, `\u200b` trả `422`, `theKhachSan.js:34`, `undo` + `.leaflet-container` Sáng↔Tối); chạy test trọng tâm; xuất `report_agent/2026-12-05/v_review_nhip1.md`.
+- **`1D` (Gộp & Kiểm tổng):** Gộp `--squash` 3 nhánh vào `main`, `cd frontend && npm run build`, chạy `bash scripts/check_fast.sh` + `timeout 300 uv run pytest -q backend/tests/`, bật tạm uvicorn `:8022` bắn 5 smoke `0 USD` (`/health`, `/api/lich/mau` có `toa_do`, `POST /api/conversation/new` cross-site `403`, `POST /api/chat` `\u200b` `422`, `POST /api/so_tay?rev=deadbeef` lặp 10 lần không `429`), tắt sạch `:8022`, push qua `scripts/commit_push.sh`, đồng bộ sổ sách (`HIEN_TRANG.md <= 13.800 B`, `mo_ngay.sh kiem` = `0 chỗ lệch`), báo cáo kèm hộp 5 dòng *"Cổng Tự Giải thích 3 Phút"*.
+
+### Nhịp 2 (`2A..2E` — Tối ưu sâu, Cache `76%→~90%`, `CiteFix` & Mobile 4G)
+- **`2A` (`p34-nhip2-luutru-cache`):** Hạng `#1` vá tam giác lưu trú `500k–1tr` (`postprocess.py:408-413`, `lodging_recommendations.py:263-264, 319-320`, `full_corpus_prompt.py:549-553`, `web_gate.py:78-80`) + Hạng `#3` nén `$defs/$ref` 9 tool (`-3.800t/lượt`) & khóa 4 lỗ rò Prompt Cache (`router` & `ho_so_muc` tiền tố tĩnh `>= 1.060t` trước `history`).
+- **`2B` (`p34-nhip2-citefix-harness`):** Hạng `#5` `SentenceStreamBuffer + CiteFix` `< 5ms` (`streaming.py`, `citations.py`, `rewrite.py`, `chat.jsx`); Hạng `#6` + `#8` (`UUID5 client.retrieve O(1)`, `vocab_map`, gỡ tokenizer chết, `context_manifest.yaml` + `test_context_sync.py`, Haversine `25/65` điểm thiếu); Hạng `#7` (`ly_do_ngan` đầu khuôn `Structured Output`, hợp nhất `SuaLich` có `cau_hoi_kem`, neo quán ăn `< 5%` trôi, `parallel_tool_calls=True`).
+- **`2C` (`p34-nhip2-config-fe-ci`):** Hạng `#9` gọt `settings.yaml < 60` dòng Pha 1 (giữ mặc định `= True` ở `AssistantFlags`), sửa phạt oan `[11+]` ở `full_corpus_eval.py`/`faithfulness_eval.py`, dựng `.github/workflows/ci_tier1.yml` gọn & `evaluation/handover_criteria.py` (`TC1..TC5`), **không** dựng mới Vitest; Hạng `#10` vừa đủ (kéo 1 ngón `TrangBanDo.jsx:215`, xoắn ốc vàng `tachGhim`, `React.lazy` & dẹp bão prefetch đầu trang, **không** tách `chat.jsx` thành 5 file).
+- **`2D` & `2E`:** Đo cặp `run-experiment` (`< $0,10 USD`: lưu trú `500k–1tr` `< 6s`, `0` bịa giá, Prompt Cache `>= 85%`, `thay_chu` giảm `> 90%`, `safety_32` đạt), review chéo → `v_review_nhip2.md`, gộp `--squash`, build, `check_fast.sh` + `pytest` offline 1 lượt, push & hộp 3 phút.
+
+### Nhịp 3 (`3A..3C` — `$0,00 USD`, 2 tiện ích giao diện & Sổ tay)
+- **`3A` (`p35-nhip3-f2-sotay`):** `F2` nút chép link `#s=...` (`CompressionStream < 350` ký tự, F5 thường không có `#s=` vẫn trang sạch, `0` DB tài khoản) + Mã QR góc bìa `.pptx`/`.docx` + bài nguồn cuối `.docx` + mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, chép `lich["o_dau"]`, không LLM, không giá phòng) cuối cả `#/so-tay` (`trip_handbook.py`, `SoTay.jsx`) lẫn `.docx` (`docx_export.py`).
+- **`3B` (`p35-nhip3-f5-mua`):** `F5` chip 1-chạm đổi buổi mưa có mái che trên `LichV2.jsx` + `Hoàn tác` + kiểm Chromium `1536×695` & `390×844` (giữ `attributionControl: false`, `.reading-paper`, `0` ghi công ảnh).
+- **`3C`:** Review chéo → `v_review_nhip3.md` → gộp `--squash`, `npm run build`, `check_fast.sh`, kiểm XML/ảnh tệp `.pptx`/`.docx` thật, push & hộp 3 phút.
+
+### Nhịp 4 (`4A..4D` — `$0,00 USD`, Deploy AWS `$100` `Phương án B` & Giáo trình)
+- **`4A` (`p36-nhip4-b1-b2-state`):** Gói `B.1` (`backend/api/state_sqlite.py`, `conversations.py`, `profiles.py` — chỉ kích hoạt khi có `HUE_STATE_DB_PATH`, quy đổi `monotonic` ↔ Unix epoch, JSON thuần, Fail-Open, `0700`) + Gói `B.2` (`feedback.py` → `feedback_events.jsonl`, `0` PII) + test SQLite (cổng #1, #2).
+- **`4B` (`p36-nhip4-b3-deploy`):** Gói `B.3` vá `deploy/01→05` (`Dockerfile` bỏ layer `chown` `497 MB` & tách `uv`; `compose.yml` `./state`, `200/1000`, Qdrant `green`; `Caddyfile` `/health` trước `auth.caddy`; IAM `s3:PutObject` & `scheduler-role`; `variables.tf` mở `c7i-flex.large`/`m7i-flex.large`, cặp lịch `23:30`/`07:00`, timer S3; tầng `04` 5 nguồn OpenAI; đồng bộ Guides `0,1,3,4,6,7`) + kiểm cổng #3, #4, #5 cục bộ (ảnh `<= ~2,95 GB`, test restart container giữ lịch).
+- **`4C`:** Review chéo (cổng #6) → `v_review_nhip4.md` → gộp `--squash`, `check_fast.sh` + `pytest` offline, push & hộp 3 phút. *(Mọi lệnh `terraform apply` tạo hạ tầng thật trên AWS chờ Hiếu gật đầu riêng!)*
+- **`4D` (`p36-nhip4-giao-trinh`):** Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, 1 sub-agent ngữ cảnh mới đối chiếu 100% số liệu, gộp `--squash`, push, `mo_ngay.sh kiem` = `0 chỗ lệch`.

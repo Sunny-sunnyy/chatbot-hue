@@ -1,22 +1,17 @@
-# Việc đang mở (sổ việc — cập nhật `10:00 05/12/2026`: KẾT PHIÊN NHẸ CHUYỂN SANG CARBON HIGH + NEON HIGH; ĐÃ CHỐT TRỌN BỘ 3 ĐỀ BÀI `01 + 02 + 03`)
+# Việc đang mở (sổ việc — cập nhật `11:20 05/12/2026`: CHẠY TIẾP SỨC 4 NHỊP CHIA NHỎ `16` BƯỚC CON `1A..4D` — GÓI PRO PHIÊN ĐƠN)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Hiện trạng tại `origin/main` (code sản phẩm `b4d24ead`, tài liệu trước handoff `059438e6`, cập nhật `10:00 05/12/2026`)
+## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`11:20 05/12/2026`)
 
-- **Đã hoàn tất & đẩy lên `origin/main`:**
-  - Gói Vá A1 + A2 (`9121154e`), chuyển trang + `duLieuCache.js` (`612d592`), UI Khám phá (`62551f66`), Gói Vá A3 22 file giáo trình/Runbook (`8765110c`), tag `freeze-2026-12-04`, Bộ B niêm phong (`30/35 PASS`, `$0,0486 USD`), kiểm Docker `02_*` (`hue-rag-app:8765110`, `3,5 GB`).
-  - **Gói Vá B (`p32-goi-va-b` → `b4d24ead`, `reviewer-b` `APPROVED` vòng 2):** đóng `B-P0-01` (`EMERGENCY_ANSWER` cố định `112/113/114/115`, `fixed_outcome="emergency"`, không tìm kho, không gán `tu_choi_kho`) và `B-P1-01` (`citations.py` miễn nhãn `ltl.NHAN`, `_cuu_luu_tru_du_phong` giữ thẻ `luu_tru`); `pytest`: `2.798 passed`.
-  - **Hoàn tất & khóa sổ 100% Bộ 3 Đề bài Carbon High (`data/danh_gia_carbon_2026-12-04/`, `0` câu hỏi tồn đọng, chưa sửa code/`deploy/`):**
-    - **Đề bài 03 (`0 USD`) — ĐÃ XONG & CHỐT `PHƯƠNG ÁN B` AWS `$100` (`18:04 04/12`):** `KET_QUA_03_DEVOPS_DEPLOY.md` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` (`B.1..B.3`).
-    - **Đề bài 02 (`0 USD`) — ĐÃ XONG & CHỐT `PHƯƠNG ÁN A` (`19:29–19:34 04/12`):** `KET_QUA_02_DINH_HUONG_NANG_CAP.md` (`2.159` dòng, `/swarm` 7 worker, `Hạng #1→#10` + 2 nâng cấp UI `0 USD`: `F2` & `F5`; giữ `P0-5` mật khẩu cửa vào, không thêm rào trần USD mới).
-    - **Đề bài 01 (`$0,1855 USD` chính thức / `~$0,2164 USD` thực chi đủ `<< $1,50 USD`) — ĐÃ XONG & CHỐT TRỌN VẸN (`21:37 04/12`):** `KET_QUA_01_DANH_GIA_E2E.md` (`2.064` dòng, kiến trúc 2 tầng không cắt gọt) + `hien_vat_e2e_01/` (`100` tệp, `28 MB`, cổng `:8021` & `/tmp/hr_*` đã dọn sạch). Bắt `24` finding E2E sống (`2 P0 · 12 P1 · 10 P2`), `4` cảnh báo bẫy thi công và chốt **`Phương án 1`** cho cả 3 câu hỏi mở (`.pptx` `use_llm: false` · `lang_tu_duc` bậc vừa + 3 mức nhãn · mục *Nơi ở gợi ý* `0 USD` trong Sổ tay `#/so-tay` & `.docx`).
+- **Đã hoàn tất & đang giữ sẵn:**
+  - `origin/main` giữ code sản phẩm `b4d24ead` (Gói Vá B `APPROVED`, `2.798 passed`) + khóa sổ 100% 3 Đề bài (`data/danh_gia_carbon_2026-12-04/KET_QUA_01..03` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`).
+  - **Sáng `05/12` (`10:20 → 11:20`):** Đã dọn xong `18` worktree cũ (`git worktree list` còn `1` dòng `[main]`), cứu lưu 3 nhánh Nhịp 1 sau sự cố ngắt phiên (`p33-nhip1-fe-ui @ ba289205` xong 100% + `p33-nhip1-sec-api @ c956da2d` 7 tệp lõi + `p33-nhip1-llm-data @ 29e94754` 11 tệp), và chuyển sang **chế độ chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`)**.
 
-### A.1. Việc đang mở / kế tiếp *(ĐỨNG CHỜ lệnh `"làm đi"` của chủ dự án — chia 4 Nhịp kèm hộp "Cổng Tự Giải thích 3 Phút")*
-- **[Đề xuất tinh chỉnh phiên A sáng 05/12 — CHƯA chốt, phiên mới Carbon High + Neon High xác nhận nhanh với chủ dự án trước khi chạy `/swarm`]:**
-  1. Kéo lỗi vỡ `.leaflet-container` Sáng↔Tối & đệm popup Mobile (`E2E-P1-10`, ~15 dòng CSS/JSX `0 USD`) về **Nhịp 1** (khớp `KET_QUA_01` Mục `6.2.2`), chia Nhịp 1 thành 2 làn song song Backend+Dữ liệu ↔ Frontend + `reviewer` ngữ cảnh trắng.
-  2. Ở Nhịp 2 giữ vừa đủ (§7): làm `check_fast.sh` (`< 25s`, cấm `-n auto`), 1 file GitHub Actions CI gọn (`ruff` + `pytest` offline), `React.lazy`, kéo 1 ngón Mobile & xoắn ốc `tachGhim`; KHÔNG đập tách toàn bộ `1.215` dòng `chat.jsx` thành 5 file và KHÔNG dựng mới bộ `Vitest`.
-  3. Xác nhận có dọn trước `18` worktree/nhánh cũ ở mục `A.2` trước khi bật `/swarm` Nhịp 1 không.
+### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
+- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D`** → **Nhịp 2 `2A..2E`** → **Nhịp 3 `3A..3C`** → **Nhịp 4 `4A..4D`**; cập nhật trạng thái ngay sau mỗi bước con, còn quota thì làm tiếp, hết quota thì dừng sạch; bước review chéo `1C, 2D, 3C, 4C` giao 1 sub-agent ngữ cảnh trắng hoặc để phiên mới kiểm).
+- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`1A`** (`p33-nhip1-sec-api`, làm trong worktree tạm `/tmp/hr_1a` — hoàn thiện nốt 6 route `chat`, `chat_stream`, `undo`, `portal`, `images`, `handbook` + `test_nhip1_sec_api.py` + `report_agent/2026-12-05/b_nhip1_sec_api.md`). Tiếp ngay sau đó là `1B` (`p33-nhip1-llm-data`) → `1C` (review chéo `v_review_nhip1.md`) → `1D` (gộp `--squash`, build, `check_fast.sh`, `pytest` offline, smoke `:8022`, push & `mo_ngay.sh kiem` = `0`).
+- *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**
      1. *Hạng #3 (`usd_bo`):* Ở `50` ca `sua_lich`, `streaming_parallel.py:264-265` & `assistant.py:284-285` **đã cộng `phu.llm_calls` vào `usd`** → cấm cộng mù `usd + usd_bo` ở `dem_chat_metrics.py`; phải chuẩn hóa nguồn phát `trace.usd_bo` chỉ giữ chi phí chưa nằm trong `llm_calls` trước.
