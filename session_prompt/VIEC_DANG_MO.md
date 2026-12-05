@@ -1,16 +1,16 @@
-# Việc đang mở (sổ việc — cập nhật `21:42 05/12/2026`: XONG NHỊP 2 (`2A..2E`), SẴN SÀNG `3A`)
+# Việc đang mở (sổ việc — cập nhật `22:24 05/12/2026`: XONG NHỊP 3 (`3A..3C`), SẴN SÀNG `4A`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
-## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`21:42 05/12/2026`)
+## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`22:24 05/12/2026`)
 
 - **Đã hoàn tất & đang giữ sẵn:**
-  - **Nhịp 1 (`1A..1D`, `cd6612b6`) & Nhịp 2 (`2A..2E`) ĐÃ XONG & VÀO `main`:** gộp `--squash` `3` nhánh Nhịp 2 (`2A @ 52fdc822`, `2B @ c252b6d5`, `2C @ c81a9a69` — `v_review_nhip2.md` `APPROVED` Vòng 2); `npm run build` (`6.39s`), `ruff` 0 lỗi, `check_fast.sh` (`13.70s`, `28 passed`), `49 passed` bộ hợp nhất Nhịp 2, đo live `:8023` (`$0,0048 USD`, `500k–1tr` `5` thẻ `0` từ chối `0` web, `TTFT p50=2,63s`, `total p50=3,79s`, đã tắt sạch `:8023`).
+  - **Nhịp 1 (`cd6612b6`), Nhịp 2 (`5b4fb25c`) & Nhịp 3 (`3A..3C`) ĐÃ XONG & VÀO `main`:** gộp `--squash` `2` nhánh Nhịp 3 (`3A @ 26b5f705`, `3B @ 39622ae4` — `v_review_nhip3.md` `APPROVED` Vòng 2); `npm run build` (`680ms`), `ruff` 0 lỗi, `check_fast.sh` (`14.15s`, `28 passed`), `59 passed` bộ hợp nhất Nhịp 3 (`$0,00 USD`). Chủ dự án đã xác nhận giữ nguyên `.github/workflows/ci_tier1.yml` chạy tự động khi push/PR (`22:10 05/12`).
   - Dọn sạch worktree tạm (`git worktree list` còn `main`); chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`).
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
-- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D` XONG** → **Nhịp 2 `2A..2E` XONG** → **Nhịp 3: `[KẾ TIẾP] = 3A` → `3B` → `3C`** → **Nhịp 4 `4A..4D`**).
-- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`3A`** (sẽ tạo nhánh p35-nhip3-f2-sotay trong `/tmp/hr_3a` từ `main` — `F2` link nén `#s=...` + QR góc bìa `.pptx`/`.docx` + mục *Nơi ở gợi ý* cuối `#/so-tay` & `.docx` + danh mục nguồn, `$0 USD`). Tiếp sau đó: `3B` (`F5` chip đổi buổi mưa) → `3C` (review chéo ngữ cảnh trắng + gộp `--squash`).
+- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1..3 `1A..3C` XONG** → **Nhịp 4: `[KẾ TIẾP] = 4A` → `4B` → `4C` → `4D`**).
+- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`4A`** (sẽ tạo nhánh p36-nhip4-b1-b2-state trong `/tmp/hr_4a` từ `main` — Gói `B.1` `state_sqlite.py` SQLite WAL sau `HUE_STATE_DB_PATH` + Gói `B.2` `feedback_events.jsonl` `0` PII + test, `$0 USD`). Tiếp sau đó: `4B` (Gói `B.3` vá `deploy/` tầng 01..05 & Guides, KHÔNG tự chạy `terraform apply`) → `4C` (review chéo + gộp `--squash`) → `4D` (cập nhật 1 lượt `bai_hoc/giao_trinh/`).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**

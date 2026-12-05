@@ -1,7 +1,10 @@
 """PowerPoint (.pptx) v2 slide layout renderers (3 themes, 9 layouts)."""
 from pathlib import Path
 
+from pptx.util import Inches
+
 from api.pptx_canvas import EDITABLE_FOOTER_LINE, MAP_FOOTER_LINE, SLIDE_HEIGHT_IN, SLIDE_WIDTH_IN, SlideCanvas
+from api.share_link import make_qr_png
 
 
 def _render_v2_cover(c: SlideCanvas, slide, item: dict) -> None:
@@ -16,10 +19,15 @@ def _render_v2_cover(c: SlideCanvas, slide, item: dict) -> None:
     if item.get("diem_chinh"):
         highlights = [(name, 13.0, "nen", False) for name in item["diem_chinh"][:4]]
         c.text(slide, 0.6, 4.25, 4.2, 1.6, highlights, space_after=3, auto_fit=False)
+    has_qr = bool(item.get("qr_url"))
     footer = [(f"{item['so_diem']} điểm tham quan", 14.5, "nhan", True)]
     if item.get("ngay_tao"):
         footer.append((f"Tạo ngày {item['ngay_tao']}", 10.5, "nhat", False))
-    c.text(slide, 0.6, 6.15, 4.2, 0.85, footer, auto_fit=False)
+    c.text(slide, 0.6, 6.15, 3.05 if has_qr else 4.2, 0.85, footer, auto_fit=False)
+    if has_qr:
+        qr_buf = make_qr_png(item["qr_url"], scale=4, border=2)
+        slide.shapes.add_picture(qr_buf, Inches(3.85), Inches(5.78), width=Inches(1.05), height=Inches(1.05))
+        c.text(slide, 3.72, 6.86, 1.3, 0.3, "Quét xem lịch", size=8.5, min_size=7.5, color_key="nhat", auto_fit=False)
     imgs = list(item.get("anh_srcs") or []) + [None] * 3
     shrink = 0.95 if item.get("an_toan") else 0.0
     if layout == "cover_hero":

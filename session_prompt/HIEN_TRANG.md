@@ -1,8 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `21:42 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1 `cd6612b6` + NHỊP 2 `2A..2E`, KẾ = `3A`):**
-- **Code trên `origin/main` (Nhịp 1 `cd6612b6` + Nhịp 2 `2E` `APPROVED`):** Đã gộp `--squash` trọn bộ Nhịp 2 (`2A @ 52fdc822` + `2B @ c252b6d5` + `2C @ c81a9a69`, `v_review_nhip2.md` `APPROVED` Vòng 2): vá tam giác lưu trú `500k–1tr`, nén 9 tool `8.279t → 5.349t` + Prompt Cache, `SentenceStreamBuffer + CiteFix`, `UUID5 O(1)` + `context_manifest.yaml` + Haversine, `ly_do_ngan` + neo quán ăn + `parallel_tool_calls=True`, `settings.yaml` `47` dòng (`preset: v1`), sửa Eval `[11+]`, `ci_tier1.yml`, `handover_criteria.py`, kéo 1 ngón `TrangBanDo` + xoắn ốc vàng + `React.lazy`. Đo live `:8023` (`$0,0048 USD`): `500k–1tr` `5` thẻ `0` từ chối `0` web, `TTFT p50=2,63s`, `total p50=3,79s`.
-- **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Phiên mới mở bằng `START_SESSION.md` (vai A) tự làm nối từ **`[KẾ TIẾP]` = `3A`** (nhánh p35-nhip3-f2-sotay sẽ tạo trong `/tmp/hr_3a`).
+Cập nhật: `22:24 05/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1 `cd6612b6` + NHỊP 2 `5b4fb25c` + NHỊP 3 `3A..3C`, KẾ = `4A`):**
+- **Code trên `origin/main` (Nhịp 1 `cd6612b6` + Nhịp 2 `5b4fb25c` + Nhịp 3 `3C` `APPROVED`):** Đã gộp `--squash` trọn Nhịp 3 (`3A @ 26b5f705` + `3B @ 39622ae4`, `v_review_nhip3.md` `APPROVED` Vòng 2, `$0,00 USD`): `F2` nút chép link nén `#s=...` stateless + QR bìa `.pptx`/`.docx` (`segno==1.6.6`) + nguồn cuối `.docx` + mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, không giá phòng) cuối `#/so-tay` & `.docx`; `F5` chip 1-chạm đổi buổi mưa có mái che (`POST /api/lich/doi_mua`, lọc `dung_thu`/`tam_dung`) trên `LichV2.jsx` kèm `Hoàn tác`. Kiểm: `npm build` `680ms`, `ruff` 0 lỗi, `check_fast` `14.15s` (`28 passed`), `59 passed`.
+- **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Phiên mới mở bằng `START_SESSION.md` (vai A) tự làm nối từ **`[KẾ TIẾP]` = `4A`** (nhánh p36-nhip4-b1-b2-state sẽ tạo trong `/tmp/hr_4a`).
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 05/12: `git show 336bca04:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
@@ -27,8 +27,8 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 |---|---|---|
 | 1–17 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Carbon High, Gói Vá A+B, Bộ 3 Đề bài (`01..03`) | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **18** | **Nhịp 1 (`1A..1D` — `$0 USD`): 2 P0, `SEC-01..06`, `diem_v17` `lang_tu_duc`, 4 Bẫy, `check_fast.sh`** | **ĐÃ XONG & VÀO `main @ cd6612b6` (`v_review_nhip1.md` `APPROVED`)** |
-| **19** | **Nhịp 2 (`2A..2E` — `$0,0048 USD`): Lưu trú `500k–1tr`, Cache, `CiteFix`, `UUID5`, `settings < 60`, 4G** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2.md` `APPROVED` Vòng 2)** |
-| **20** | **Nhịp 3 (`3A..3C` — `F2` + `F5`) & Nhịp 4 (`4A..4D` — AWS `$100` Phương án B + Giáo trình)** | **`[KẾ TIẾP] = 3A` tại `LO_TRINH_4_NHIP_CHIA_NHO.md`** |
+| **19** | **Nhịp 2 (`2A..2E`, `5b4fb25c`) & Nhịp 3 (`3A..3C` — `F2` + `F5`, `$0 USD`)** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2` & `v_review_nhip3` `APPROVED`)** |
+| **20** | **Nhịp 4 (`4A..4D` — AWS `$100` Phương án B + Giáo trình)** | **`[KẾ TIẾP] = 4A` tại `LO_TRINH_4_NHIP_CHIA_NHO.md`** |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Hoãn tới `4D` để cập nhật 1 lượt (hiện đồng bộ tới `8765110c`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.

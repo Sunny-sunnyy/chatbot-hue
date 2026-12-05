@@ -126,7 +126,51 @@ def dan_y(lich: dict) -> list[dict]:
         "bai_id": None,
         "anh": None,
     })
+    o_dau = lich.get("o_dau")
+    if isinstance(o_dau, dict) and o_dau.get("co_so"):
+        muc.append({
+            "id": "noi-o-goi-y",
+            "loai": "luu_tru",
+            "ngay": None,
+            "buoi": None,
+            "ten": "Nơi ở gợi ý trong lịch",
+            "gio": None,
+            "bai_id": None,
+            "anh": None,
+            "o_dau": o_dau,
+        })
     return muc
+
+
+def muc_luu_tru(o_dau: dict) -> tuple[list[dict], list[dict]]:
+    """Mục 'Nơi ở gợi ý trong lịch' (0 USD, chép trực tiếp từ `lich['o_dau']`, không gọi LLM, không nêu giá phòng)."""
+    if not isinstance(o_dau, dict):
+        return [], []
+    blocks: list[dict] = []
+    khu = (o_dau.get("khu") or "").strip()
+    ly_do = (o_dau.get("ly_do") or "").strip()
+    if khu:
+        mo_ta = f"{khu} — {ly_do}" if ly_do else khu
+        blocks.append({"nhan": "Khu vực thuận tiện", "kieu": "chu", "chu": mo_ta, "gach": None})
+    gach: list[str] = []
+    for cs in (o_dau.get("co_so") or ())[:5]:
+        ten = (cs.get("ten") or "").strip()
+        if not ten:
+            continue
+        sao = cs.get("sao")
+        hang = f" ({sao} sao)" if isinstance(sao, int) and sao > 0 else (f" ({cs['hang']})" if cs.get("hang") else "")
+        dia_chi = (cs.get("dia_chi") or "").strip()
+        dong = f"{ten}{hang}" + (f" — {dia_chi}" if dia_chi else "")
+        gach.append(dong)
+    if gach:
+        blocks.append({"nhan": "Gợi ý lưu trú tham khảo", "kieu": "gach", "chu": None, "gach": gach})
+    blocks.append({
+        "nhan": None,
+        "kieu": "chu",
+        "chu": "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng.",
+        "gach": None,
+    })
+    return blocks, []
 
 
 def ra_giao_dien(muc: dict) -> dict:

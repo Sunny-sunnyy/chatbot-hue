@@ -22,6 +22,7 @@ from api.route_deps import (
     verify_itinerary_rev,
 )
 from api.routes.chat_metrics import GIT_SHA
+from api.share_link import share_url_for_itinerary
 
 logger = logging.getLogger("slide_designer")
 router = APIRouter()
@@ -132,6 +133,14 @@ async def _build_pptx_v2_response(
         )
     today = tt.hom_nay_vn()
     deck = _attach_created_date(deck, f"{today.day}/{today.month}/{today.year}")
+    if isinstance(deck, dict) and deck.get("slides") and isinstance(deck["slides"][0], dict):
+        deck = {
+            **deck,
+            "slides": [
+                {**deck["slides"][0], "qr_url": share_url_for_itinerary(itinerary, str(request.base_url))},
+                *deck["slides"][1:],
+            ],
+        }
     layouts_hdr = ",".join(
         dict.fromkeys(s.get("layout_id", "") for s in (deck or {}).get("slides", []) if s.get("layout_id"))
     )

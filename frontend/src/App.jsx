@@ -17,9 +17,10 @@ import { ChatView, laLuotLichHienHanh, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { TrangChu } from "./TrangChu.jsx";
+import { TrangChiaSeLich } from "./chiaSeLich.jsx";
 import { useRoute } from "./route.js";
 import { datNguonBanDo } from "./nguonBanDo.js";
-import { batHoanTac, batSlideDesigner, batSlideDesignerAi, batSoTay, batXuatLich, batXuatNangCao } from "./LichV2.jsx";
+import { batDoiMua, batHoanTac, batSlideDesigner, batSlideDesignerAi, batSoTay, batXuatLich, batXuatNangCao } from "./LichV2.jsx";
 import { SoTay, useSoTay } from "./SoTay.jsx";
 import { DaiChuDe, HoSoChuDe, LuoiChuDe, useHoSo } from "./HoSo.jsx";
 import { layBanDo, layChoO } from "./duLieuCache.js";
@@ -93,7 +94,7 @@ export default function App() {
   // Hạng #10 (tối ưu 4G di động): bỏ bão prefetch bản đồ / chỗ ở lúc mới mở trang; chỉ tải theo trang hoặc khi rê chuột (`preTaiTrang`).
 
   useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
-  useEffect(() => { batHoanTac(chat.hoanTac); });
+  useEffect(() => { batHoanTac(chat.hoanTac); batDoiMua(chat.doiMua); });
 
   useEffect(() => {
     if (!panelOpen) {
@@ -360,6 +361,7 @@ export default function App() {
               )
               : <div className="khung"><p>Trang bản đồ chưa bật. <a href="#/">Về trang chủ</a></p></div>
           )}
+          {route.page === "chia-se" && <TrangChiaSeLich token={route.shareToken} />}
           {route.page === "gioi-thieu" && <GioiThieu tinhNang={tinhNang} daCo={daCoTinhNang} muc={route.muc} onAskAbout={askAbout} />}
           {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} hoiAnh={!!route.hoiAnh} />}
         </Suspense>

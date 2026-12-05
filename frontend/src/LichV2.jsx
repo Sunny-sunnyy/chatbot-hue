@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { BookOpen, Check, Copy, Download, ExternalLink, MapPin, Moon, Pencil, Sun, Sunset, ZoomIn } from "lucide-react";
+import { BookOpen, Check, CloudRain, Copy, Download, ExternalLink, Link2, MapPin, Moon, Pencil, Sun, Sunset, ZoomIn } from "lucide-react";
+import { nenLinkLich } from "./chiaSeLich.jsx";
 import { boMaTrichDan } from "./markdown.js";
 import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
@@ -94,8 +95,20 @@ function AnhLich({ anh, ten, onZoom }) {
   );
 }
 
-function NgayLich({ ng, turnKey, cau, xong, theoNgay, i, an, activeStopKey, onFocusStop, onZoom }) {
+function NgayLich({ ng, turnKey, cau, xong, theoNgay, i, an, activeStopKey, onFocusStop, onZoom, coTheDoiMua = false }) {
   const dongRef = useRef(null);
+  const [doiMuaTt, setDoiMuaTt] = useState({ dang: false, bao: "" });
+  const duBaoNgay = theoNgay(ng.ngay);
+  // Chỉ hiện chip đổi buổi mưa khi dự báo thật sự báo dòng gợi ý "Nếu mưa..." và ngày đó chưa toàn điểm trong nhà
+  const coMua = duBaoNgay.some(g => /^Nếu mưa\b/i.test((g?.cau || "").trim()) && !/đều trong nhà/i.test(g?.cau || ""));
+
+  async function bamDoiMua() {
+    if (!DOI_MUA || doiMuaTt.dang) return;
+    setDoiMuaTt({ dang: true, bao: "" });
+    const kq = await DOI_MUA(ng.ngay);
+    if (!kq.ok) setDoiMuaTt({ dang: false, bao: kq.cau || "Chưa đổi được buổi mưa." });
+    else setDoiMuaTt({ dang: false, bao: "" });
+  }
   const muc = ng.muc.filter(m => LOAI_MUC_V2.has(m.loai));
   return (
     <section id={`ngay-${turnKey}-${ng.ngay}`} className="lich-ngay hien" style={{ "--n": i }} aria-label={`Ngày ${ng.ngay}`}>
@@ -159,7 +172,20 @@ function NgayLich({ ng, turnKey, cau, xong, theoNgay, i, an, activeStopKey, onFo
         </ul>
       </div>
       {an?.length > 0 && <AnUong an={an} />}
-      {theoNgay(ng.ngay).length > 0 && <ul className="lkh-du-bao">{theoNgay(ng.ngay).map((g, j) => <li key={j}>{g.cau}</li>)}</ul>}
+      {duBaoNgay.length > 0 && (
+        <ul className="lkh-du-bao">
+          {duBaoNgay.map((g, j) => <li key={j}>{g.cau}</li>)}
+          {coMua && coTheDoiMua && DOI_MUA && (
+            <li className="lkh-doi-mua-dong">
+              <button type="button" className="chip chip-sm" disabled={doiMuaTt.dang} onClick={bamDoiMua}>
+                <CloudRain size={13} aria-hidden="true" />{" "}
+                {doiMuaTt.dang ? "Đang đổi sang điểm có mái che…" : "Đổi buổi này sang điểm có mái che"}
+              </button>
+              {doiMuaTt.bao && <span role="status"> {doiMuaTt.bao}</span>}
+            </li>
+          )}
+        </ul>
+      )}
     </section>
   );
 }
@@ -188,6 +214,8 @@ export function NutDoi({ d, onAsk = null, onMo = null }) {
 
 let HOAN_TAC = null;
 export function batHoanTac(goi) { HOAN_TAC = typeof goi === "function" ? goi : null; }
+let DOI_MUA = null;
+export function batDoiMua(goi) { DOI_MUA = typeof goi === "function" ? goi : null; }
 const HOAN_TAC_HOP_LE = h => h && typeof h.nhan === "string" && h.nhan.length > 0 && h.nhan.length <= 60 && typeof h.ma === "string" && /^[0-9a-f]{6,32}$/.test(h.ma);
 
 function NutHoanTac({ hoanTac }) {
@@ -267,6 +295,27 @@ export function TinhChinhLich({ turn, onAsk, disabled = false }) {
         </button>
       ))}
     </div>
+  );
+}
+
+function NutChepLink({ lich }) {
+  const [daChep, setDaChep] = useState(false);
+  async function chep() {
+    try {
+      const token = await nenLinkLich(lich);
+      const url = `${window.location.origin}${window.location.pathname}#s=${token}`;
+      await navigator.clipboard.writeText(url);
+      setDaChep(true);
+      window.setTimeout(() => setDaChep(false), 2000);
+    } catch {
+      setDaChep(false);
+    }
+  }
+  return (
+    <button type="button" className="btn-glass lkh-nut-xuat" onClick={chep} title="Sao chép đường dẫn chia sẻ lịch trình này">
+      {daChep ? <Check size={14} aria-hidden="true" /> : <Link2 size={14} aria-hidden="true" />}
+      {daChep ? "Đã chép link" : "Chép link"}
+    </button>
   );
 }
 
@@ -361,6 +410,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
           {xong && (
             <div className="lkh-topbar-actions">
               <LuuLich getText={() => vanBanLich(turn, boMaTrichDan(turn.text || ""), banDo)} />
+              <NutChepLink lich={lich} />
               {laLichHienHanh ? (
                 XUAT_LICH && turn.key !== "mau" && <XuatLich lichRev={lich.lich_rev} />
               ) : (
@@ -415,6 +465,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
               activeStopKey={activeStopKey}
               onFocusStop={chonDiemTuLich}
               onZoom={setZoom}
+              coTheDoiMua={laLichHienHanh && xong && turn.key !== "mau"}
             />
           ))}
         </div>

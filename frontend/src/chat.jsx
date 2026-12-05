@@ -315,6 +315,37 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
     }
   }
 
+  async function doiMua(ngay) {
+    if (pending || resetting) return { ok: false, cau: "Trợ lý đang trả lời — đợi xong rồi bấm lại." };
+    try {
+      const r = await fetch("/api/lich/doi_mua", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ngay }),
+      });
+      const du = await r.json().catch(() => null);
+      if (!r.ok) return { ok: false, cau: du?.error?.message || "Chưa đổi được buổi mưa — thử lại sau." };
+      if (du?.trang_thai !== "da_doi" || !du.lich) return { ok: false, cau: du?.cau || "Ngày này đã có mái che." };
+      const key = ++keyRef.current;
+      const nguon = Array.isArray(du.nguon) ? du.nguon : [];
+      setTurns(all => [...all, {
+        ...newTurn(key, `Đổi buổi mưa ngày ${ngay} sang điểm có mái che`, null, "", false),
+        phase: "done",
+        text: du.van_ban || du.cau,
+        notice: du.notice || "",
+        sources: nguon,
+        numbers: new Map(nguon.map(s => [String(s.id), s.id])),
+        noticeAnToan: du.an_toan || "",
+        lichV2: { ...du.lich, thay_doi: du.thay_doi || [{ cau: du.cau, duoc: true }], hoan_tac: du.hoan_tac || du.lich.hoan_tac || null },
+        cauV2: du.cau_muc || {},
+      }]);
+      return { ok: true };
+    } catch {
+      return { ok: false, cau: "Chưa đổi được buổi mưa — kiểm tra mạng rồi thử lại." };
+    }
+  }
+
   function chonNgayNhap(turnKey, soNgay, nhan) {
     setTurns(all => {
       const coLichHienHanh = all.some(laLuotLichHienHanh);
@@ -363,7 +394,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
     });
   }
 
-  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, chonNgayNhap, giuPhien };
+  return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, doiMua, chonNgayNhap, giuPhien };
 }
 
 const CHU_DE = [

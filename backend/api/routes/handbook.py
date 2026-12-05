@@ -29,6 +29,7 @@ from api.route_deps import (
     verify_itinerary_rev,
 )
 from api.routes.chat_metrics import GIT_SHA
+from api.share_link import share_url_for_itinerary
 
 router = APIRouter()
 logger = logging.getLogger("so_tay")
@@ -149,6 +150,8 @@ async def _build_section(
             )
         elif section["loai"] == "an_uong":
             blocks, sources = st.muc_an_uong(section["an"], flags.the_noi_bang)
+        elif section["loai"] == "luu_tru":
+            blocks, sources = st.muc_luu_tru(section["o_dau"])
         else:
             status = await _build_model_section(
                 "di_lai",
@@ -423,12 +426,14 @@ async def export_handbook_docx(request: Request, rev: str | None = Query(default
     cached = store.get_handbook_cache(cid, current_rev) if hasattr(store, "get_handbook_cache") else None
     if cached is None:
         return error_response(404, "chua_co_so_tay", MISSING_HANDBOOK_CACHE_MESSAGE)
+    itinerary_for_qr, _ = build_saved_itinerary(saved, flags)
+    payload_docx = {**cached, "qr_url": share_url_for_itinerary(itinerary_for_qr, str(request.base_url))}
     try:
         docx_bytes = await run_bounded_task(
             DOCX_SEMAPHORE,
             EXPORT_SEMAPHORE_TIMEOUT_S,
             build_handbook_docx,
-            cached,
+            payload_docx,
             DEFAULT_ASSETS_DIR,
         )
     except asyncio.TimeoutError:

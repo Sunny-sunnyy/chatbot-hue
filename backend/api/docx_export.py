@@ -16,6 +16,8 @@ from docx.shared import Inches, Pt, RGBColor
 from llm import trip_handbook as st
 from PIL import Image, ImageOps
 
+from api.share_link import make_qr_png
+
 DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 DEFAULT_ASSETS_DIR = Path(__file__).resolve().parents[2] / "frontend" / "public"
 ANH_BAI_MAP = Path(__file__).resolve().with_name("anh_bai_map.json")
@@ -339,6 +341,23 @@ def _add_footer_sources(doc: Document, all_titles: list[str]) -> None:
     r_end.font.color.rgb = _MUTED
 
 
+def _add_qr_cover_block(doc: Document, qr_url: str | None) -> None:
+    if not isinstance(qr_url, str) or not qr_url.strip():
+        return
+    qr_buf = make_qr_png(qr_url.strip(), scale=4, border=2)
+    p_img = doc.add_paragraph()
+    p_img.paragraph_format.space_before = Pt(2)
+    p_img.paragraph_format.space_after = Pt(2)
+    p_img.add_run().add_picture(qr_buf, width=Inches(1.05))
+    p_cap = doc.add_paragraph()
+    p_cap.paragraph_format.space_before = Pt(0)
+    p_cap.paragraph_format.space_after = Pt(8)
+    r_cap = p_cap.add_run("Quét mã QR để mở lại lịch trình chia sẻ trên web")
+    r_cap.italic = True
+    r_cap.font.size = Pt(8.5)
+    r_cap.font.color.rgb = _MUTED
+
+
 def build_handbook_docx(payload: dict, assets_dir: Path = DEFAULT_ASSETS_DIR) -> bytes:
     """Build `.docx` bytes from cached handbook JSON `(muc, nguon, itinerary_rev, tieu_de)`."""
     doc = _new_document()
@@ -347,6 +366,7 @@ def build_handbook_docx(payload: dict, assets_dir: Path = DEFAULT_ASSETS_DIR) ->
     so_diem = sum(1 for sec in sections if sec.get("loai") == "diem")
     sub_parts = [f"{so_ngay} ngày" if so_ngay else None, f"{so_diem} điểm tham quan" if so_diem else None]
     _add_title_block(doc, payload.get("tieu_de") or "Sổ tay chuyến đi Huế", " · ".join(p for p in sub_parts if p))
+    _add_qr_cover_block(doc, payload.get("qr_url"))
 
     all_titles: list[str] = []
     current_day: int | None = None

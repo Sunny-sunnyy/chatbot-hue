@@ -69,6 +69,7 @@ EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
     "/api/ho_so/docx": ["GET"],
     "/api/kham_pha": ["GET"],
     "/api/kham_pha/bai": ["GET"],
+    "/api/lich/doi_mua": ["POST"],
     "/api/lich/hoan_tac": ["POST"],
     "/api/lich/pptx": ["GET", "POST"],
     "/api/lich_mau": ["GET"],

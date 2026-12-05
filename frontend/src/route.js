@@ -15,6 +15,10 @@ import { useEffect, useLayoutEffect, useState } from "react";
 //   #/so-tay                 trang Sổ tay cho chuyến đi
 // Hash lạ ⇒ trang chủ.
 export function parseHash(hash) {
+  const rawHash = String(hash || "");
+  if (rawHash.startsWith("#s=") && rawHash.length > 3) {
+    return { page: "chia-se", shareToken: rawHash.slice(3) };
+  }
   let path;
   try {
     path = decodeURIComponent(String(hash || "").replace(/^#\/?/, ""));
