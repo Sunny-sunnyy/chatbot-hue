@@ -203,9 +203,9 @@ def test_81a_81b_first_turn_and_prompt_cache_key_isolation():
     calls_81a = _run_first(True, False)
     calls_81ab = _run_first(True, True)
 
-    assert calls_base[1]["prompt_cache_key"] == "hue_assistant_lh_v1"
-    assert calls_81a[1]["prompt_cache_key"] == "hue_assistant_lh_v1_81a"
-    assert calls_81ab[1]["prompt_cache_key"] == "hue_assistant_lh_v1_81a_81b"
+    assert calls_base[1]["prompt_cache_key"] == "hue_assistant_lh_v2"
+    assert calls_81a[1]["prompt_cache_key"] == "hue_assistant_lh_v2_81a"
+    assert calls_81ab[1]["prompt_cache_key"] == "hue_assistant_lh_v2_81a_81b"
 
     assert calls_81ab[0]["instructions"] == fp.ROUTER_INSTRUCTIONS_GPT6
     instr_asst = calls_81ab[1]["instructions"]

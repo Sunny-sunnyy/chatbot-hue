@@ -242,6 +242,7 @@ async def answer_query(
             )
     finally:
         trace.generation_ms = elapsed_ms(started)
+        trace.turn_agent = getattr(call_log, "turn_agent", None)
         record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
     if recorder:
         recorder.record_generation_result(trace.generated)

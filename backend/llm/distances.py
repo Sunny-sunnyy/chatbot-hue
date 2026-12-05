@@ -6,9 +6,10 @@ Code không đọc tên nơi từ chữ người dùng; chữ người dùng ch�
 Công cụ này không đổi lịch (lịch dùng phút theo cụm).
 """
 import json
+import math
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 KHAC = "khac"  # nơi không có trong danh sách ⇒ câu "chưa có số", không ước
@@ -25,6 +26,12 @@ TRANG_THAI_KHONG_CO = (
 CAU_GHI_CHU = "Số ước theo đường đi trên bản đồ, chưa tính kẹt xe hay dừng nghỉ."
 # Phút hiện = 1,25 × phút OSRM + 5 (đối chiếu 6 cặp có nguồn công khai: 6 / 6 cặp khớp khoảng nguồn ghi).
 HE_SO_OSRM, PHUT_CONG = 1.25, 5
+# Dự phòng Haversine khi cặp điểm chưa có trong bảng OSRM (`khoang_cach_v1.json`):
+# đường chim bay × 1,32 (hệ số uốn khúc đường bộ Huế), vận tốc trung bình 28 km/h + 5 phút dừng đèn.
+HE_SO_DUONG_HUE = 1.32
+VAN_TOC_TB_KMH = 28.0
+VI_DO_SONG_HUONG = 16.468  # vĩ độ xấp xỉ trục sông Hương khu trung tâm Huế
+PHAT_QUA_SONG_KM = 1.0
 
 # Từ khoá khoảng cách (câu cuối hoặc câu hỏi liền trước).
 _TU_KM = re.compile(
@@ -66,14 +73,38 @@ class BangKhoangCach:
     ten: dict[str, str]  # id ⇒ tên hiện cho người dùng (theo thứ tự bảng lịch)
     ten_khac: dict[str, tuple[str, ...]]
     cap: dict[str, dict]  # "a|b" ⇒ {"km", "phut"}
+    toa_do: dict[str, tuple[float, float]] = field(default_factory=dict)  # id ⇒ (vi_do, kinh_do) dự phòng Haversine
 
     @property
     def ids(self) -> tuple[str, ...]:
         return tuple(self.ten)
 
 
-def nap_bang(path_khoang_cach: str | Path, path_diem: str | Path) -> BangKhoangCach:
-    """Bảng km / phút (dựng sẵn) + tên điểm từ bảng lịch. Cặp có mã lạ ⇒ lỗi lúc khởi động."""
+def uoc_tinh_haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, int]:
+    """Ước tính `(km, phut)` theo công thức Haversine × hệ số đường bộ Huế (cộng phạt qua sông Hương nếu khác bờ)."""
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    chim_bay = 2 * r * math.asin(min(1.0, math.sqrt(a)))
+    km = chim_bay * HE_SO_DUONG_HUE
+    # Cộng 1 km đi vòng cầu nếu hai điểm ở hai bờ sông Hương trong khu nội đô Huế
+    if (
+        16.40 <= lat1 <= 16.52 and 16.40 <= lat2 <= 16.52
+        and (lat1 - VI_DO_SONG_HUONG) * (lat2 - VI_DO_SONG_HUONG) < 0
+    ):
+        km += PHAT_QUA_SONG_KM
+    phut = max(5, int(km / VAN_TOC_TB_KMH * 60 + 0.5) + PHUT_CONG)
+    return round(km, 2), phut
+
+
+def nap_bang(
+    path_khoang_cach: str | Path,
+    path_diem: str | Path,
+    path_toa_do: str | Path | None = None,
+) -> BangKhoangCach:
+    """Bảng km / phút (dựng sẵn) + tên điểm (+ tọa độ dự phòng Haversine nếu có). Cặp có mã lạ ⇒ lỗi lúc khởi động."""
     # Bảng điểm: `la_quan` / `chi_muc_toi` là mục chỉ dùng cho buổi tối lịch, không phải điểm đo khoảng cách ⇒ bỏ
     raw_diem = json.loads(Path(path_diem).read_text(encoding="utf-8"))["diem"]
     diem = [d for d in raw_diem if not (d.get("la_quan") or d.get("chi_muc_toi"))]
@@ -83,17 +114,38 @@ def nap_bang(path_khoang_cach: str | Path, path_diem: str | Path) -> BangKhoangC
     la = {i for k in cap for i in k.split("|")} - set(ten)
     if la:
         raise ValueError(f"distance table has ids not in the itinerary table: {sorted(la)}")
-    return BangKhoangCach(ten=ten, ten_khac=ten_khac, cap=cap)
+    toa_do: dict[str, tuple[float, float]] = {}
+    if path_toa_do is not None and Path(path_toa_do).exists():
+        raw_td = json.loads(Path(path_toa_do).read_text(encoding="utf-8"))
+        td_rows = raw_td["diem"] if isinstance(raw_td, dict) and "diem" in raw_td else raw_td
+        if isinstance(td_rows, list):
+            for row in td_rows:
+                rid = row.get("id")
+                if rid and row.get("vi_do") is not None and row.get("kinh_do") is not None:
+                    toa_do[rid] = (float(row["vi_do"]), float(row["kinh_do"]))
+    return BangKhoangCach(ten=ten, ten_khac=ten_khac, cap=cap, toa_do=toa_do)
 
 
 def bang_phut(bang: BangKhoangCach) -> dict[str, int]:
-    """Phút đi giữa hai điểm cho bộ sửa lịch: CÙNG công thức với `ket_qua`, làm tròn LÊN bội 5."""
+    """Phút đi giữa hai điểm cho bộ sửa lịch: CÙNG công thức với `ket_qua`, làm tròn LÊN bội 5 (gồm Haversine)."""
     ra: dict[str, int] = {}
     for khoa, v in bang.cap.items():
         a, b = khoa.split("|")
         phut = -(-(int(v["phut"] * HE_SO_OSRM + 0.5) + PHUT_CONG) // 5) * 5
         ra[khoa] = phut
         ra.setdefault(f"{b}|{a}", phut)
+    if bang.toa_do:
+        ids_co_td = [i for i in bang.ids if i in bang.toa_do]
+        for idx, a in enumerate(ids_co_td):
+            lat1, lon1 = bang.toa_do[a]
+            for b in ids_co_td[idx + 1:]:
+                if f"{a}|{b}" in ra:
+                    continue
+                lat2, lon2 = bang.toa_do[b]
+                _, phut_raw = uoc_tinh_haversine(lat1, lon1, lat2, lon2)
+                phut = -(-phut_raw // 5) * 5
+                ra[f"{a}|{b}"] = phut
+                ra[f"{b}|{a}"] = phut
     return ra
 
 
@@ -123,6 +175,11 @@ def _chuan_ten(text: str) -> str:
     return " ".join(_nfc(text).casefold().split())
 
 
+def _bo_dau(text: str) -> str:
+    s = unicodedata.normalize("NFD", _nfc(text).replace("đ", "d").replace("Đ", "D"))
+    return " ".join("".join(ch for ch in s if unicodedata.category(ch) != "Mn").lower().split())
+
+
 def _khoa_ten(bang: BangKhoangCach) -> list[tuple[str, str]]:
     """(cụm chữ đã chuẩn hoá, mã) của mọi tên đọc được từ chữ người dùng, cụm dài trước."""
     khoa = {}
@@ -133,6 +190,24 @@ def _khoa_ten(bang: BangKhoangCach) -> list[tuple[str, str]]:
             for d in dang:
                 khoa[d] = None if khoa.get(d, i) != i else i  # một cụm trỏ hai mã ⇒ mập mờ, bỏ cụm đó
     return sorted(((k, i) for k, i in khoa.items() if i is not None), key=lambda x: -len(x[0]))
+
+
+def chuan_ma(bang: BangKhoangCach, raw: str | None) -> str:
+    """Chuẩn hoá mã điểm hoặc tên tiếng Việt (có/không dấu) về mã trong `bang.ids`, không khớp trả `KHAC`."""
+    s = _nfc(raw or "").strip()
+    if not s or s.casefold() == KHAC:
+        return KHAC
+    if s in bang.ten:
+        return s
+    id_norm = _bo_dau(s).replace(" ", "_")
+    if id_norm in bang.ten:
+        return id_norm
+    chuan = _chuan_ten(s)
+    khong_dau = _bo_dau(s)
+    for khoa, ma in _khoa_ten(bang):
+        if chuan == khoa or khong_dau == _bo_dau(khoa):
+            return ma
+    return KHAC
 
 
 def _sau_dat(giua: str, sau: str) -> bool:
@@ -165,12 +240,16 @@ def tim_hai_diem(cau: str, bang: BangKhoangCach) -> tuple[str, str] | None:
     return (a, b) if truoc in _TRUOC and _sau_dat(giua, sau) else None
 
 
+def _co_du_lieu_cap(bang: BangKhoangCach, a: str, b: str) -> bool:
+    return f"{a}|{b}" in bang.cap or (a in bang.toa_do and b in bang.toa_do)
+
+
 def cap_tinh_san(cau: str, bang: BangKhoangCach) -> tuple[str, str] | None:
     """Cặp điểm để code tra bảng TRƯỚC lần gọi model đầu; None ⇒ đi đường cũ (model gọi công cụ)."""
     if not co_tu_khoa(cau) or _SO_SANH.search(_nfc(cau)):
         return None
     cap = tim_hai_diem(cau, bang)
-    return cap if cap and f"{cap[0]}|{cap[1]}" in bang.cap else None
+    return cap if cap and _co_du_lieu_cap(bang, cap[0], cap[1]) else None
 
 
 def mo_ta_cong_cu(bang: BangKhoangCach) -> str:
@@ -208,6 +287,17 @@ def ket_qua(bang: BangKhoangCach, diem_a: str, diem_b: str) -> tuple[str, ...]:
         return (CAU_CHUA_CO,)
     v = bang.cap.get(f"{diem_a}|{diem_b}")
     if v is None:
+        if diem_a in bang.toa_do and diem_b in bang.toa_do:
+            lat1, lon1 = bang.toa_do[diem_a]
+            lat2, lon2 = bang.toa_do[diem_b]
+            km, phut = uoc_tinh_haversine(lat1, lon1, lat2, lon2)
+            km_txt, phut_txt = _km(km), _phut(phut)
+            ten_a = bang.ten.get(diem_a, diem_a)
+            ten_b = bang.ten.get(diem_b, diem_b)
+            return (
+                f"Từ {ten_a} đến {ten_b}: {km_txt}, {phut_txt} (ước tính theo tọa độ).",
+                CAU_GHI_CHU,
+            )
         return (f"Mình chưa có số khoảng cách từ {bang.ten[diem_a]} đến {bang.ten[diem_b]}.",)
     phut = int(v["phut"] * HE_SO_OSRM + 0.5) + PHUT_CONG
     km_txt, phut_txt = _km(v["km"]), _phut(phut)

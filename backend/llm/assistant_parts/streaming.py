@@ -46,6 +46,7 @@ from llm.assistant_parts.trace import (
     resolve_today,
 )
 from llm.assistant_parts.web_gate import con_la_y_thieu, web_stream
+from llm.citations import SentenceStreamBuffer
 from llm.full_corpus_prompt import INSUFFICIENT_ANSWER
 
 logger = logging.getLogger("chat")
@@ -80,6 +81,8 @@ class _StreamState:
     stream_live: bool = False
     today: str | None = None
     early_return: bool = False
+    sent_buf: SentenceStreamBuffer | None = None
+    emitted_parts: list[str] = dataclasses.field(default_factory=list)
 
 
 def chu_giu_lai(trace: AnswerTrace, giu: str, da_noi_dau: bool) -> str:
@@ -201,8 +204,9 @@ async def _prepare_stream_call(
         st.result, st.call_log, st.tool_state = generator.start_tools_stream(
             tool_prompt, tool_fn, **history_kwargs(trace), **extra
         )
-        if flags.giu_chu_toi_kiem and getattr(generator, "chu_ve_mot_lan", False):
-            st.cho_kiem = ""
+        trace.turn_agent = getattr(st.call_log, "turn_agent", None)
+        st.cho_kiem = "" if (flags.giu_chu_toi_kiem and getattr(generator, "chu_ve_mot_lan", False)) else None
+        st.sent_buf = SentenceStreamBuffer() if (st.cho_kiem is None and flags.kiem_trich_dan_cau) else None
     else:
         yield "status", {"stage": "generating"}
         stream_kwargs = {"kiem_du_bang_chung": True} if flags.kiem_du_bang_chung else {}
@@ -256,7 +260,12 @@ def _handle_delta(st: _StreamState, trace: AnswerTrace, flags: AssistantFlags, t
         return out
     out_text = _chu_phat(st, trace, flags, text)
     if out_text is not None:
-        out.append(("delta", out_text))
+        if st.sent_buf is not None:
+            for chunk in st.sent_buf.feed(out_text, trace.so_nguon):
+                st.emitted_parts.append(chunk)
+                out.append(("delta", chunk))
+        else:
+            out.append(("delta", out_text))
     return out
 
 
@@ -339,6 +348,15 @@ async def _emit_post_stream(
     flags: AssistantFlags,
     tim_web,
 ):
+    if st.sent_buf is not None:
+        tail = st.sent_buf.flush(trace.so_nguon)
+        if tail:
+            st.emitted_parts.append(tail)
+            yield "delta", tail
+        if st.sent_buf.fixed_count > 0 and st.emitted_parts and not st.da_noi_dau and trace.lich is None:
+            if trace.generated is not None:
+                trace.generated = dataclasses.replace(trace.generated, text="".join(st.emitted_parts))
+            trace.vet["citefix_stream"] = st.sent_buf.fixed_count
     finish_generated(trace, flags, query)
     st.early_return = False
     async with contextlib.aclosing(_run_stream_rewrites(st, query, generator, trace, flags)) as events:

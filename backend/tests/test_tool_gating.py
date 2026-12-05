@@ -1,6 +1,7 @@
 """Bậc 5 (21/11/2026) — cổng ĐƯA công cụ thời tiết / ngày / khoảng cách cho trợ lý: từ nguy hiểm thời tiết mới (dông, sấm sét, nước sông lên) + khoá chế độ `cong_cong_cu`.
 0 USD, không mạng: hàm cổng thật, `_lich_extra` thật, agent dựng thật (`_assistant_for`) — chỉ bảng khoảng cách và hàm dự báo là đồ dựng để có điều kiện.
 Không phải bằng chứng model gọi công cụ đúng lúc — phần đó ở lượt đo có phí."""
+import asyncio
 import dataclasses
 import json
 
@@ -84,9 +85,21 @@ def test_gate_mode_decides_which_tools_reach_the_model(history, flags):
 
 
 def test_always_mode_keeps_the_two_existing_exceptions(flags):
+    from llm.assistant_parts.tools_place import nguon_khoang_cach_san
+
     luon = dataclasses.replace(flags, cong_cong_cu="luon")
-    assert "thoi_tiet_fn" not in dua("Tháng sau Huế có lễ hội gì?", luon)  # ngoài 7 ngày: không có số dự báo nào để đưa
-    assert "khoang_cach_fn" not in dua("Lăng Tự Đức có gì đặc biệt?", luon, khoang_cach_san=[{"diem_a": "a", "diem_b": "b", "dong": ("x",)}])  # số đã tính sẵn
+    tr_xa = AnswerTrace()
+    extra_xa = _lich_extra("Tháng sau Huế có lễ hội gì?", None, None, tr_xa, None, None, luon)
+    assert "thoi_tiet_fn" in extra_xa  # Mask, Don't Remove: giữ tool trong prefix
+    out_xa = asyncio.run(extra_xa["thoi_tiet_fn"]("bao_lu", 0, 1))
+    assert "7 ngày" in out_xa and tr_xa.tools[-1].get("ngoai_7") is True
+
+    tr_san = AnswerTrace()
+    nguon_khoang_cach_san(tr_san, luon.khoang_cach_bang, ("a", "b"))
+    extra_san = _lich_extra("Lăng Tự Đức có gì đặc biệt?", None, None, tr_san, None, None, luon)
+    assert "khoang_cach_fn" in extra_san
+    out_san = asyncio.run(extra_san["khoang_cach_fn"]("a", "b"))
+    assert "Không gọi lặp lại nữa" in out_san and tr_san.tools[-1].get("lap") is True
 
 
 def test_gate_mode_follows_the_provider_and_rejects_unknown_values():

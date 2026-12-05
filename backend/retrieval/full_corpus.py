@@ -622,16 +622,18 @@ class FullCorpusRetrievalService:
         return RetrievalResult(documents=documents, trace=trace)
 
     def lay_doan(self, chunk_ids: Sequence[str]) -> dict[str, RetrievedDocument]:
-        """Lấy đoạn theo mã `chunk_id` (đọc Qdrant, lọc payload; không tìm, không điểm số) — mã không có trong chỉ mục ⇒ vắng trong kết quả.
+        """Lấy đoạn theo mã `chunk_id` bằng `client.retrieve` qua UUID5 O(1) — mã không có trong chỉ mục ⇒ vắng trong kết quả.
         Dùng cho cột "đoạn mô tả" chọn sẵn của bảng điểm lịch ("Lên kế hoạch" bản 2)."""
         ids = sorted(set(chunk_ids))
         if not ids:
             return {}
+        point_ids = [point_id_for_chunk_id(cid) for cid in ids]
         try:
-            points, _ = self.client.scroll(
+            points = self.client.retrieve(
                 collection_name=self.candidate.collection_name,
-                scroll_filter=models.Filter(must=[models.FieldCondition(key="chunk_id", match=models.MatchAny(any=ids))]),
-                limit=len(ids) + 1, with_payload=True, with_vectors=False,
+                ids=point_ids,
+                with_payload=True,
+                with_vectors=False,
             )
         except Exception as exc:
             raise RetrievalDependencyError(f"Qdrant lookup by chunk_id failed: {type(exc).__name__}") from exc

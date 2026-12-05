@@ -122,12 +122,21 @@ def _km(a, b) -> float:
 haversine_km = _km
 
 
-def _chon(ds: list[dict], toa_diem, da_dung: set, bua: str) -> list[dict]:
+def _chon(
+    ds: list[dict],
+    toa_diem,
+    da_dung: set,
+    bua: str,
+    da_dung_ten: set[str] | None = None,
+) -> list[dict]:
     # bỏ quán giờ hoạt động không phủ bữa này (`khong_bua`); bữa chính ⇒ quán ăn trước, cà phê khi không có quán ăn
+    ten_bo = da_dung_ten or ()
     gan = [
         (q, _km(toa_diem, q["toa"]))
         for q in ds
-        if (q["ten"], tuple(q["toa"])) not in da_dung and bua not in q.get("khong_bua", ())
+        if (q["ten"], tuple(q["toa"])) not in da_dung
+        and q["ten"] not in ten_bo
+        and bua not in q.get("khong_bua", ())
     ]
     gan = [(q, km) for q, km in gan if km <= KM_TOI_DA]
     xep = [q for q, _ in sorted(gan, key=lambda x: (x[0]["loai"] != "quan_an", NGUON.index(x[0]["nguon"]), x[1]))]
@@ -146,25 +155,59 @@ def _hien(q: dict) -> dict:
     }
 
 
-def an_uong(theo_cum: dict, bang, khung: dict, toa_do: dict | None, kho_truoc: bool = False) -> list[dict]:
+def _neo_bua_khong_doi(
+    khung_cu: dict | None,
+    khung: dict,
+    an_cu: list[dict] | None,
+) -> tuple[dict[tuple[int, str], dict], set[str]]:
+    """Tách các bữa của ngày KHÔNG ĐỔI buổi để neo giữ quán ăn cũ + tập tên quán đã dùng."""
+    giu_bua: dict[tuple[int, str], dict] = {}
+    da_dung_ten: set[str] = set()
+    if khung_cu is None or not an_cu:
+        return giu_bua, da_dung_ten
+    ngay_cu_map = {ng["ngay"]: ng["buoi"] for ng in khung_cu.get("ngay", ())}
+    nguyen = {ng["ngay"] for ng in khung.get("ngay", ()) if ngay_cu_map.get(ng["ngay"]) == ng["buoi"]}
+    for muc in an_cu:
+        if muc.get("ngay") in nguyen:
+            giu_bua[(muc["ngay"], muc["bua"])] = {**muc, "quan": [dict(q) for q in muc.get("quan", ())]}
+            da_dung_ten.update(q["ten"] for q in muc.get("quan", ()) if q.get("ten"))
+    return giu_bua, da_dung_ten
+
+
+def an_uong(
+    theo_cum: dict,
+    bang,
+    khung: dict,
+    toa_do: dict | None,
+    kho_truoc: bool = False,
+    *,
+    khung_cu: dict | None = None,
+    an_cu: list[dict] | None = None,
+) -> list[dict]:
     """`[{ngay, bua: "trua" | "toi", gan: tên điểm, quan: [...]}]` theo khung của bộ xếp.
 
     Bữa không có quán cùng cụm ⇒ không có mục, trừ điểm có `GHI_CHU_AN`.
     `kho_truoc`: bữa TRƯA ưu tiên điểm có quán CÓ BÀI TRONG KHO theo đường người đi.
+    `khung_cu` + `an_cu`: neo giữ quán ăn của các ngày KHÔNG ĐỔI buổi khi sửa lịch (chống trôi quán ngoài ý muốn).
     """
     da_dung: set = set()
+    giu_bua, da_dung_ten = _neo_bua_khong_doi(khung_cu, khung, an_cu)
     ra = []
     for ng in khung["ngay"]:
         sang, chieu = ng["buoi"].get("sang", []), ng["buoi"].get("chieu", [])
         toi = [j for j in ng["buoi"].get("toi", []) if j in bang.theo_id]
         trua = list(dict.fromkeys(sang[::-1] + chieu[:1]))
         for bua, ung_vien in (("trua", trua), ("toi", [toi[0]] if toi else chieu[-1:])):
+            neo = giu_bua.get((ng["ngay"], bua))
+            if neo is not None:
+                ra.append(neo)
+                continue
             if not ung_vien:
                 continue
 
             def chon_o(j: str) -> list[dict]:
                 toa = (toa_do or {}).get(j)
-                return _chon(theo_cum.get(bang.theo_id[j]["cum"], []), toa, da_dung, bua) if toa else []
+                return _chon(theo_cum.get(bang.theo_id[j]["cum"], []), toa, da_dung, bua, da_dung_ten) if toa else []
 
             diem, chon = ung_vien[0], []
             for j in ung_vien:

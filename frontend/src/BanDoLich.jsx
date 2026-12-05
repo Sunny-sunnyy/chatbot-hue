@@ -179,11 +179,11 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
       }).addTo(group);
     }
 
-    const bieuTuong = (item, lech = 0) => L.divIcon({
+    const bieuTuong = (item, lechX = 0, lechY = 0) => L.divIcon({
       className: `ghim ghim-ngay-${(item.ngay - 1) % 5}`,
       html: String(item.thu_tu),
       iconSize: [30, 30],
-      iconAnchor: [15 - lech, 15],
+      iconAnchor: [15 - lechX, 15 - lechY],
     });
 
     const laManHep = typeof window !== "undefined" && window.innerWidth <= 820;
@@ -204,13 +204,24 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
     });
 
     function tachGhim() {
+      const GOC_VANG = 2.399963229728653;
+      const MAX_BUOC = 36;
       const daVe = [];
       coToaDo.forEach((item, i) => {
         const p = map.latLngToContainerPoint(item.toa_do);
-        let lech = 0;
-        while (lech < 96 && daVe.some(q => Math.abs(q.x - (p.x + lech)) < 24 && Math.abs(q.y - p.y) < 24)) lech += 16;
-        daVe.push({ x: p.x + lech, y: p.y });
-        markers[i].setIcon(bieuTuong(item, lech));
+        let lechX = 0, lechY = 0;
+        for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
+          const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
+          const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
+          const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
+          if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 24 && Math.abs(q.y - (p.y + dy)) < 24)) {
+            lechX = dx;
+            lechY = dy;
+            break;
+          }
+        }
+        daVe.push({ x: p.x + lechX, y: p.y + lechY });
+        markers[i].setIcon(bieuTuong(item, lechX, lechY));
       });
     }
 

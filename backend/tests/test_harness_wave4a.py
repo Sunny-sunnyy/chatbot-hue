@@ -323,4 +323,4 @@ def test_toi_uu_dot2_dedup_mua_nang_in_linh_hoat_mode(tmp_path):
     ss_desc = by_on["so_sanh_diem_den"].description or ""
     assert "Mã điểm:" not in mn_desc and "khoang_cach" in mn_desc and "Ví dụ gọi mẫu:" in mn_desc
     assert "Mã điểm:" not in ss_desc and "khoang_cach" in ss_desc and "Ví dụ gọi mẫu:" in ss_desc
-    assert (ag_on.model_settings.extra_args or {}).get("prompt_cache_key") == "hue_assistant_lh_v1_d2"
+    assert (ag_on.model_settings.extra_args or {}).get("prompt_cache_key") == "hue_assistant_lh_v2_d2"

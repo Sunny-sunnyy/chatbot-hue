@@ -17,10 +17,6 @@ import { ChatView, laLuotLichHienHanh, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { TrangChu } from "./TrangChu.jsx";
-import { Bai, KhamPha, LinhVuc } from "./KhamPha.jsx";
-import { LenKeHoach, LenKeHoachV2 } from "./LenKeHoach.jsx";
-import { GioiThieu } from "./GioiThieu.jsx";
-import { ChoO } from "./ChoO.jsx";
 import { useRoute } from "./route.js";
 import { datNguonBanDo } from "./nguonBanDo.js";
 import { batHoanTac, batSlideDesigner, batSlideDesignerAi, batSoTay, batXuatLich, batXuatNangCao } from "./LichV2.jsx";
@@ -31,6 +27,13 @@ import { layBanDo, layChoO } from "./duLieuCache.js";
 const taiTrangBanDo = () => import("./TrangBanDo.jsx");
 const TrangBanDo = lazy(taiTrangBanDo);
 const TheoDoi = lazy(() => import("./TheoDoi.jsx"));
+const ChoO = lazy(() => import("./ChoO.jsx").then(m => ({ default: m.ChoO })));
+const GioiThieu = lazy(() => import("./GioiThieu.jsx").then(m => ({ default: m.GioiThieu })));
+const KhamPha = lazy(() => import("./KhamPha.jsx").then(m => ({ default: m.KhamPha })));
+const LinhVuc = lazy(() => import("./KhamPha.jsx").then(m => ({ default: m.LinhVuc })));
+const Bai = lazy(() => import("./KhamPha.jsx").then(m => ({ default: m.Bai })));
+const LenKeHoach = lazy(() => import("./LenKeHoach.jsx").then(m => ({ default: m.LenKeHoach })));
+const LenKeHoachV2 = lazy(() => import("./LenKeHoach.jsx").then(m => ({ default: m.LenKeHoachV2 })));
 
 const TINH_NANG_TAT = { lich_trinh_bieu_mau: false, thoi_tiet: false, anh: false, tra_web: false, ban_do_lich: false };
 const TEN_DAY_DU = "Huế · Trải nghiệm văn hóa & du lịch";
@@ -87,22 +90,7 @@ export default function App() {
     if (tinhNang.thoi_tiet) getJson("/api/thoi_tiet").then(setThoiTiet).catch(() => setThoiTiet(null));
   }, [tinhNang.thoi_tiet]);
 
-  useEffect(() => {
-    if (!daCoTinhNang) return undefined;
-    const warm = () => {
-      layChoO().catch(() => {});
-      if (tinhNang.ban_do_lich) {
-        taiTrangBanDo().catch(() => {});
-        layBanDo().catch(() => {});
-      }
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(warm, { timeout: 1500 });
-      return () => window.cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(warm, 800);
-    return () => window.clearTimeout(timer);
-  }, [daCoTinhNang, tinhNang.ban_do_lich]);
+  // Hạng #10 (tối ưu 4G di động): bỏ bão prefetch bản đồ / chỗ ở lúc mới mở trang; chỉ tải theo trang hoặc khi rê chuột (`preTaiTrang`).
 
   useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
   useEffect(() => { batHoanTac(chat.hoanTac); });
@@ -310,6 +298,7 @@ export default function App() {
       </header>
 
       <main className="noi-dung">
+        <Suspense fallback={<div className="lkh-cho" aria-busy="true" />}>
           {route.page === "trang-chu" && (
             <TrangChu
               bai={bai}
@@ -373,6 +362,7 @@ export default function App() {
           )}
           {route.page === "gioi-thieu" && <GioiThieu tinhNang={tinhNang} daCo={daCoTinhNang} muc={route.muc} onAskAbout={askAbout} />}
           {onTroLy && <TrangTroLy chat={chat} onEditPlan={editPlan} tinhNang={tinhNang} hoiAnh={!!route.hoiAnh} />}
+        </Suspense>
         </main>
 
       {!onTroLy && (

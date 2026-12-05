@@ -254,3 +254,216 @@ def check_sentence_citations(answer: str, *, exempt_short_verdict: bool = True, 
         "missing_sentences": missing,
         "exempted": exempted,
     }
+
+
+# ---------- CiteFix tất định (< 5ms, 0 USD) & SentenceStreamBuffer (Nhịp 2 — Hạng #5) ----------
+
+_CITEFIX_STOPWORDS = frozenset({
+    "là", "của", "và", "ở", "tại", "có", "được", "cho", "từ", "với", "các",
+    "một", "những", "này", "đó", "khi", "thì", "để", "đến", "tới", "đi", "ra",
+    "vào", "sẽ", "đã", "đang", "không", "hoặc", "hay", "nhưng", "vì", "nên",
+    "theo", "về", "như", "rất", "hơn", "nhất", "bạn", "mình", "huế", "tỉnh",
+    "thành", "phố", "nơi", "cũng", "còn", "nếu", "mà", "đều", "lại", "nhiều",
+    "khoảng", "gồm", "gọi", "thường", "trên", "dưới", "trong", "ngoài", "sau",
+    "trước", "giữa", "bên", "qua", "lên", "xuống", "rồi", "vẫn", "chỉ", "hầu",
+})
+_CITEFIX_WORD_RE = re.compile(r"\w+", re.UNICODE)
+_CITEFIX_NUM_RE = re.compile(r"\d+(?:[.,:/]\d+)*")
+_CITEFIX_TRAIL_PUNCT_RE = re.compile(r"([.!?…]+)(\s*)$")
+_SENT_BOUNDARY_RE = re.compile(r"(?<=[.!?…])\s+(?=(?:[\"\'\(\[\-\*•\d]|[^\W\d_]))")
+
+
+def _citefix_tokens(text: str) -> tuple[frozenset[str], frozenset[str]]:
+    """Tách tập từ nội dung (bỏ stopword) và tập số để so khớp nhanh nguồn `[n]`."""
+    norm = unicodedata.normalize("NFC", text or "").casefold()
+    words = {w for w in _CITEFIX_WORD_RE.findall(norm) if len(w) >= 2 and w not in _CITEFIX_STOPWORDS}
+    nums = frozenset(_CITEFIX_NUM_RE.findall(norm))
+    return frozenset(words), nums
+
+
+def _source_text_blob(src) -> tuple[str, str]:
+    """Trả `(title_text, body_text)` của một `PackedSource` (hoặc dict/object tương đương)."""
+    title = getattr(src, "title", "") or ""
+    headings = " ".join(getattr(src, "heading_path", ()) or ())
+    excerpts = " ".join(getattr(src, "excerpts", ()) or ())
+    return f"{title} {headings}", f"{title} {headings} {excerpts}"
+
+
+def _best_source_for_sentence(sent: str, sources: Sequence, *, min_score: float = 0.28) -> tuple[int | None, float]:
+    """Tìm nguồn `[id]` khớp cao nhất với `sent` dựa trên tỷ lệ trùng từ nội dung + tiêu đề + số."""
+    s_words, s_nums = _citefix_tokens(sent)
+    if not s_words and not s_nums:
+        return None, 0.0
+    best_id: int | None = None
+    best_score = 0.0
+    for idx, src in enumerate(sources, start=1):
+        src_id = int(getattr(src, "id", idx))
+        title_txt, body_txt = _source_text_blob(src)
+        b_words, b_nums = _citefix_tokens(body_txt)
+        if not b_words and not b_nums:
+            continue
+        t_words, _ = _citefix_tokens(title_txt)
+        word_hits = len(s_words & b_words)
+        title_hits = len(s_words & t_words)
+        num_hits = len(s_nums & b_nums)
+        # Yêu cầu tối thiểu 2 từ nội dung trùng, hoặc 1 số/từ tiêu đề + 1 từ nội dung
+        if word_hits < 2 and not (word_hits >= 1 and (num_hits >= 1 or title_hits >= 1)):
+            continue
+        base = word_hits / max(1, len(s_words))
+        title_bonus = 0.12 * min(title_hits, 2)
+        num_bonus = 0.20 * (num_hits / max(1, len(s_nums))) if s_nums else 0.0
+        # Phạt nhẹ nếu câu có con số cụ thể nhưng nguồn hoàn toàn không có số nào trùng
+        num_penalty = 0.18 if (s_nums and num_hits == 0) else 0.0
+        score = base + title_bonus + num_bonus - num_penalty
+        if score > best_score:
+            best_score = score
+            best_id = src_id
+    if best_id is None or best_score < min_score:
+        return None, best_score
+    return best_id, best_score
+
+
+def _attach_citation(sent: str, src_id: int) -> str:
+    """Chèn `[src_id]` ngay trước dấu chấm câu cuối (giữ nguyên khoảng trắng cuối nếu có)."""
+    m = _CITEFIX_TRAIL_PUNCT_RE.search(sent)
+    if m:
+        head = sent[:m.start()].rstrip()
+        return f"{head} [{src_id}]{m.group(1)}{m.group(2)}"
+    stripped = sent.rstrip()
+    trail_ws = sent[len(stripped):]
+    return f"{stripped} [{src_id}]{trail_ws}"
+
+
+def citefix_sentence(sent: str, sources: Sequence, *, min_score: float = 0.28) -> tuple[str, int | None]:
+    """Vá tất định một câu thiếu `[n]` trong `< 1ms` (dùng trong `SentenceStreamBuffer`).
+
+    Trả `(cau_da_xu_ly, src_id_da_gan_hoac_None)`. Không đụng câu từ chối, tiêu đề, câu đã có `[n]`, hoặc câu meta.
+    """
+    if not sent or not sources:
+        return sent, None
+    stripped = sent.strip()
+    if not stripped or stripped in (INSUFFICIENT_ANSWER, OUT_OF_SCOPE_ANSWER):
+        return sent, None
+    if CITATION_PATTERN.search(stripped):
+        return sent, None
+    skip, _ = _is_skip_line(stripped)
+    if skip or _is_non_factual_meta(stripped):
+        return sent, None
+    if stripped.casefold() in _SHORT_VERDICTS:
+        return sent, None
+    src_id, _ = _best_source_for_sentence(stripped, sources, min_score=min_score)
+    if src_id is None:
+        return sent, None
+    return _attach_citation(sent, src_id), src_id
+
+
+def citefix_answer(
+    answer: str,
+    sources: Sequence,
+    *,
+    min_score: float = 0.28,
+    drop_unsupported: bool = False,
+) -> dict:
+    """Vá tất định toàn bộ câu thiếu `[n]` trong `answer` bằng so khớp `sources` (`< 5ms`, `0 USD`)."""
+    if not answer or not sources:
+        return {"text": answer, "fixed_count": 0, "dropped_count": 0, "changed": False, "details": []}
+    cc = check_sentence_citations(answer)
+    if cc["passed"]:
+        return {"text": answer, "fixed_count": 0, "dropped_count": 0, "changed": False, "details": []}
+    updated = answer
+    fixed_count = 0
+    dropped_count = 0
+    details: list[dict] = []
+    has_cited_anchor = cc["total_sentences"] > cc["missing_count"]
+    for u in cc["missing_sentences"]:
+        sent_text = u["text"]
+        if sent_text not in updated:
+            continue
+        src_id, score = _best_source_for_sentence(sent_text, sources, min_score=min_score)
+        if src_id is not None:
+            patched = _attach_citation(sent_text, src_id)
+            updated = updated.replace(sent_text, patched, 1)
+            fixed_count += 1
+            details.append({"action": "attach", "source_id": src_id, "score": round(score, 3)})
+        elif drop_unsupported and has_cited_anchor:
+            # Chỉ cắt câu không có căn cứ khi bài vẫn còn ít nhất 1 câu có trích dẫn
+            updated = re.sub(r"[ \t]*" + re.escape(sent_text) + r"[ \t]*", " ", updated, count=1)
+            updated = re.sub(r" {2,}", " ", updated).strip()
+            dropped_count += 1
+            details.append({"action": "drop", "source_id": None, "score": round(score, 3)})
+    return {
+        "text": updated,
+        "fixed_count": fixed_count,
+        "dropped_count": dropped_count,
+        "changed": (fixed_count > 0 or dropped_count > 0),
+        "details": details,
+    }
+
+
+class SentenceStreamBuffer:
+    """Bộ đệm cửa sổ 1 câu cho SSE streaming: giữ chữ tới hết câu, chạy `citefix_sentence` rồi mới phát `delta`.
+
+    Giúp xóa sự kiện `thay_chu` giật màn hình khi câu chỉ quên gắn `[n]` mà vẫn giữ `TTFT` tăng tối thiểu (`~1 câu`).
+    """
+
+    def __init__(self, *, max_chars: int = 420, min_score: float = 0.28) -> None:
+        self._buf = ""
+        self._max_chars = max_chars
+        self._min_score = min_score
+        self.fixed_count = 0
+        self.has_citation = False
+
+    def _emit_unit(self, chunk: str, sources: Sequence) -> str:
+        if not chunk:
+            return chunk
+        if CITATION_PATTERN.search(chunk):
+            self.has_citation = True
+            return chunk
+        # An toàn: chỉ vá câu thiếu `[n]` khi lượt này ĐÃ có ít nhất 1 trích dẫn hợp lệ
+        # (không bao giờ biến một lượt 0 trích dẫn hoàn toàn thành lượt có trích dẫn).
+        if not sources or not self.has_citation:
+            return chunk
+        patched, src_id = citefix_sentence(chunk, sources, min_score=self._min_score)
+        if src_id is not None:
+            self.fixed_count += 1
+        return patched
+
+    def feed(self, delta: str, sources: Sequence = ()) -> list[str]:
+        if not delta:
+            return []
+        self._buf += delta
+        ready: list[str] = []
+        # 1) Tách theo dòng mới trước (markdown bullet / heading / paragraph)
+        while "\n" in self._buf:
+            idx = self._buf.index("\n") + 1
+            line = self._buf[:idx]
+            self._buf = self._buf[idx:]
+            ready.append(self._emit_unit(line, sources))
+        # 2) Trong dòng hiện tại, tách khi gặp ranh giới câu tiếng Việt an toàn
+        while self._buf:
+            protected = _protect_dots(self._buf)
+            m = _SENT_BOUNDARY_RE.search(protected)
+            if not m:
+                break
+            cut = m.end()
+            # Bảo vệ trường hợp `[1]` nằm ngay sau dấu chấm câu (đợi xem token kế có phải `[n]` không)
+            tail = self._buf[cut:]
+            if tail.startswith("["):
+                break
+            sent = self._buf[:cut]
+            self._buf = tail
+            ready.append(self._emit_unit(sent, sources))
+        # 3) Chốt chống treo stream nếu dòng quá dài không dấu chấm
+        if len(self._buf) >= self._max_chars:
+            sp = self._buf.rfind(" ", 0, self._max_chars)
+            cut = sp + 1 if sp > 0 else self._max_chars
+            ready.append(self._buf[:cut])
+            self._buf = self._buf[cut:]
+        return ready
+
+    def flush(self, sources: Sequence = ()) -> str:
+        if not self._buf:
+            return ""
+        tail = self._buf
+        self._buf = ""
+        return self._emit_unit(tail, sources)

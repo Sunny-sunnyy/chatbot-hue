@@ -1,17 +1,16 @@
-# Việc đang mở (sổ việc — cập nhật `15:38 05/12/2026`: XONG `2A` (`52fdc822`), SẴN SÀNG `2B`)
+# Việc đang mở (sổ việc — cập nhật `21:42 05/12/2026`: XONG NHỊP 2 (`2A..2E`), SẴN SÀNG `3A`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
-## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`15:38 05/12/2026`)
+## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`21:42 05/12/2026`)
 
 - **Đã hoàn tất & đang giữ sẵn:**
-  - **Nhịp 1 (`1A..1D`) ĐÃ XONG & VÀO `main`:** gộp `--squash` `3` nhánh (`p33-nhip1-fe-ui @ ba289205`, `p33-nhip1-sec-api @ fabfba0e`, `p33-nhip1-llm-data @ b171ba91` — `v_review_nhip1.md` `APPROVED`) + vá `chat.py` (`save_freeform_draft_if_needed`) & `5` file test (`npm run build` `781 ms`, `check_fast.sh` `13.29s`, `129` file `2.812 passed` + `114 passed` + `.env` `5 passed`, smoke `:8022` `5/5 PASS`). Nền cũ: `b4d24ead` & `data/danh_gia_carbon_2026-12-04/KET_QUA_01_DANH_GIA_E2E.md`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md`, `KET_QUA_03_DEVOPS_DEPLOY.md`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`.
-  - **Bước `2A` (`p34-nhip2-luutru-cache @ 52fdc822`) ĐÃ XONG cục bộ (`$0,00 USD`, chưa gộp `main`):** vá tam giác lưu trú `500k–1tr`, nén `9` tool (`8.279t → 5.349t`, `$defs/$ref` + chuẩn hóa mờ), đẩy `3` prompt phụ `>= 1.084t`, hợp nhất khóa `hue_assistant_lh_v2*`, `goi_viet_lai` dùng `turn_agent` (`tool_choice="none"`), *Mask, Don't Remove* (`215 passed` + `check_fast.sh` `16.07s` `28 passed`, báo cáo trên nhánh 2A).
+  - **Nhịp 1 (`1A..1D`, `cd6612b6`) & Nhịp 2 (`2A..2E`) ĐÃ XONG & VÀO `main`:** gộp `--squash` `3` nhánh Nhịp 2 (`2A @ 52fdc822`, `2B @ c252b6d5`, `2C @ c81a9a69` — `v_review_nhip2.md` `APPROVED` Vòng 2); `npm run build` (`6.39s`), `ruff` 0 lỗi, `check_fast.sh` (`13.70s`, `28 passed`), `49 passed` bộ hợp nhất Nhịp 2, đo live `:8023` (`$0,0048 USD`, `500k–1tr` `5` thẻ `0` từ chối `0` web, `TTFT p50=2,63s`, `total p50=3,79s`, đã tắt sạch `:8023`).
   - Dọn sạch worktree tạm (`git worktree list` còn `main`); chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`).
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
-- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D` XONG** → **Nhịp 2: `2A` XONG (`52fdc822`), `[KẾ TIẾP] = 2B` → `2C` → `2D` → `2E`** → **Nhịp 3 `3A..3C`** → **Nhịp 4 `4A..4D`**).
-- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`2B`** (sẽ tạo nhánh p34-nhip2-citefix-harness trong `/tmp/hr_2b` từ `main` — Hạng `#5` `SentenceStreamBuffer + CiteFix` + `#6,#8` `UUID5`, `context_manifest`, Haversine + `#7` `SuaLich`, `$0 USD`). Tiếp sau đó: `2C` → `2D` (đo cặp `< $0,10 USD` + review chéo ngữ cảnh trắng) → `2E` (gộp `--squash`).
+- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D` XONG** → **Nhịp 2 `2A..2E` XONG** → **Nhịp 3: `[KẾ TIẾP] = 3A` → `3B` → `3C`** → **Nhịp 4 `4A..4D`**).
+- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`3A`** (sẽ tạo nhánh p35-nhip3-f2-sotay trong `/tmp/hr_3a` từ `main` — `F2` link nén `#s=...` + QR góc bìa `.pptx`/`.docx` + mục *Nơi ở gợi ý* cuối `#/so-tay` & `.docx` + danh mục nguồn, `$0 USD`). Tiếp sau đó: `3B` (`F5` chip đổi buổi mưa) → `3C` (review chéo ngữ cảnh trắng + gộp `--squash`).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**

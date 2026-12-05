@@ -102,6 +102,7 @@ class CallLog(RunHooks):
     def __init__(self) -> None:
         self.calls: list[dict] = []
         self.chi_tiet: list[dict] = []
+        self.turn_agent: Any = None
         self._started: float | None = None
         self._last_input: dict | None = None
 

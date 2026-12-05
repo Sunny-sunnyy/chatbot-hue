@@ -4,6 +4,7 @@ import datetime as dt
 import sys
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 from core.schema import CitationIntegrityError, RetrievedDocument
 from retrieval.full_corpus_context import FullCorpusContextBuilder, PackedContext, PackedSource
@@ -121,6 +122,7 @@ class AnswerTrace:
     tinh_ve: list[dict] | None = None
     goi_y_luu_tru: list[dict] | None = None
     cuu_max_turns: dict | None = None
+    turn_agent: Any = None
     vet: dict = field(default_factory=dict)
 
 

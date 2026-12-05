@@ -1,18 +1,208 @@
 """Load application settings from config/settings.yaml."""
+import copy
 import os
 from pathlib import Path
 
 import yaml
 
-
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 SETTINGS_PATH = BACKEND_DIR / "config" / "settings.yaml"
+
+# Preset v1 (Nhịp 2 Hạng #9): gom mặc định đã chốt để `settings.yaml` gọn < 60 dòng mà giữ 100% tương thích ngược.
+_PRESET_V1: dict = {
+    "full_corpus": {
+        "knowledge_base": {
+            "root_dir": "../knowledge-base-hue",
+            "include_globs": [
+                "foods/**/*.md",
+                "heritages/**/*.md",
+                "festivals/**/*.md",
+                "performing_arts/**/*.md",
+                "travel/places/**/*.md",
+                "travel/services/**/*.md",
+                "travel/tickets/**/*.md",
+            ],
+            "exclude_parts": ["evaluation", "_source-dumps", "meta"],
+            "exclude_files": [
+                "travel/services/services-research-and-entities-inventory.md",
+                "travel/tickets/tickets-research-and-entities-inventory.md",
+                "performing_arts/performing-arts-entities-inventory.md",
+            ],
+        },
+        "conditions_file": "../knowledge-base-hue/meta/full_corpus_conditions.json",
+        "embedding_models": [
+            {
+                "id": "intfloat/multilingual-e5-small",
+                "max_tokens": 512,
+                "prefix": "passage: ",
+                "word_segment": False,
+            },
+        ],
+    },
+    "vector_database": {"url": "http://localhost:6335", "timeout": 30},
+    "full_corpus_runtime": {
+        "candidate_id": "e5-small-384",
+        "retrieval_treatment": "dense_bm25_rrf",
+        "reranker": "none",
+    },
+    "full_corpus_generation": {
+        "provider": "openai",
+        "model": "gpt-6-luna",
+        "api_key_env": "OPENAI_API_KEY",
+        "token_encoding": "o200k_base",
+        "timeout_seconds": 45,
+        "max_context_documents": 10,
+        "bedrock": {
+            "model": "global.anthropic.claude-sonnet-5-5",
+            "region": "ap-southeast-1",
+            "max_tokens": 128000,
+            "sua_lich_timeout_seconds": 10,
+            "reasoning_sua_lich": "high",
+            "reasoning_default": "high",
+            "cong_cong_cu": "tu_khoa",
+            "creds_file_env": "HUE_BEDROCK_CREDS_FILE",
+        },
+    },
+    "slide_designer_cfg": {
+        "model": "gpt-6-luna",
+        "use_llm": False,
+        "max_retries": 1,
+        "timeout_seconds": 30,
+        "fallback_code_only": True,
+        "reasoning_effort": "low",
+    },
+    "assistant": {
+        "router": True,
+        "today_line": False,
+        "may_have_changed_notice": True,
+        "router_timeout_seconds": 10,
+        "so_vong_cong_cu": 5,
+        "so_lan_tim_kho": 3,
+        "song_song_tra_loi": True,
+        "lan_tim_dau": "v0",
+        "tim_them": True,
+        "nho_hoi_thoai": True,
+        "nho_cau_tra_loi": True,
+        "nho_dap_cuoc_co_lich": True,
+        "lich_trinh": False,
+        "ban_do_lich": True,
+        "lich_trinh_bieu_mau": True,
+        "tra_web": True,
+        "tra_web_timeout_seconds": 5,
+        "thoi_tiet": True,
+        "cong_cong_cu": "linh_hoat",
+        "bao_lu_cong_cu": True,
+        "khoang_cach": True,
+        "vong_cuoi_chi_viet": False,
+        "khoang_cach_trang_thai": False,
+        "gan_diem": True,
+        "gan_diem_gio": True,
+        "liet_ke_bai": True,
+        "su_kien_theo_ngay": True,
+        "khoang_cach_tinh_san": True,
+        "ngay_lich": True,
+        "so_vet": False,
+        "so_tay": True,
+        "ho_so_chu_de": True,
+        "chu_de_trang_chu": True,
+        "het_luot_bo_cong_cu": True,
+        "tach_cau_tim_model": True,
+        "het_luot_viet_lai": True,
+        "chong_lap_cong_cu": True,
+        "cuu_max_turns": True,
+        "siet_tro_chuyen": False,
+        "goi_y_mua_nang": True,
+        "so_sanh_diem_den": True,
+        "kiem_du_bang_chung": False,
+        "canh_bao_vong_con_lai": True,
+        "toi_uu_dot2_va_viet_lai": True,
+        "kiem_trich_dan_cau": True,
+        "giu_chu_toi_kiem": True,
+        "the_noi": True,
+        "noi_khac_tu_choi": True,
+        "cau_nhieu_y": True,
+        "web_cau_noi_tiep": True,
+        "web_chi_khi_tu_choi": True,
+        "tim_theo_ve": True,
+        "tim_ve_bo_cut": True,
+        "len_ke_hoach_v2": True,
+        "len_ke_hoach_o_hien": [
+            "so_ngay", "nguoi_lon", "tre_em", "lon_tuoi",
+            "kieu_di", "so_thich", "ngay_di", "ngan_sach",
+        ],
+        "anh_lich": True,
+        "sua_lich_v2": True,
+        "sua_lich_chua_ho_tro": True,
+        "noi_dong_tam_ngung": True,
+        "sua_lich_doi_cho_code": True,
+        "sua_lich_buoi_toi": True,
+        "sua_lich_doi_cho_ngay": True,
+        "sua_lich_kem_hoi": True,
+        "sua_lich_them_khong_the": True,
+        "sua_lich_them_day": True,
+        "sua_lich_them_han_che": True,
+        "sua_lich_hoi_truoc": True,
+        "sua_lich_hoan_tac": True,
+        "sua_lich_them_khu": True,
+        "toi_nhe": True,
+        "toi_goi_ten": True,
+        "bo_toi_hoi_lai": True,
+        "bo_toi_de_trong": False,
+        "nho_ten_goi_y": True,
+        "cache_cau_tra_loi": True,
+        "noi_that_lam_thay": True,
+        "len_lich_dan_trang": True,
+        "danh_sach_noi_that": True,
+        "xuat_pptx": True,
+        "lich_vao_hoi_thuong": True,
+        "luu_tru_lich": True,
+        "quan_lich": True,
+        "quan_trua_kho_truoc": True,
+        "len_ke_hoach_so_thich_an": [],
+        "xuat_nang_cao": True,
+        "slide_designer": True,
+        "tinh_ve_tham_quan": False,
+        "goi_y_luu_tru": True,
+        "dinh_tuyen_gpt6": True,
+        "tro_ly_cau_noi_gpt6": True,
+        "noi_dung_dai_gpt6": True,
+        "ho_so_muc_reasoning": "low",
+        "lap_lich_tu_do": True,
+    },
+    "anh": {
+        "bat": True,
+        "max_bytes": 10485760,
+        "max_pixels": 40000000,
+        "canh_dai": 1024,
+        "timeout": 20,
+        "che_do_tu_choi": "mac_dinh",
+    },
+}
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def expand_preset(raw: dict) -> dict:
+    """Mở rộng `preset: v1` (nếu có) thành dict cấu hình đầy đủ mà không áp biến môi trường."""
+    if isinstance(raw, dict) and raw.get("preset") == "v1":
+        override = {k: v for k, v in raw.items() if k != "preset"}
+        return _deep_merge(_PRESET_V1, override)
+    return raw
 
 
 def load_settings(validate_private_paths: bool = True):
     """Load settings and validate the full-corpus groups fail-closed."""
     with SETTINGS_PATH.open() as file:
-        settings = yaml.safe_load(file)
+        raw = yaml.safe_load(file)
+    settings = expand_preset(raw)
     apply_env_overrides(settings, os.environ)
     if "full_corpus" in settings:
         validate_full_corpus_settings(

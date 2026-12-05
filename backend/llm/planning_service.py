@@ -164,7 +164,14 @@ async def chuan_bi(
     lich["lich_id"] = lich_id
     lich["lich_rev"] = lich_rev
     lich["tinh_chinh"] = goi_y_tinh_chinh(khung["tham_so"])
-    gan_o_an(lich, bang, khung, flags)
+    gan_o_an(
+        lich,
+        bang,
+        khung,
+        flags,
+        khung_cu=sua.get("khung_cu") if sua else None,
+        an_cu=sua.get("an_cu") if sua else None,
+    )
     giu_cau: dict[str, str] = {}
     if sua:
         lich["thay_doi"] = sua["thay_doi"]
@@ -198,8 +205,16 @@ async def chuan_bi(
     return lt2.tin_nhan_model(moi, packed.text)
 
 
-def gan_o_an(lich: dict, bang, khung: dict, flags: AssistantFlags) -> None:
-    """Theo cờ: nơi ở (`o_dau`) và quán mỗi bữa (`an`) — đều do code chọn."""
+def gan_o_an(
+    lich: dict,
+    bang,
+    khung: dict,
+    flags: AssistantFlags,
+    *,
+    khung_cu: dict | None = None,
+    an_cu: list[dict] | None = None,
+) -> None:
+    """Theo cờ: nơi ở (`o_dau`) và quán mỗi bữa (`an`) — đều do code chọn (neo quán cũ cho ngày không sửa)."""
     if flags.luu_tru_lich:
         muc = khung["tham_so"].get("ngan_sach")
         if muc:
@@ -216,21 +231,38 @@ def gan_o_an(lich: dict, bang, khung: dict, flags: AssistantFlags) -> None:
         elif len(khung["ngay"]) >= 2:
             lich["cho_o_link"] = True
     if flags.quan_lich:
-        lich["an"] = ql.an_uong(flags.quan_bang, bang, khung, flags.quan_toa_do, flags.quan_trua_kho_truoc)
+        lich["an"] = ql.an_uong(
+            flags.quan_bang,
+            bang,
+            khung,
+            flags.quan_toa_do,
+            flags.quan_trua_kho_truoc,
+            khung_cu=khung_cu,
+            an_cu=an_cu,
+        )
 
 
-def dong_quan_doi(bang, cu: dict, moi: dict, flags: AssistantFlags) -> list[dict]:
+def dong_quan_doi(bang, cu: dict, moi: dict, flags: AssistantFlags, an_cu: list[dict] | None = None) -> list[dict]:
     """Lượt sửa: 1 dòng báo thật khi quán gợi ý của ngày không sửa cũng đổi theo chống trùng."""
     if not flags.quan_lich:
         return []
 
-    def quan(khung: dict) -> dict:
-        return {
-            (a["ngay"], a["bua"]): [q["ten"] for q in a["quan"]]
-            for a in ql.an_uong(flags.quan_bang, bang, khung, flags.quan_toa_do, flags.quan_trua_kho_truoc)
-        }
-
-    q_cu, q_moi = quan(cu), quan(moi)
+    an_ban_cu = (
+        an_cu
+        if an_cu is not None
+        else ql.an_uong(flags.quan_bang, bang, cu, flags.quan_toa_do, flags.quan_trua_kho_truoc)
+    )
+    an_ban_moi = ql.an_uong(
+        flags.quan_bang,
+        bang,
+        moi,
+        flags.quan_toa_do,
+        flags.quan_trua_kho_truoc,
+        khung_cu=cu,
+        an_cu=an_ban_cu,
+    )
+    q_cu = {(a["ngay"], a["bua"]): [q["ten"] for q in a["quan"]] for a in an_ban_cu}
+    q_moi = {(a["ngay"], a["bua"]): [q["ten"] for q in a["quan"]] for a in an_ban_moi}
     nguyen = {a["ngay"] for a, b in zip(cu["ngay"], moi["ngay"]) if a["buoi"] == b["buoi"]}
     ngay = sorted(
         {n for n, bua in q_cu.keys() | q_moi.keys() if n in nguyen and q_cu.get((n, bua)) != q_moi.get((n, bua))}
@@ -607,6 +639,28 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
     return kq
 
 
+def _build_sua_payload(bang, luu: dict, kq: dict, flags: AssistantFlags) -> tuple[list[dict], dict]:
+    an_cu = (
+        ql.an_uong(flags.quan_bang, bang, luu["khung"], flags.quan_toa_do, flags.quan_trua_kho_truoc)
+        if flags.quan_lich
+        else None
+    )
+    thay_doi = sl.thay_doi(bang, kq)
+    n_duoc = sum(d["duoc"] for d in thay_doi)
+    thay_doi[n_duoc:n_duoc] = dong_quan_doi(bang, luu["khung"], kq["khung"], flags, an_cu=an_cu)
+    sua = {
+        "khung": kq["khung"],
+        "khung_cu": luu["khung"],
+        "an_cu": an_cu,
+        "ngay_di": kq["luu"]["ngay_di"],
+        "thay_doi": thay_doi,
+        "cau_cu": dict(luu.get("cau") or {}),
+        "sua_ap": sl.sua_ap(kq),
+        "lich_id": luu.get("lich_id"),
+    }
+    return thay_doi, sua
+
+
 async def answer_sua(
     query: str,
     retrieval_service,
@@ -623,18 +677,7 @@ async def answer_sua(
         trace.sua_the = {**kq["the"], "thay_doi": sl.thay_doi(bang, kq), "sua_ap": sl.sua_ap(kq)}
         trace.fixed_outcome = "sua_the"
         return
-    luu = trace.lich_luu
-    thay_doi = sl.thay_doi(bang, kq)
-    n_duoc = sum(d["duoc"] for d in thay_doi)
-    thay_doi[n_duoc:n_duoc] = dong_quan_doi(bang, luu["khung"], kq["khung"], flags)
-    sua = {
-        "khung": kq["khung"],
-        "ngay_di": kq["luu"]["ngay_di"],
-        "thay_doi": thay_doi,
-        "cau_cu": dict(luu.get("cau") or {}),
-        "sua_ap": sl.sua_ap(kq),
-        "lich_id": luu.get("lich_id"),
-    }
+    thay_doi, sua = _build_sua_payload(bang, trace.lich_luu, kq, flags)
     await answer_v2(
         query, retrieval_service, context_builder, generator, trace, flags, _today_v2(flags, trace), sua=sua
     )
@@ -660,18 +703,7 @@ async def stream_sua(
         yield "sua_the", {**kq["the"], "thay_doi": sl.thay_doi(bang, kq), "sua_ap": sl.sua_ap(kq)}
         yield "delta", trace.answer
         return
-    luu = trace.lich_luu
-    thay_doi = sl.thay_doi(bang, kq)
-    n_duoc = sum(d["duoc"] for d in thay_doi)
-    thay_doi[n_duoc:n_duoc] = dong_quan_doi(bang, luu["khung"], kq["khung"], flags)
-    sua = {
-        "khung": kq["khung"],
-        "ngay_di": kq["luu"]["ngay_di"],
-        "thay_doi": thay_doi,
-        "cau_cu": dict(luu.get("cau") or {}),
-        "sua_ap": sl.sua_ap(kq),
-        "lich_id": luu.get("lich_id"),
-    }
+    thay_doi, sua = _build_sua_payload(bang, trace.lich_luu, kq, flags)
     async with contextlib.aclosing(
         stream_v2(query, retrieval_service, context_builder, generator, trace, flags, _today_v2(flags, trace), sua)
     ) as stream:

@@ -212,7 +212,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   // Khởi tạo cố định 1 L.map instance (tránh nhấp nháy khi đổi lớp lọc hay đổi theme)
   useEffect(() => {
     if (!nguon || !khung.current || !duLieu) return undefined;
-    const map = L.map(khung.current, TUY_CHON_BAN_DO);
+    const map = L.map(khung.current, { ...TUY_CHON_BAN_DO, dragging: true, scrollWheelZoom: true });
     mapRef.current = map;
     tileGroupRef.current = L.layerGroup().addTo(map);
     markerGroupRef.current = L.layerGroup().addTo(map);
@@ -277,23 +277,22 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
     });
 
     function tachGhim() {
+      // Xoắn ốc góc vàng (Golden Angle ~137,5°): tách đều tới 60 ghim chồng nhau ở trung tâm Huế
+      const GOC_VANG = 2.399963229728653;
+      const MAX_BUOC = 60;
       const daVe = [];
       hien.forEach((d, i) => {
         const p = map.latLngToContainerPoint(d.toa_do);
-        let lechX = 0, lechY = 0, buoc = 0;
-        const goc = [
-          [0, 0], [18, 0], [-18, 0], [0, 18], [0, -18],
-          [18, 18], [-18, -18], [18, -18], [-18, 18],
-          [34, 0], [-34, 0], [0, 34], [0, -34],
-        ];
-        while (buoc < goc.length) {
-          const [dx, dy] = goc[buoc];
+        let lechX = 0, lechY = 0;
+        for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
+          const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
+          const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
+          const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
           if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 22 && Math.abs(q.y - (p.y + dy)) < 22)) {
             lechX = dx;
             lechY = dy;
             break;
           }
-          buoc += 1;
         }
         daVe.push({ x: p.x + lechX, y: p.y + lechY });
         markers[i].setIcon(bieuTuong(d, lechX, lechY));

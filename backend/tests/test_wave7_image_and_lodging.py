@@ -111,7 +111,9 @@ def test_p1_bao_lu_lan_dau_va_dao_thu_tu_tool_chan_luu_tru_va_giu_112():
     assert "goi_y_luu_tru_fn" in extra
     out_mask = asyncio.run(extra["goi_y_luu_tru_fn"](khu="ven_bien_nam"))
     assert "không dùng gợi ý lưu trú" in out_mask.lower() and not tr.goi_y_luu_tru
-    assert "mua_nang_fn" not in extra
+    assert "mua_nang_fn" in extra
+    out_mn = asyncio.run(extra["mua_nang_fn"]("mua", "dai_noi", "toi", 0))
+    assert "bão" in out_mn.lower() and tr.tools[-1].get("bao_lu") is True
     _thoi_tiet_cuoi(tr)
     luoi_cuoi_bao(q, tr, flags)
     assert tt.CAU_BAO_LU in (tr.answer or "")

@@ -80,16 +80,22 @@ def should_retain_answer(trace, outcome: str | None, *, mo_cho_cuoc_co_lich: boo
         and trace.lich_v2 is None
         and not getattr(trace, "goi_y_luu_tru", None)
     )
-    if not mo_cho_cuoc_co_lich:
-        return thuong and trace.sua is None and not any(t["name"] in CONG_CU_KHONG_NHO_DAP for t in trace.tools)
     from llm import lunar_calendar as nl
+
+    cited_sources = {getattr(nguon, "source", None) for nguon in (trace.cited or ())}
+    trich_ngay_lich = nl.NGUON_SOURCE in cited_sources
+    if not mo_cho_cuoc_co_lich:
+        return (
+            thuong
+            and trace.sua is None
+            and not trich_ngay_lich
+            and not any(t["name"] in CONG_CU_KHONG_NHO_DAP - {"lich_san"} for t in trace.tools)
+        )
     from llm.itinerary_v2 import NGUON_LICH_SOURCE
 
     sua = trace.sua or {}
     la_luot_sua = bool(sua.get("n_hanh_dong") or sua.get("khan_cap"))
-    cited_sources = {getattr(nguon, "source", None) for nguon in (trace.cited or ())}
     trich_lich = NGUON_LICH_SOURCE in cited_sources
-    trich_ngay_lich = nl.NGUON_SOURCE in cited_sources
     return (
         thuong
         and not la_luot_sua

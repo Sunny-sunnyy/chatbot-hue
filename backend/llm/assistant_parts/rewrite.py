@@ -47,7 +47,7 @@ from llm.assistant_parts.trace import (
     set_fixed,
 )
 from llm.assistant_parts.web_gate import cac_ve_tim
-from llm.citations import check_sentence_citations
+from llm.citations import check_sentence_citations, citefix_answer, select_cited_sources
 from llm.delegated_action_guard import nho_lam_thay
 from llm.freeform_planning import so_y, so_y_gpt6
 from llm.full_corpus_prompt import (
@@ -166,7 +166,16 @@ async def goi_viet_lai(
     trace.thoi_tiet_dau = None
     trace.citation_error, trace.cited = None, ()
     try:
-        trace.generated = await generator.generate_answer(query, context, **kwargs, **history_kwargs(trace))
+        if (
+            flags.cong_cong_cu == "linh_hoat"
+            and trace.turn_agent is not None
+            and hasattr(generator, "generate_rewrite_with_agent")
+        ):
+            trace.generated = await generator.generate_rewrite_with_agent(
+                trace.turn_agent, query, context, today=today, call_log=rieng or call_log, **history_kwargs(trace)
+            )
+        else:
+            trace.generated = await generator.generate_answer(query, context, **kwargs, **history_kwargs(trace))
     finally:
         if rieng is not None:
             record_llm_calls(trace, rieng.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(rieng, "chi_tiet", None))
@@ -196,7 +205,7 @@ _LOI_LUU_TRU_DU_PHONG = (
 )
 
 
-def _cuu_luu_tru_du_phong(trace: AnswerTrace) -> bool:
+def _cuu_luu_tru_du_phong(trace: AnswerTrace, query: str = "") -> bool:
     """Dựng câu trả lời gợi ý lưu trú an toàn từ `du_lieu['co_so']` khi viết lại vẫn dính lỗi giá/phòng trống."""
     if trace.citation_error is None or str(trace.citation_error) not in _LOI_LUU_TRU_DU_PHONG:
         return False
@@ -244,7 +253,7 @@ def _cuu_luu_tru_du_phong(trace: AnswerTrace) -> bool:
     trace.thoi_tiet_noi = None
     trace.thoi_tiet_dau = None
     check_citations(trace)
-    kiem_tra_luu_tru(trace, trace.answer)
+    kiem_tra_luu_tru(trace, trace.answer, query=query)
     if trace.citation_error is not None:
         trace.answer, trace.cited, trace.citation_error, trace.thoi_tiet_noi, trace.thoi_tiet_dau = snap
         return False
@@ -269,7 +278,7 @@ async def viet_lai_het_luot(
     await goi_viet_lai(
         query, generator, trace, flags, today, call_log, **({"chan_doan": chan_doan} if chan_doan else {})
     )
-    du_phong = _cuu_luu_tru_du_phong(trace) if trace.citation_error is not None else False
+    du_phong = _cuu_luu_tru_du_phong(trace, query=query) if trace.citation_error is not None else False
     if du_phong and flags.thoi_tiet:
         thoi_tiet_cuoi(trace)
     con_loi = trace.citation_error is not None and str(trace.citation_error).startswith(LOI_KHONG_MA_NGUON)
@@ -351,6 +360,35 @@ async def viet_lai_trich_dan_cau(
     cc = check_sentence_citations(ans)
     if cc["passed"]:
         return False
+    # Hạng #5 (Nhịp 2): thử CiteFix tất định (< 5ms, 0 USD) trước khi gọi LLM viết lại
+    cf_started = time.perf_counter()
+    cf = citefix_answer(ans, trace.so_nguon)
+    if cf["changed"]:
+        cc_cf = check_sentence_citations(cf["text"])
+        if cc_cf["passed"]:
+            try:
+                new_cited = select_cited_sources(cf["text"], trace.so_nguon)
+            except CitationIntegrityError:
+                new_cited = ()
+            if new_cited:
+                trace.answer = cf["text"]
+                trace.cited = new_cited
+                trace.vet["citefix"] = {
+                    "fixed": cf["fixed_count"],
+                    "dropped": cf["dropped_count"],
+                    "ms": elapsed_ms(cf_started),
+                }
+                trace.tools.append({
+                    "name": TEN_VIET_LAI_CAU,
+                    "mode": "citefix",
+                    "ms": elapsed_ms(cf_started),
+                    "restored": False,
+                    "tu_choi": False,
+                    "before_missing": cc["missing_count"],
+                    "after_missing": 0,
+                    "after_passed": True,
+                })
+                return True
     snap = tuple(getattr(trace, f) for f in _SENTENCE_SNAP_FIELDS)
     goi_y_luu_tru_snap = list(trace.goi_y_luu_tru) if trace.goi_y_luu_tru is not None else None
     thoi_tiet_snap = dict(trace.thoi_tiet) if isinstance(trace.thoi_tiet, dict) else trace.thoi_tiet

@@ -169,9 +169,10 @@ def build_agent_bundle(responses_model: Any, cfg: AgentBuildConfig) -> dict[str,
     router_core = fcp.ROUTER_INSTRUCTIONS_GPT6 if cfg.dinh_tuyen_gpt6 else fcp.ROUTER_INSTRUCTIONS
     router_base = f"{router_core}\n\n{fcp.ROUTER_SIET_TRO_CHUYEN}" if cfg.siet_tro_chuyen else router_core
     router_instructions = append_sonnet_note(router_base, fcp.SONNET_DINH_TUYEN, use_bedrock=cfg.use_bedrock)
+    router_settings = _make_settings(cache_key="hue_router_gpt6_v1" if cfg.dinh_tuyen_gpt6 else None)
     router_agent = Agent(
         name="hue_router", instructions=router_instructions, model=responses_model,
-        model_settings=_make_settings(), output_type=schemas.RouteOutput,
+        model_settings=router_settings, output_type=schemas.RouteOutput,
     )
     chat_instructions = (
         f"{fcp.CHAT_INSTRUCTIONS}\n\n{fcp.CHAT_SIET_TRO_CHUYEN}" if cfg.siet_tro_chuyen else fcp.CHAT_INSTRUCTIONS
@@ -188,7 +189,7 @@ def build_agent_bundle(responses_model: Any, cfg: AgentBuildConfig) -> dict[str,
     assistant_instructions = f"{tra_loi}\n\n{tool_note}"
     assistant_agent = answer_agent.clone(
         name="hue_assistant", instructions=assistant_instructions,
-        model_settings=dataclasses.replace(answer_agent.model_settings, parallel_tool_calls=False),
+        model_settings=dataclasses.replace(answer_agent.model_settings, parallel_tool_calls=True),
     )
     router_history_agent = router_agent.clone(instructions=f"{router_instructions}\n\n{fcp.ROUTER_HISTORY_NOTE}")
     assistant_history_instructions = f"{assistant_instructions}\n\n{fcp.ASSISTANT_HISTORY_NOTE}"
@@ -298,20 +299,17 @@ def _resolve_place_tool_descriptions(
 
 
 def _flexible_cache_key(
-    *, nhieu_y: bool, history: Any, kdbc: bool, toi_uu_dot2_va_viet_lai: bool,
+    *, kdbc: bool, toi_uu_dot2_va_viet_lai: bool,
     tinh_ve_fn: Any, goi_y_luu_tru_fn: Any, dinh_tuyen_gpt6: bool, tro_ly_cau_noi_gpt6: bool,
+    **_unused: Any,
 ) -> str:
-    ver = "lh_v1"
-    base_key = {
-        (False, False): f"hue_assistant_{ver}", (False, True): f"hue_assistant_hist_{ver}",
-        (True, False): f"hue_assistant_ny_{ver}", (True, True): f"hue_assistant_hist_ny_{ver}",
-    }[(bool(nhieu_y), bool(history))]
+    ver = "lh_v2"
     suffix = (
         ("_kdbc" if kdbc else "") + ("_d2" if toi_uu_dot2_va_viet_lai else "")
         + ("_tv" if tinh_ve_fn is not None else "") + ("_lt" if goi_y_luu_tru_fn is not None else "")
         + ("_81a" if dinh_tuyen_gpt6 else "") + ("_81b" if tro_ly_cau_noi_gpt6 else "")
     )
-    return f"{base_key}{suffix}"
+    return f"hue_assistant_{ver}{suffix}"
 
 
 def _build_turn_tools(
@@ -387,17 +385,21 @@ def build_turn_assistant(
     extra: dict[str, Any] = {"tool_use_behavior": "stop_on_first_tool"} if stop_on_first_tool else {}
     if has_lich_trinh:
         extra["tool_use_behavior"] = dung_khi_hoi_lai
-    if nhieu_y:
+    if linh_hoat:
+        base = generator.assistant_history_agent
+        static_instr = generator.assistant_instructions_for(True, nhieu_y=False)
+    elif nhieu_y:
         base = generator.assistant_history_agent_nhieu_y if history else generator.assistant_agent_nhieu_y
+        static_instr = generator.assistant_instructions_for(history, nhieu_y=nhieu_y)
     else:
         base = generator.assistant_history_agent if history else generator.assistant_agent
-    static_instr = generator.assistant_instructions_for(history, nhieu_y=nhieu_y)
+        static_instr = generator.assistant_instructions_for(history, nhieu_y=nhieu_y)
     kdbc = kiem_du_bang_chung or generator.kiem_du_bang_chung
     if kdbc and fcp.KIEM_DU_BANG_CHUNG_NOTE not in static_instr:
         extra["instructions"] = fcp.them_kiem_du_bang_chung(static_instr)
     if linh_hoat:
         cache_key = _flexible_cache_key(
-            nhieu_y=nhieu_y, history=history, kdbc=kdbc, toi_uu_dot2_va_viet_lai=toi_uu_dot2_va_viet_lai,
+            kdbc=kdbc, toi_uu_dot2_va_viet_lai=toi_uu_dot2_va_viet_lai,
             tinh_ve_fn=tool_fns.get("tinh_ve_fn"), goi_y_luu_tru_fn=tool_fns.get("goi_y_luu_tru_fn"),
             dinh_tuyen_gpt6=generator.dinh_tuyen_gpt6, tro_ly_cau_noi_gpt6=generator.tro_ly_cau_noi_gpt6,
         )

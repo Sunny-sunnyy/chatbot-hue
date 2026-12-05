@@ -230,7 +230,7 @@ def cac_phan_cau_tim(cau_tim: str) -> tuple[str, ...]:
 
 def the_noi_sau_tim(trace: AnswerTrace, flags: AssistantFlags, query: str) -> str:
     """Công tắc `the_noi`: đăng thẻ của các nơi vừa có tên trong ngữ cảnh thành nguồn của sổ nguồn."""
-    if not (flags.the_noi and flags.the_noi_bang is not None and trace.nhieu_y and thn.HOI_HEP.search(query)):
+    if not (flags.the_noi and flags.the_noi_bang is not None and thn.HOI_HEP.search(query)):
         return ""
     bang = flags.the_noi_bang
     noi, ve = thn.the_moi(

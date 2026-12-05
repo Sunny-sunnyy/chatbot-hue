@@ -396,8 +396,22 @@ def kiem_so_sau_khi_viet(trace: AnswerTrace, text: str, flags: AssistantFlags | 
         vet_go_so_la(trace, text)
 
 
-def kiem_tra_luu_tru(trace: AnswerTrace, text: str) -> None:
-    """Hậu kiểm lượt dùng `goi_y_luu_tru`: chặn bịa giá phòng hoặc tình trạng còn phòng."""
+_TR_TO_TRIEU = re.compile(r"(?<=\d)\s*tr\b", re.IGNORECASE)
+
+
+def _khoa_tien_luu_tru(text: str) -> set:
+    """Chuẩn hoá các mốc tiền (VND, `tr`, USD) để miễn trừ đúng mức ngân sách khách nêu."""
+    norm = _TR_TO_TRIEU.sub(" triệu", unicodedata.normalize("NFC", text or ""))
+    keys = set(tw._so_tien_chuan(norm))
+    for g in _GIA_TIEN_LUU_TRU.finditer(norm):
+        raw_match = g.group(0).casefold()
+        if "usd" in raw_match or "$" in raw_match:
+            keys.add(("usd", re.sub(r"[.,]", "", g.group(1))))
+    return keys
+
+
+def kiem_tra_luu_tru(trace: AnswerTrace, text: str, query: str = "") -> None:
+    """Hậu kiểm lượt dùng `goi_y_luu_tru`: chặn bịa giá (miễn trừ số tiền trong `query`/`history`) hoặc còn phòng."""
     if not trace.goi_y_luu_tru or trace.citation_error is not None:
         return
     t = unicodedata.normalize("NFC", text or "")
@@ -406,8 +420,13 @@ def kiem_tra_luu_tru(trace: AnswerTrace, text: str) -> None:
             trace.citation_error = CitationIntegrityError("lodging availability without source")
             return
     nguon_kb = " ".join(e for src in (trace.cited or ()) if src.source != gylt.NGUON_SOURCE for e in src.excerpts)
+    lich_su_hoi = " ".join(q for q, _ in (trace.history or ()) if q)
+    hop_le = _khoa_tien_luu_tru(f"{nguon_kb}\n{query}\n{lich_su_hoi}")
     so_tien_kb = {re.sub(r"[.,]", "", g.group(1)) for g in _GIA_TIEN_LUU_TRU.finditer(nguon_kb)}
     for g in _GIA_TIEN_LUU_TRU.finditer(t):
+        ma_tien = _khoa_tien_luu_tru(g.group(0))
+        if ma_tien and ma_tien <= hop_le:
+            continue
         if re.sub(r"[.,]", "", g.group(1)) not in so_tien_kb:
             trace.citation_error = CitationIntegrityError("lodging price without source")
             return
@@ -493,7 +512,7 @@ def finish_generated(
     text = _apply_itinerary_check(trace, flags, text)
     text = _drop_lodging_on_storm(trace, query, text)
     kiem_so_sau_khi_viet(trace, text, flags, query)
-    kiem_tra_luu_tru(trace, trace.answer or "")
+    kiem_tra_luu_tru(trace, trace.answer or "", query=query)
     if trace.citation_error is not None and lam_thay_hop_le(trace):
         dat_ket_thuc_lam_thay(trace, flags=flags, query=query)
         return

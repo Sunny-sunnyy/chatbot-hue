@@ -8,6 +8,7 @@ from llm import itinerary_v2 as lt2
 from llm import lodging_recommendations as gylt
 from llm import lunar_calendar as nl
 from llm import place_cards as thn
+from llm import place_comparison as ss
 from llm import ticket_pricing as tv
 from llm import weather_forecast as tt
 from llm.assistant_parts.retrieval_tools import lay_nguon_lich
@@ -224,6 +225,13 @@ def thoi_tiet_for_turn(trace: AnswerTrace, du_bao, chong_lap: bool = False):
             den_ngay: ngày cuối, tính từ hôm nay (0–6); một ngày thì bằng tu_ngay.
         """
         tham_so = {"tu_ngay": tu_ngay, "den_ngay": den_ngay}
+        if (trace.thoi_tiet_ctx or {}).get("ngoai_7"):
+            trace.tools.append({"name": "thoi_tiet", "ms": 0.0, "ngoai_7": True})
+            vet_tool(trace, "thoi_tiet", tham_so=tham_so, ket_qua="ngoai_7", ms=0.0)
+            return (
+                "Trạng thái: ngày hỏi vượt quá phạm vi dự báo 7 ngày tới — "
+                "không có dữ liệu dự báo thời tiết cho ngày này; hãy trả lời rõ giới hạn 7 ngày."
+            )
         if (trace.thoi_tiet_ctx or {}).get("dau_hieu_thoi_tiet") is False:
             trace.tools.append({"name": "thoi_tiet", "ms": 0.0, "chan_khong_thoi_tiet": True})
             vet_tool(trace, "thoi_tiet", tham_so=tham_so, ket_qua="chan_khong_thoi_tiet", ms=0.0)
@@ -308,6 +316,13 @@ def thoi_tiet_bao_lu(trace: AnswerTrace, du_bao, cu, chong_lap: bool = False):
     async def thoi_tiet(loai: Loai, tu_ngay: Ngay, den_ngay: Ngay) -> str:
         ctx = trace.thoi_tiet_ctx
         tham_so = {"loai": loai, "tu_ngay": tu_ngay, "den_ngay": den_ngay}
+        if ctx is not None and ctx.get("ngoai_7"):
+            trace.tools.append({"name": "thoi_tiet", "loai": loai, "ms": 0.0, "ngoai_7": True})
+            vet_tool(trace, "thoi_tiet", tham_so=tham_so, ket_qua="ngoai_7", ms=0.0)
+            return (
+                "Trạng thái: ngày hỏi vượt quá phạm vi dự báo 7 ngày tới — "
+                "không có dữ liệu dự báo thời tiết cho ngày này; hãy trả lời rõ giới hạn 7 ngày."
+            )
         if ctx is not None and ctx.get("dau_hieu_thoi_tiet") is False:
             trace.tools.append({"name": "thoi_tiet", "loai": loai, "ms": 0.0, "chan_khong_thoi_tiet": True})
             vet_tool(trace, "thoi_tiet", tham_so=tham_so, ket_qua="chan_khong_thoi_tiet", ms=0.0)
@@ -469,18 +484,21 @@ def goi_y_luu_tru_for_turn(
     """Hàm `goi_y_luu_tru` của **một lượt** (Đợt 6)."""
     Khu = Literal[gylt.KHU_LUA_CHON]
     Hang = Literal[gylt.HANG_LUA_CHON]
-    DiemGan = Literal[(tuple(bang.theo_id) + ("khong",)) if bang is not None else ("khong",)]
     da_goi: dict[tuple, int | None] = {}
 
     async def goi_y_luu_tru(
         khu: Khu = "bat_ky",
-        gan_diem: DiemGan = "khong",
+        gan_diem: str = "khong",
         hang_sao: Hang = "tat_ca",
         ngay_nhan: str = "",
         ngay_tra: str = "",
         so_khach: int = 2,
     ) -> str:
         """Gợi ý cơ sở lưu trú Huế theo khu vực, hạng sao hoặc gần điểm tham quan, kèm link tìm phòng OTA."""
+        if bang is not None and gan_diem and gan_diem.strip().casefold() != "khong":
+            gan_diem = ss.chuan_ma_diem(bang, gan_diem) or "khong"
+        else:
+            gan_diem = "khong"
         tham_so = {"khu": khu, "gan_diem": gan_diem, "hang_sao": hang_sao}
         if la_luot_nguy_hiem_bao_lu(query, trace):
             trace.tools.append({"name": "goi_y_luu_tru", "ms": 0.0, "chan_bao_lu": True})

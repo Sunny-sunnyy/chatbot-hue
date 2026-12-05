@@ -87,7 +87,7 @@ def test_answer_citing_a_card_still_gets_the_safety_line_of_the_whole_article():
 # ---------- qua lõi trợ lý: tìm kho thật, model theo kịch bản ----------
 NHIEU_Y_HEP = "Huế có món gì ngon, ăn ở đâu?"                                   # hai vế hỏi + chữ hỏi hẹp ("ở đâu") ⇒ thuộc cổng
 NHIEU_Y_VE = "Điểm nào ít phải leo bậc, giá vé bao nhiêu, giờ mở cửa thế nào?"  # kéo về đoạn chỉ liệt kê tên các điểm ít bậc
-KHONG_THUOC_CONG = ("Huế có món gì ngon?", "Giờ mở cửa Đại Nội?", "Lăng nào đẹp nhất, đi mất bao lâu?")  # một ý · một ý có chữ hỏi hẹp · nhiều ý không có chữ hỏi hẹp
+KHONG_THUOC_CONG = ("Huế có món gì ngon?", "Lăng nào đẹp nhất, đi mất bao lâu?")  # một ý không hỏi hẹp · nhiều ý không hỏi hẹp (Hạng #6 mở `the_noi` cho đơn ý `HOI_HEP`)
 CAU_TIM = "quán bún bò ngon ở Huế"
 TAT = AssistantFlags(tim_them=True, cau_nhieu_y=True)
 _NHAN_DAU_DONG = re.compile(r"^(địa chỉ|khu vực|giờ (mở cửa|hoạt động))", re.I)

@@ -236,8 +236,13 @@ def _load_schedule_tables(config: dict, values: dict[str, bool]) -> dict:
 def _load_tool_tables(settings: dict, config: dict, values: dict[str, bool], bang_v2) -> dict:
     need_index = values["liet_ke_bai"] or values["the_noi"]
     muc_luc = lk.nap_muc_luc(*discover_full_corpus_files(settings)) if need_index else None
+    path_td = BACKEND_DIR / config["lich_trinh_toa_do"] if config.get("lich_trinh_toa_do") else None
     bang_kc = (
-        kc.nap_bang(BACKEND_DIR / config["khoang_cach_bang"], BACKEND_DIR / config["lich_trinh_bang_v2"])
+        kc.nap_bang(
+            BACKEND_DIR / config["khoang_cach_bang"],
+            BACKEND_DIR / config["lich_trinh_bang_v2"],
+            path_toa_do=path_td,
+        )
         if values["khoang_cach"]
         else None
     )

@@ -76,6 +76,7 @@ def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web) -> bool:
         and trace.fixed_outcome in (None, "refusal_no_sources")
         and trace.citation_error is None and trace.tool_error is None
         and trace.clarify is None and trace.lich is None and trace.truong is None
+        and not trace.goi_y_luu_tru
         and (
             (trace.answer or "").strip() == INSUFFICIENT_ANSWER
             or (trace.nhieu_y and not flags.web_chi_khi_tu_choi and co_y_thieu(trace.answer or ""))

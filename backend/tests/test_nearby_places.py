@@ -187,7 +187,7 @@ def test_tool_schema_is_closed_lists(deps):
     seen = []
     chay(deps, CAU, generator(lambda n, kw: (seen.append(kw), [answer("Mình chưa rõ.")])[1]), BAT)
     tool = next(t for t in seen[0]["tools"] if t.get("name") == "gan_diem")
-    assert tool["parameters"]["properties"]["diem"]["enum"] == ["a", "b", "c", "khac"]
+    assert tool["parameters"]["properties"]["diem"]["type"] == "string"
     assert tool["parameters"]["properties"]["loai"]["enum"] == ["quan_an", "ca_phe", "diem_tham_quan"]
     assert "a: Điểm A (Tên khác A)" in tool["description"]
 

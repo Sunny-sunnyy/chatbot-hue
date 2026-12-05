@@ -349,6 +349,7 @@ async def answer_case(case: dict, service, context_builder, generator, flags: As
         "routing_ms": None,
         "fixed_outcome": None,
         "cau_tim_rong": None,
+        "sources": None,
         "error": None,
     }
     question = case["question"].strip()
@@ -365,8 +366,21 @@ async def answer_case(case: dict, service, context_builder, generator, flags: As
         row["error"] = describe_error(exc)
     # Bước nào đã chạy thì ghi, cả ở dòng lỗi (như trước khi gom lõi chung).
     if trace.documents is not None:
-        row["top_chunk_ids"] = [doc.id for doc in trace.documents[:RETRIEVAL_K]]
-    if trace.packed is not None:
+        row["top_chunk_ids"] = [doc.id for doc in trace.documents]
+    if trace.so_nguon:
+        # Lưu đủ sổ nguồn thực tế (gồm cả [11+] từ các vòng tool / the_noi) để tránh phạt oan ở faithfulness_eval.
+        row["sources"] = [
+            {
+                "id": s.id,
+                "title": s.title,
+                "heading_path": list(s.heading_path),
+                "excerpts": list(s.excerpts),
+                "source": s.source,
+            }
+            for s in trace.so_nguon
+        ]
+        row["context_sources"] = len(trace.so_nguon)
+    elif trace.packed is not None:
         row["context_sources"] = len(trace.packed.sources)
     # log Phase 9 (spec §3 "Log + vết"): cùng các trường như `chat_metrics`
     row.update(route=trace.route, usd=turn_usd(trace), llm_calls=trace.llm_calls, tools=trace.tools,

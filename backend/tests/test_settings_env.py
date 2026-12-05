@@ -4,11 +4,11 @@ import copy
 import pytest
 import yaml
 
-from core.settings_loader import SETTINGS_PATH, apply_env_overrides, load_settings
+from core.settings_loader import SETTINGS_PATH, apply_env_overrides, expand_preset, load_settings
 
 
 def from_file() -> dict:
-    return yaml.safe_load(SETTINGS_PATH.read_text())
+    return expand_preset(yaml.safe_load(SETTINGS_PATH.read_text()))
 
 
 def test_no_env_keeps_file_values(monkeypatch):

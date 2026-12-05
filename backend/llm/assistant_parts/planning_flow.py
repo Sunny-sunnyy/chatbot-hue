@@ -84,6 +84,7 @@ def _weather_extra(
         trace.thoi_tiet_ctx["tuan_sau"] = tuan_sau
     if trace.thoi_tiet_ctx["co_cong_cu"]:
         trace.thoi_tiet_ctx["dau_hieu_thoi_tiet"] = tt.co_dau_hieu_thoi_tiet_hoac_nguy_hiem(query, trace.history)
+    if trace.thoi_tiet_ctx["co_cong_cu"] or luon:
         extra["thoi_tiet_fn"] = thoi_tiet_for_turn(trace, flags.du_bao, **lap_kw)
 
 
@@ -107,8 +108,7 @@ def _place_and_booking_extra(
     opt_kw = {**lap_kw, **({"toi_uu": True} if flags.toi_uu_dot2_va_viet_lai else {})}
     if (
         flags.goi_y_mua_nang and flags.bang_lich_v2 is not None
-        and not la_luot_nguy_hiem_bao_lu(query, trace)
-        and (luon or mn.co_tu_khoa_luot(query, trace.history))
+        and (luon or (not la_luot_nguy_hiem_bao_lu(query, trace) and mn.co_tu_khoa_luot(query, trace.history)))
     ):
         extra["mua_nang_fn"] = mua_nang_for_turn(
             trace, query, flags.bang_lich_v2, flags.khoang_cach_bang, flags.du_bao, bai_theo_rel, **opt_kw
@@ -138,7 +138,7 @@ def lich_extra(query, retrieval_service, context_builder, trace, today, instruct
             flags.bang_lich, flags.du_bao if flags.thoi_tiet else None,
         )
     _weather_extra(query, trace, flags, luon, lap_kw, extra)
-    if flags.khoang_cach and trace.khoang_cach is None and (luon or kc.co_tu_khoa_luot(query, trace.history)):
+    if flags.khoang_cach and (luon or (trace.khoang_cach is None and kc.co_tu_khoa_luot(query, trace.history))):
         extra["khoang_cach_fn"] = khoang_cach_for_turn(
             trace, flags.khoang_cach_bang, flags.khoang_cach_trang_thai, **lap_kw
         )

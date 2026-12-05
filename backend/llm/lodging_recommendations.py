@@ -260,8 +260,9 @@ def ket_qua_co_kieu(
             "nguon": c.get("nguon", ""),
         })
     dong.append(
-        "Lưu ý trình bày: gắn đúng [n] ngay cuối từng mục/câu gợi ý; tuyệt đối không nêu hay lặp lại số tiền/giá phòng "
-        "(kể cả mức ngân sách trong câu hỏi người dùng) và không khẳng định còn/hết phòng; "
+        "Lưu ý trình bày: gắn đúng [n] ngay cuối từng mục/câu gợi ý; không tự gán mức giá phòng cụ thể cho từng cơ sở "
+        "và không khẳng định còn/hết phòng; nếu khách nêu tầm ngân sách, được phép nhắc lại đúng tầm ngân sách khách "
+        "nêu để gợi ý hạng sao phù hợp và mời xem giá theo ngày trên trang đặt phòng; "
         f"giữ nguyên dòng nhãn cuối: {NHAN}"
     )
     return "\n".join(dong), du_lieu
@@ -316,8 +317,9 @@ _MO_TA_CACH_DUNG = (
     "homestay (khi khách hỏi riêng homestay), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
     "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (mặc định 2); "
-    "gắn đúng [n] ngay cuối từng mục/câu gợi ý, tuyệt đối không nêu hay lặp lại số tiền/giá phòng "
-    "(kể cả mức ngân sách trong câu hỏi người dùng) và không khẳng định còn/hết phòng, "
+    "gắn đúng [n] ngay cuối từng mục/câu gợi ý, không tự gán mức giá phòng cụ thể cho từng cơ sở "
+    "và không khẳng định còn/hết phòng; nếu khách nêu tầm ngân sách, được phép nhắc lại đúng tầm ngân sách khách nêu "
+    "để gợi ý hạng sao phù hợp và mời xem giá theo ngày trên trang đặt phòng; "
     "luôn giữ nguyên dòng nhãn `NHAN` ở cuối "
     "(`Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng.`).\n"
     'Ví dụ: khu="ven_bien_nam", hang_sao="tat_ca", so_khach=4 '

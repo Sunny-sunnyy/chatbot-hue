@@ -100,20 +100,29 @@ def test_flags_accepts_linh_hoat_and_keeps_hard_guards(tmp_path):
     with pytest.raises(ValueError, match="cong_cong_cu"):
         dataclasses.replace(fl, cong_cong_cu="sai_che_do")
 
-    # Rào cứng ngoài 7 ngày cho thoi_tiet vẫn giữ
-    extra_xa = _lich_extra("Tháng sau Huế có lễ hội gì?", None, None, AnswerTrace(), None, None, fl)
-    assert "thoi_tiet_fn" not in extra_xa
+    # Mask, Don't Remove: ngoài 7 ngày vẫn giữ công cụ trong prefix nhưng chặn ở thân hàm (0 USD, không gọi du_bao)
+    tr_xa = AnswerTrace()
+    extra_xa = _lich_extra("Tháng sau Huế có lễ hội gì?", None, None, tr_xa, None, None, fl)
+    assert "thoi_tiet_fn" in extra_xa
     assert extra_xa["linh_hoat"] is True
+    out_xa = asyncio.run(extra_xa["thoi_tiet_fn"]("du_bao", 0, 1))
+    assert "7 ngày" in out_xa and tr_xa.tools[-1].get("ngoai_7") is True
 
-    # Rào cứng bão/lũ cho goi_y_mua_nang vẫn giữ
-    extra_bao = _lich_extra("Bão số 5 đang vào Huế, nên đi đâu?", None, None, AnswerTrace(), None, None, fl)
-    assert "mua_nang_fn" not in extra_bao
+    # Mask, Don't Remove: bão/lũ vẫn giữ `mua_nang_fn` nhưng chặn ở thân hàm
+    tr_bao = AnswerTrace()
+    extra_bao = _lich_extra("Bão số 5 đang vào Huế, nên đi đâu?", None, None, tr_bao, None, None, fl)
+    assert "mua_nang_fn" in extra_bao
+    out_bao = asyncio.run(extra_bao["mua_nang_fn"]("mua", "dai_noi", "chieu", 0))
+    assert "bão" in out_bao.lower() and tr_bao.tools[-1].get("bao_lu") is True
 
-    # Rào cứng số khoảng cách tính sẵn vẫn giữ
+    # Mask, Don't Remove: khoảng cách tính sẵn vẫn giữ `khoang_cach_fn` nhưng trả phản hồi trỏ nguồn sẵn
+    from llm.assistant_parts.tools_place import nguon_khoang_cach_san
     t_san = AnswerTrace()
-    t_san.khoang_cach = [{"diem_a": "dai_noi", "diem_b": "bao_tang_co_vat", "dong": ("x",)}]
+    nguon_khoang_cach_san(t_san, fl.khoang_cach_bang, ("dai_noi", "bao_tang_co_vat"))
     extra_san = _lich_extra("Lăng Tự Đức có gì đặc biệt?", None, None, t_san, None, None, fl)
-    assert "khoang_cach_fn" not in extra_san
+    assert "khoang_cach_fn" in extra_san
+    out_san = asyncio.run(extra_san["khoang_cach_fn"]("dai_noi", "bao_tang_co_vat"))
+    assert "Không gọi lặp lại nữa" in out_san and t_san.tools[-1].get("lap") is True
 
 
 def test_linh_hoat_deduplicates_place_table_and_fallbacks(tmp_path):
@@ -141,10 +150,8 @@ def test_linh_hoat_deduplicates_place_table_and_fallbacks(tmp_path):
     len_luon = sum(len(t.description or "") for t in agent_luon.tools)
     assert len_lh < len_luon
 
-    # 2) Fallback khi trace.khoang_cach đã tính sẵn -> giữ bảng ở gan_diem, so_sanh trỏ sang gan_diem
-    t_san = AnswerTrace()
-    t_san.khoang_cach = [{"diem_a": "dai_noi", "diem_b": "bao_tang_co_vat", "dong": ("x",)}]
-    extra_fb1 = _lich_extra("Lăng Tự Đức có gì đặc biệt?", None, None, t_san, None, None, fl)
+    # 2) Fallback khi không có khoang_cach_fn -> giữ bảng ở gan_diem, so_sanh trỏ sang gan_diem
+    extra_fb1 = {k: v for k, v in extra_full.items() if k != "khoang_cach_fn"}
     agent_fb1, _, _ = gen._assistant_for(tim_kho, **extra_fb1)
     by_fb1 = {t.name: t for t in agent_fb1.tools}
     assert "khoang_cach" not in by_fb1
@@ -153,8 +160,7 @@ def test_linh_hoat_deduplicates_place_table_and_fallbacks(tmp_path):
     assert "gan_diem" in (by_fb1["so_sanh_diem_den"].description or "")
 
     # 3) Fallback khi cả khoang_cach lẫn gan_diem đều vắng -> giữ bảng ở so_sanh_diem_den
-    fl_chi_ss = dataclasses.replace(fl, gan_diem=False)
-    extra_fb2 = _lich_extra("Lăng Tự Đức có gì đặc biệt?", None, None, t_san, None, None, fl_chi_ss)
+    extra_fb2 = {k: v for k, v in extra_full.items() if k not in ("khoang_cach_fn", "gan_diem_fn")}
     agent_fb2, _, _ = gen._assistant_for(tim_kho, **extra_fb2)
     by_fb2 = {t.name: t for t in agent_fb2.tools}
     assert "Mã điểm:" in (by_fb2["so_sanh_diem_den"].description or "")
@@ -163,10 +169,10 @@ def test_linh_hoat_deduplicates_place_table_and_fallbacks(tmp_path):
 @pytest.mark.parametrize(
     "nhieu_y, history, expected_key",
     [
-        (False, (), "hue_assistant_lh_v1"),
-        (False, (("Huế có gì?", "Có Đại Nội."),), "hue_assistant_hist_lh_v1"),
-        (True, (), "hue_assistant_ny_lh_v1"),
-        (True, (("Huế có gì?", "Có Đại Nội."),), "hue_assistant_hist_ny_lh_v1"),
+        (False, (), "hue_assistant_lh_v2"),
+        (False, (("Huế có gì?", "Có Đại Nội."),), "hue_assistant_lh_v2"),
+        (True, (), "hue_assistant_lh_v2"),
+        (True, (("Huế có gì?", "Có Đại Nội."),), "hue_assistant_lh_v2"),
     ],
 )
 def test_linh_hoat_sets_fixed_prompt_cache_key_per_variant(tmp_path, nhieu_y, history, expected_key):

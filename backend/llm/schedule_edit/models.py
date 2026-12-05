@@ -156,6 +156,7 @@ class HanhDong(BaseModel):
     `doi_ngay_di` (plan 2026-11-15-sua-lich-ngay-di) KHÔNG có trường: ngày do code đọc từ chữ người dùng (`ngay_di_moi`) — model không viết ngày."""
 
     model_config = ConfigDict(extra="forbid")
+    ly_do_ngan: str = Field(default="", max_length=160)
     loai: Literal[
         "bo_diem", "them_diem", "thay_diem", "doi_buoi", "doi_so_ngay", "doi_tham_so", "doi_hang_o", "doi_ngay_di"
     ]

@@ -20,6 +20,7 @@ from llm.full_corpus_prompt import (
     ANSWER_SYSTEM_INSTRUCTIONS,
     KIEM_DU_BANG_CHUNG_NOTE,
     LUAT_TU_CHOI,
+    NHIEU_Y_USER_HINT,
     build_answer_input,
     them_kiem_du_bang_chung,
 )
@@ -234,6 +235,7 @@ class OpenAIFullCorpusGenerator:
             canh_bao_vong=(call_log, so_vong) if canh_bao_vong_con_lai else None,
             **kwargs,
         )
+        call_log.turn_agent = agent
         return agent, handlers, state, so_vong
 
     async def generate_with_tools(
@@ -256,9 +258,10 @@ class OpenAIFullCorpusGenerator:
             toi_uu_dot2_va_viet_lai=toi_uu_dot2_va_viet_lai,
         )
         agent, handlers, state, so_vong = self._prepare_tools_turn(tool_fn, call_log, history, turn_kw)
+        prompt_in = f"{user_prompt}{NHIEU_Y_USER_HINT}" if (linh_hoat and nhieu_y) else user_prompt
         try:
             result = await self._run(
-                agent, with_history(user_prompt, history), call_log, self.timeout,
+                agent, with_history(prompt_in, history), call_log, self.timeout,
                 max_turns=so_vong, error_handlers=handlers,
             )
         except GenerationError as exc:
@@ -307,8 +310,9 @@ class OpenAIFullCorpusGenerator:
             toi_uu_dot2_va_viet_lai=toi_uu_dot2_va_viet_lai,
         )
         agent, handlers, state, so_vong = self._prepare_tools_turn(tool_fn, call_log, history, turn_kw)
+        prompt_in = f"{user_prompt}{NHIEU_Y_USER_HINT}" if (linh_hoat and nhieu_y) else user_prompt
         result = Runner.run_streamed(
-            agent, input=with_history(user_prompt, history), max_turns=so_vong,
+            agent, input=with_history(prompt_in, history), max_turns=so_vong,
             run_config=_gen.run_config(), hooks=call_log, error_handlers=handlers,
         )
         return result, call_log, state
@@ -369,6 +373,25 @@ class OpenAIFullCorpusGenerator:
         return await self._execute_agent(
             self._answer_agent_for(bieu_mau, kiem_du_bang_chung),
             with_history(build_answer_input(query, context, today), history), AnswerOutput, call_log,
+        )
+
+    async def generate_rewrite_with_agent(
+        self, turn_agent: Agent, query: str, context: str, today: str | None = None,
+        call_log: CallLog | None = None, history=(),
+    ) -> GeneratedText:
+        """Viết lại trên chính prefix `turn_agent` với `tool_choice="none"` để giữ KV-cache."""
+        if not query or not query.strip():
+            raise ValueError("Query must not be empty or blank")
+        if getattr(self.responses_model, "provider", "openai") == "bedrock":
+            return await self.generate_answer(query, context, today=today, call_log=call_log, history=history)
+        no_tools_agent = turn_agent.clone(
+            model_settings=dataclasses.replace(turn_agent.model_settings, tool_choice="none")
+        )
+        return await self._execute_agent(
+            no_tools_agent,
+            with_history(build_answer_input(query, context, today), history),
+            AnswerOutput,
+            call_log,
         )
 
     def _start_stream(self, agent: Agent, user_prompt: str | list[dict]) -> tuple[RunResultStreaming, CallLog]:

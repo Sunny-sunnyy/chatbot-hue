@@ -16,7 +16,7 @@ import secrets
 import unicodedata
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from llm import lunar_calendar as nl
 from llm.clarify_form import GIA_TRI, SoThich, TruongInput, loi_v2
@@ -220,6 +220,7 @@ _NGAY_VUOT_TRAN = re.compile(r"(?<!\w)(?:[6-9]|[1-9]\d)\s*(?:ngày|ngay|n\s*\d*\
 class LapLichTuDoOutput(BaseModel):
     """Đầu ra Structured Output khi trích tham số lập lịch từ câu gõ tự do."""
     model_config = ConfigDict(extra="forbid")
+    ly_do_ngan: str = Field(default="", max_length=160)
     intent: Literal["tao_lich", "ngoai_nhanh"]
     so_ngay: Literal["1", "2", "3", "4", "5"] | None = None
     nguoi_lon: int | None = None

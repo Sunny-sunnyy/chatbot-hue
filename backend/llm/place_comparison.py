@@ -17,6 +17,7 @@ import unicodedata
 from collections.abc import Sequence
 
 from llm import distances as kc
+from llm import itinerary_v1 as lt
 from llm import itinerary_v2 as lt2
 from llm import place_cards as thn
 
@@ -55,19 +56,45 @@ def _nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text or "")
 
 
+def _bo_dau(text: str) -> str:
+    s = unicodedata.normalize("NFD", _nfc(text).replace("đ", "d").replace("Đ", "D"))
+    return " ".join("".join(ch for ch in s if unicodedata.category(ch) != "Mn").lower().split())
+
+
+def chuan_ma_diem(bang: lt2.BangV2, raw: str | None) -> str | None:
+    """Chuẩn hoá mã điểm hoặc tên tiếng Việt (có/không dấu) về mã trong `bang.theo_id`; rỗng/không khớp trả None."""
+    s = _nfc(raw or "").strip()
+    if not s or s.casefold() in (KHONG_CO, "khong", "khong_ro"):
+        return None
+    if s in bang.theo_id:
+        return s
+    id_norm = _bo_dau(s).replace(" ", "_")
+    if id_norm in bang.theo_id:
+        return id_norm
+    chuan = lt.chuan_ten(s)
+    khong_dau = _bo_dau(chuan)
+    for d in bang.diem:
+        for ten in (d.get("ten", ""), *(d.get("ten_khac") or ())):
+            if not ten:
+                continue
+            ten_c = lt.chuan_ten(ten)
+            if chuan == ten_c or khong_dau == _bo_dau(ten_c):
+                return d["id"]
+    return None
+
+
 def co_tu_khoa_luot(query: str, history) -> bool:
     """Cổng từ khoá đưa công cụ: câu cuối hoặc câu hỏi liền trước có dấu hiệu so sánh / tiêu chí đi lại."""
     return bool(_TU_KHOA.search(_nfc(query))) or bool(history and _TU_KHOA.search(_nfc(history[-1][0])))
 
 
 def chuan_danh_sach_ma(bang: lt2.BangV2, raw_ids: Sequence[str | None]) -> tuple[str, ...]:
-    """Lọc mã hợp lệ có trong `bang.theo_id`, bỏ `khong_co`/`None` và bỏ trùng theo thứ tự xuất hiện."""
+    """Chuẩn hoá và lọc mã hợp lệ có trong `bang.theo_id`, bỏ `khong_co`/`None` và bỏ trùng theo thứ tự xuất hiện."""
     out: list[str] = []
     for raw in raw_ids:
-        if not raw or raw == KHONG_CO or raw not in bang.theo_id:
-            continue
-        if raw not in out:
-            out.append(raw)
+        ma = chuan_ma_diem(bang, raw)
+        if ma and ma not in out:
+            out.append(ma)
     return tuple(out)
 
 

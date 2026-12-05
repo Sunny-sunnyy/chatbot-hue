@@ -6,7 +6,7 @@ và tuần tự hóa không chứa document vectors hay metadata dư thừa.
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import math
@@ -41,6 +41,10 @@ class SparseState:
     tokenizer: str
     vocabulary: tuple[str, ...]
     idf: tuple[float, ...]
+    vocab_map: dict[str, int] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "vocab_map", {term: idx for idx, term in enumerate(self.vocabulary)})
 
 
 def compute_corpus_identity(chunks: Sequence[FullCorpusChunk]) -> str:
@@ -131,13 +135,17 @@ def encode_sparse_document(
     )
 
 
-def encode_sparse_query(query: str, state: SparseState) -> SparseVector:
+def encode_sparse_query(
+    query: str,
+    state: SparseState,
+    vocabulary_index: Mapping[str, int] | None = None,
+) -> SparseVector:
     """Mã hóa truy vấn thành vector thưa với trọng số cố định 1.0 cho mỗi từ khóa xuất hiện."""
     tokens = tokenize(query)
     if not tokens:
         return SparseVector(indices=(), values=())
 
-    vocab_map = {term: idx for idx, term in enumerate(state.vocabulary)}
+    vocab_map = vocabulary_index if vocabulary_index is not None else state.vocab_map
     matched_indices: list[int] = []
     seen_terms: set[str] = set()
 

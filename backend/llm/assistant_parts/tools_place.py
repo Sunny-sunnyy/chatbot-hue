@@ -2,6 +2,7 @@
 
 import dataclasses
 import time
+from enum import Enum
 from typing import Literal
 
 from llm import corpus_catalog as lk
@@ -32,24 +33,36 @@ def khoang_cach_for_turn(
     chong_lap: bool = False,
 ):
     """Hàm `khoang_cach` của **một lượt** (plan 16/11): model gửi mã hai điểm, code tra bảng."""
-    Ma = Literal[tuple(bang.ids) + (kc.KHAC,)]
+    MaDiemKhoangCach = Enum("MaDiemKhoangCach", {x: x for x in (*bang.ids, kc.KHAC)}, type=str)
     da_goi: dict[tuple, int | None] = {}
 
-    async def khoang_cach(diem_a: Ma, diem_b: Ma) -> str:
-        entry: dict = {"name": "khoang_cach", "ms": 0.0, "diem_a": diem_a, "diem_b": diem_b}
+    async def khoang_cach(diem_a: MaDiemKhoangCach, diem_b: MaDiemKhoangCach) -> str:
+        raw_a = diem_a.value if isinstance(diem_a, Enum) else str(diem_a)
+        raw_b = diem_b.value if isinstance(diem_b, Enum) else str(diem_b)
+        ma_a = kc.chuan_ma(bang, raw_a)
+        ma_b = kc.chuan_ma(bang, raw_b)
+        entry: dict = {"name": "khoang_cach", "ms": 0.0, "diem_a": ma_a, "diem_b": ma_b}
         trace.tools.append(entry)
-        tham_so = {"diem_a": diem_a, "diem_b": diem_b}
-        khoa = (str(diem_a).strip().casefold(), str(diem_b).strip().casefold())
+        tham_so = {"diem_a": ma_a, "diem_b": ma_b}
+        khoa = (ma_a.casefold(), ma_b.casefold())
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
             vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="lap", ms=0.0)
             return phan_hoi_lap(da_goi[khoa], "tra khoảng cách")
+        if trace.khoang_cach and any(t.get("name") == "khoang_cach_san" for t in trace.tools):
+            for prev in trace.khoang_cach:
+                if {prev.get("diem_a"), prev.get("diem_b")} == {ma_a, ma_b}:
+                    src_id = next((s.id for s in reversed(trace.so_nguon) if s.source == kc.NGUON_SOURCE), None)
+                    if src_id is not None:
+                        entry["lap"] = True
+                        vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="lap", ms=0.0)
+                        return phan_hoi_lap(src_id, "tra khoảng cách")
         if trace.khoang_cach is not None and len(trace.khoang_cach) >= 3:
             entry["het_luot"] = True
             vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="het_luot", ms=0.0)
             return "Đã tra khoảng cách ở các lần gọi trước trong lượt này; hãy viết câu trả lời."
-        dong = kc.ket_qua(bang, diem_a, diem_b)
-        trace.khoang_cach = (trace.khoang_cach or []) + [{"diem_a": diem_a, "diem_b": diem_b, "dong": dong}]
+        dong = kc.ket_qua(bang, ma_a, ma_b)
+        trace.khoang_cach = (trace.khoang_cach or []) + [{"diem_a": ma_a, "diem_b": ma_b, "dong": dong}]
         src, chu = add_tool_source(
             trace, title=kc.TIEU_DE_NGUON, heading_path=(kc.MUC_NGUON,), excerpts=dong, source=kc.NGUON_SOURCE
         )
@@ -75,11 +88,11 @@ def gan_diem_for_turn(
     chong_lap: bool = False,
 ):
     """Hàm `gan_diem` của **một lượt** (cờ `gan_diem`): tìm quán/điểm gần điểm chuẩn."""
-    Ma = Literal[tuple(bang.ids) + (kc.KHAC,)]
     Loai = Literal[gd.LOAI]
     da_goi: dict[tuple, int | None] = {}
 
-    async def gan_diem(diem: Ma, loai: Loai) -> str:
+    async def gan_diem(diem: str, loai: Loai) -> str:
+        diem = kc.chuan_ma(bang, diem)
         entry: dict = {"name": "gan_diem", "ms": 0.0, "diem": diem, "loai": loai}
         trace.tools.append(entry)
         tham_so = {"diem": diem, "loai": loai}
@@ -194,17 +207,20 @@ def mua_nang_for_turn(
 ):
     """Hàm `goi_y_phuong_an_mua_nang` của **một lượt** (Đợt 2)."""
     TinhHuong = Literal[mn.TINH_HUONG]
-    DiemGoc = Literal[tuple(bang.theo_id) + (mn.KHONG_RO,)]
     Buoi = Literal[mn.BUOI_LUA_CHON]
     Ngay = Literal[0, 1, 2, 3, 4, 5, 6]
     da_goi: dict[tuple, int | None] = {}
 
     async def goi_y_phuong_an_mua_nang(
         tinh_huong: TinhHuong,
-        diem_goc: DiemGoc = mn.KHONG_RO,
+        diem_goc: str = mn.KHONG_RO,
         buoi: Buoi = "ca_ngay",
         ngay: Ngay | None = None,
     ) -> str:
+        if diem_goc and diem_goc.strip().casefold() != mn.KHONG_RO:
+            diem_goc = ss.chuan_ma_diem(bang, diem_goc) or mn.KHONG_RO
+        else:
+            diem_goc = mn.KHONG_RO
         lan = sum(t["name"] == "goi_y_phuong_an_mua_nang" for t in trace.tools)
         tham_so = {"tinh_huong": tinh_huong, "diem_goc": diem_goc, "buoi": buoi, "ngay": ngay}
         entry: dict = {"name": "goi_y_phuong_an_mua_nang", "ms": 0.0, **tham_so}
@@ -287,12 +303,10 @@ def so_sanh_for_turn(
     toi_uu: bool = False,
 ):
     """Hàm `so_sanh_diem_den` của **một lượt** (Đợt 2): so sánh 2–3 điểm từ bảng điểm + thẻ nơi + khoảng cách."""
-    Ma = Literal[tuple(bang.theo_id)]
-    MaTuyChon = Literal[tuple(bang.theo_id) + (ss.KHONG_CO,)]
     da_goi: dict[tuple, int | None] = {}
     bai_map = bai_theo_rel or ({n.rel: n.bai for n in the_noi_bang.noi} if the_noi_bang is not None else {})
 
-    async def so_sanh_diem_den(diem_1: Ma, diem_2: Ma, diem_3: MaTuyChon = ss.KHONG_CO) -> str:
+    async def so_sanh_diem_den(diem_1: str, diem_2: str, diem_3: str = ss.KHONG_CO) -> str:
         lan = sum(t["name"] == "so_sanh_diem_den" for t in trace.tools)
         tham_so = {"diem_1": diem_1, "diem_2": diem_2, "diem_3": diem_3}
         entry: dict = {"name": "so_sanh_diem_den", "ms": 0.0, **tham_so}

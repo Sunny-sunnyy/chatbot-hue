@@ -1,0 +1,68 @@
+# Context Manifest — Khai báo tập trung 9 bảng dữ liệu cấu trúc song hành với 269 bài Markdown
+# Kiểm tự động bằng: uv run pytest backend/tests/test_context_sync.py (< 1s, 0 USD)
+schema_version: "context_manifest:v1"
+ngay_cap_nhat: "2026-12-05"
+
+tables:
+  diem_lich_v2:
+    path: ../data/phase_9/lich_trinh/diem_v17.json
+    settings_key: assistant.lich_trinh_bang_v2
+    nguon_goc: "Tổng hợp từ 269 bài Markdown kho tri thức + rà soát thực địa (bản v17 + lang_tu_duc bậc vừa)"
+    pham_vi_do_phu: "65 mục (41 điểm tham quan + 24 quán cà phê / mục tối)"
+    ngay_ra_soat: "2026-12-05"
+
+  khoang_cach_osrm:
+    path: ../data/phase_9/lich_trinh/khoang_cach_v1.json
+    settings_key: assistant.khoang_cach_bang
+    nguon_goc: "OSRM bản đồ đường bộ Huế + dự phòng Haversine × 1,32 từ diem_toa_do_v12.json"
+    pham_vi_do_phu: "40 điểm OSRM gốc + 100% điểm tham quan có tọa độ qua Haversine"
+    ngay_ra_soat: "2026-12-05"
+
+  diem_toa_do:
+    path: ../data/phase_9/lich_trinh/diem_toa_do_v12.json
+    settings_key: assistant.lich_trinh_toa_do
+    nguon_goc: "Đối chiếu dữ liệu mở Sở Du lịch Thừa Thiên Huế + kiểm tra tay"
+    pham_vi_do_phu: "64 điểm có kinh độ/vĩ độ (100% điểm tham quan trong diem_v17)"
+    ngay_ra_soat: "2026-12-05"
+
+  bang_quan_lich:
+    path: ../data/phase_9/lich_trinh/bang_quan_lich_v5.json
+    settings_key: assistant.lich_trinh_bang_quan
+    nguon_goc: "41 quán có bài kho + 4 dữ liệu mở + 422 quán OSM phân cụm"
+    pham_vi_do_phu: "467 quán ăn phân theo cụm & bữa (sáng/trưa/tối)"
+    ngay_ra_soat: "2026-12-05"
+
+  bang_luu_tru:
+    path: ../data/cao_huetripo_homestay_2026-11-30/bang_luu_tru_lich_v8_homestay.json
+    settings_key: assistant.lich_trinh_bang_luu_tru
+    nguon_goc: "Cơ sở lưu trú Huế + 40 Homestay sạch từ huetripo.hue.gov.vn (không giá, không SĐT)"
+    pham_vi_do_phu: "176 cơ sở (136 khách sạn + 40 homestay; 166 có tọa độ)"
+    ngay_ra_soat: "2026-12-05"
+
+  su_kien_theo_ngay:
+    path: ../data/su_kien_theo_ngay_2026-11-20/su_kien_theo_ngay_v2.json
+    settings_key: assistant.su_kien_bang
+    nguon_goc: "Trích trực tiếp từ mốc thời gian trong bài kho Markdown"
+    pham_vi_do_phu: "27 lễ hội / sự kiện (17 cố định, 6 theo khoảng, 4 theo tuần)"
+    ngay_ra_soat: "2026-12-05"
+
+  bang_anh_lich:
+    path: ../data/phase_9/lich_trinh/bang_anh_v10.json
+    settings_key: assistant.lich_trinh_bang_anh
+    nguon_goc: "Ảnh tự host tại frontend/public/anh/lich/ (không ghi công ảnh)"
+    pham_vi_do_phu: "47 điểm tham quan có ảnh đại diện cho thẻ lịch"
+    ngay_ra_soat: "2026-12-05"
+
+  anh_danh_sach_55:
+    path: ../data/phase_10/anh/danh_sach_ten_55.json
+    settings_key: anh.danh_sach
+    nguon_goc: "55 địa điểm / món ăn đặc trưng Huế cho luồng hỏi bằng ảnh"
+    pham_vi_do_phu: "55 thực thể nhận diện trực tiếp"
+    ngay_ra_soat: "2026-12-05"
+
+  full_corpus_conditions:
+    path: ../knowledge-base-hue/meta/full_corpus_conditions.json
+    settings_key: full_corpus.conditions_file
+    nguon_goc: "Luật gắn điều kiện vé trẻ em / người cao tuổi khi chia đoạn kho"
+    pham_vi_do_phu: "3 luật điều kiện ghép bảng vé"
+    ngay_ra_soat: "2026-12-05"

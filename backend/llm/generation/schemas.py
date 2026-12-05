@@ -117,40 +117,46 @@ SO_TAY_OUTPUTS = {
 
 
 class SuaLichOutput(StrictOutput):
-    """Sửa lịch bản 2: tối đa `MAX_HANH_DONG` hành động có tên; rỗng = câu không phải sửa lịch."""
+    """Sửa lịch bản 2: `ly_do_ngan` đứng đầu để lập luận trước khi chọn hành động; tối đa `MAX_HANH_DONG` hành động; `cau_hoi_kem` giữ câu hỏi phụ nếu có."""
 
+    ly_do_ngan: str = Field(default="", max_length=160)
     hanh_dong: list[HanhDong] = Field(default_factory=list, max_length=MAX_HANH_DONG)
+    cau_hoi_kem: str | None = Field(default=None, max_length=300)
 
 
-class SuaLichOutputCHT(StrictOutput):
+class SuaLichOutputCHT(SuaLichOutput):
     """Cờ `sua_lich_chua_ho_tro`: như `SuaLichOutput`, hành động có thêm `chua_ho_tro`."""
 
     hanh_dong: list[HanhDongCHT] = Field(default_factory=list, max_length=MAX_HANH_DONG)
 
 
-class SuaLichOutputToi(StrictOutput):
+class SuaLichOutputToi(SuaLichOutput):
     """Cờ `sua_lich_buoi_toi`: như `SuaLichOutputCHT`, `buoi` nhận thêm "toi"."""
 
     hanh_dong: list[HanhDongToi] = Field(default_factory=list, max_length=MAX_HANH_DONG)
 
 
-class SuaLichOutputHoi(StrictOutput):
+class SuaLichOutputHoi(SuaLichOutput):
     """Cờ `sua_lich_kem_hoi`: như `SuaLichOutputCHT`, thêm hành động `hoi_them` (không tính vào `MAX_HANH_DONG` ⇒ danh sách dài hơn một phần tử;
     số hành động SỬA vẫn bị chặn ở `hieu_sua`)."""
 
     hanh_dong: list[HanhDongHoi] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 
 
-class SuaLichOutputToiHoi(StrictOutput):
+class SuaLichOutputToiHoi(SuaLichOutput):
     """Hai cờ `sua_lich_buoi_toi` + `sua_lich_kem_hoi`."""
 
     hanh_dong: list[HanhDongToiHoi] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
 
 
-class SuaLichOutputToiHoiBo(StrictOutput):
+class SuaLichOutputToiHoiBo(SuaLichOutput):
     """Công tắc `bo_toi_hoi_lai` (cần cả hai cờ trên): hành động có thêm trường `cach_toi`."""
 
     hanh_dong: list[HanhDongToiHoiBo] = Field(default_factory=list, max_length=MAX_HANH_DONG + 1)
+
+
+# Khuôn hợp nhất chuẩn cho toàn bộ đường sửa lịch (giữ các lớp cũ làm tương thích ngược cho test).
+SuaLichOutputChuan = SuaLichOutputToiHoiBo
 
 
 @dataclass(frozen=True)
