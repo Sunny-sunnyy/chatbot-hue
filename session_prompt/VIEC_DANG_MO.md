@@ -1,8 +1,8 @@
-# Việc đang mở (sổ việc — cập nhật `21:47 04/12/2026`: HOÀN TẤT & CHỐT TRỌN BỘ 3 ĐỀ BÀI `01` E2E + `02` `PHƯƠNG ÁN A` + `03` `PHƯƠNG ÁN B` AWS `$100`)
+# Việc đang mở (sổ việc — cập nhật `10:00 05/12/2026`: KẾT PHIÊN NHẸ CHUYỂN SANG CARBON HIGH + NEON HIGH; ĐÃ CHỐT TRỌN BỘ 3 ĐỀ BÀI `01 + 02 + 03`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
 
-## A. Hiện trạng tại `origin/main` (code sản phẩm `b4d24ead`, cập nhật `21:47 04/12/2026`)
+## A. Hiện trạng tại `origin/main` (code sản phẩm `b4d24ead`, tài liệu trước handoff `059438e6`, cập nhật `10:00 05/12/2026`)
 
 - **Đã hoàn tất & đẩy lên `origin/main`:**
   - Gói Vá A1 + A2 (`9121154e`), chuyển trang + `duLieuCache.js` (`612d592`), UI Khám phá (`62551f66`), Gói Vá A3 22 file giáo trình/Runbook (`8765110c`), tag `freeze-2026-12-04`, Bộ B niêm phong (`30/35 PASS`, `$0,0486 USD`), kiểm Docker `02_*` (`hue-rag-app:8765110`, `3,5 GB`).
@@ -13,6 +13,10 @@
     - **Đề bài 01 (`$0,1855 USD` chính thức / `~$0,2164 USD` thực chi đủ `<< $1,50 USD`) — ĐÃ XONG & CHỐT TRỌN VẸN (`21:37 04/12`):** `KET_QUA_01_DANH_GIA_E2E.md` (`2.064` dòng, kiến trúc 2 tầng không cắt gọt) + `hien_vat_e2e_01/` (`100` tệp, `28 MB`, cổng `:8021` & `/tmp/hr_*` đã dọn sạch). Bắt `24` finding E2E sống (`2 P0 · 12 P1 · 10 P2`), `4` cảnh báo bẫy thi công và chốt **`Phương án 1`** cho cả 3 câu hỏi mở (`.pptx` `use_llm: false` · `lang_tu_duc` bậc vừa + 3 mức nhãn · mục *Nơi ở gợi ý* `0 USD` trong Sổ tay `#/so-tay` & `.docx`).
 
 ### A.1. Việc đang mở / kế tiếp *(ĐỨNG CHỜ lệnh `"làm đi"` của chủ dự án — chia 4 Nhịp kèm hộp "Cổng Tự Giải thích 3 Phút")*
+- **[Đề xuất tinh chỉnh phiên A sáng 05/12 — CHƯA chốt, phiên mới Carbon High + Neon High xác nhận nhanh với chủ dự án trước khi chạy `/swarm`]:**
+  1. Kéo lỗi vỡ `.leaflet-container` Sáng↔Tối & đệm popup Mobile (`E2E-P1-10`, ~15 dòng CSS/JSX `0 USD`) về **Nhịp 1** (khớp `KET_QUA_01` Mục `6.2.2`), chia Nhịp 1 thành 2 làn song song Backend+Dữ liệu ↔ Frontend + `reviewer` ngữ cảnh trắng.
+  2. Ở Nhịp 2 giữ vừa đủ (§7): làm `check_fast.sh` (`< 25s`, cấm `-n auto`), 1 file GitHub Actions CI gọn (`ruff` + `pytest` offline), `React.lazy`, kéo 1 ngón Mobile & xoắn ốc `tachGhim`; KHÔNG đập tách toàn bộ `1.215` dòng `chat.jsx` thành 5 file và KHÔNG dựng mới bộ `Vitest`.
+  3. Xác nhận có dọn trước `18` worktree/nhánh cũ ở mục `A.2` trước khi bật `/swarm` Nhịp 1 không.
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**
      1. *Hạng #3 (`usd_bo`):* Ở `50` ca `sua_lich`, `streaming_parallel.py:264-265` & `assistant.py:284-285` **đã cộng `phu.llm_calls` vào `usd`** → cấm cộng mù `usd + usd_bo` ở `dem_chat_metrics.py`; phải chuẩn hóa nguồn phát `trace.usd_bo` chỉ giữ chi phí chưa nằm trong `llm_calls` trước.

@@ -1,6 +1,6 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `21:47 04/12/2026` (giờ `date`) — **KẾT PHIÊN — HOÀN TẤT TRỌN BỘ 3 ĐỀ BÀI CARBON HIGH (`01` E2E + `02` `PHƯƠNG ÁN A` + `03` `PHƯƠNG ÁN B` AWS `$100`), SẴN SÀNG THI CÔNG HỢP NHẤT (`0` CÂU HỎI TỒN ĐỌNG):**
+Cập nhật: `10:00 05/12/2026` (giờ `date`) — **KẾT PHIÊN NHẸ CHUYỂN SANG CARBON HIGH + NEON HIGH (`0` SỬA CODE, ĐÃ KHÓA SỔ 3 ĐỀ BÀI `01 + 02 + 03`, CHỜ CHỐT 3 ĐIỂM TINH CHỈNH NHỎ & LỆNH `"làm đi"`):**
 - **Code sản phẩm trên `origin/main` (`b4d24ead`, Gói Vá B `APPROVED`):** `EMERGENCY_ANSWER` cố định `112/113/114/115` (`fixed_outcome="emergency"`), miễn nhãn `ltl.NHAN` ở `citations.py` & `_cuu_luu_tru_du_phong`; `pytest`: `2.798 passed` (`0` sửa code sản phẩm/`deploy/` trong cả 3 phiên Carbon High).
 - **Khóa sổ trọn bộ 3 Đề bài Carbon High (`data/danh_gia_carbon_2026-12-04/`):** **(1) Đề bài 01 E2E sống** (`KET_QUA_01_DANH_GIA_E2E.md` `2.064` dòng + `hien_vat_e2e_01/`, `$0,1855 USD`, `24` finding `2 P0 · 12 P1 · 10 P2` + `4` bẫy thi công, chốt `Phương án 1` cho cả 3 câu hỏi mở); **(2) Đề bài 02** (`KET_QUA_02_DINH_HUONG_NANG_CAP.md`): chốt **`Phương án A`** (`Hạng #1→#10` + `F2` + `F5`); **(3) Đề bài 03** (`KET_QUA_03_DEVOPS_DEPLOY.md` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`): chốt **`Phương án B` AWS `$100` credit** (`B.1..B.3`). Chờ lệnh `"làm đi"` (`VIEC_DANG_MO.md` §A.1).
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 28/11: `git show 646d247:session_prompt/HIEN_TRANG.md`.
@@ -18,7 +18,7 @@ Từ dùng: **A** = điều phối & nói chuyện User; **B, C, E** = làm vi�
 - **Tính năng (`backend/config/settings.yaml`): 76 MỞ / 9 TẮT** (`diem_v17.json` `65` mục, `diem_toa_do_v12.json` `63`, `bang_anh_v10.json` `47`, `bang_luu_tru_lich_v8_homestay.json` `176`/`166` có toạ độ, `75` cờ `assistant:` + `anh.bat: true`, `cong_cong_cu: linh_hoat`, `ho_so_muc_reasoning: low`, `lap_lich_tu_do: true`; đã chốt chuyển `slide_designer_cfg.use_llm: false` ở cả local & AWS khi thi công — xem §4).
   - **ĐANG TẮT (9):** `lich_trinh` · `today_line` · `so_vet` (`HUE_SO_VET=true`) · `vong_cuoi_chi_viet` · `khoang_cach_trang_thai` · `bo_toi_de_trong` · `siet_tro_chuyen` · `kiem_du_bang_chung` · `tinh_ve_tham_quan`. Nhánh giữ: `VIEC_DANG_MO.md` mục `A.2`.
 - **Các mốc chính đã vào `main`:**
-  - **04/12 tối (`50bcf1ee`, code `b4d24ead`):** Xong Gói Vá B (`b4d24ead`, `pytest` `2.798 passed`) + hoàn tất trọn bộ 3 Đề bài Carbon High (`KET_QUA_01..03` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`).
+  - **04/12 tối (`059438e6`, code `b4d24ead`) & 05/12 sáng (kết phiên nhẹ `$0`):** Xong Gói Vá B (`b4d24ead`, `pytest` `2.798 passed`) + hoàn tất trọn bộ 3 Đề bài Carbon High (`KET_QUA_01..03` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`); sáng `05/12` bàn chiến lược 4 Nhịp rồi kết phiên nhẹ chuyển sang phiên mới Carbon High + Neon High.
   - **04/12 chiều (`8765110c`, `freeze-2026-12-04`):** Bỏ `<ViewTransition>` + `duLieuCache.js` (`612d592`), UI Khám phá (`62551f66`), Gói Vá A3 22 file giáo trình/Runbook (`8765110c`), Bộ B (`30/35 PASS`, `$0,0486`), Docker `02_*` (`3,5 GB`).
   - **23/11–04/12 sáng (`9121154e`):** Master Spec `7da2b950b60d` (`820960a7`), Carbon High đợt 1 (`03/12`), Gói Vá A1+A2 (`9121154e`), Đợt 5A→9 (`73a69e14`), AWS `01–05` (`24552ed8`), 40 Homestay (`03de6b1e`), Refactor 2A+PA2 (`6119266d`).
 - **Mức kiểm & bẫy máy (`b4d24ead`):**

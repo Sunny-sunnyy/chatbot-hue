@@ -1,13 +1,14 @@
-# Bàn giao hiện tại — hue_rag (`21:47 04/12/2026`, KẾT PHIÊN — KHÓA SỔ TRỌN BỘ 3 ĐỀ BÀI CARBON HIGH `01 + 02 + 03`, `0` CÂU HỎI TỒN ĐỌNG)
+# Bàn giao hiện tại — hue_rag (`10:00 05/12/2026`, KẾT PHIÊN NHẸ CHUYỂN SANG PHIÊN MỚI CARBON HIGH + NEON HIGH)
 
 ## Phiên sau đọc trước (bắt buộc)
 1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
-2. **Mốc code sản phẩm mới nhất:** `origin/main` (code sản phẩm giữ nguyên tại `b4d24ead` — Gói Vá B trên nền `freeze-2026-12-04 @ 8765110c`; **chưa sửa bất kỳ tệp code sản phẩm hay `deploy/` nào** trong suốt cả 3 phiên Đề bài `01, 02, 03`).
-3. **Bước kế tiếp ngay (cả 3 đề bài `01 + 02 + 03` đều ĐÃ HOÀN TẤT & CHỐT XONG 100%, `0` câu hỏi treo):**
+2. **Mốc code sản phẩm mới nhất:** `origin/main` (code sản phẩm giữ nguyên tại `b4d24ead` — Gói Vá B trên nền `freeze-2026-12-04 @ 8765110c`; tài liệu tối 04/12 tại `059438e6` + commit handoff `05/12`; **chưa sửa bất kỳ tệp code sản phẩm hay `deploy/` nào**).
+3. **Bước kế tiếp ngay (cả 3 đề bài `01 + 02 + 03` đều ĐÃ HOÀN TẤT & CHỐT XONG 100%, `0` câu hỏi sản phẩm/dữ liệu treo):**
    - **Đề bài 01 E2E sống (`KET_QUA_01_DANH_GIA_E2E.md` `2.064` dòng + `hien_vat_e2e_01/`):** Đã bắt `24` finding mới (`2 P0 · 12 P1 · 10 P2`), chỉ rõ `4` cảnh báo bẫy thi công (Mục `5a`) + lộ trình chia **4 Nhịp thi công nhỏ kèm *"Cổng Tự Giải thích 3 Phút"*** (Mục `6.2.2`), và Chủ dự án đã **chốt `Phương án 1` cho cả 3 câu hỏi mở** (Mục `6.3–6.6`: `.pptx` `use_llm: false` `0,25s / 0 USD` thống nhất cả local & AWS + xóa `notes_header` `slide_designer.py:133`; chuẩn hóa `lang_tu_duc` bậc vừa/thoai thoải + 3 mức nhãn `place_comparison.py:118-122`; bổ sung mục *"Nơi ở gợi ý trong lịch"* `0 USD` ở cuối cả `#/so-tay` và `.docx` cùng nhịp `F2`).
    - **Đề bài 02 (`KET_QUA_02_DINH_HUONG_NANG_CAP.md` Mục 6):** Chủ dự án đã **chốt `Phương án A`** (`Hạng #1→#10` kỹ thuật/bảo mật/cache/`CiteFix`/harness Pha 1 + CI nhẹ + đúng 2 nâng cấp giao diện `0 USD` là `F2` Link nén `#s=...` & Mã QR `.pptx`/`.docx` + `F5` Chip 1-chạm đổi buổi mưa; giữ `P0-5` mật khẩu cửa vào, không thêm rào trần USD mới).
    - **Đề bài 03 (`KET_QUA_03_DEVOPS_DEPLOY.md` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`):** Chủ dự án đã **chốt `Phương án B` Deploy AWS `$100` Credit** (`B.1..B.3`).
    - **Ngay khi Hiếu nói `"làm đi"`:** đọc song hành `KET_QUA_01` (Mục `5a` + Mục `6.2.2` Nhịp `1..4`), `KET_QUA_02` (Mục `5.3–6.2`) và `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` để thi công hợp nhất từng nhịp sạch gọn!
+4. **Trao đổi sáng `05/12/2026` trước khi mở phiên mới (`Carbon High + Neon High`):** Chủ dự án chưa ra lệnh `"làm đi"`, thống nhất đóng phiên nhẹ để mở phiên mới với **Orchestrator/Planner = Carbon High, Worker = Neon High** nhằm giữ sắc chất lượng code & review chéo ngay từ vòng 1. Đầu phiên mới chốt nhanh 3 điểm tinh chỉnh `[CHƯA chốt]` ở `VIEC_DANG_MO.md` §A.1 (kéo `E2E-P1-10` về Nhịp 1, làm vừa đủ ở Nhịp 2 không đập tách hết `chat.jsx`/không dựng mới `Vitest`, hỏi dọn trước `18` worktree cũ) rồi nhận lệnh `"làm đi"` + `/swarm` vào Nhịp 1.
 
 ## 1. Tóm tắt Gói Vá B & Công việc cuối ngày `04/12/2026` (`16:20 → 17:18`)
 - **Gói Vá B (`p32-goi-va-b` → `origin/main @ b4d24ead`, 14 file):**
@@ -53,3 +54,8 @@
   2. Chế độ xuất `.pptx` (`E2E-P1-03`): chọn **Phương án 1** — đặt `slide_designer_cfg.use_llm: false` trong `settings.yaml` thống nhất cả local demo lẫn AWS (`~0,25s`, `0 USD`, 1 nút đồng nhất) + vẫn xóa `notes_header` ở `slide_designer.py:133`.
   3. Mâu thuẫn bậc thang *Lăng Tự Đức* (`E2E-P1-05b`): chọn **Phương án 1** — chuẩn hóa `lang_tu_duc` về bậc vừa/thoai thoải (không chặn người lớn tuổi), chỉ giữ chặn dốc cao cho *Lăng Khải Định / Đồi Vọng Cảnh / Núi Ngự Bình*, tách 3 mức nhãn ở `place_comparison.py:118-122` và kiểm mô phỏng `960` tổ hợp lịch `0 USD`.
   4. Sổ tay chuyến đi (`E2E-LICH-08` mục 5 / `E2E-P2-04`): chọn **Phương án 1** — bổ sung gọn 1 mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, code chép từ `lich["o_dau"]`, không gọi LLM, không nêu giá phòng) ở cuối cả `#/so-tay` và tệp `.docx` cùng nhịp `F2`.
+
+## 5. Phiên sáng 05/12/2026 (Chỉ đọc, trao đổi chiến lược & chuyển cấu hình Carbon High + Neon High)
+- Kiểm nhanh thực tế máy sạch: `main @ 059438e6` (code `b4d24ead`), `.githooks` bật đúng, Qdrant `:6335` (`hue_full_corpus_7a2_e5_small_384`, `9.540` điểm), RAM khả dụng `12 GiB / 15 GiB`, `/tmp/hr_*` trống, không có uvicorn/Chromium nền, `19` dòng `git worktree list` (`18` worktree cũ).
+- Đã đọc trực tiếp Phần 1 của cả 3 báo cáo `KET_QUA_01..03` + toàn văn `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`; phát hiện 1 chỗ lệch nhỏ trong `HIEN_TRANG.md` (`50bcf1ee` → `059438e6`) và 1 chỗ lệch vị trí `E2E-P1-10` giữa `VIEC_DANG_MO.md` (Nhịp 2) với `KET_QUA_01` mục `6.2.2` (Nhịp 1).
+- Ghi nhận 3 đề xuất tinh chỉnh `[CHƯA chốt]` tại `VIEC_DANG_MO.md` §A.1 và thực hiện kết phiên nhẹ (`$0,00 USD`, `0` sửa code/`deploy/`) để Hiếu mở phiên mới **Carbon High + Neon High**.
