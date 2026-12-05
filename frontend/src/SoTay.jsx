@@ -22,7 +22,7 @@ export function useSoTay() {
     huy.current = dk;
     const revDung = typeof rev === "string" && rev ? rev : null;
     setSt({ ...BAN_DAU, pha: "dang" });
-    const loi = (ma, cau) => setSt(s => ({ ...s, pha: "loi", loi: { ma, cau } }));
+    const loi = (ma, cau) => setSt(s => ({ ...s, pha: "loi", loi: { ma, cau, rev: revDung } }));
     try {
       const url = revDung ? `/api/so_tay?rev=${encodeURIComponent(revDung)}` : "/api/so_tay";
       const r = await fetch(url, { method: "POST", credentials: "same-origin", signal: dk.signal });
@@ -31,11 +31,21 @@ export function useSoTay() {
         return loi(than?.error?.code || String(r.status), than?.error?.message || null);
       }
       let ket = false;
+      let revThuc = revDung;
       const doc = createSseParser((ten, du) => {
-        if (ten === "dan_y") setSt(s => ({ ...s, danY: du, revDaTao: revDung }));
-        else if (ten === "muc") setSt(s => ({ ...s, muc: { ...s.muc, [du.id]: du } }));
-        else if (ten === "xong") { ket = true; setSt(s => ({ ...s, pha: "xong", xong: du, revDaTao: revDung })); }
-        else if (ten === "error") { ket = true; loi(du?.code || "loi", du?.message || null); }
+        if (ten === "dan_y") {
+          if (typeof du?.lich_rev === "string" && du.lich_rev) revThuc = du.lich_rev;
+          setSt(s => ({ ...s, danY: du, revDaTao: revThuc }));
+        } else if (ten === "muc") {
+          setSt(s => ({ ...s, muc: { ...s.muc, [du.id]: du } }));
+        } else if (ten === "xong") {
+          ket = true;
+          if (typeof du?.lich_rev === "string" && du.lich_rev) revThuc = du.lich_rev;
+          setSt(s => ({ ...s, pha: "xong", xong: du, revDaTao: revThuc }));
+        } else if (ten === "error") {
+          ket = true;
+          loi(du?.code || "loi", du?.message || null);
+        }
       });
       const luong = r.body.getReader();
       const giai = new TextDecoder();
@@ -238,12 +248,25 @@ export function SoTay({ soTay, lichRevHienHanh = null }) {
   const [docxDang, setDocxDang] = useState(false);
   const [docxBao, setDocxBao] = useState("");
   const [zoom, setZoom] = useState(null);
+  const revThuLoiRef = useRef(null);
 
   useEffect(() => {
-    if (pha === "chua" || (pha === "loi" && loi?.ma === KHONG_CO_LICH && lichRevHienHanh)) {
+    if (pha === "loi" && loi?.ma === KHONG_CO_LICH && loi?.rev) {
+      revThuLoiRef.current = loi.rev;
+    }
+    if (pha === "chua") {
+      revThuLoiRef.current = lichRevHienHanh;
+      tao(lichRevHienHanh);
+    } else if (
+      pha === "loi" &&
+      loi?.ma === KHONG_CO_LICH &&
+      lichRevHienHanh &&
+      revThuLoiRef.current !== lichRevHienHanh
+    ) {
+      revThuLoiRef.current = lichRevHienHanh;
       tao(lichRevHienHanh);
     }
-  }, [pha, loi?.ma, tao, lichRevHienHanh]);
+  }, [pha, loi?.ma, loi?.rev, tao, lichRevHienHanh]);
 
   const ds = danY?.muc || [];
   const dangDoc = useBenDangDoc(ds);
@@ -277,7 +300,8 @@ export function SoTay({ soTay, lichRevHienHanh = null }) {
     setDocxDang(true);
     setDocxBao("");
     try {
-      const rev = revDaTao || lichRevHienHanh;
+      const revDanY = typeof danY?.lich_rev === "string" && danY.lich_rev ? danY.lich_rev : null;
+      const rev = revDaTao || revDanY || lichRevHienHanh;
       const url = rev ? `/api/so_tay/docx?rev=${encodeURIComponent(rev)}` : "/api/so_tay/docx";
       const r = await fetch(url, { credentials: "same-origin" });
       if (!r.ok) {

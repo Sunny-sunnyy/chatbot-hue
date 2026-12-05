@@ -203,10 +203,10 @@ def test_07_image_upload_valid_vs_corrupt_bytes_returns_415_without_model_call()
     client = TestClient(app)
 
     bad_bytes = client.post("/api/anh/ung_vien", content=b"not-a-valid-jpeg-stream", headers={"content-type": "image/jpeg"})
-    assert bad_bytes.status_code == 415 and bad_bytes.json() == {"code": "unsupported_image"} and calls["n"] == 0
+    assert bad_bytes.status_code == 415 and bad_bytes.json()["error"]["code"] == "unsupported_image" and calls["n"] == 0
 
     bad_mime = client.post("/api/anh/ung_vien", content=_jpeg_bytes(), headers={"content-type": "text/plain"})
-    assert bad_mime.status_code == 415 and bad_mime.json() == {"code": "unsupported_media_type"} and calls["n"] == 0
+    assert bad_mime.status_code == 415 and bad_mime.json()["error"]["code"] == "unsupported_media_type" and calls["n"] == 0
 
     ok = client.post("/api/anh/ung_vien", content=_jpeg_bytes(), headers={"content-type": "image/jpeg"})
     assert ok.status_code == 200 and ok.json()["ung_vien"][0]["id"] == "dai_noi" and calls["n"] == 1

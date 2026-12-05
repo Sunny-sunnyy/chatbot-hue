@@ -28,11 +28,13 @@ export function parseHash(hash) {
     if (parts[1]) return { page: "linh-vuc", linhVuc: parts[1] };
     return { page: "kham-pha" };
   }
+  if (parts[0] === "ho-so") return parts[1] ? { page: "ho-so", ma: parts[1] } : { page: "chu-de" };
   if (parts[0] === "gioi-thieu") return parts[1] ? { page: "gioi-thieu", muc: parts[1] } : { page: "gioi-thieu" };
   if (parts[0] === "cho-o") return parts[1] ? { page: "cho-o", khu: parts[1] } : { page: "cho-o" };
   if (parts[0] === "ban-do") return parts.length > 1 ? { page: "ban-do", diemId: parts.slice(1).join("/") } : { page: "ban-do" };
-  if (parts[0] === "hoi-bang-anh") return { page: "tro-ly", hoiAnh: true };
+  if (parts[0] === "hoi-bang-anh" || parts[0] === "hoi-anh") return { page: "tro-ly", hoiAnh: true };
   if (parts[0] === "tro-ly") return parts[1] === "anh" ? { page: "tro-ly", hoiAnh: true } : { page: "tro-ly" };
+  if (parts[0] === "ke-hoach") return { page: "len-ke-hoach" };
   if (["len-ke-hoach", "theo-doi", "so-tay"].includes(parts[0])) return { page: parts[0] };
   return { page: "trang-chu" };
 }

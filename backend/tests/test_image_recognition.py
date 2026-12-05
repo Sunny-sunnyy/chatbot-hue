@@ -55,7 +55,7 @@ def h(**kw) -> Headers:
     (h(content_type=None), (415, "unsupported_media_type")),
     (h(content_type="IMAGE/JPEG; charset=x"), None),
     (h(content_type="image/png"), None),
-    (h(content_length=None), (413, "payload_too_large")),
+    (h(content_length=None), None),
     (h(content_length="abc"), (413, "payload_too_large")),
     (h(content_length="-1"), (413, "payload_too_large")),
     (h(content_length=str(MB10 + 1)), (413, "payload_too_large")),
@@ -186,7 +186,7 @@ def test_route_tat_co_404_va_rao_truoc_generator():
     assert post(b"x" * 6000).status_code == 413
     assert client.get("/api/anh/ung_vien").json() == {"bat": True}
     r = post(anh())  # qua mọi rào ⇒ tới bước cần generator ⇒ 503, chưa gọi model
-    assert r.status_code == 503 and r.json() == {"code": "generator_unavailable"}
+    assert r.status_code == 503 and r.json()["error"]["code"] == "generator_unavailable" and r.json()["error"]["message"]
 
 
 def test_anh_metrics_logs_cached_tokens_and_keeps_response_unchanged(caplog):

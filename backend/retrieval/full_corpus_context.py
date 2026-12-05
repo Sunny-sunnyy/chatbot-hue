@@ -9,7 +9,8 @@ from core.schema import RetrievedDocument
 # B3 D5 (plan B3 bản 2, review C142 m-1): phần đệm API của đường trợ lý có công cụ mà phép đếm tin nhắn không thấy (schema công cụ +
 # schema đầu ra + khuôn mục). Ước từ pilot B2b (`data/phase_9/b2_chay/pilot/b2b10.jsonl`, 10 câu): token thật − số đếm cũ = 194 ở 1 mục,
 # ~268 ở 3 mục, ~338 ở 5 mục ⇒ ≈ 158 cố định + 36 / mục. Pilot B3 (có lịch sử) ước lại — giá trị và nguồn ghi ở report B136.
-TOOL_PATH_OVERHEAD = 158
+# Số đo thực tế 9 công cụ hiện hành trước khi nén `$defs/$ref` ở Nhịp 2 (`2A`): ~8.325 tokens.
+TOOL_PATH_OVERHEAD = 8325
 ITEM_OVERHEAD = 36
 # B5 (plan B5 bản 7 D16): lược đồ + mô tả công cụ thứ hai `lich_trinh` gửi kèm **mọi** lượt trợ lý khi cờ `lich_trinh` bật — phép đếm không
 # thấy. Đo ở pilot B160 (`data/phase_9/b5/pilot/thuong2.jsonl`, cờ bật): lượt **không gọi công cụ nào** ⇒ token thật − số đếm = 359 (như B4 B153

@@ -208,6 +208,7 @@ async def stream_handbook_events(
             {
                 "tieu_de": tieu_de,
                 "so_ngay": len(itinerary["ngay"]),
+                **({"lich_rev": itinerary_rev} if itinerary_rev else {}),
                 "muc": [st.ra_giao_dien(sec) for sec in outline],
             },
         )
@@ -307,18 +308,21 @@ async def _replay_handbook_events(cached: dict):
         {k: v for k, v in sec.items() if k not in {"trang_thai", "doan", "nguon", "giay"}}
         for sec in sections
     ]
+    itinerary_rev = cached.get("itinerary_rev")
     yield sse_event(
         "dan_y",
         {
             "tieu_de": cached.get("tieu_de"),
             "so_ngay": cached.get("so_ngay"),
+            **({"lich_rev": itinerary_rev} if itinerary_rev else {}),
             "muc": outline_items,
         },
     )
     safety_lines = 0
     for sec in sections:
         blocks = sec.get("doan") or ()
-        safety_lines += sum(1 for blk in blocks if blk.get("kieu") == "an_toan")
+        if sec.get("loai") != "truoc_khi_di":
+            safety_lines += sum(1 for blk in blocks if blk.get("kieu") == "an_toan")
         yield sse_event(
             "muc",
             {

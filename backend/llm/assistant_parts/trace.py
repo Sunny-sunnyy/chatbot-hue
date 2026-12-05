@@ -96,6 +96,7 @@ class AnswerTrace:
     goi_y_moi: tuple = ()
     sua: dict | None = None
     sua_dong: tuple = ()
+    sua_the: dict | None = None
     n_tra_loi_bo: int = 0
     usd_bo: float | None = None
     bo_huy_giua: bool | None = None

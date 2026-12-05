@@ -27,6 +27,7 @@ KHONG_RO = "khong_ro"
 TINH_HUONG = ("mua", "nang_nong")
 BUOI_LUA_CHON = ("sang", "chieu", "toi", "ca_ngay")
 SO_TOI_DA = 5
+MAX_QUAN_TOI = 2
 SO_LAN_MOI_LUOT = 2
 NGUONG_MUA_NGUY_HIEM = 100.0  # mm/ngày: mưa cực đoan cảnh báo ngập lụt -> chặn gợi ý đi chơi
 
@@ -132,9 +133,11 @@ def loc_diem(
     if diem_goc != KHONG_RO and diem_goc in bang.theo_id:
         goc_cum = bang.theo_id[diem_goc]["cum"]
         ung_vien.sort(key=lambda d: (
+            (1 if d.get("la_quan") else 0) if buoi == "toi" else 0,
             0 if d["cum"] == goc_cum else 1,
             _khoang_cach_cum(bang, bang_kc, goc_cum, d["cum"]),
             _khoang_cach_diem(bang, bang_kc, diem_goc, d),
+            1 if d.get("la_quan") else 0,
             0 if d["trong_nha"] == "trong_nha" else 1,
             (d.get("uu_tien") or {}).get("chung", 99),
             d["ten"],
@@ -142,11 +145,24 @@ def loc_diem(
     else:
         uu_cum = {"kinh_thanh": 0, "bo_nam": 0, "an_cuu": 1, "kim_long": 2, "thuy_xuan": 2}
         ung_vien.sort(key=lambda d: (
+            1 if d.get("la_quan") else 0,
             0 if d["trong_nha"] == "trong_nha" else 1,
             (d.get("uu_tien") or {}).get("chung", 99),
             uu_cum.get(d["cum"], 3),
             d["ten"],
         ))
+    if buoi == "toi":
+        chon: list[dict] = []
+        so_quan = 0
+        for d in ung_vien:
+            if d.get("la_quan"):
+                if so_quan >= MAX_QUAN_TOI:
+                    continue
+                so_quan += 1
+            chon.append(d)
+            if len(chon) >= SO_TOI_DA:
+                break
+        return chon
     return ung_vien[:SO_TOI_DA]
 
 
@@ -218,8 +234,7 @@ def ket_qua(
             if v is not None:
                 phut = int(v["phut"] * kc.HE_SO_OSRM + 0.5) + kc.PHUT_CONG
                 kc_txt = f"; cách điểm gốc {kc._km(v['km'])}, {kc._phut(phut)}"
-        luu_y = f" (lưu ý: {d['luu_y']})" if d.get("luu_y") else ""
-        dong.append(f"- {d['ten']}: {loai_tn}; khu vực {ten_cum}; thời lượng {tl}{kc_txt}{luu_y}.")
+        dong.append(f"- {d['ten']}: {loai_tn}; khu vực {ten_cum}; thời lượng {tl}{kc_txt}.")
     if toi_uu and len(chon) >= 2:
         dong.append(CAU_TRINH_BAY_MUA_NANG)
     if diem_goc in bang.theo_id and any("cách điểm gốc" in line for line in dong):

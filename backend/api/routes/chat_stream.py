@@ -386,10 +386,12 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
             if cache_hit is None and metrics["outcome"] == "success":
                 save_answer_cache(cache_store, query, trace, metrics, flags.web_chi_khi_tu_choi)
             save_freeform_draft_if_needed(request, conversation_id, trace, metrics["outcome"], flags)
-            if flags.sua_lich_v2 and conversation_id is not None and metrics["outcome"] == "success":
-                save_turn_itinerary(request.app.state.conversations, conversation_id, trace, flags)
-                if flags.sua_lich_them_khong_the and trace.goi_y_moi:
-                    request.app.state.conversations.save_suggested_edits(conversation_id, trace.goi_y_moi)
+            conv_store = getattr(request.app.state, "conversations", None)
+            if flags.sua_lich_v2 and conversation_id is not None and conv_store is not None:
+                if metrics["outcome"] == "success":
+                    save_turn_itinerary(conv_store, conversation_id, trace, flags)
+                if flags.sua_lich_them_khong_the and trace.goi_y_moi and metrics["outcome"] in ("success", "sua_the"):
+                    conv_store.save_suggested_edits(conversation_id, trace.goi_y_moi)
 
         sse_gen = stream_answer_events(
             turn, trace, metrics, started, remember,

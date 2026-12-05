@@ -11,7 +11,7 @@ from llm import place_comparison as ss
 from llm import weather_alternatives as mn
 from llm import weather_forecast as tt
 from llm.assistant_parts.flags import AssistantFlags
-from llm.assistant_parts.postprocess import finish_generated, set_notice
+from llm.assistant_parts.postprocess import dat_ket_thuc_lam_thay, finish_generated, set_notice
 from llm.assistant_parts.tools_place import (
     gan_diem_for_turn,
     khoang_cach_for_turn,
@@ -39,13 +39,16 @@ from llm.assistant_parts.trace import (
     set_fixed,
     today_vn,
 )
-from llm.delegated_action_guard import nho_lam_thay
+from llm.delegated_action_guard import DAT_CHO, la_dat_luu_tru, nho_lam_thay
 from llm.freeform_planning import (
+    HOI_DU_KIEN_CHUNG,
+    KHAN_CAP_TU_DO,
     chuan_hoa_nhap,
     co_dau_hieu_chan_tu_do,
     co_the_lap_lich,
     doc_so_ngay_tiep,
     gan_so_ngay_nhap,
+    so_y_gpt6,
 )
 from llm.full_corpus_prompt import today_line
 from llm.generator_openai_full_corpus import CallLog
@@ -116,11 +119,7 @@ def _place_and_booking_extra(
         )
     if flags.tinh_ve_tham_quan:
         extra["tinh_ve_fn"] = tinh_ve_for_turn(trace, flags.bang_lich_v2, flags.the_noi_bang, bai_theo_rel, **opt_kw)
-    if (
-        flags.goi_y_luu_tru and flags.luu_tru_bang is not None
-        and not la_luot_nguy_hiem_bao_lu(query, trace)
-        and not (trace.lam_thay is not None and not trace.nhieu_y)
-    ):
+    if flags.goi_y_luu_tru and flags.luu_tru_bang is not None:
         extra["goi_y_luu_tru_fn"] = goi_y_luu_tru_for_turn(
             trace, flags.luu_tru_bang, flags.bang_lich_v2, query=query, **opt_kw
         )
@@ -206,6 +205,29 @@ async def answer_bieu_mau(
         record_llm_calls(trace, call_log.calls, ROUTE_TRO_LY_HUE, chi_tiet=getattr(call_log, "chi_tiet", None))
     finish_generated(trace, flags, query)
     set_notice(trace, flags)
+
+
+def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """Thoát sớm < 5ms (0 USD) cho yêu cầu `dat_cho` lưu trú đơn ý, không bão lũ/khẩn cấp."""
+    if (
+        not flags.noi_that_lam_thay
+        or trace.bieu_mau
+        or trace.truong is not None
+        or trace.sua_chon is not None
+        or trace.emergency_by is not None
+        or flags.luu_tru_bang is None
+        or trace.nhieu_y
+    ):
+        return False
+    if nho_lam_thay(query) != DAT_CHO or not la_dat_luu_tru(query):
+        return False
+    if luot_bao_lu(query, trace.history) or KHAN_CAP_TU_DO.search(query) or so_y_gpt6(query) >= 2:
+        return False
+    if HOI_DU_KIEN_CHUNG.search(query):
+        return False
+    trace.lam_thay = DAT_CHO
+    dat_ket_thuc_lam_thay(trace, flags=flags, query=query)
+    return True
 
 
 def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:

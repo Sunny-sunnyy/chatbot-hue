@@ -76,7 +76,7 @@ def test_settings_switches_default_false_and_isolated_cfg():
     assert s["assistant"]["slide_designer"] is True
     assert s["slide_designer_cfg"] == {
         "model": "gpt-6-luna",
-        "use_llm": True,
+        "use_llm": False,
         "max_retries": 1,
         "timeout_seconds": 30,
         "fallback_code_only": True,
@@ -143,7 +143,6 @@ def test_pptx_v2_renders_all_3_themes_and_9_layouts_without_distortion_or_attrib
         "include_lodging": True,
         "lodging_header": None,
         "lodging_indices": [0, 1, 2],
-        "notes_header": None,
     }
     assert set(ALL_LAYOUTS) == {
         "cover_hero", "cover_split", "overview_route", "day_timeline",
@@ -207,7 +206,6 @@ def _plan_tu_canonical(canonical: dict, *, short_copy_override: str | None = Non
         include_lodging=True,
         lodging_header="Lưu trú gợi ý",
         lodging_indices=[0, 1],
-        notes_header="Lưu ý trước khi đi",
     )
 
 
@@ -297,6 +295,7 @@ def test_slide_designer_route_cache_and_weighted_rate_limit():
     store2 = ConversationStore(len)
     app2.state.conversations = store2
     s["assistant"]["slide_designer"] = True
+    s["slide_designer_cfg"]["use_llm"] = True
     flags_on = AssistantFlags.from_settings(s)
     app2.state.assistant_flags = flags_on
     cid2 = store2.ensure(None)

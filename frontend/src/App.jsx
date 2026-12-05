@@ -46,7 +46,7 @@ export default function App() {
   const route = useRoute();
   const { isLight, toggleTheme } = useTheme();
   const soTay = useSoTay();
-  const chat = useChat({ onNew: soTay.xoa });
+  const chat = useChat({ onNew: soTay.xoa, giuPhienBanDau: route.page === "so-tay" });
   const hoSo = useHoSo();
 
   useEffect(() => {
@@ -172,7 +172,10 @@ export default function App() {
   }
 
   function askAnywhere(question) {
-    if (chat.pending || chat.resetting) return false;
+    if (chat.pending || chat.resetting) {
+      if (!onTroLy) moKhungChat();
+      return false;
+    }
     chat.ask(question);
     if (!onTroLy) moKhungChat();
     return true;

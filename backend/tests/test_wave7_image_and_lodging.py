@@ -108,7 +108,9 @@ def test_p1_bao_lu_lan_dau_va_dao_thu_tu_tool_chan_luu_tru_va_giu_112():
     q = "Biển động mạnh, tối nay có chỗ nghỉ nào gần Lăng Cô?"
     tr = AnswerTrace(bao_lu_lan_dau=True, answer="Văn bản lượt hai")
     extra = _lich_extra(q, None, None, tr, None, None, flags)
-    assert "goi_y_luu_tru_fn" not in extra
+    assert "goi_y_luu_tru_fn" in extra
+    out_mask = asyncio.run(extra["goi_y_luu_tru_fn"](khu="ven_bien_nam"))
+    assert "không dùng gợi ý lưu trú" in out_mask.lower() and not tr.goi_y_luu_tru
     assert "mua_nang_fn" not in extra
     _thoi_tiet_cuoi(tr)
     luoi_cuoi_bao(q, tr, flags)

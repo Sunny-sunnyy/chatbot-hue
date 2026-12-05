@@ -66,6 +66,32 @@ def frontend_csp(app_state) -> str:
     return FRONTEND_CSP_BAN_DO if flags is not None and flags.ban_do_lich else FRONTEND_CSP
 
 
+class CrossSitePostGuardMiddleware:
+    """Reject cross-site state-changing `POST /api/*` requests (`Sec-Fetch-Site: cross-site`) with 403."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "POST" and scope["path"].startswith("/api/"):
+            for raw_key, raw_val in scope.get("headers") or ():
+                if raw_key.lower() == b"sec-fetch-site":
+                    if raw_val.decode("latin-1").strip().lower() == "cross-site":
+                        resp = JSONResponse(
+                            status_code=403,
+                            content={
+                                "error": {
+                                    "code": "cross_site",
+                                    "message": "Yêu cầu từ nguồn bên ngoài không được phép.",
+                                }
+                            },
+                        )
+                        await resp(scope, receive, send)
+                        return
+                    break
+        await self.app(scope, receive, send)
+
+
 class SecurityHeadersMiddleware:
     """Pure ASGI middleware attaching baseline defense-in-depth headers without buffering SSE."""
 
@@ -265,8 +291,10 @@ def _register_routers(app: FastAPI) -> None:
 
 def _register_frontend_and_limits(app: FastAPI) -> None:
     per_ip_limit, total_limit = limit_from_env(), limit_from_env(TOTAL_DAILY_LIMIT_ENV)
-    if per_ip_limit or total_limit:
-        app.add_middleware(RateLimitMiddleware, limiter=DailyRateLimiter(per_ip_limit, total_limit))
+    # Starlette wraps later middleware outermost:
+    # SecurityHeaders -> (Auth if enabled) -> CrossSitePostGuard -> RateLimit.
+    app.add_middleware(RateLimitMiddleware, limiter=DailyRateLimiter(per_ip_limit, total_limit))
+    app.add_middleware(CrossSitePostGuardMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
 
     if not FRONTEND_DIR.is_dir():

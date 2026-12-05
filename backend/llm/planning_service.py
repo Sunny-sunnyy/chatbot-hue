@@ -620,6 +620,7 @@ async def answer_sua(
     bang = flags.bang_lich_v2
     if kq["the"] is not None and not kq["da_ap"]:
         trace.answer = f"Bạn muốn thay {kq['the']['ten_cu']} bằng điểm nào?"
+        trace.sua_the = {**kq["the"], "thay_doi": sl.thay_doi(bang, kq), "sua_ap": sl.sua_ap(kq)}
         trace.fixed_outcome = "sua_the"
         return
     luu = trace.lich_luu
@@ -638,6 +639,8 @@ async def answer_sua(
         query, retrieval_service, context_builder, generator, trace, flags, _today_v2(flags, trace), sua=sua
     )
     trace.lich_v2["loai"] = kq["luu"]["loai"]
+    if kq["the"] is not None:
+        trace.sua_the = {**kq["the"], "thay_doi": thay_doi, "sua_ap": sua["sua_ap"]}
 
 
 async def stream_sua(

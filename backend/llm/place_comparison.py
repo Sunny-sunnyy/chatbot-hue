@@ -115,11 +115,13 @@ def ket_qua(
         cum = bang.cum.get(d["cum"], d["cum"])
         tl = THOI_LUONG_NHAN.get(d["thoi_luong"], d["thoi_luong"])
         tn = TRONG_NHA_NHAN.get(d["trong_nha"], d["trong_nha"])
-        bac = (
-            "nhiều bậc thang (cân nhắc khi đi cùng người lớn tuổi / trẻ nhỏ)"
-            if d.get("bac_thang") == "nhieu"
-            else "không thuộc nhóm nhiều bậc thang"
-        )
+        muc_bac = d.get("bac_thang")
+        if muc_bac == "nhieu":
+            bac = "nhiều bậc thang, dốc cao (cân nhắc khi đi cùng người lớn tuổi / trẻ nhỏ)"
+        elif muc_bac == "vua":
+            bac = "bậc cấp vừa phải (địa hình thoai thoải, không thuộc nhóm nhiều bậc dốc cao)"
+        else:
+            bac = "ít bậc (địa hình bằng phẳng, dễ đi)"
         chi_tiet = [f"khu vực {cum}", f"thời lượng {tl}", f"không gian {tn}", f"bậc thang: {bac}"]
 
         noi = noi_theo_rel.get(d["nguon"])

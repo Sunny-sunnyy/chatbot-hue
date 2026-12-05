@@ -21,6 +21,8 @@ DEFAULT_ASSETS_DIR = Path(__file__).resolve().parents[2] / "frontend" / "public"
 ANH_BAI_MAP = Path(__file__).resolve().with_name("anh_bai_map.json")
 
 _CITATION_RE = re.compile(r"\s*\[\s*(?:nguồn\s*)?\d+\s*\]", re.IGNORECASE)
+_XML_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 _INLINE_CODE_MD_RE = re.compile(r"`([^`]+)`")
 _SPACE_PUNCT_RE = re.compile(r"\s+([.,;:!?])")
@@ -36,10 +38,12 @@ CLOSING_NOTE = "Giờ mở cửa, giá vé có thể thay đổi theo thời đi
 
 
 def _clean_text(value: object) -> str:
-    """Strip any `[n]` citation tags, simple inline Markdown (`**bold**`), and normalize whitespace/NFC."""
+    """Strip XML control chars, Markdown links, `[n]` citations, inline emphasis, and normalize NFC."""
     if value is None:
         return ""
     text = unicodedata.normalize("NFC", str(value))
+    text = _XML_CTRL_RE.sub("", text)
+    text = _MD_LINK_RE.sub(r"\1", text)
     text = _CITATION_RE.sub("", text)
     text = _BOLD_MD_RE.sub(r"\1", text)
     text = _INLINE_CODE_MD_RE.sub(r"\1", text)

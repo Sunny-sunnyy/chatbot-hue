@@ -74,12 +74,14 @@ def test_handbook_docx_export_embeds_images_and_strips_citations_and_attribution
     )
 
     async def _viet_so_tay(kind, prompt, log):
+        nums = [int(m) for m in re.findall(r"\[Nguồn\s+(\d+)\]", prompt)] or [1, 2]
+        n1, n2 = nums[0], nums[-1]
         if kind == "diem":
             return {
-                "nen_xem": [{"chu": "Tham quan Điện Thái Hòa và Ngọ Môn [1]", "nguon": [1]}],
-                "luu_y": [{"chu": "Mùa mưa bão sân gạch trơn trượt, nên mang giày chống trượt [2]", "nguon": [2]}],
+                "nen_xem": [{"chu": f"Tham quan Điện Thái Hòa và Ngọ Môn [{n1}]", "nguon": [n1]}],
+                "luu_y": [{"chu": f"Mùa mưa bão sân gạch trơn trượt, nên mang giày chống trượt [{n2}]", "nguon": [n2]}],
             }
-        return {"di_lai": [{"chu": "Có thể đi bộ hoặc xe điện quanh Kinh thành [1]", "nguon": [1]}]}
+        return {"di_lai": [{"chu": f"Có thể đi bộ hoặc xe điện quanh Kinh thành [{n1}]", "nguon": [n1]}]}
 
     app.state.generator = SimpleNamespace(provider="openai", client=None, viet_so_tay=_viet_so_tay)
 

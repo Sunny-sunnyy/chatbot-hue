@@ -164,15 +164,14 @@ def test_goi_y_luu_tru_filters_ota_allowlist_and_hard_nhan():
     set_notice(trace, AssistantFlags(tim_them=True, goi_y_luu_tru=True, luu_tru_bang=bang_lt, bang_lich_v2=bang_v2))
     assert ltl.NHAN in (trace.notice or "")
 
-    # Vòng 2 (6.3b): (1) Chặn ở sàn cứng bão/lũ trong _lich_extra + trong goi_y_luu_tru_for_turn
+    # Vòng 2 (6.3b): (1) Giữ schema tool cố định (Mask, Don't Remove) + tự chặn bên trong goi_y_luu_tru_for_turn
     storm_q = "Huế đang có tin bão lụt ngập đường, tìm khách sạn ven biển Thuận An tối nay ở cho an toàn."
     flags_lt = AssistantFlags(tim_them=True, thoi_tiet=True, bao_lu_cong_cu=True, cong_cong_cu="linh_hoat",
                               du_bao=lambda: None, goi_y_luu_tru=True, luu_tru_bang=bang_lt, bang_lich_v2=bang_v2)
-    extra_storm = _lich_extra(storm_q, None, None, AnswerTrace(), None, None, flags_lt)
-    assert "goi_y_luu_tru_fn" not in extra_storm
     trace_storm = AnswerTrace()
-    fn_storm = goi_y_luu_tru_for_turn(trace_storm, bang_lt, bang_v2, query=storm_q)
-    out_storm = asyncio.run(fn_storm(khu="ven_bien_bac"))
+    extra_storm = _lich_extra(storm_q, None, None, trace_storm, None, None, flags_lt)
+    assert "goi_y_luu_tru_fn" in extra_storm
+    out_storm = asyncio.run(extra_storm["goi_y_luu_tru_fn"](khu="ven_bien_bac"))
     assert "không dùng gợi ý lưu trú" in out_storm.lower() and trace_storm.goi_y_luu_tru is None
 
     # (2) Ánh xạ Lăng Cô / Đầm Lập An / Bạch Mã về ven_bien_nam dù model gửi bat_ky hay nhầm ven_bien_bac

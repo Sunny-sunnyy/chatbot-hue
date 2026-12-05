@@ -581,7 +581,7 @@ def test_4_3_doi_y_tao_lich_moi_qua_stream_giu_lich_cu_va_bo_qua_sua_cuc_bo():
         client.cookies.set(r_chat.CONVERSATION_COOKIE, cid)
         r_new = client.post(
             "/api/chat/stream",
-            json={"query": "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho nhóm bạn"},
+            json={"query": "Đổi ý, xếp lại giúp mình lịch đi Huế 3 ngày cho gia đình"},
         )
         assert r_new.status_code == 200
         nhap = dict(_parse_sse(r_new.text))["lap_lich_nhap"]

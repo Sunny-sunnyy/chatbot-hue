@@ -1,4 +1,9 @@
-# STATUS_B — ghi đè 23:52 24/11/2026 (giờ `date`) — phiên ĐÊM 24–25/11: chủ dự án đã ngủ, nhóm làm xuyên đêm, KHÔNG có lượt mở lại phiên. B: bản sửa an toàn của sổ tay + HỒ SƠ THEO CHỦ ĐỀ đều ĐÃ ở main và đang mở ở máy demo; bản thử nút "Hoàn tác" XONG ở nhánh (lõi + giao diện + lượt trình duyệt chung đạt), chờ chủ dự án chọn sáng mai; B KHÔNG còn việc đang dở.
+# STATUS_B — TẠM NGHỈ (CHẾ ĐỘ TIẾP SỨC PHIÊN ĐƠN — 12:53 05/12/2026)
+
+- Dự án đang chạy chế độ tiếp sức phiên đơn (vai A) theo `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (không mở song song B/C/E; D chỉ mở khi chủ dự án muốn học hoặc ở bước `4D`).
+- Trạng thái hiện tại xem `session_prompt/sessions/STATUS_A.md` và `session_prompt/VIEC_DANG_MO.md`.
+
+# (Cũ) STATUS_B — ghi đè 23:52 24/11/2026 (giờ `date`) — phiên ĐÊM 24–25/11: chủ dự án đã ngủ, nhóm làm xuyên đêm, KHÔNG có lượt mở lại phiên. B: bản sửa an toàn của sổ tay + HỒ SƠ THEO CHỦ ĐỀ đều ĐÃ ở main và đang mở ở máy demo; bản thử nút "Hoàn tác" XONG ở nhánh (lõi + giao diện + lượt trình duyệt chung đạt), chờ chủ dự án chọn sáng mai; B KHÔNG còn việc đang dở.
 
 **Nếu bạn là B vừa bị nén ngữ cảnh:** đọc `session_prompt/HIEN_TRANG.md` mục 4 (gạch "CHỦ DỰ ÁN ĐI NGỦ" + gạch "HỒ SƠ THEO CHỦ ĐỀ") ⇒ gạch đầu khối A của `session_prompt/VIEC_DANG_MO.md` (đoạn [23:03 24/11/2026]: thứ tự việc đêm) ⇒ trang này, rồi nhắn phiên điều phối MỘT dòng "đã đọc lại, đang ở <việc>". Luật đêm: việc thuộc hàng "hỏi chủ dự án trước" mà chưa có lời anh ⇒ KHÔNG làm, ghi cho sáng; xong việc được giao thì dừng, không tự bày việc; liều test = ca của hành vi mới + file chạm + nhiều nhất MỘT lượt thật mỗi cụm.
 

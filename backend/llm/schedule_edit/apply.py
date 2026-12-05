@@ -178,10 +178,20 @@ def _drop_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> bool
     return True
 
 
+def _reject_missing(s: m.EditState, ten: str | None) -> None:
+    if not ten or not str(ten).strip() or str(ten).strip() == "?":
+        s.reject("thay hoặc chỉnh điểm nào", "tham_so_chua_ro")
+    else:
+        s.reject(ten, "ngoai_bang")
+
+
 def _apply_drop_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> None:
     toi = {j for ng in s.khung["ngay"] for j in ng["buoi"]["toi"]}
-    if i is None or (i not in vt and i not in toi):
-        s.reject(h.ten if i is None else s.name(i), "ngoai_bang" if i is None else "khong_co_trong_lich")
+    if i is None:
+        _reject_missing(s, h.ten)
+        return
+    if i not in vt and i not in toi:
+        s.reject(s.name(i), "khong_co_trong_lich")
         return
     if i in toi and i not in vt and _drop_evening_place(s, h, vt, i):
         return
@@ -424,7 +434,7 @@ def _replace_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> N
             _reject_ambiguous_replace_target(s, h, i, mo_ho_moi, {i}, "toi_dang_o")
             return
         if j_toi is None:
-            s.reject(h.ten_moi, "ngoai_bang")
+            _reject_missing(s, h.ten_moi)
             return
         if "toi" not in s.bang.theo_id[j_toi]["buoi"]:
             s.reject(s.name(j_toi), "toi_ten_ban_ngay" if s.opts.toi_goi_ten else "ban_ngay_khong_toi")
@@ -478,8 +488,11 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     if i is not None and i not in vt and i in m.ngay_toi(s.khung):
         _replace_evening_place(s, h, vt, i)
         return None
-    if i is None or i not in vt:
-        s.reject(h.ten if i is None else s.name(i), "ngoai_bang" if i is None else "khong_co_trong_lich")
+    if i is None:
+        _reject_missing(s, h.ten)
+        return
+    if i not in vt:
+        s.reject(s.name(i), "khong_co_trong_lich")
         return None
     if h.ten_moi is None:
         luu_hien = (
@@ -495,8 +508,11 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     if mo_ho_moi and s.opts.them_hoi_truoc:
         _reject_ambiguous_replace_target(s, h, i, mo_ho_moi, set(vt), "da_co_trong_lich")
         return None
-    if j is None or j in vt:
-        s.reject(h.ten_moi if j is None else s.name(j), "ngoai_bang" if j is None else "da_co_trong_lich")
+    if j is None:
+        _reject_missing(s, h.ten_moi)
+        return
+    if j in vt:
+        s.reject(s.name(j), "da_co_trong_lich")
         return None
     giu_thay, loai_thay = {**{x: v for x, v in vt.items() if x != i}, j: vt[i]}, [x for x in s.loai if x != j] + [i]
     k = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j)
@@ -535,7 +551,7 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
 
 def _dispatch_add_or_move(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> None:
     if i is None:
-        s.reject(h.ten, "ngoai_bang")
+        _reject_missing(s, h.ten)
         return
     if h.loai == "them_diem" and i in vt and h.buoi != "toi":
         s.reject(s.name(i), "da_co_trong_lich")

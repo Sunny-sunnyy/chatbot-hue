@@ -12,6 +12,7 @@ from llm.generator_openai_full_corpus import CallLog
 from llm.image_recognition import AnhKhongHopLe, chuan_bi_anh, doan_ten
 
 from api.concurrency import PerLoopSemaphore
+from api.route_deps import error_response
 from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("chat")
@@ -20,6 +21,17 @@ router = APIRouter()
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 IMAGE_SEMAPHORE = PerLoopSemaphore(2)
 IMAGE_SEMAPHORE_TIMEOUT_S = 5.0
+IMAGE_ERROR_MESSAGES = {
+    "not_found": "Tính năng tìm bằng ảnh hiện chưa bật.",
+    "cross_site": "Yêu cầu từ nguồn bên ngoài không được phép.",
+    "cross_origin": "Yêu cầu từ trang khác không được phép.",
+    "unsupported_media_type": "Chỉ hỗ trợ ảnh JPEG, PNG hoặc WEBP.",
+    "payload_too_large": "Ảnh vượt quá dung lượng cho phép.",
+    "image_too_large": "Ảnh có kích thước quá lớn.",
+    "unsupported_image": "Tệp gửi lên không phải ảnh hợp lệ.",
+    "service_busy": "Hệ thống xem ảnh đang bận. Vui lòng thử lại sau.",
+    "generator_unavailable": "Hệ thống xem ảnh tạm thời chưa sẵn sàng.",
+}
 IMAGE_METRIC_FIELDS = (
     "outcome",
     "status_code",
@@ -42,18 +54,20 @@ IMAGE_METRIC_FIELDS = (
 
 
 def validate_image_headers(headers, server_origin: str, max_bytes: int) -> tuple[int, str] | None:
-    """Enforce origin, content-type, and content-length limits before reading request body."""
+    """Enforce origin, content-type, and optional content-length limits before reading request body."""
     site = headers.get("sec-fetch-site")
-    if site is not None and site != "same-origin":
+    if site is not None and site.strip().lower() != "same-origin":
         return 403, "cross_site"
     origin = headers.get("origin")
-    if origin is not None and origin != server_origin:
+    if origin is not None and origin.strip().rstrip("/").lower() != server_origin.rstrip("/").lower():
         return 403, "cross_origin"
     if (headers.get("content-type") or "").split(";")[0].strip().lower() not in ALLOWED_IMAGE_TYPES:
         return 415, "unsupported_media_type"
     length = headers.get("content-length")
-    if length is None or not length.isdigit() or int(length) > max_bytes:
-        return 413, "payload_too_large"
+    if length is not None:
+        clean_len = length.strip()
+        if not clean_len.isdigit() or int(clean_len) > max_bytes:
+            return 413, "payload_too_large"
     return None
 
 
@@ -74,11 +88,17 @@ def _metrics_response(metrics: dict, status: int, body: dict) -> JSONResponse:
     return JSONResponse(status_code=status, content=body)
 
 
+def _error_metrics_response(metrics: dict, status: int, code: str, message: str | None = None) -> JSONResponse:
+    metrics["status_code"] = status
+    logger.info("anh_metrics %s", json.dumps({k: metrics.get(k) for k in IMAGE_METRIC_FIELDS}))
+    return error_response(status, code, message or IMAGE_ERROR_MESSAGES.get(code, "Chưa xem được ảnh lúc này."))
+
+
 @router.get("/api/anh/ung_vien")
 async def get_image_status(request: Request):
     """Report whether image search is enabled (`404` when disabled)."""
     if getattr(request.app.state, "anh", None) is None:
-        return JSONResponse(status_code=404, content={"code": "not_found"})
+        return error_response(404, "not_found", IMAGE_ERROR_MESSAGES["not_found"])
     return {"bat": True}
 
 
@@ -88,7 +108,7 @@ async def _prepare_jpeg(data: bytes, cfg: dict, metrics: dict) -> tuple[bytes | 
         await asyncio.wait_for(sem.acquire(), timeout=IMAGE_SEMAPHORE_TIMEOUT_S)
     except asyncio.TimeoutError:
         metrics["outcome"] = "qua_tai"
-        return None, _metrics_response(metrics, 503, {"code": "service_busy"})
+        return None, _error_metrics_response(metrics, 503, "service_busy")
     t0 = time.perf_counter()
     try:
         jpeg, metrics["w"], metrics["h"] = await asyncio.to_thread(
@@ -99,7 +119,7 @@ async def _prepare_jpeg(data: bytes, cfg: dict, metrics: dict) -> tuple[bytes | 
         )
     except AnhKhongHopLe as exc:
         metrics["outcome"] = f"tu_choi_{exc.code}"
-        return None, _metrics_response(metrics, exc.status, {"code": exc.code})
+        return None, _error_metrics_response(metrics, exc.status, exc.code)
     finally:
         sem.release()
     metrics["ms_xu_ly"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -114,7 +134,7 @@ async def identify_image_candidates(request: Request):
     cfg = getattr(request.app.state, "anh", None)
     if cfg is None:
         metrics["outcome"] = "tat"
-        return _metrics_response(metrics, 404, {"code": "not_found"})
+        return _error_metrics_response(metrics, 404, "not_found")
 
     header_err = validate_image_headers(
         request.headers,
@@ -123,17 +143,17 @@ async def identify_image_candidates(request: Request):
     )
     if header_err is not None:
         metrics["outcome"] = f"tu_choi_{header_err[1]}"
-        return _metrics_response(metrics, header_err[0], {"code": header_err[1]})
+        return _error_metrics_response(metrics, header_err[0], header_err[1])
     data = await read_image_body(request, cfg["max_bytes"])
     if data is None:
         metrics["outcome"] = "tu_choi_payload_too_large"
-        return _metrics_response(metrics, 413, {"code": "payload_too_large"})
+        return _error_metrics_response(metrics, 413, "payload_too_large")
     metrics["bytes_vao"] = len(data)
 
     generator = getattr(request.app.state, "generator", None)
     if generator is None:
         metrics["outcome"] = "generator_unavailable"
-        return _metrics_response(metrics, 503, {"code": "generator_unavailable"})
+        return _error_metrics_response(metrics, 503, "generator_unavailable")
 
     jpeg, prep_err = await _prepare_jpeg(data, cfg, metrics)
     if prep_err is not None or jpeg is None:

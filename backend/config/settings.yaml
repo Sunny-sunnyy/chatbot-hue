@@ -63,7 +63,7 @@ full_corpus_generation:
 # Đợt 5 Phần A — Cấu hình riêng cho Slide Designer Agent (tách khỏi RAG Agent `full_corpus_generation`; đặt TRƯỚC `assistant:` để không lệch đếm cờ).
 slide_designer_cfg:
   model: gpt-6-luna
-  use_llm: true                  # thử nghiệm Phương án 2 theo yêu cầu chủ dự án 11:25 28/11/2026 (live n=24: 100% sạch bố cục, 0,0017 USD/deck, p50/p95 17,2s/28,7s); đổi về `use_llm: false` + khởi động lại để chạy Phương án 1 (.pptx v2 code 0,36s, 0 USD)
+  use_llm: false                 # CHỦ DỰ ÁN XÁC NHẬN 21:29 04/12/2026 (Phương án 1, E2E-P1-03): thống nhất bản .pptx v2 code thuần (~0,25s, 0 USD) cho cả local demo và AWS deploy; nhánh AI vẫn giữ mã sạch để bật lại nghiên cứu khi cần
   max_retries: 1
   timeout_seconds: 30
   fallback_code_only: true

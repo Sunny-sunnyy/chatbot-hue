@@ -258,6 +258,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
       });
     };
 
+    const laManHep = typeof window !== "undefined" && window.innerWidth <= 820;
     const markers = hien.map(d => {
       const m = L.marker(d.toa_do, {
         icon: bieuTuong(d),
@@ -266,7 +267,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         keyboard: true,
         zIndexOffset: uuTienGhim(d),
       }).bindPopup(oGhim(d, item => onAskRef.current?.(item)), {
-        autoPanPaddingTopLeft: [16, 20],
+        autoPanPaddingTopLeft: laManHep ? [16, 72] : [16, 20],
         autoPanPaddingBottomRight: [16, 20],
       });
       m.on("click", () => setActiveUid(d.uid));
@@ -553,7 +554,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
 
         <div className="bd-map-panel">
           {nguon
-            ? <div ref={khung} className={`bd-khung ${isDark ? "bd-khung-toi" : "bd-khung-sang"}`} role="region" aria-label={`Bản đồ ${hien.length} địa điểm tại Huế`} />
+            ? <div ref={khung} className="bd-khung" role="region" aria-label={`Bản đồ ${hien.length} địa điểm tại Huế`} />
             : <p className="co-p">Chưa tải được ô bản đồ — danh sách các điểm bên cạnh vẫn dùng được.</p>}
         </div>
       </div>

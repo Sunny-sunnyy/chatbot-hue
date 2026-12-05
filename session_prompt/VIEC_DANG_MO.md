@@ -1,16 +1,16 @@
-# Việc đang mở (sổ việc — cập nhật `11:20 05/12/2026`: CHẠY TIẾP SỨC 4 NHỊP CHIA NHỎ `16` BƯỚC CON `1A..4D` — GÓI PRO PHIÊN ĐƠN)
+# Việc đang mở (sổ việc — cập nhật `12:53 05/12/2026`: XONG NHỊP 1 (`1D`), SẴN SÀNG NHỊP 2 `2A`)
 
-> Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 120 dòng.
+> Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
-## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`11:20 05/12/2026`)
+## A. Hiện trạng tại `origin/main` & Trạng thái Tiếp sức (`12:53 05/12/2026`)
 
 - **Đã hoàn tất & đang giữ sẵn:**
-  - `origin/main` giữ code sản phẩm `b4d24ead` (Gói Vá B `APPROVED`, `2.798 passed`) + khóa sổ 100% 3 Đề bài (`data/danh_gia_carbon_2026-12-04/KET_QUA_01..03` & `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`).
-  - **Sáng `05/12` (`10:20 → 11:20`):** Đã dọn xong `18` worktree cũ (`git worktree list` còn `1` dòng `[main]`), cứu lưu 3 nhánh Nhịp 1 sau sự cố ngắt phiên (`p33-nhip1-fe-ui @ ba289205` xong 100% + `p33-nhip1-sec-api @ c956da2d` 7 tệp lõi + `p33-nhip1-llm-data @ 29e94754` 11 tệp), và chuyển sang **chế độ chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`)**.
+  - **Nhịp 1 (`1A..1D`) ĐÃ XONG & VÀO `main`:** gộp `--squash` `3` nhánh (`p33-nhip1-fe-ui @ ba289205`, `p33-nhip1-sec-api @ fabfba0e`, `p33-nhip1-llm-data @ b171ba91` — `v_review_nhip1.md` `APPROVED`) + vá `chat.py` (`save_freeform_draft_if_needed`) & `5` file test (`npm run build` `781 ms`, `check_fast.sh` `13.29s`, `129` file `2.812 passed` + `114 passed` + `.env` `5 passed`, smoke `:8022` `5/5 PASS`). Nền cũ: `b4d24ead` & `data/danh_gia_carbon_2026-12-04/KET_QUA_01_DANH_GIA_E2E.md`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md`, `KET_QUA_03_DEVOPS_DEPLOY.md`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`.
+  - Dọn `18` worktree cũ sạch (`git worktree list` còn `main`); chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`).
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
-- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D`** → **Nhịp 2 `2A..2E`** → **Nhịp 3 `3A..3C`** → **Nhịp 4 `4A..4D`**; cập nhật trạng thái ngay sau mỗi bước con, còn quota thì làm tiếp, hết quota thì dừng sạch; bước review chéo `1C, 2D, 3C, 4C` giao 1 sub-agent ngữ cảnh trắng hoặc để phiên mới kiểm).
-- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`1A`** (`p33-nhip1-sec-api`, làm trong worktree tạm `/tmp/hr_1a` — hoàn thiện nốt 6 route `chat`, `chat_stream`, `undo`, `portal`, `images`, `handbook` + `test_nhip1_sec_api.py` + `report_agent/2026-12-05/b_nhip1_sec_api.md`). Tiếp ngay sau đó là `1B` (`p33-nhip1-llm-data`) → `1C` (review chéo `v_review_nhip1.md`) → `1D` (gộp `--squash`, build, `check_fast.sh`, `pytest` offline, smoke `:8022`, push & `mo_ngay.sh kiem` = `0`).
+- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1 `1A..1D` XONG** → **Nhịp 2 `2A..2E`** → **Nhịp 3 `3A..3C`** → **Nhịp 4 `4A..4D`**).
+- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`2A`** (sẽ tạo nhánh p34-nhip2-luutru-cache trong `/tmp/hr_2a` từ `main` sau `1D` — Hạng `#1` vá tam giác lưu trú `500k–1tr` + Hạng `#3` nén `$defs/$ref` 9 tool & khóa 4 lỗ rò `Prompt Cache`, `$0 USD`). Tiếp sau đó (sẽ tạo): `2B` → `2C` → `2D` (đo cặp `< $0,10 USD` + review chéo) → `2E` (gộp `--squash`).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**
@@ -27,7 +27,7 @@
    - **Chặng 3 / Nhịp 3 (2 nâng cấp UI `0 USD` đã duyệt + Mục Nơi ở Sổ tay):**
      - `F2`: Nút sao chép Link lịch trình nén `#s=...` stateless + Mã QR góc bìa `.pptx`/`.docx` + danh mục bài nguồn cuối `.docx` + **mục *"Nơi ở gợi ý trong lịch"* (`0 USD`, chép từ `lich["o_dau"]`, không LLM, không giá phòng) ở cuối cả `#/so-tay` và `.docx`** (`Phương án 1` Đề bài 01).
      - `F5`: Chip 1-chạm đổi buổi dự báo mưa cao sang điểm có mái che trên `LichV2.jsx` kèm `Hoàn tác`.
-2. **Nhịp 4 — Thi công `Phương án B` Deploy AWS `$100` Credit *(đặc tả `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`: `B.1` SQLite WAL + `B.2` S3 feedback + `B.3` vá 5 điểm `deploy/01→05`, vượt 6 cổng nghiệm thu; cập nhật 1 lượt `bai_hoc/giao_trinh/`)*.**
+2. **Nhịp 4 — Thi công `Phương án B` Deploy AWS `$100` Credit *(đặc tả `data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`: `B.1` SQLite WAL + `B.2` S3 feedback + `B.3` vá 5 điểm `deploy/` tầng 01..05, vượt 6 cổng nghiệm thu; cập nhật 1 lượt `bai_hoc/giao_trinh/`)*.**
 3. **Dọn dẹp Git (mục A.2)** → chờ Hiếu duyệt xoá các nhánh/worktree cũ.
 
 ### A.2. Nhánh Git đang giữ (chờ chủ dự án duyệt xoá)

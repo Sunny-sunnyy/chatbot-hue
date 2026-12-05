@@ -486,7 +486,7 @@ def finish_generated(
             dat_tu_choi_max_turns(trace, flags)
         return
     text = bo_cau_tu_choi_cuoi(trace.generated.text)
-    if trace.nhieu_y and chi_y_thieu(text):
+    if chi_y_thieu(text):
         text, trace.chi_y_thieu = INSUFFICIENT_ANSWER, True
     if noi_that_lam_thay(trace, text, flags=flags, query=query):
         return

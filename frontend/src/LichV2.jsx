@@ -116,7 +116,7 @@ function NgayLich({ ng, turnKey, cau, xong, theoNgay, i, an, activeStopKey, onFo
             const anhMuc = anhMucLich(m);
             return [
               m.phut_di != null && <li key={`${m.id_muc}-di`} className="lkh-di">khoảng {m.phut_di} phút đi</li>,
-              <li key={m.id_muc} className={`lkh-muc lkh-${MAU_BUOI[m.buoi] || "sang"} ${loai[0] ? `lkh-l-${loai[0]}` : ""}${isActive ? " is-active" : ""}`}
+              <li key={m.id_muc} data-stop-key={stopKey} className={`lkh-muc lkh-${MAU_BUOI[m.buoi] || "sang"} ${loai[0] ? `lkh-l-${loai[0]}` : ""}${isActive ? " is-active" : ""}`}
                   style={{ "--k": k }}>
                 <span className="lkh-cham-buoi" aria-hidden="true">
                   <BuoiIcon size={17} />
@@ -232,10 +232,49 @@ function tinhNgayTra(ngayDi, soNgay) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+export function TinhChinhLich({ turn, onAsk, disabled = false }) {
+  const chips = turn?.phase === "done" && Array.isArray(turn?.lichV2?.tinh_chinh) ? turn.lichV2.tinh_chinh : [];
+  if (!chips.length || !onAsk) return null;
+  const ts = turn.lichV2?.tham_so;
+  const raw = ts && typeof ts === "object" ? ts : (turn.truong || {});
+  const baseTruong = {};
+  const soNgayRaw = raw.so_ngay ?? turn.lichV2?.ngay?.length;
+  if (soNgayRaw != null) {
+    const s = String(soNgayRaw);
+    if (["1", "2", "3", "4", "5", "4+"].includes(s)) baseTruong.so_ngay = s;
+  }
+  if (["thong_tha", "day_lich", "nhe_nhang", "can_bang", "kham_pha"].includes(raw.kieu_di)) baseTruong.kieu_di = raw.kieu_di;
+  if (Array.isArray(raw.so_thich)) baseTruong.so_thich = raw.so_thich.slice(0, 2);
+  else if (typeof raw.so_thich === "string" && raw.so_thich) baseTruong.so_thich = raw.so_thich;
+  if (Number.isInteger(raw.nguoi_lon) && raw.nguoi_lon >= 1 && raw.nguoi_lon <= 10) baseTruong.nguoi_lon = raw.nguoi_lon;
+  if (Number.isInteger(raw.tre_em) && raw.tre_em >= 0 && raw.tre_em <= 6) baseTruong.tre_em = raw.tre_em;
+  if (typeof raw.lon_tuoi === "boolean") baseTruong.lon_tuoi = raw.lon_tuoi;
+  if (typeof raw.ngay_di === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.ngay_di)) baseTruong.ngay_di = raw.ngay_di;
+  if (["binh_dan", "vua", "cao", "homestay"].includes(raw.ngan_sach)) baseTruong.ngan_sach = raw.ngan_sach;
+  if (baseTruong.nguoi_lon == null && baseTruong.tre_em == null && baseTruong.lon_tuoi == null && raw.di_cung) baseTruong.di_cung = raw.di_cung;
+  return (
+    <div className="followup-row" role="group" aria-label="Tinh chỉnh nhanh lịch trình">
+      <span className="followup-label">Tinh chỉnh nhanh:</span>
+      {chips.map(c => (
+        <button
+          key={c.nhan}
+          type="button"
+          className="chip chip-sm"
+          disabled={disabled}
+          onClick={() => onAsk(c.nhan, { truong: { ...baseTruong, ...(c.truong_sua || {}) }, summary: c.nhan, bieuMau: true })}
+        >
+          {c.nhan}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true, sauLichHienHanh = false }) {
   const [moRong, setMoRong] = useState(false);
   const [activeStopKey, setActiveStopKey] = useState(null);
   const [zoom, setZoom] = useState(null);
+  const lichRootRef = useRef(null);
   const lich = turn.lichV2;
 
   if (gon && !moRong && Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0) {
@@ -284,8 +323,31 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
   const ngayTra = tinhNgayTra(ngayNhan, lich.ngay.length);
   const soNguoi = (ts.nguoi_lon || 0) + (ts.tre_em || 0);
 
+  function chonDiemTuLich(m) {
+    setActiveStopKey(m.id_muc);
+    const bdEl = lichRootRef.current?.querySelector(".bd");
+    if (!bdEl) return;
+    const isSticky = typeof getComputedStyle === "function" && getComputedStyle(bdEl).position === "sticky";
+    const rect = bdEl.getBoundingClientRect();
+    if (!isSticky || rect.top < 0 || rect.top > window.innerHeight * 0.6) {
+      bdEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  function chonDiemTuBanDo(item) {
+    const key = item.id_muc || `${item.ngay}-${item.thu_tu}`;
+    setActiveStopKey(key);
+    const stops = lichRootRef.current?.querySelectorAll("[data-stop-key]") || [];
+    for (const el of stops) {
+      if (el.getAttribute("data-stop-key") === key) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        break;
+      }
+    }
+  }
+
   return (
-    <div className="bubble lich-v2">
+    <div className="bubble lich-v2" ref={lichRootRef}>
       {turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}
 
       {(onEditPlan || xong) && (
@@ -351,7 +413,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
               i={i}
               an={(lich.an || []).filter(a => a.ngay === ng.ngay)}
               activeStopKey={activeStopKey}
-              onFocusStop={m => setActiveStopKey(m.id_muc)}
+              onFocusStop={chonDiemTuLich}
               onZoom={setZoom}
             />
           ))}
@@ -380,7 +442,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
             items={banDo}
             turnKey={turn.key}
             activeItemKey={activeStopKey}
-            onSelectItem={item => setActiveStopKey(item.id_muc || `${item.ngay}-${item.thu_tu}`)}
+            onSelectItem={chonDiemTuBanDo}
           />
         </Suspense>
       )}

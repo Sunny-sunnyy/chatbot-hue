@@ -186,13 +186,17 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
       iconAnchor: [15 - lech, 15],
     });
 
+    const laManHep = typeof window !== "undefined" && window.innerWidth <= 820;
     const markers = coToaDo.map(item => {
       const m = L.marker(item.toa_do, {
         icon: bieuTuong(item),
         title: item.ten,
         alt: item.ten,
         keyboard: true,
-      }).bindPopup(oGhim(item));
+      }).bindPopup(oGhim(item), {
+        autoPanPaddingTopLeft: laManHep ? [16, 72] : [16, 20],
+        autoPanPaddingBottomRight: [16, 20],
+      });
       m.on("click", () => onSelectRef.current?.(item));
       m.addTo(group);
       markersRef.current.set(`${item.ngay}-${item.thu_tu}`, m);
@@ -272,7 +276,7 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
         </div>
       )}
       {coKhung
-        ? <div ref={khung} className={`bd-khung ${isDark ? "bd-khung-toi" : "bd-khung-sang"}`} role="region" aria-label={`Bản đồ các điểm ngày ${ngay}`} />
+        ? <div ref={khung} className="bd-khung" role="region" aria-label={`Bản đồ các điểm ngày ${ngay}`} />
         : <p className="bd-trong">Các điểm ngày này chưa có vị trí trên bản đồ.</p>}
       <ol className="bd-ds">
         {cuaNgay.map(i => {

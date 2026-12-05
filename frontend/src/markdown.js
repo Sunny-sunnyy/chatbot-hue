@@ -46,14 +46,27 @@ function withSafeLinks(html) {
   return template.innerHTML;
 }
 
-function laLinkTraLoiHopLe(href) {
+export function laLinkTraLoiHopLe(href) {
   if (typeof href !== "string") return { ok: false, external: false };
   const s = href.trim();
-  if (!s || /[\r\n\0]/.test(s)) return { ok: false, external: false };
+  if (!s || /[\x00-\x1f\x7f]/.test(s)) return { ok: false, external: false };
   if (s.startsWith("#/")) return { ok: true, external: false };
+  if (s.includes("..") || /%2e%2e/i.test(s)) return { ok: false, external: false };
   try {
     const u = new URL(s);
-    if (u.protocol !== "https:" || !ALLOWED_ANSWER_HOSTS.has(u.hostname.toLowerCase())) {
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== "https:" || u.username || u.password || u.port || !ALLOWED_ANSWER_HOSTS.has(host)) {
+      return { ok: false, external: false };
+    }
+    const decodedPath = decodeURIComponent(u.pathname);
+    const decodedSearch = decodeURIComponent(u.search);
+    if (decodedPath.includes("..") || decodedSearch.includes("..")) {
+      return { ok: false, external: false };
+    }
+    if (host === "www.booking.com" && u.pathname !== "/searchresults.html") {
+      return { ok: false, external: false };
+    }
+    if (host === "www.google.com" && u.pathname !== "/search" && u.pathname !== "/maps/search/") {
       return { ok: false, external: false };
     }
     return { ok: true, external: true };

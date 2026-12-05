@@ -84,21 +84,27 @@ _TU_NGAY = re.compile(
     re.IGNORECASE,
 )
 # "thứ hai / thứ 3…" là ngày trong tuần TRỪ KHI đứng sau danh từ chỉ thứ tự
-_THU = re.compile(r"(?:(\w+)\s+)?thứ (?:hai|ba|tư|năm|sáu|bảy|[2-7])(?!\w)", re.IGNORECASE)
+_THU = re.compile(r"thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])(?!\w)", re.IGNORECASE)
 _THU_TU = {
     "vua", "đời", "lần", "mùa", "người", "con", "bậc", "tầng", "hạng", "giải", "lớp", "phần", "chương",
     "tập", "vị", "đợt", "kỳ", "khóa", "khoá", "cấp", "hàng", "số", "ngôi", "đứng", "xếp", "thế", "hệ",
     "chúa", "hoàng", "chiếc", "cái", "điều", "bước", "vòng", "trận",
-    "quán", "điểm", "món", "nơi", "chỗ", "lăng", "chùa", "đền", "tiệm", "sạn", "tàng", "homestay",
-    "câu", "mục", "ý", "dòng", "bài", "chặng", "lượt", "chọn", "án",
+    "quán", "điểm", "món", "bánh", "cơ sở", "buổi", "nơi", "chỗ", "lăng", "chùa", "đền", "tiệm", "sạn",
+    "tàng", "homestay", "câu", "mục", "ý", "dòng", "bài", "chặng", "lượt", "chọn", "án",
 }
+_THU_TU_TRUOC = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(re.escape(x).replace(r"\ ", r"\s+") for x in sorted(_THU_TU, key=len, reverse=True))
+    + r")$",
+    re.IGNORECASE,
+)
 
 
 def co_tu_ngay(text: str) -> bool:
     text = unicodedata.normalize("NFC", text)
     if _TU_NGAY.search(text):
         return True
-    return any((m.group(1) or "").lower() not in _THU_TU for m in _THU.finditer(text))
+    return any(not _THU_TU_TRUOC.search(text[: m.start()].rstrip()) for m in _THU.finditer(text))
 
 
 def co_tu_ngay_luot(query: str, history) -> bool:

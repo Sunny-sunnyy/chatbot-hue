@@ -146,7 +146,8 @@ def test_form_turn_request_has_frame_rules_and_no_tools(deps, history, stream):
     (sent,) = gen.client.responses.calls  # 1 lần gọi: #6 song song không chạy, không định tuyến
     text = chu_gui(sent)
     assert tools_of(sent) == [] and sent["instructions"] == FORM_INSTRUCTIONS and effort(sent) == "low"
-    assert LICH_TRINH_LUAT in text and f"Câu hỏi:\n{query}" in text  # khung + luật viết lời do code đưa vào ngữ cảnh
+    assert LICH_TRINH_LUAT in text
+    assert f"Câu hỏi:\n<cau_hoi_nguoi_dung>\n{query}\n</cau_hoi_nguoi_dung>" in text
     assert ("Huế có món gì ngon?" in text) == bool(history)
     assert trace.route == "tro_ly_hue" and trace.citation_error is None and trace.lich_kiem == []
     assert trace.answer.startswith("Mình hiểu: 2 ngày") and lt.TIEU_DE_GHI_CHU in trace.answer

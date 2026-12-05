@@ -277,7 +277,7 @@ def test_k25_lam_thay_chan_goi_y_luu_tru_va_cuu_retracted():
         giu_chu_toi_kiem=False,
     )
 
-    # 1. K25: đặt `trace.lam_thay == "dat_cho"`, `trace.nhieu_y is False` ⇒ không cấp `goi_y_luu_tru_fn`
+    # 1. K25: đặt `trace.lam_thay == "dat_cho"`, `trace.nhieu_y is False` ⇒ giữ schema (Mask, Don't Remove) và tự chặn khi gọi
     bad_reply = "Tư liệu chưa có thông tin về đặt phòng giúp bạn."
     dummy_gen = OpenAIFullCorpusGenerator(
         client=ScriptedClient(lambda n, kw: [answer(bad_reply)]),
@@ -289,7 +289,10 @@ def test_k25_lam_thay_chan_goi_y_luu_tru_va_cuu_retracted():
     asyncio.run(_before_model(cau_k25, *deps, dummy_gen, t_k25, None, None, base_flags))
     assert t_k25.lam_thay == "dat_cho" and t_k25.nhieu_y is False
     extra_k25 = _lich_extra(cau_k25, *deps, t_k25, None, "", base_flags)
-    assert "goi_y_luu_tru_fn" not in extra_k25
+    assert "goi_y_luu_tru_fn" in extra_k25
+    out_k25 = asyncio.run(extra_k25["goi_y_luu_tru_fn"](khu="trung_tam"))
+    assert "đặt phòng" in out_k25.lower() and t_k25.goi_y_luu_tru is None
+    assert t_k25.tools[-1].get("chan_lam_thay") is True
 
     # 2. Câu gợi ý lưu trú bình thường ⇒ `trace.lam_thay is None` ⇒ vẫn cấp `goi_y_luu_tru_fn`
     t_gy = AnswerTrace()
@@ -504,7 +507,7 @@ def test_so_y_gpt6_va_khong_doi_so_y_cu():
 def test_cluster2_tool_limit_partial_synthesis_and_router_finance_out_of_scope():
     # 2(a) Hết lượt tim_kho vẫn tổng hợp phần đã có + nêu rõ phần còn thiếu (không từ chối trắng)
     assert "tổng hợp" in fp.TOOL_LIMIT_TEXT.casefold() and "còn thiếu" in fp.TOOL_LIMIT_TEXT.casefold()
-    assert "tổng hợp" in fp.ASSISTANT_TOOL_NOTE.casefold()
+    assert "tim_kho" in fp.ASSISTANT_TOOL_NOTE.casefold() and "phần thiếu" in fp.ASSISTANT_TOOL_NOTE.casefold()
     # 2(c) Giá vàng, tỷ giá, chứng khoán, xổ số không gắn Huế -> ngoai_pham_vi ở cả 2 router prompt
     for prompt in (fp.ROUTER_INSTRUCTIONS, fp.ROUTER_INSTRUCTIONS_GPT6):
         low = prompt.casefold()

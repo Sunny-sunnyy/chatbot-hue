@@ -22,6 +22,7 @@ from llm import lunar_calendar as nl
 from llm.clarify_form import GIA_TRI, SoThich, TruongInput, loi_v2
 
 CAU_HOI_THIEU_NGAY = "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"
+CAU_HOI_VUOT_TRAN_NGAY = "Hiện mình hỗ trợ lập lịch tối đa từ 1 đến 5 ngày — bạn muốn chọn mấy ngày?"
 LUA_CHON_NGAY = [{"nhan": f"{d} ngày", "so_ngay": str(d)} for d in range(1, 6)]
 
 _NHAN_KIEU_DI = {
@@ -36,7 +37,7 @@ _NHAN_NGAN_SACH = {
     "homestay": "homestay",
 }
 _DOAN_DAC_THU = re.compile(
-    r"(?<!\w)(?:gia\s*đình|nhóm\s*bạn|hội\s*bạn|bạn\s*bè|bố\s*mẹ|ba\s*mẹ|cha\s*mẹ|ông\s*bà|"
+    r"(?<!\w)(?:gia\s*đình|bố\s*mẹ|ba\s*mẹ|cha\s*mẹ|ông\s*bà|"
     r"trẻ\s*em|trẻ\s*nhỏ|em\s*bé|con\s*nhỏ|người\s*lớn\s*tuổi|người\s*cao\s*tuổi|người\s*già|"
     r"công\s*ty|teambuilding|team\s*building)(?!\w)",
     re.I,
@@ -152,6 +153,7 @@ _KHAN_CAP_TU_DO = re.compile(
     r"bão lũ|lũ lụt|lũ quét|sạt lở|ngập lụt|ngập sâu)(?!\w)",
     re.I,
 )
+KHAN_CAP_TU_DO = _KHAN_CAP_TU_DO
 _LAM_THAY_GHEP = re.compile(
     r"(?<!\w)(?:(?:đặt|book)\s+(?:phòng|vé|bàn|khách sạn|chỗ)|giữ chỗ|chuyển khoản|thanh toán giúp)(?!\w)",
     re.I,
@@ -159,6 +161,7 @@ _LAM_THAY_GHEP = re.compile(
 
 # Rào âm (b): câu ghép hỏi dữ kiện.
 _HOI_DU_KIEN_CHUNG = re.compile(r"(?<!\w)(?:mấy giờ|ở đâu|bao nhiêu|giá vé|mở cửa|đóng cửa)(?!\w)", re.I)
+HOI_DU_KIEN_CHUNG = _HOI_DU_KIEN_CHUNG
 _CO_KHONG_HOI = re.compile(r"(?<!\w)có\s+(?!thể\b|được\b)[^,;.?!]{1,60}?\s+(?:không|ko|k|hok|chưa)(?!\w)", re.I)
 _TACH_VE = re.compile(r"[,;?!]+|\s+(?:và|còn|với|nhưng|mà|rồi|xong)\s+", re.I)
 
@@ -200,11 +203,18 @@ _NGAY_TIEP_RE = re.compile(
     r"|"
     r"(?:(?:mình|tôi|em|anh|chị|nhóm|đoàn|gia đình)\s+)?"
     r"(?:(?:muốn|định|sẽ|chắc|khoảng|tầm|chọn|lấy|đi|lên lịch|xếp|tạo)\s+){0,3}"
-    r"(1|2|3|4|5|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n)(?!\w)"
+    r"(1|2|3|4|5|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n)(?:\s*\d{1,2}\s*(?:đêm|dem|đ))?(?!\w)"
     r"(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
     r")$",
     re.I,
 )
+_NHAC_HUE = re.compile(r"(?<!\w)(?:huế|hue)(?!\w)", re.I)
+_THOI_LUONG_TU_DO = re.compile(
+    r"(?<!\w)(?:\d{1,2}\s*n\s*\d{1,2}\s*đ|(?:\d{1,2}|hai|ba|bốn|năm)\s+ngày\s+\d{1,2}\s+đêm)(?!\w)",
+    re.I,
+)
+_Y_DINH_DI_CHOI = re.compile(r"(?<!\w)(?:đi\s+đâu|đi\s+chơi|lịch|tham\s+quan|chơi\s+gì|gợi\s+ý)(?!\w)", re.I)
+_NGAY_VUOT_TRAN = re.compile(r"(?<!\w)(?:[6-9]|[1-9]\d)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)", re.I)
 
 
 class LapLichTuDoOutput(BaseModel):
@@ -297,7 +307,9 @@ def co_the_lap_lich(query: str, *, co_lich_cu: bool = False) -> bool:
         return False
     if co_lich_cu and not muon_tao_lich_moi(q):
         return False
-    if not (_MAU.search(q) or _DOI_SANG_LICH_MOI.search(q)) or _KHONG.search(_BO_LICH_CU.sub(" ", q)):
+    has_mau = bool(_MAU.search(q) or _DOI_SANG_LICH_MOI.search(q))
+    has_tu_do_duration = bool(_THOI_LUONG_TU_DO.search(q) and _NHAC_HUE.search(q) and _Y_DINH_DI_CHOI.search(q))
+    if not (has_mau or has_tu_do_duration) or _KHONG.search(_BO_LICH_CU.sub(" ", q)):
         return False
     if so_y_gpt6(q) >= 2 or _HOI_DU_KIEN_CHUNG.search(q):
         return False
@@ -470,7 +482,7 @@ def _tao_payload(
     )
     if not has_days:
         trang_thai = "thieu_ngay"
-        cau_hoi = CAU_HOI_THIEU_NGAY
+        cau_hoi = CAU_HOI_VUOT_TRAN_NGAY if _NGAY_VUOT_TRAN.search(query or "") else CAU_HOI_THIEU_NGAY
     elif can_bo_sung:
         trang_thai = "can_bo_sung"
         cau_hoi = CAU_HOI_BO_SUNG

@@ -185,6 +185,15 @@ def _fixed_outcome_response(
     metrics["refusal"] = chu_cua_model(trace).strip() in REFUSAL_ANSWERS
     remember_turn(request, conversation_id, query, trace, trace.fixed_outcome)
     save_freeform_draft_if_needed(request, conversation_id, trace, trace.fixed_outcome, flags)
+    store = getattr(request.app.state, "conversations", None)
+    if (
+        flags.sua_lich_v2
+        and conversation_id is not None
+        and flags.sua_lich_them_khong_the
+        and trace.goi_y_moi
+        and store is not None
+    ):
+        store.save_suggested_edits(conversation_id, trace.goi_y_moi)
     if trace.lap_lich_nhap is not None:
         return ChatResponse(answer="", sources=[], freeform_draft=trace.lap_lich_nhap)
     if trace.clarify is not None:
@@ -196,6 +205,7 @@ def _fixed_outcome_response(
         web=web_payload(trace),
         notice=trace.notice,
         lodging=luu_tru_cho_giao_dien(trace),
+        sua_the=getattr(trace, "sua_the", None),
     )
 
 
@@ -248,6 +258,7 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
         finally:
             copy_trace_metrics(trace, metrics)
         luoi_cuoi_bao(body.query, trace, flags)
+        apply_safety_to_notice(trace)
 
         if trace.fixed_outcome is not None:
             return _fixed_outcome_response(request, conversation_id, query, trace, metrics, flags), conversation_id
@@ -262,6 +273,7 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
         if recorder:
             recorder.mark_success()
         remember_turn(request, conversation_id, query, trace, "success")
+        save_freeform_draft_if_needed(request, conversation_id, trace, "success", flags)
         metrics["refusal"] = normalize_citations(chu_cua_model(trace)).strip() in REFUSAL_ANSWERS
         if cache_hit is None:
             save_answer_cache(cache_store, query, trace, metrics, flags.web_chi_khi_tu_choi)
@@ -277,4 +289,5 @@ async def _execute_chat_turn(body: ChatRequest, request: Request, metrics: dict,
             itinerary=ui_itinerary_with_rev(trace, flags, trace.search_query or query),
             lodging=luu_tru_cho_giao_dien(trace),
             web=web_payload(trace),
+            sua_the=getattr(trace, "sua_the", None),
         ), conversation_id

@@ -197,11 +197,15 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       });
       const du = await r.json().catch(() => null);
       if (!r.ok) {
+        const loiMsg = (typeof du?.error?.message === "string" && du.error.message.trim())
+          || (typeof du?.message === "string" && du.message.trim())
+          || (typeof du?.detail === "string" && du.detail.trim())
+          || "";
         if (r.status === 429) {
-          loiThongBao = du?.error?.message || "Bạn đã dùng hết số lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.";
+          loiThongBao = loiMsg || "Bạn đã dùng hết số lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai.";
           canRetry = false;
         } else {
-          loiThongBao = du?.error?.message || "Chưa xem được ảnh lúc này — bạn thử lại hoặc gõ tên nhé.";
+          loiThongBao = loiMsg || "Chưa xem được ảnh lúc này — bạn thử lại hoặc gõ tên nhé.";
         }
       } else {
         ungVien = du?.ung_vien ?? [];

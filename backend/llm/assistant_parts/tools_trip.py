@@ -489,6 +489,13 @@ def goi_y_luu_tru_for_turn(
                 "Trạng thái: lượt này đang hỏi về bão/lũ hoặc ngập lụt — không dùng gợi ý lưu trú lúc này; "
                 "hãy trả lời theo cảnh báo an toàn chính thức và số 112."
             )
+        if trace.lam_thay is not None and not trace.nhieu_y:
+            trace.tools.append({"name": "goi_y_luu_tru", "ms": 0.0, "chan_lam_thay": True})
+            vet_tool(trace, "goi_y_luu_tru", tham_so=tham_so, ket_qua="chan_lam_thay", ms=0.0)
+            return (
+                "Trạng thái: lượt này là yêu cầu đặt phòng/làm thay đơn ý — không dùng công cụ gợi ý lưu trú; "
+                "hãy từ chối trực tiếp việc đặt thay và dẫn người dùng tới trang Chỗ ở."
+            )
         lan = sum(t["name"] == "goi_y_luu_tru" for t in trace.tools)
         entry: dict = {"name": "goi_y_luu_tru", "ms": 0.0, **tham_so}
         trace.tools.append(entry)

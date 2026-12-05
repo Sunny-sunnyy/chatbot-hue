@@ -151,7 +151,7 @@ def _avoid_many_stairs(
             for j in pool_all
             if j != id_
             and by_id[j]["cum"] == by_id[id_]["cum"]
-            and by_id[j]["bac_thang"] is None
+            and by_id[j]["bac_thang"] != "nhieu"
             and can_use(j)
         ),
         None,
@@ -391,7 +391,7 @@ def xep_v2(
             "nguoi_lon": ts.nguoi_lon,
             "tre_em": ts.tre_em,
             "lon_tuoi": ts.lon_tuoi,
-            "kieu_di": kieu,
+            "kieu_di": "nhe_nhang" if (ts.han_che and chua_chon) else kieu,
             "so_thich": list(ts.so_thich),
             **({"ngan_sach": ts.ngan_sach} if ts.ngan_sach else {}),
             **({"toi_trong": list(ts.toi_trong)} if ts.toi_trong else {}),

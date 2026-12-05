@@ -5,7 +5,13 @@ from dataclasses import dataclass
 
 from llm import corpus_catalog as lk
 
-NHOM_NOI = ("heritages/heritage/", "travel/places/", "foods/restaurants/", "foods/cafes/")
+NHOM_NOI = (
+    "heritages/heritage/",
+    "travel/places/",
+    "foods/restaurants/",
+    "foods/cafes/",
+    "performing_arts/arts/",
+)
 BAI_VE_LE = "travel/tickets/Vé tham quan Quần thể Di tích Cố đô Huế.md"
 TRAN_THE = 25
 MUC_THE = "Địa chỉ và giờ mở cửa (dòng chép nguyên từ bài)"
@@ -15,6 +21,18 @@ HOI_HEP = re.compile(r"giờ|mở cửa|địa chỉ|ở đâu|đường nào|ch
 _NHAN = (
     re.compile(r"^(địa chỉ[^:]{0,25}|khu vực)\s*:", re.I),
     re.compile(r"^giờ (mở cửa|hoạt động)[^:]{0,25}:", re.I),
+)
+_NHAN_DC_PHU = re.compile(r"^(?:không gian (?:biểu diễn|tổ chức)|địa điểm[^:]{0,25})\s*:\s*(.+)", re.I)
+_NHAN_DC_CHI_NHANH = re.compile(
+    r"^(?:chi nhánh|cơ sở)\s+[^:]{1,40}:\s*([^\n]+?)(?:\.\s*giờ\s+(?:mở cửa|hoạt động)\s*:|$)",
+    re.I,
+)
+_NHAN_GIO_DAI = re.compile(r"^giờ (mở cửa|hoạt động)[^:]{0,80}:\s*(.+)", re.I)
+_NHAN_GIO_NOI = re.compile(r"(?:\.\s+)(giờ (?:mở cửa|hoạt động)\s*:\s*.+)", re.I)
+_NHAN_GIO_PHU = re.compile(
+    r"^(?:suất diễn|khung giờ (?:biểu diễn|đi bộ|hoạt động)[^:]{0,30}|"
+    r"thời gian hoạt động[^:]{0,25}|thời điểm thưởng thức[^:]{0,25})\s*:\s*(.+)",
+    re.I,
 )
 _HANG_VE = re.compile(
     r"^\|\s*\d+\s*\|\s*([^|(*]+?)\s*(?:\*?\([^|]*\)\*?)?\s*\|[^|]*\|\s*(?:[\d.]+|Miễn phí)\s*\|"
@@ -44,6 +62,47 @@ class Bang:
     ve_dau: str = ""
 
 
+def _trich_dia_chi(bai: lk.Bai) -> str | None:
+    dc = next((d for d in bai.dong if _NHAN[0].match(d)), None)
+    if dc is not None:
+        return dc
+    for d in bai.dong:
+        m = _NHAN_DC_PHU.match(d)
+        if m:
+            return f"Địa chỉ: {m.group(1).strip()}"
+    if bai.rel.startswith(("foods/cafes/", "foods/restaurants/")):
+        for d in bai.dong:
+            m = _NHAN_DC_CHI_NHANH.match(d)
+            if m:
+                return f"Địa chỉ: {m.group(1).strip().rstrip('.')}"
+    return None
+
+
+def _trich_gio(bai: lk.Bai) -> str | None:
+    gio = next((d for d in bai.dong if _NHAN[1].match(d)), None)
+    if gio is not None:
+        return gio
+    for d in bai.dong:
+        m = _NHAN_GIO_DAI.match(d)
+        if m:
+            return f"Giờ {m.group(1).lower()}: {m.group(2).strip()}"
+    for d in bai.dong:
+        m = _NHAN_GIO_NOI.search(d)
+        if m:
+            raw = m.group(1).strip()
+            return raw[0].upper() + raw[1:]
+    for d in bai.dong:
+        m = _NHAN_GIO_PHU.match(d)
+        if m:
+            return f"Giờ hoạt động: {m.group(1).strip()}"
+    return None
+
+
+def _trich_dong_noi(bai: lk.Bai) -> tuple[str, ...]:
+    """Trích 0–2 dòng (Địa chỉ, Giờ mở cửa/hoạt động) giữ nhãn đầu dòng chuẩn cho Sổ tay & Thẻ nơi."""
+    return tuple(d for d in (_trich_dia_chi(bai), _trich_gio(bai)) if d)
+
+
 def dung_bang(muc_luc: tuple[lk.Bai, ...]) -> Bang:
     """Bảng thẻ từ mục lục kho (`lk.nap_muc_luc`) — tính MỘT lần lúc nạp cấu hình."""
     bai_ve = next((b for b in muc_luc if b.rel == BAI_VE_LE), None)
@@ -65,7 +124,7 @@ def dung_bang(muc_luc: tuple[lk.Bai, ...]) -> Bang:
             continue
         ten = _nfc(bai.tieu_de)
         mau = re.compile(rf"(?<!\w){re.escape(ten)}(?!\w)")
-        dong = tuple(d for d in (next((d for d in bai.dong if nhan.match(d)), None) for nhan in _NHAN) if d)
+        dong = _trich_dong_noi(bai)
         ve = hang_ve.get(ten) or hang_ve.get(ten.removesuffix(" Huế"))
         if dong or ve:
             noi.append(Noi(ten, bai.rel, mau, dong, ve, bai, tuple(t for t in moi_ten if t != ten and mau.search(t))))

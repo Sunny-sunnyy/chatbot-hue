@@ -82,16 +82,20 @@ def should_retain_answer(trace, outcome: str | None, *, mo_cho_cuoc_co_lich: boo
     )
     if not mo_cho_cuoc_co_lich:
         return thuong and trace.sua is None and not any(t["name"] in CONG_CU_KHONG_NHO_DAP for t in trace.tools)
+    from llm import lunar_calendar as nl
     from llm.itinerary_v2 import NGUON_LICH_SOURCE
 
     sua = trace.sua or {}
     la_luot_sua = bool(sua.get("n_hanh_dong") or sua.get("khan_cap"))
-    trich_lich = any(getattr(nguon, "source", None) == NGUON_LICH_SOURCE for nguon in (trace.cited or ()))
+    cited_sources = {getattr(nguon, "source", None) for nguon in (trace.cited or ())}
+    trich_lich = NGUON_LICH_SOURCE in cited_sources
+    trich_ngay_lich = nl.NGUON_SOURCE in cited_sources
     return (
         thuong
         and not la_luot_sua
         and not trich_lich
-        and not any(t["name"] in CONG_CU_KHONG_NHO_DAP - {"lich_dang_co"} for t in trace.tools)
+        and not trich_ngay_lich
+        and not any(t["name"] in CONG_CU_KHONG_NHO_DAP - {"lich_dang_co", "lich_san"} for t in trace.tools)
     )
 
 
@@ -175,6 +179,29 @@ class ConversationStore:
                 return False
             return any(lock.locked() for lock in list(by_loop.values()))
 
+    def _evict_one_locked(self, *, protect_cid: str | None = None) -> None:
+        """Ưu tiên đuổi phiên rỗng rồi phiên không có lịch trước khi đuổi phiên có lịch (SEC-03)."""
+        victim = next(
+            (
+                cid
+                for cid, conv in self._items.items()
+                if cid != protect_cid and conv.lich is None and not conv.turns and conv.nhap_lap_lich is None
+            ),
+            None,
+        )
+        if victim is None:
+            victim = next(
+                (cid for cid, conv in self._items.items() if cid != protect_cid and conv.lich is None),
+                None,
+            )
+        if victim is None:
+            victim = next((cid for cid in self._items if cid != protect_cid), None)
+        if victim is None and self._items:
+            victim = next(iter(self._items))
+        if victim is not None:
+            self._items.pop(victim, None)
+            self._locks.pop(victim, None)
+
     def ensure(self, conversation_id: str | None) -> str:
         """Return existing valid conversation ID or allocate a new one."""
         self._drop_expired()
@@ -184,8 +211,7 @@ class ConversationStore:
             new_id = secrets.token_urlsafe(16)
             self._items[new_id] = Conversation(expires_at=self._clock() + self._ttl)
             while len(self._items) > self._max_conversations:
-                evicted_cid, _ = self._items.popitem(last=False)
-                self._locks.pop(evicted_cid, None)
+                self._evict_one_locked(protect_cid=new_id)
             return new_id
 
     def history(self, conversation_id: str) -> tuple[tuple[str, str], ...]:
@@ -248,6 +274,16 @@ class ConversationStore:
             if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
                 return None, None
             return conversation.lich, conversation.lich_rev
+
+    def has_any_slide_cache(self, conversation_id: str | None) -> bool:
+        """Return True if an active conversation has at least one cached AI slide deck."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            return (
+                conversation is not None
+                and conversation.expires_at > self._clock()
+                and bool(conversation.slide_cache)
+            )
 
     def get_slide_cache(self, conversation_id: str | None, itinerary_hash: str, theme_id: str) -> dict | None:
         with self._state_lock:
@@ -316,14 +352,25 @@ class ConversationStore:
                 and conversation.nhap_lap_lich is not None
             )
 
-    def get_planning_draft(self, conversation_id: str | None) -> dict | None:
-        """Read-once retrieval of one-turn `thieu_ngay` freeform draft."""
+    def peek_planning_draft(self, conversation_id: str | None) -> dict | None:
+        """Non-destructive retrieval of active freeform planning draft."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock() or conversation.nhap_lap_lich is None:
+                return None
+            return copy.deepcopy(conversation.nhap_lap_lich)
+
+    def get_planning_draft(self, conversation_id: str | None, *, consume: bool = True) -> dict | None:
+        """Retrieve active freeform planning draft (consumes by default unless `consume=False`)."""
         with self._state_lock:
             conversation = self._items.get(conversation_id)
             if conversation is None or conversation.expires_at <= self._clock():
                 return None
-            nhap, conversation.nhap_lap_lich = conversation.nhap_lap_lich, None
-            return nhap
+            nhap = conversation.nhap_lap_lich
+            if consume:
+                conversation.nhap_lap_lich = None
+                return nhap
+            return copy.deepcopy(nhap) if isinstance(nhap, dict) else nhap
 
     def save_planning_draft(self, conversation_id: str | None, nhap: dict | None) -> None:
         with self._state_lock:
@@ -374,6 +421,8 @@ class ConversationStore:
             conversation.nhap_lap_lich = None
             conversation.slide_cache.clear()
             conversation.handbook_cache.clear()
+            conversation.expires_at = self._clock() + self._ttl
+            self._items.move_to_end(conversation_id)
             return rev
 
     def undo_with_rev(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple, str] | None:

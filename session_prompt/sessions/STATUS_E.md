@@ -1,4 +1,9 @@
-# STATUS_E — ghi đè 23:51 24/11/2026 (giờ `date`; MỐC GIỮA ĐÊM 24/11, chủ dự án đã ngủ, không có lượt mở lại phiên — phiên nào bị nén ngữ cảnh thì đọc trang này rồi làm tiếp). Phiên đo = terminal `hue-rag-7b`; phiên điều phối `hue-rag-ba`, B `hue-rag-45`, C `hue-rag-e6`, D `hue-rag-ff`.
+# STATUS_E — TẠM NGHỈ (CHẾ ĐỘ TIẾP SỨC PHIÊN ĐƠN — 12:53 05/12/2026)
+
+- Dự án đang chạy chế độ tiếp sức phiên đơn (vai A) theo `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (không mở song song B/C/E; D chỉ mở khi chủ dự án muốn học hoặc ở bước `4D`).
+- Trạng thái hiện tại xem `session_prompt/sessions/STATUS_A.md` và `session_prompt/VIEC_DANG_MO.md`.
+
+# (Cũ) STATUS_E — ghi đè 23:51 24/11/2026 (giờ `date`; MỐC GIỮA ĐÊM 24/11, chủ dự án đã ngủ, không có lượt mở lại phiên — phiên nào bị nén ngữ cảnh thì đọc trang này rồi làm tiếp). Phiên đo = terminal `hue-rag-7b`; phiên điều phối `hue-rag-ba`, B `hue-rag-45`, C `hue-rag-e6`, D `hue-rag-ff`.
 
 Việc được giao, bước kế, quyết định đang chờ: CHỈ ở sổ việc `session_prompt/VIEC_DANG_MO.md` (gạch đầu khối A). File, số đo, ca dò của phiên đo nằm ở các thư mục riêng tư dưới `data/` ghi ở từng mục. **Bị nén ngữ cảnh ⇒ đọc trước:** `HIEN_TRANG.md` mục 4 hai gạch đầu phần "Lịch và hỏi bằng ảnh" · gạch đầu khối A sổ việc · trang này ⇒ nhắn phiên điều phối một dòng.
 

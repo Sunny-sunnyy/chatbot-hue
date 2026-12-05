@@ -5,6 +5,7 @@ import logging
 import os
 
 import anyio
+from core.prompt_messages import sanitize_user_query
 from core.schema import GeneratorNotReadyError, RetrievalDependencyError
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -20,11 +21,11 @@ from llm.assistant import (
     lich_cho_giao_dien,
 )
 from llm.clarify_form import TruongInput, co_gia_tri_moi, doi_sang_moi, ghep_cau, ghep_cau_v2, loi_v2
-from llm.freeform_planning import co_the_lap_lich
-from llm.planning_service import gan_o_an, luu_sau_luot
+from llm.freeform_planning import co_the_lap_lich, goi_y_tinh_chinh
+from llm.planning_service import dong_du_bao, gan_o_an, luu_sau_luot
 from llm.pricing import cost_usd
 from llm.suggested_places_memory import ghi_chu_goi_y, lich_su_cho_luot
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from retrieval.full_corpus_context import FullCorpusContextBuilder
 
 from api.answer_cache import CachedAnswer, is_cacheable_turn
@@ -42,7 +43,7 @@ INTERNAL_ERROR_MESSAGE = "Đã xảy ra lỗi trong hệ thống. Vui lòng th�
 RETRIEVAL_UNAVAILABLE_MESSAGE = "Hệ thống tra cứu tạm thời không khả dụng."
 PLANNING_FORM_QUERY = "Lên kế hoạch tham quan Huế"
 REMEMBERED_OUTCOMES = {
-    "success", "out_of_scope", "refusal_no_sources", "max_turns", "hoi_lai", "sua_the", "lam_thay",
+    "success", "out_of_scope", "refusal_no_sources", "max_turns", "hoi_lai", "sua_the", "lam_thay", "lap_lich_nhap",
 }
 
 
@@ -63,6 +64,11 @@ class ChatRequest(BaseModel):
     form_fields: TruongInput | None = Field(default=None, alias="truong")
     from_form: bool = Field(default=False, alias="bieu_mau")
     edit_choice: EditChoiceInput | None = Field(default=None, alias="sua_chon")
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def _clean_query_unicode(cls, value: object) -> object:
+        return sanitize_user_query(value) if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def _validate_form_requires_days(self):
@@ -95,6 +101,7 @@ class ChatResponse(BaseModel):
     lodging: dict | None = Field(default=None, alias="luu_tru")
     web: dict | None = None
     freeform_draft: dict | None = Field(default=None, alias="lap_lich_nhap")
+    sua_the: dict | None = None
 
 
 def error_response(status_code: int, code: str, message: str) -> JSONResponse:
@@ -214,17 +221,24 @@ def verify_itinerary_rev(
 def build_saved_itinerary(saved: dict, flags) -> tuple[dict, dict]:
     """Rebuild UI itinerary object and item descriptions from saved conversation state."""
     table, frame = flags.bang_lich_v2, saved["khung"]
+    forecast_lines: list[dict] | tuple = ()
+    if saved.get("ngay_di") and getattr(flags, "thoi_tiet", False):
+        cached_weather = tt.tu_cache()
+        if cached_weather is not None and cached_weather.trang_thai == "ok":
+            db = {"ngay": {d["ngay"]: d for d in cached_weather.ngay}, "nguon": tt.dong_nguon(cached_weather)}
+            forecast_lines = dong_du_bao(table, frame, db)
     itinerary = lt2.dung_lich(
         table,
         frame,
         {},
         saved["ngay_di"],
-        (),
+        forecast_lines,
         flags.toa_do_lich if flags.ban_do_lich else None,
         flags.anh_lich_bang if flags.anh_lich else None,
     )
     if saved.get("lich_id"):
         itinerary["lich_id"] = saved["lich_id"]
+    itinerary["tinh_chinh"] = goi_y_tinh_chinh(frame["tham_so"])
     gan_o_an(itinerary, table, frame, flags)
     verified = saved.get("cau") or {}
     item_desc = {
@@ -332,7 +346,11 @@ def remember_turn(
     outcome: str | None,
 ) -> None:
     """Store completed turn into `ConversationStore` when outcome is eligible."""
-    if conversation_id is not None and outcome in REMEMBERED_OUTCOMES and (trace.answer or outcome == "hoi_lai"):
+    if (
+        conversation_id is not None
+        and outcome in REMEMBERED_OUTCOMES
+        and (trace.answer or outcome in {"hoi_lai", "lap_lich_nhap"})
+    ):
         note = ghi_chu_goi_y(trace) if get_flags(request.app.state).nho_ten_goi_y and outcome == "success" else ""
         note = note or format_schedule_edit_note(trace)
         store = request.app.state.conversations
@@ -370,6 +388,9 @@ def build_model_query(body: ChatRequest, query: str, trace: AnswerTrace, metrics
     metrics["co_truong"] = len(body.form_fields.model_dump(exclude_none=True))
     if body.from_form and get_flags(state).len_ke_hoach_v2:
         trace.truong = doi_sang_moi(body.form_fields.model_dump(exclude_none=True, mode="json"))
+        trace.truong.setdefault("nguoi_lon", 2)
+        trace.truong.setdefault("kieu_di", "can_bang")
+        trace.truong.setdefault("phuong_tien", "tu_tuc")
         trace.search_query = query
         return ghep_cau_v2(query, trace.truong)
     trace.truong, trace.search_query = body.form_fields.model_dump(exclude_none=True), query
@@ -448,7 +469,10 @@ def load_conversation_state(
             store.get_planning_draft(conversation_id)
         trace.nhap_lap_lich_truoc = None
     elif flags.lap_lich_tu_do:
-        trace.nhap_lap_lich_truoc = store.get_planning_draft(conversation_id)
+        if hasattr(store, "peek_planning_draft"):
+            trace.nhap_lap_lich_truoc = store.peek_planning_draft(conversation_id)
+        else:
+            trace.nhap_lap_lich_truoc = store.get_planning_draft(conversation_id)
 
 
 def save_freeform_draft_if_needed(
@@ -458,15 +482,20 @@ def save_freeform_draft_if_needed(
     outcome: str | None,
     flags: AssistantFlags,
 ) -> None:
-    """Persist `thieu_ngay` freeform draft for exactly one follow-up turn."""
+    """Persist `thieu_ngay`/`can_bo_sung` freeform draft and clear stale draft after turn completion."""
+    if not flags.lap_lich_tu_do or conversation_id is None:
+        return
+    store = getattr(request.app.state, "conversations", None)
+    if store is None or not hasattr(store, "save_planning_draft"):
+        return
     if (
-        flags.lap_lich_tu_do
-        and conversation_id is not None
-        and outcome == "lap_lich_nhap"
+        outcome == "lap_lich_nhap"
         and trace.lap_lich_nhap
-        and trace.lap_lich_nhap.get("trang_thai") == "thieu_ngay"
+        and trace.lap_lich_nhap.get("trang_thai") in ("thieu_ngay", "can_bo_sung")
     ):
-        request.app.state.conversations.save_planning_draft(conversation_id, trace.lap_lich_nhap)
+        store.save_planning_draft(conversation_id, trace.lap_lich_nhap)
+    elif trace.nhap_lap_lich_truoc is not None:
+        store.save_planning_draft(conversation_id, None)
 
 
 def lookup_answer_cache(state, body: ChatRequest, query: str, trace: AnswerTrace, metrics: dict):
@@ -505,7 +534,7 @@ def save_answer_cache(
     skip_missing_parts: bool = False,
 ) -> None:
     """Save a cache-eligible corpus answer after a cache miss."""
-    if skip_missing_parts and trace.nhieu_y and co_y_thieu(trace.answer or ""):
+    if skip_missing_parts and co_y_thieu(trace.answer or ""):
         return
     if cache_store is not None and is_cacheable_turn(trace, bool(metrics["refusal"])):
         cache_store.put(

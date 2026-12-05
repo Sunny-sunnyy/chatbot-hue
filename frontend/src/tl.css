@@ -20,7 +20,7 @@
 .tl-chat { background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); overflow: hidden; display: flex; flex-direction: column;
   min-height: calc(100vh - 122px); box-shadow: var(--card-shadow); }
 .tl-chat-dau { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 14px 20px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); color: var(--ink); }
+  padding: 14px 20px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); color: var(--ink); scroll-margin-top: 84px; }
 .tl-chat-dau-trai { display: flex; align-items: center; gap: 12px; }
 .tl-chat-dau .tra-av { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line-accent); width: 40px; height: 40px; }
 .tl-chat-dau b { display: block; font-size: var(--text-than); color: var(--ink); }
@@ -188,4 +188,5 @@
   .tro-ly-trang .tl-chat .chat-form { bottom: 64px; }
   .tro-ly-trang .tl-chat .chat-turns { scroll-padding-bottom: 140px; }
   .tro-ly-trang .turn button, .tro-ly-trang .turn a { scroll-margin-bottom: 140px; }
+  .composer textarea { min-height: 46px; }
 }

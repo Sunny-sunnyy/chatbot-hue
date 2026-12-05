@@ -50,13 +50,23 @@ def doc(log: Path):
 
 
 def _usd_of(m: dict) -> float:
+    base = 0.0
     val = m.get("usd")
     if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
-        return float(val)
-    calls = m.get("llm_calls")
-    if isinstance(calls, list):
-        return float(sum((c.get("usd") or 0) for c in calls if isinstance(c, dict)))
-    return 0.0
+        base = float(val)
+    else:
+        calls = m.get("llm_calls")
+        if isinstance(calls, list):
+            base = float(sum((c.get("usd") or 0) for c in calls if isinstance(c, dict)))
+    usd_bo = m.get("usd_bo")
+    if (
+        m.get("sua_lich") is None
+        and isinstance(usd_bo, (int, float))
+        and not isinstance(usd_bo, bool)
+        and usd_bo > 0
+    ):
+        base += float(usd_bo)
+    return base
 
 
 def _total_ms_of(source_name: str, m: dict):

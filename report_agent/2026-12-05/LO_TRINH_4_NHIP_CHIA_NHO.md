@@ -1,6 +1,6 @@
 # Lộ trình 4 Nhịp Chia nhỏ — Chạy tiếp sức Phiên đơn (`16` Bước con)
 
-Cập nhật: `11:20 05/12/2026` (giờ `date`) — Chế độ gói **Pro** chạy tiếp sức phiên đơn qua `START_SESSION.md` (**KHÔNG `/swarm`**). Toàn văn thiết kế chi tiết nằm tại `data/danh_gia_carbon_2026-12-04/` (`KET_QUA_01_DANH_GIA_E2E.md` Mục `5a, 6.2.2–6.5`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md` Mục `5.3–6.2`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` §4 & §6).
+Cập nhật: `12:53 05/12/2026` (giờ `date`) — Chế độ gói **Pro** chạy tiếp sức phiên đơn qua `START_SESSION.md` (**KHÔNG `/swarm`**). Toàn văn thiết kế chi tiết nằm tại `data/danh_gia_carbon_2026-12-04/` (`KET_QUA_01_DANH_GIA_E2E.md` Mục `5a, 6.2.2–6.5`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md` Mục `5.3–6.2`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` §4 & §6).
 
 ## 1. Quy tắc chạy tiếp sức (Relay Protocol — bắt buộc giữ)
 1. **Quyền đã duyệt sẵn:** Chủ dự án đã xác nhận `Phương án 1` (Đề bài 01), `Phương án A` (Đề bài 02), `Phương án B` AWS `$100` (Đề bài 03), 3 tinh chỉnh Nhịp 1–2 và lệnh `"làm đi"` cho phần code, kiểm thử và đóng gói local theo lộ trình này. **DỪNG hỏi lại Hiếu CHỈ KHI:** chạy `terraform apply` tạo tài nguyên AWS thật, xóa nhánh Git cũ ở `VIEC_DANG_MO.md` §A.2, phát sinh chi phí `> $1,00 USD`/việc, hoặc gặp thay đổi chạm nội dung `knowledge-base-hue/` hay đổi hành vi trái `HIEN_TRANG.md` mục 4.
@@ -22,11 +22,11 @@ Cập nhật: `11:20 05/12/2026` (giờ `date`) — Chế độ gói **Pro** ch�
 
 | Mã | Nhánh Git | Mục tiêu chính | Trạng thái | Ghi chú / SHA |
 | :-: | :--- | :--- | :-: | :--- |
-| **1A** | `p33-nhip1-sec-api` | Nốt 6 route API (`chat`, `stream`, `undo`, `portal`, `images`, `handbook`) + test + báo cáo | **`[KẾ TIẾP]`** | Đang có sẵn `c956da2d` (7 tệp lõi) |
-| **1B** | `p33-nhip1-llm-data` | `lang_tu_duc` `diem_v17` + 960 lịch, lập/sửa lịch, vá `usd_bo`, `check_fast.sh` `< 25s`, `conftest` | `[CHỜ]` | Đang có sẵn `29e94754` (11 tệp) |
-| **1C** | *Chỉ đọc 3 nhánh* | Review chéo ngữ cảnh trắng `fe-ui`, `sec-api`, `llm-data` (10 nhóm + 4 bẫy) → `v_review_nhip1.md` | `[CHỜ]` | Không tự duyệt nhánh mình vừa sửa |
-| **1D** | `main` (`--squash`) | Gộp 3 nhánh, `npm run build`, `check_fast.sh`, `pytest` offline 1 lượt, smoke `:8022`, push & `mo_ngay` | `[CHỜ]` | Chỉ chạy khi `1C` `APPROVED` |
-| **2A** | `p34-nhip2-luutru-cache` | Hạng `#1` tam giác lưu trú `500k–1tr` + Hạng `#3` nén `$defs/$ref` & bịt 4 lỗ rò Prompt Cache | `[CHỜ]` | Nền `main` sau `1D` (`$0 USD`) |
+| **1A** | `p33-nhip1-sec-api` | Nốt 6 route API (`chat`, `stream`, `undo`, `portal`, `images`, `handbook`) + vá Giỏ 1 Vòng 2 | `[XONG]` | `fabfba0e` (`fb10f436` + vá `is_complete_profile_json` & `sua_the`, `ruff` 0 lỗi, `46 passed` offline, `b_nhip1_sec_api.md`) |
+| **1B** | `p33-nhip1-llm-data` | `lang_tu_duc` `diem_v17` + 960 lịch, lập/sửa lịch, vá `usd_bo`, `check_fast.sh` `< 25s`, vá Giỏ 1 Vòng 2 | `[XONG]` | `b171ba91` (`6bd985af` + vá `answer_sua` & test `weather_alternatives`, `check_fast` `17.13s`, `c_nhip1_llm_data.md`) |
+| **1C** | *Chỉ đọc 3 nhánh* | Review chéo ngữ cảnh trắng `fe-ui`, `sec-api`, `llm-data` (10 nhóm + 4 bẫy) → `v_review_nhip1.md` | `[XONG]` | **`APPROVED` Vòng 2** (`0 blocker / 0 major`, `0` chồng file across `14+20+31=65` tệp) |
+| **1D** | `main` (`--squash`) | Gộp 3 nhánh + vá `chat.py` & 5 test (`2.812` offline), `npm run build`, `check_fast`, smoke `:8022`, push | `[XONG]` | Build `781 ms`, `check_fast` `13.29s`, `114 passed` + `.env` `5 passed`, smoke `:8022` `5/5 PASS` |
+| **2A** | `p34-nhip2-luutru-cache` | Hạng `#1` tam giác lưu trú `500k–1tr` + Hạng `#3` nén `$defs/$ref` & bịt 4 lỗ rò Prompt Cache | **`[KẾ TIẾP]`** | Nền `main` sau `1D` (`$0 USD`, tạo worktree `/tmp/hr_2a`) |
 | **2B** | `p34-nhip2-citefix-harness` | Hạng `#5` `SentenceStreamBuffer + CiteFix` + `#6,#8` (`UUID5`, `manifest`, Haversine) + `#7` `SuaLich` | `[CHỜ]` | Nền `main` sau `1D` (`$0 USD`) |
 | **2C** | `p34-nhip2-config-fe-ci` | Hạng `#9` gọt `settings.yaml < 60` dòng Pha 1, sửa Eval `[11+]`, CI gọn + `#10` kéo 1 ngón, `tachGhim`, `lazy` | `[CHỜ]` | Không tách hết `chat.jsx`, không `Vitest` |
 | **2D** | *Đo + Review 3 nhánh* | Đo cặp `run-experiment` (`< $0,10 USD`) + Review chéo ngữ cảnh trắng 3 nhánh `p34-nhip2-*` | `[CHỜ]` | Ghi `v_review_nhip2.md` |

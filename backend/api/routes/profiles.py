@@ -320,6 +320,7 @@ async def stream_profile_events(
                 "chu_de": topic_payload,
                 "dan_y": outline_payload,
                 "muc_by_id": muc_by_id,
+                "dan_y_do_code": outline_fallback,
                 "nguon": [
                     src
                     for sec in sections
@@ -369,6 +370,52 @@ async def _replay_events(events: list[bytes]):
         yield event
 
 
+def is_complete_profile_json(entry: object) -> bool:
+    if not isinstance(entry, dict) or entry.get("dan_y_do_code"):
+        return False
+    muc_by_id = entry.get("muc_by_id")
+    if not isinstance(muc_by_id, dict):
+        return False
+    outline_sections = (entry.get("dan_y") or {}).get("muc") or ()
+    return bool(outline_sections) and all(
+        isinstance(muc_by_id.get(sec.get("id")), dict)
+        and muc_by_id[sec["id"]].get("trang_thai") != "loi"
+        for sec in outline_sections
+    )
+
+
+_is_complete_profile_json = is_complete_profile_json
+
+
+async def _replay_profile_json(cached: dict):
+    yield sse_event("chu_de", cached["chu_de"])
+    outline = cached["dan_y"]
+    yield sse_event("dan_y", outline)
+    muc_by_id = cached.get("muc_by_id") or {}
+    outline_sections = list(outline.get("muc") or ())
+    full_count = 0
+    for sec in outline_sections:
+        sec_data = muc_by_id.get(sec["id"]) or {}
+        if sec_data.get("trang_thai", "xong") == "xong" and sec_data.get("muc_do") == "du":
+            full_count += 1
+        yield sse_event("muc", {**sec_data, "giay": 0.0})
+    yield sse_event(
+        "xong",
+        {
+            "giay": 0.0,
+            "so_muc": len(outline_sections),
+            "so_muc_loi": 0,
+            "so_muc_du": full_count,
+            "ban_ngan": full_count * 2 < len(outline_sections),
+            "dan_y_do_code": False,
+            "so_loi_goi_model": 0,
+            "y_bi_bo": {},
+            "so_dong_tro_an_toan": 0,
+            "tu_dem": True,
+        },
+    )
+
+
 @router.post("/api/ho_so")
 async def generate_topic_profile(body: TopicProfileRequest, request: Request):
     """Stream or replay a generated topic profile dossier over SSE."""
@@ -390,6 +437,12 @@ async def generate_topic_profile(body: TopicProfileRequest, request: Request):
     if topic.ma in profile_cache:
         return ClosingStreamingResponse(
             _replay_events(profile_cache[topic.ma]),
+            media_type="text/event-stream",
+            headers=headers,
+        )
+    if is_complete_profile_json(profile_json_cache.get(topic.ma)):
+        return ClosingStreamingResponse(
+            _replay_profile_json(profile_json_cache[topic.ma]),
             media_type="text/event-stream",
             headers=headers,
         )

@@ -126,7 +126,6 @@ def _slides_chung(
     ngay_tao: str | None,
     o_dau_header: str | None = None,
     o_dau_indices: list[int] | None = None,
-    notes_header: str | None = None,
     include_lodging: bool = True,
 ) -> dict:
     an_toan = canonical.get("an_toan")
@@ -170,7 +169,7 @@ def _slides_chung(
         slides.append({
             "kieu": "luu_y",
             "layout_id": "notes_map",
-            "header": (notes_header or "Lưu ý trước khi đi") + (" (tiếp)" if i > 0 else ""),
+            "header": "Lưu ý trước khi đi" + (" (tiếp)" if i > 0 else ""),
             "tiep": i > 0,
             "dong": luu_y[i : i + DONG_LUU_Y_MOI_TRANG],
             "ban_do": ban_do if cuoi else [],
@@ -347,6 +346,5 @@ def plan_sang_cac_trang(plan: dict, canonical: dict, ngay_tao: str | None = None
         ngay_tao,
         o_dau_header=plan.get("lodging_header"),
         o_dau_indices=plan.get("lodging_indices"),
-        notes_header=plan.get("notes_header"),
         include_lodging=bool(canonical.get("o_dau")),
     )

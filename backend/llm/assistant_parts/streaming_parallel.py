@@ -12,6 +12,7 @@ from llm.assistant_parts.planning_flow import (
     co_the_thu_lap_lich,
     merge_spec,
     thu_lap_lich_tu_do,
+    thu_thoat_som_dat_cho,
 )
 from llm.assistant_parts.postprocess import giu_dau_bao_lu, set_notice
 from llm.assistant_parts.rewrite import pick_route
@@ -262,7 +263,6 @@ async def sua_song_song(
     if kq is not None and not khan_cap:
         await _huy_task(viec)
         trace.llm_calls += phu.llm_calls
-        trace.usd_bo = round(sum(c.get("usd") or 0 for c in phu.llm_calls), 6) or None
         yield "status", {"stage": "sua_lich"}
         async with contextlib.aclosing(
             planning_service.stream_sua(
@@ -289,6 +289,31 @@ async def sua_song_song(
         _merge_sua_phu(trace, phu, sua, goi_truoc, khan_cap)
 
 
+async def _cancel_spec_task(
+    task: asyncio.Task,
+    keep: bool,
+    merged: bool,
+    trace,
+    spec,
+    recorder,
+    flags,
+    generator,
+    finished_before_route: bool,
+) -> None:
+    if not task.done():
+        task.cancel()
+    with anyio.CancelScope(shield=True):
+        await asyncio.gather(task, return_exceptions=True)
+    if keep and not merged:
+        merge_spec(trace, spec, recorder, flags)
+    elif not keep:
+        usd = sum(call["usd"] for call in spec.llm_calls)
+        trace.n_tra_loi_bo, trace.bo_huy_giua = 1, not finished_before_route
+        if trace.bo_huy_giua and spec.generation_ms is not None and spec.packed is not None:
+            usd += cost_usd(spec.packed.input_tokens, 0, provider=getattr(generator, "provider", "openai"))
+        trace.usd_bo = usd
+
+
 async def answer_core(
     query: str,
     retrieval_service,
@@ -300,6 +325,9 @@ async def answer_core(
     tim_web=None,
 ):
     """Đường trả lời thường (có hoặc không chạy song song định tuyến)."""
+    if thu_thoat_som_dat_cho(query, trace, flags):
+        yield "delta", trace.answer
+        return
     no_parallel = trace.bieu_mau or not (
         flags.song_song_tra_loi and flags.router and generator is not None and flags.lan_tim_dau == "v0"
     )
@@ -360,15 +388,4 @@ async def answer_core(
             async for event in events:
                 yield event
     finally:
-        if not task.done():
-            task.cancel()
-        with anyio.CancelScope(shield=True):
-            await asyncio.gather(task, return_exceptions=True)
-        if keep and not merged:
-            merge_spec(trace, spec, recorder, flags)
-        elif not keep:
-            usd = sum(call["usd"] for call in spec.llm_calls)
-            trace.n_tra_loi_bo, trace.bo_huy_giua = 1, not finished_before_route
-            if trace.bo_huy_giua and spec.generation_ms is not None and spec.packed is not None:
-                usd += cost_usd(spec.packed.input_tokens, 0, provider=getattr(generator, "provider", "openai"))
-            trace.usd_bo = usd
+        await _cancel_spec_task(task, keep, merged, trace, spec, recorder, flags, generator, finished_before_route)

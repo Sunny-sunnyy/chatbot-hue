@@ -7,13 +7,13 @@ import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
 import { ChoSong } from "./song/Song.jsx";
 import { linhVuc, trangTriTraLoi } from "./song/nhin.js";
-import { anhTraLoi } from "./anhTraLoi.js";
+import { LOAI_MOT_NOI, anhTraLoi, loaiCuaMa } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
 import { layChoO } from "./duLieuCache.js";
 import { baiHref } from "./route.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
-import { LichV2, LuuLich, NutDoi, vanBanLich } from "./LichV2.jsx";
+import { LichV2, LuuLich, NutDoi, TinhChinhLich, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
 import { moDauWeb } from "./moDauWeb.js";
 import "./tl.css";
@@ -76,13 +76,25 @@ function ghiChuCoLink(chu) {
   return <>{chu.slice(0, i)}<a href="#/len-ke-hoach">{TEN_TRANG_LKH}</a>{chu.slice(i + TEN_TRANG_LKH.length)}</>;
 }
 
+const BAI_TONG_HOP_RE = /^(?:vé\s|giá vé|tổng quan|danh sách|lưu trú|di chuyển|kinh nghiệm|hướng dẫn|lịch trình|thời tiết|thông tin|cẩm nang|lịch sử|quần thể|các\s)/iu;
+const TRUNG_DAI_NOI_RE = /đại nội|kinh thành huế|hoàng thành|tử cấm thành|ngọ môn/iu;
+
+function laBaiCuThe(src) {
+  if (!src || typeof src.title !== "string" || !src.title.trim()) return false;
+  if (BAI_TONG_HOP_RE.test(src.title.trim())) return false;
+  if (typeof src.bai_id === "string" && src.bai_id) {
+    return LOAI_MOT_NOI.has(loaiCuaMa(src.bai_id));
+  }
+  return true;
+}
+
 function goiYHoiTiep(turn) {
   if (!turn || turn.phase !== "done" || turn.outcome !== "success" || turn.tuChoiKho || turn.lichV2 || turn.clarify || turn.lapLichNhap || turn.luuTru) {
     return [];
   }
-  const src = Array.isArray(turn.sources) ? turn.sources[0] : null;
-  if (!src || !src.title) return [];
-  const ten = src.title;
+  const src = Array.isArray(turn.sources) ? turn.sources.find(laBaiCuThe) : null;
+  if (!src) return [];
+  const ten = src.title.trim();
   const lv = linhVuc(src.bai_id);
   const qLower = (turn.question || "").toLowerCase();
   const cand = [];
@@ -92,17 +104,18 @@ function goiYHoiTiep(turn) {
     cand.push(`${ten} diễn ra ở đâu và lúc nào?`, `Cần lưu ý gì khi xem ${ten}?`, "Gần khu vực này buổi tối đi đâu?");
   } else {
     cand.push(`Giờ mở cửa & giá vé ${ten}?`, `Gần ${ten} có quán ăn nào ngon?`);
-    if (!/đại nội/i.test(ten)) cand.push(`Từ Đại Nội qua ${ten} mất bao lâu?`);
+    if (!TRUNG_DAI_NOI_RE.test(ten)) cand.push(`Từ Đại Nội qua ${ten} mất bao lâu?`);
   }
   return cand.filter(q => q.toLowerCase() !== qLower).slice(0, 3);
 }
 
-export function useChat({ onNew } = {}) {
+export function useChat({ onNew, giuPhienBanDau = false } = {}) {
   const [turns, setTurns] = useState([]);
   const [draft, setDraft] = useState("");
   const [resetError, setResetError] = useState("");
   const [resetting, setResetting] = useState(false);
   const needsResetRef = useRef(true);
+  if (giuPhienBanDau && needsResetRef.current) needsResetRef.current = false;
   const keyRef = useRef(0);
   const bufferRef = useRef("");
   const lastSeqRef = useRef(0);
@@ -632,7 +645,7 @@ function Turn({
 }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
   const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
-  const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && turn.outcome === "success" && !turn.tuChoiKho && !turn.web && !turn.lich && !turn.clarify
+  const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && !turn.lich && !turn.clarify
     && Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0;
   const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
@@ -647,27 +660,6 @@ function Turn({
   }, [html, pending]);
 
   const followUps = useMemo(() => (laCuoi ? goiYHoiTiep(turn) : []), [laCuoi, turn]);
-  const tinhChinhLich = laCuoi && turn.phase === "done" && Array.isArray(turn.lichV2?.tinh_chinh) ? turn.lichV2.tinh_chinh : [];
-  const baseTruongTinhChinh = useMemo(() => {
-    const ts = turn.lichV2?.tham_so;
-    const raw = ts && typeof ts === "object" ? ts : (turn.truong || {});
-    const out = {};
-    const soNgayRaw = raw.so_ngay ?? turn.lichV2?.ngay?.length;
-    if (soNgayRaw != null) {
-      const s = String(soNgayRaw);
-      if (["1", "2", "3", "4", "5", "4+"].includes(s)) out.so_ngay = s;
-    }
-    if (["thong_tha", "day_lich", "nhe_nhang", "can_bang", "kham_pha"].includes(raw.kieu_di)) out.kieu_di = raw.kieu_di;
-    if (Array.isArray(raw.so_thich)) out.so_thich = raw.so_thich.slice(0, 2);
-    else if (typeof raw.so_thich === "string" && raw.so_thich) out.so_thich = raw.so_thich;
-    if (Number.isInteger(raw.nguoi_lon) && raw.nguoi_lon >= 1 && raw.nguoi_lon <= 10) out.nguoi_lon = raw.nguoi_lon;
-    if (Number.isInteger(raw.tre_em) && raw.tre_em >= 0 && raw.tre_em <= 6) out.tre_em = raw.tre_em;
-    if (typeof raw.lon_tuoi === "boolean") out.lon_tuoi = raw.lon_tuoi;
-    if (typeof raw.ngay_di === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.ngay_di)) out.ngay_di = raw.ngay_di;
-    if (["binh_dan", "vua", "cao", "homestay"].includes(raw.ngan_sach)) out.ngan_sach = raw.ngan_sach;
-    if (out.nguoi_lon == null && out.tre_em == null && out.lon_tuoi == null && raw.di_cung) out.di_cung = raw.di_cung;
-    return out;
-  }, [turn.lichV2, turn.truong]);
 
   return (
     <article className="turn" ref={turnRef} data-turn={turn.key} data-phase={turn.phase}>
@@ -718,22 +710,7 @@ function Turn({
                 laLichHienHanh={laLichHienHanh}
                 sauLichHienHanh={sauLichHienHanh}
               />
-              {tinhChinhLich.length > 0 && (
-                <div className="followup-row" role="group" aria-label="Tinh chỉnh nhanh lịch trình">
-                  <span className="followup-label">Tinh chỉnh nhanh:</span>
-                  {tinhChinhLich.map(c => (
-                    <button
-                      key={c.nhan}
-                      type="button"
-                      className="chip chip-sm"
-                      disabled={chatPending}
-                      onClick={() => onAsk(c.nhan, { truong: { ...baseTruongTinhChinh, ...(c.truong_sua || {}) }, summary: c.nhan, bieuMau: true })}
-                    >
-                      {c.nhan}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {laCuoi && <TinhChinhLich turn={turn} onAsk={onAsk} disabled={chatPending} />}
             </>
           )}
 

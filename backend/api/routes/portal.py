@@ -287,7 +287,7 @@ def build_sample_itinerary(flags) -> dict:
         {},
         None,
         (),
-        None,
+        flags.toa_do_lich if flags.ban_do_lich else None,
         flags.anh_lich_bang if flags.anh_lich else None,
     )
     if flags.quan_lich:

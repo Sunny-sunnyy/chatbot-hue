@@ -299,7 +299,7 @@ html[data-theme="light"] {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { background: var(--bg-page); color: var(--ink); color-scheme: var(--scheme); }
+html { background: var(--bg-page); color: var(--ink); color-scheme: var(--scheme); overflow-x: clip; scroll-padding-top: 84px; }
 body {
   margin: 0;
   background: var(--bg-page);
@@ -890,7 +890,8 @@ dialog.lightbox-dialog::backdrop {
 .luu-lich .retry { margin-top: 0; }
 .bd { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .bd-ngay { display: flex; flex-wrap: wrap; gap: 6px; }
-.bd-khung { height: 260px; width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--map-panel-bg); z-index: 0; }
+.bd-khung { position: relative; overflow: hidden; height: 260px; width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--map-panel-bg); z-index: 0; scroll-margin-top: 84px; }
+[data-theme="light"] .bd-khung { background: var(--map-panel-bg, #EFEAE0); }
 .leaflet-marker-icon.ghim {
   display: flex; align-items: center; justify-content: center; border-radius: 999px;
   background: var(--accent); color: var(--accent-ink); font-size: var(--text-chu-thich); font-weight: 700;
@@ -1072,6 +1073,7 @@ dialog.lightbox-dialog::backdrop {
   .tro-ly-trang { padding-bottom: 78px; }
   .tro-ly-trang .chat-form { bottom: 64px; }
   html, .chat .chat-turns { scroll-padding-bottom: 140px; }
+  html { scroll-padding-top: 72px; }
   .lich button, .lich a, .lich-v2 button, .lich-v2 a, .sua-the button, .lap-lich-nhap button, .clarify button, .suggest button { scroll-margin-bottom: 140px; }
 }
 

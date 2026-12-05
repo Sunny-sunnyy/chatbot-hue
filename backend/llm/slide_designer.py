@@ -130,7 +130,6 @@ class SlideDeckPlan(BaseModel):
     include_lodging: bool = True
     lodging_header: str | None = Field(default=None, max_length=80)
     lodging_indices: list[int] = Field(max_length=3)
-    notes_header: str | None = Field(default=None, max_length=70)
 
 
 @dataclass
@@ -251,7 +250,7 @@ def hau_kiem_slide_deck(plan: SlideDeckPlan, canonical: dict) -> list[str]:
 
     _validate_days_plan(plan, muc_theo_id, ngay_cua_muc, ngay_hop_le, gio_cho_phep, loi)
 
-    for txt in (plan.deck_title, plan.deck_subtitle, plan.lodging_header, plan.notes_header, *plan.highlights):
+    for txt in (plan.deck_title, plan.deck_subtitle, plan.lodging_header, *plan.highlights):
         err = _chua_url_hoac_tu_cam(txt, gio_cho_phep)
         if err:
             loi.append(f"deck_{err}")

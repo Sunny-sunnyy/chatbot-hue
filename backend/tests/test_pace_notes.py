@@ -33,6 +33,6 @@ def test_card_header_states_the_gentle_pace_for_restricted_groups_whatever_was_c
         khung = v2.xep_v2(B, v2.ThamSoV2(2, tre_em=1, kieu_di=chon))
         lich = v2.dung_lich(B, khung, {})
         assert "đi nhẹ nhàng" in lich["minh_hieu"] and lich["tham_so"]["kieu_di"] == "nhe_nhang"
-        assert khung["tham_so"]["kieu_di"] == (chon or v2.KIEU_DI_MAC_DINH)
+        assert khung["tham_so"]["kieu_di"] == (chon or "nhe_nhang")
     lich = v2.dung_lich(B, v2.xep_v2(B, v2.ThamSoV2(2)), {})  # đoàn thường: như cũ
     assert "đi cân bằng" in lich["minh_hieu"] and lich["tham_so"]["kieu_di"] == "can_bang"

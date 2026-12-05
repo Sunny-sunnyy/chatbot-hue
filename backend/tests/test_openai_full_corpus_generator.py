@@ -72,7 +72,9 @@ def test_answer_call_sends_exactly_the_messages_counted_for_context(monkeypatch)
     asyncio.run(generator.aclose())
     system, user = build_answer_messages("  Giá vé Đại Nội?  ", "[Nguồn 1]\nTiêu đề: Đại Nội\n")
     assert sent == {"instructions": system["content"], "input": user["content"]}
-    assert user["content"] == "Câu hỏi:\nGiá vé Đại Nội?\n\nNgữ cảnh truy xuất:\n[Nguồn 1]\nTiêu đề: Đại Nội"
+    assert user["content"] == (
+        "Câu hỏi:\n<cau_hoi_nguoi_dung>\nGiá vé Đại Nội?\n</cau_hoi_nguoi_dung>\n\nNgữ cảnh truy xuất:\n[Nguồn 1]\nTiêu đề: Đại Nội"
+    )
 
 
 def test_structured_output_rejects_extra_fields():

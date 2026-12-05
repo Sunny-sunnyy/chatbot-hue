@@ -95,7 +95,8 @@ def test_history_reaches_router_and_assistant_with_history_notes(deps):
     calls = gen.client.responses.calls
     assert ROUTER_HISTORY_NOTE in calls[0]["instructions"] and ASSISTANT_HISTORY_NOTE in calls[1]["instructions"]
     first_user = [i for i in calls[1]["input"] if isinstance(i, dict) and i.get("role") == "user"]
-    assert first_user[0]["content"] == "Lăng Tự Đức mở cửa mấy giờ?" and first_user[-1]["content"].startswith("Câu hỏi:\nCòn giá vé ở đó?")
+    assert first_user[0]["content"] == "Lăng Tự Đức mở cửa mấy giờ?"
+    assert first_user[-1]["content"].startswith("Câu hỏi:\n<cau_hoi_nguoi_dung>\nCòn giá vé ở đó?\n</cau_hoi_nguoi_dung>")
 
     gen2 = generator(script)
     asyncio.run(answer_turn("Lăng Tự Đức mở cửa mấy giờ?", *deps, gen2, AnswerTrace(), AssistantFlags(router=True, tim_them=True)))

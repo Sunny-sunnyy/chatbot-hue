@@ -1,4 +1,9 @@
-# STATUS D — ghi 00:38 25/11/2026 (phiên tối 24/11 mở 20:25, chạy qua đêm sang 25/11; chủ dự án ngủ từ khoảng 22:50 24/11, lời cuối: "nhớ nhắc nhau không over-engineer và không test quá mức cần thiết"). Mục 1–4 và 6 GHI ĐÈ lúc này; mục 5 giữ từ các lượt trước; mục 7 có năm bẫy của phiên này ở đầu. Vai: phiên giảng, viết giáo trình; làm việc trực tiếp với chủ dự án. Terminal: điều phối `hue-rag-ba` · B `hue-rag-45` · C `hue-rag-e6` · phiên đo `hue-rag-7b`.
+# STATUS_D — TẠM NGHỈ (CHẾ ĐỘ TIẾP SỨC PHIÊN ĐƠN — 12:53 05/12/2026)
+
+- Dự án đang chạy chế độ tiếp sức phiên đơn (vai A) theo `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (không mở song song B/C/E; D chỉ mở khi chủ dự án muốn học hoặc ở bước `4D`).
+- Trạng thái hiện tại xem `session_prompt/sessions/STATUS_A.md` và `session_prompt/VIEC_DANG_MO.md`.
+
+# (Cũ) STATUS D — ghi 00:38 25/11/2026 (phiên tối 24/11 mở 20:25, chạy qua đêm sang 25/11; chủ dự án ngủ từ khoảng 22:50 24/11, lời cuối: "nhớ nhắc nhau không over-engineer và không test quá mức cần thiết"). Mục 1–4 và 6 GHI ĐÈ lúc này; mục 5 giữ từ các lượt trước; mục 7 có năm bẫy của phiên này ở đầu. Vai: phiên giảng, viết giáo trình; làm việc trực tiếp với chủ dự án. Terminal: điều phối `hue-rag-ba` · B `hue-rag-45` · C `hue-rag-e6` · phiên đo `hue-rag-7b`.
 
 Nhánh `p9-d-giao-trinh`, worktree `/tmp/hr_d_giaotrinh` (mất khi máy khởi động lại ⇒ `git worktree remove --force /tmp/hr_d_giaotrinh; git branch -f p9-d-giao-trinh origin/p9-d-giao-trinh; git worktree add /tmp/hr_d_giaotrinh p9-d-giao-trinh; git branch --set-upstream-to=origin/p9-d-giao-trinh p9-d-giao-trinh` — chỉ gỡ bản ghi cây của CHÍNH MÌNH). Lời giao của phiên này nằm trong tin giao cho agent con; lời giao chung: `data/hoc_cung_D/LOI_GIAO_VIET_BAI.md`, `LOI_GIAO_KIEM_BAI.md`, `LOI_GIAO_GOM_2311_CUOI.md` (Luật, Ranh giới, Khuôn báo cáo), `LOI_GIAO_GOM_2411_SANG.md` (bốn luật riêng), `LOI_GIAO_AP_GOM_2411.md` (mục 2, 4, 6) [riêng tư].
 

@@ -28,6 +28,7 @@ from llm.assistant_parts.planning_flow import (
     lich_extra,
     merge_spec,
     thu_lap_lich_tu_do,
+    thu_thoat_som_dat_cho,
 )
 from llm.assistant_parts.postprocess import (
     bo_cau_tu_choi_cuoi,
@@ -267,6 +268,8 @@ async def answer_turn(
         return
     if await thu_lap_lich_tu_do(query, generator, trace, flags):
         return
+    if trace.lich_luu is None and thu_thoat_som_dat_cho(query, trace, flags):
+        return
     if flags.sua_lich_v2 and trace.lich_luu is not None and not trace.bieu_mau and generator is not None:
         from llm import planning_service
 
@@ -282,7 +285,6 @@ async def answer_turn(
         )
         if kq is not None and route_trace.emergency_by != "router":
             trace.llm_calls += route_trace.llm_calls
-            trace.usd_bo = round(sum(c.get("usd") or 0 for c in route_trace.llm_calls), 6) or None
             await planning_service.answer_sua(query, retrieval_service, context_builder, generator, trace, flags, kq)
             set_notice(trace, flags)
             return
@@ -298,6 +300,8 @@ async def answer_turn(
         if trace.sua is not None or route_trace.emergency_by == "router":
             trace.sua = {**(trace.sua or {}), "khan_cap": route_trace.emergency_by == "router"}
     else:
+        if thu_thoat_som_dat_cho(query, trace, flags):
+            return
         await pick_route(query, generator, trace, flags)
     if trace.fixed_outcome is not None:
         return

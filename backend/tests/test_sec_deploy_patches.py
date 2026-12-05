@@ -485,7 +485,10 @@ def test_m_p2_11_max_tracked_ips_retry_after_and_security_headers(monkeypatch):
     assert limiter.check("1.1.1.1", today) is None
     assert limiter.check("2.2.2.2", today) is None
     assert limiter.check("1.1.1.1", today) is None  # tracked IP still allowed
-    assert limiter.check("3.3.3.3", today) == rl.TOTAL_RATE_LIMIT_MESSAGE  # 3rd unseen IP capped
+    assert limiter.check("3.3.3.3", today) is None  # LRU evicts least-recent 2.2.2.2
+    assert len(limiter._counts) == 2
+    assert "1.1.1.1" in limiter._counts and "3.3.3.3" in limiter._counts
+    assert "2.2.2.2" not in limiter._counts
     assert limiter.check("3.3.3.3", today + dt.timedelta(days=1)) is None  # resets next day
 
     monkeypatch.setenv("HUE_LUOT_MOI_NGAY", "2")

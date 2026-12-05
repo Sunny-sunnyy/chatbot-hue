@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Calendar, ChevronDown, ChevronUp, Compass, Users } from "lucide-react";
 import { BIEU_MAU } from "./chung.jsx";
-import { LichV2 } from "./LichV2.jsx";
+import { LichV2, TinhChinhLich } from "./LichV2.jsx";
 import "./lkh.css";
 
 export function LenKeHoach({ bat, prefill, pending, onSubmit }) {
@@ -157,12 +157,15 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
       {t.canhBaoMoi && <p className="loi" role="alert">{t.canhBaoMoi}</p>}
       {t.error && <p className="loi" role="alert">{t.error}</p>}
       {t.lichV2 && t.phase !== "error" && (
-        <LichV2
-          turn={t}
-          onEditPlan={onEditPlan}
-          onAsk={t.phase === "done" ? onAsk : null}
-          onMo={t.phase === "done" && onEditPlan ? () => onEditPlan(null, t.truong) : null}
-        />
+        <>
+          <LichV2
+            turn={t}
+            onEditPlan={onEditPlan}
+            onAsk={t.phase === "done" ? onAsk : null}
+            onMo={t.phase === "done" && onEditPlan ? () => onEditPlan(null, t.truong) : null}
+          />
+          <TinhChinhLich turn={t} onAsk={onAsk} disabled={pending} />
+        </>
       )}
       {t.lichV2 && t.phase === "done" && (
         <p className="lkh-chi-dan">Muốn chỉnh nhanh bằng lời (ví dụ “bỏ điểm đầu ngày 2” hoặc “đổi sang CỦI Coffee”): mở <b>Trợ lý Huế</b> để nhắn — lịch ở đây tự cập nhật.</p>

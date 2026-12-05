@@ -237,7 +237,7 @@ def test_anh_semaphore_bounds_concurrency_and_times_out_503(monkeypatch):
 
     r1, r2 = asyncio.run(_go())
     assert r1.status_code == 200
-    assert r2.status_code == 503 and r2.json()["code"] == "service_busy"
+    assert r2.status_code == 503 and r2.json()["error"]["code"] == "service_busy"
 
 
 def test_pptx_offloads_to_thread_under_semaphore(monkeypatch):

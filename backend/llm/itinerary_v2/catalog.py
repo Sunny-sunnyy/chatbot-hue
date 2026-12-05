@@ -204,7 +204,7 @@ def _validate_place_row(d: dict, theo_id: dict, cum: dict) -> None:
         or not set(d["loai"]) <= LOAI_DIEM
         or d["thoi_luong"] not in PHUT
         or d["trong_nha"] not in TRONG_NHA
-        or d["bac_thang"] not in ("nhieu", None)
+        or d["bac_thang"] not in ("nhieu", "vua", None)
         or not d["buoi"]
         or not set(d["buoi"]) <= set(BUOI)
     )
