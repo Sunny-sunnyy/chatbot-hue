@@ -1,4 +1,4 @@
-# Việc đang mở (sổ việc — cập nhật `22:24 05/12/2026`: XONG NHỊP 3 (`3A..3C`), SẴN SÀNG `4A`)
+# Việc đang mở (sổ việc — cập nhật `11:27 07/12/2026`: XONG `4A..4C` DEPLOY AWS PHƯƠNG ÁN B, KẾ = `4D` GIÁO TRÌNH)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
@@ -9,8 +9,8 @@
   - Dọn sạch worktree tạm (`git worktree list` còn `main`); chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`).
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
-- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1..3 `1A..3C` XONG** → **Nhịp 4: `[KẾ TIẾP] = 4A` → `4B` → `4C` → `4D`**).
-- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`4A`** (sẽ tạo nhánh p36-nhip4-b1-b2-state trong `/tmp/hr_4a` từ `main` — Gói `B.1` `state_sqlite.py` SQLite WAL sau `HUE_STATE_DB_PATH` + Gói `B.2` `feedback_events.jsonl` `0` PII + test, `$0 USD`). Tiếp sau đó: `4B` (Gói `B.3` vá `deploy/` tầng 01..05 & Guides, KHÔNG tự chạy `terraform apply`) → `4C` (review chéo + gộp `--squash`) → `4D` (cập nhật 1 lượt `bai_hoc/giao_trinh/`).
+- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1..3 + `4A..4C` XONG** → **Bước cuối: `[KẾ TIẾP] = 4D`**).
+- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`4D`** (tạo nhánh p36-nhip4-giao-trinh trong `/tmp/hr_4d` từ `main` — cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md` cho toàn bộ Nhịp 1..4, 1 sub-agent ngữ cảnh mới đối chiếu 100% số liệu, gộp `--squash`, push). Mọi lệnh `terraform apply` tạo hạ tầng thật trên AWS chờ Hiếu duyệt riêng!
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**

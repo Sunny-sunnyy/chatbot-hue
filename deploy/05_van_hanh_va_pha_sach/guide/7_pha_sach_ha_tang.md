@@ -87,11 +87,11 @@ terraform -chdir="$GOC/04_giam_sat_va_quan_sat/terraform" destroy
 *(Gõ `yes` khi được hỏi xác nhận.)*
 
 ### Bước 2 — Phá Tầng `03` (`03_mang_va_may_chu` — 12 hoặc 15 tài nguyên)
-*(Nếu bạn từng bật `auto_stop_enabled = true`, gắn tạm `HueRagBootstrapIAMAccess` vào nhóm `HueRagDeploy` trước khi chạy bước này để xoá được `hue-rag-scheduler-role`.)*
+*(Lưu ý: vì `hue-rag-scheduler-role` đã dời về tầng `01`, Bước 2 không cần gắn lại `HueRagBootstrapIAMAccess` ngay cả khi bạn bật cặp lịch `auto_stop_enabled` / `auto_start_enabled`.)*
 
 ```bash
 terraform -chdir="$GOC/03_mang_va_may_chu/terraform" plan -destroy
-# ĐỌC: Plan: 0 to add, 0 to change, 12 to destroy. (15 nếu bật auto_stop_enabled = true)
+# ĐỌC: Plan: 0 to add, 0 to change, 12 to destroy. (13–14 nếu bật auto_stop_enabled / auto_start_enabled)
 terraform -chdir="$GOC/03_mang_va_may_chu/terraform" destroy
 ```
 
@@ -109,8 +109,12 @@ aws logs describe-log-groups --log-group-name-prefix "${LOG_GROUP%/*}" \
 ```
 *(Mong: `describe-instances` rỗng hoặc chỉ hiện `terminated`; `describe-addresses`, `describe-volumes` và `describe-log-groups` **bắt buộc rỗng hoàn toàn**.)*
 
-### Bước 3 — Làm rỗng thùng S3 & kho ECR Private (bắt buộc trước Bước 4, kiểm lỗi thật)
+### Bước 3 — Tải sao lưu góp ý về máy, rồi làm rỗng thùng S3 & kho ECR Private (bắt buộc trước Bước 4, kiểm lỗi thật)
 ```bash
+# 0. BẮT BUỘC: tải toàn bộ bản sao lưu góp ý 0-PII (`feedback-backups/`) về máy WSL trước khi xóa thùng S3
+mkdir -p ~/hue_feedback_backups
+aws s3 sync "s3://$THUNG/feedback-backups/" ~/hue_feedback_backups/
+
 # 1. Làm rỗng thùng S3, kiểm mảnh upload dở & object versions (nếu từng bật versioning)
 aws s3 rm "s3://$THUNG" --recursive
 aws s3 ls "s3://$THUNG/" --recursive --summarize
@@ -129,8 +133,8 @@ aws ecr list-images --repository-name hue-rag-app --query 'imageIds[*]' --output
 
 *(Nếu `list-multipart-uploads` có in `<Key> <UploadId>`, chạy `aws s3api abort-multipart-upload --bucket "$THUNG" --key "<Key>" --upload-id "<UploadId>"`. Nếu `list-object-versions` có đối tượng cũ, xoá từng `Key`/`VersionId` qua `aws s3api delete-object` trước khi sang Bước 4.)*
 
-### Bước 4 — Phá Tầng `01` (`01_nen_tang_va_bi_mat` — 18 tài nguyên)
-*(Trước khi chạy Bước 4: vào AWS Console bằng Root user → IAM → User groups → `HueRagDeploy` → gắn tạm lại **`HueRagBootstrapIAMAccess`** để Terraform xoá được `hue-rag-instance-role` và `hue-rag-instance-profile`.)*
+### Bước 4 — Phá Tầng `01` (`01_nen_tang_va_bi_mat` — 20 tài nguyên)
+*(Trước khi chạy Bước 4: vào AWS Console bằng Root user → IAM → User groups → `HueRagDeploy` → gắn tạm lại **`HueRagBootstrapIAMAccess`** để Terraform xoá được `hue-rag-instance-role`, `hue-rag-scheduler-role` và `hue-rag-instance-profile`.)*
 
 ```bash
 terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" plan -destroy

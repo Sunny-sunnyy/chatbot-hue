@@ -32,3 +32,8 @@ output "auto_stop_schedule_name" {
   description = "Tên lịch tự dừng máy ban đêm (rỗng nếu auto_stop_enabled = false)."
   value       = var.auto_stop_enabled ? aws_scheduler_schedule.auto_stop[0].name : ""
 }
+
+output "auto_start_schedule_name" {
+  description = "Tên lịch tự bật máy buổi sáng (rỗng nếu auto_start_enabled = false)."
+  value       = var.auto_start_enabled ? aws_scheduler_schedule.auto_start[0].name : ""
+}

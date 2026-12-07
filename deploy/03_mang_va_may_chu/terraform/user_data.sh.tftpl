@@ -1,16 +1,17 @@
 #!/bin/bash
 # Cloud-init cho Ubuntu 24.04 amd64:
-#   1) Swap (${swap_gb} GB, idempotent) + múi giờ Asia/Ho_Chi_Minh + tối ưu kernel (/etc/sysctl.d/99-hue-rag.conf)
+#   1) Swap (${swap_gb} GB, idempotent) + zram-tools + múi giờ Asia/Ho_Chi_Minh + sysctl + giới hạn journald 200M
 #   2) Docker Engine + Docker Compose plugin
-#   3) AWS CLI v2 (snap) + Amazon CloudWatch Agent (deb amd64 qua apt-get)
-#   4) Thư mục /srv/hue, /srv/hue/config (cho auth.caddy), /srv/hue/logs (10001:10001) và /srv/hue/may.env
-#   5) Tệp đánh dấu /var/log/hue-may-chu-san-sang
+#   3) AWS CLI v2 (.zip chính thức, không dùng snap) + Amazon CloudWatch Agent (deb amd64 qua apt-get)
+#   4) Thư mục /srv/hue, /srv/hue/config, /srv/hue/logs (10001:10001), /srv/hue/state (0700, 10001:10001) và /srv/hue/may.env
+#   5) Timer systemd sao lưu góp ý 0 PII (`feedback_events.jsonl`) lên S3 lúc 22:55 mỗi tối
+#   6) Tệp đánh dấu /var/log/hue-may-chu-san-sang
 set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 APT="apt-get -o DPkg::Lock::Timeout=600 -o Acquire::Retries=5"
 
-# 1) Swap (idempotent khi chạy lại) + múi giờ khớp app + sysctl
+# 1) Swap (idempotent khi chạy lại) + múi giờ khớp app + sysctl + giới hạn journald
 if [ "${swap_gb}" -gt 0 ]; then
   if [ ! -f /swapfile ]; then
     fallocate -l "${swap_gb}G" /swapfile
@@ -36,9 +37,17 @@ net.core.somaxconn=4096
 SYSCTL
 sysctl --system
 
-# 2) Docker Engine + Compose plugin
+install -d -m 0755 /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/99-hue-rag.conf <<'JOURNALD'
+[Journal]
+SystemMaxUse=200M
+JOURNALD
+systemctl restart systemd-journald || true
+
+# 2) Docker Engine + Compose plugin + công cụ nhẹ (unzip, tùy chọn zram-tools)
 $APT update
-$APT install -y ca-certificates curl
+$APT install -y ca-certificates curl unzip
+$APT install -y zram-tools || true
 install -m 0755 -d /etc/apt/keyrings
 curl --retry 5 -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 chmod a+r /etc/apt/keyrings/docker.asc
@@ -54,18 +63,21 @@ $APT update
 $APT install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 systemctl enable --now docker
 
-# 3) AWS CLI + Amazon CloudWatch Agent (Ubuntu amd64)
-timeout 300 snap wait system seed.loaded
-snap install aws-cli --classic
+# 3) AWS CLI v2 từ gói .zip chính thức (tránh snapd ăn RAM/đĩa) + Amazon CloudWatch Agent
+curl --retry 5 -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+unzip -q -o /tmp/awscliv2.zip -d /tmp/awscli_extract
+/tmp/awscli_extract/aws/install --update
+rm -rf /tmp/awscliv2.zip /tmp/awscli_extract
 
 curl --retry 5 -fsSL https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb -o /tmp/amazon-cloudwatch-agent.deb
 $APT install -y /tmp/amazon-cloudwatch-agent.deb
 rm -f /tmp/amazon-cloudwatch-agent.deb
 
-# 4) Thư mục làm việc + thư mục cấu hình ngoài gói + phân quyền log cho container hue (10001:10001) + may.env
+# 4) Thư mục làm việc + cấu hình ngoài gói + logs + state SQLite (0700, 10001:10001) + may.env
 install -d -m 0750 /srv/hue
 install -d -m 0750 /srv/hue/config
 install -d -m 0755 -o 10001 -g 10001 /srv/hue/logs
+install -d -m 0700 -o 10001 -g 10001 /srv/hue/state
 cat > /srv/hue/may.env <<'MAYENV'
 HUE_THUNG=${artifact_bucket_name}
 HUE_ECR_REPO=${ecr_repository_url}
@@ -75,5 +87,50 @@ HUE_SSM_PREFIX=${ssm_parameter_prefix}
 MAYENV
 chmod 0640 /srv/hue/may.env
 
-# 5) Đánh dấu hoàn tất cloud-init
+# 5) Sao lưu định kỳ góp ý 0 PII (`feedback_events.jsonl`) lên S3 lúc 22:55 mỗi tối (KHÔNG tải SQLite lên mây)
+cat > /usr/local/bin/hue-backup-feedback.sh <<'BACKUP'
+#!/bin/bash
+set -euo pipefail
+SRC="/srv/hue/logs/feedback_events.jsonl"
+[ -s "$SRC" ] || exit 0
+set -a
+# shellcheck source=/dev/null
+source /srv/hue/may.env
+set +a
+HOST="$(hostname -s)"
+DAY="$(date +%F)"
+TMP="$(mktemp /tmp/hue-feedback-XXXXXX.jsonl.gz)"
+trap 'rm -f "$TMP"' EXIT
+gzip -c "$SRC" > "$TMP"
+/usr/local/bin/aws s3 cp "$TMP" "s3://$HUE_THUNG/feedback-backups/$HOST/$DAY.jsonl.gz" --only-show-errors
+BACKUP
+chmod 0750 /usr/local/bin/hue-backup-feedback.sh
+
+cat > /etc/systemd/system/hue-backup-feedback.service <<'SVC'
+[Unit]
+Description=Sao luu gop y 0-PII (feedback_events.jsonl) len S3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hue-backup-feedback.sh
+SVC
+
+cat > /etc/systemd/system/hue-backup-feedback.timer <<'TMR'
+[Unit]
+Description=Chay hue-backup-feedback luc 22:55 moi toi (truoc gio tu dung 23:30)
+
+[Timer]
+OnCalendar=*-*-* 22:55:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+TMR
+
+systemctl daemon-reload
+systemctl enable --now hue-backup-feedback.timer
+
+# 6) Đánh dấu hoàn tất cloud-init
 echo "may chu san sang luc $(date -Is)" > /var/log/hue-may-chu-san-sang

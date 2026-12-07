@@ -134,8 +134,11 @@ resource "aws_instance" "app" {
     tags = merge(local.common_tags, { Name = "${local.name_prefix}-dia-goc" })
   }
 
-  credit_specification {
-    cpu_credits = "standard"
+  dynamic "credit_specification" {
+    for_each = can(regex("^t[0-9]", var.instance_type)) ? [1] : []
+    content {
+      cpu_credits = "standard"
+    }
   }
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
@@ -168,45 +171,16 @@ resource "aws_eip" "app" {
 }
 
 # ---------------------------------------------------------------------------
-# (Tuỳ chọn, mặc định false) Lịch tự dừng máy ban đêm qua EventBridge Scheduler
+# (Tuỳ chọn, mặc định false) Cặp lịch Tự dừng đêm 23:30 & Tự bật sáng 07:00 qua EventBridge Scheduler
+# Dùng sẵn vai IAM `hue-rag-scheduler-role` tạo ở tầng 01 ⇒ bật/tắt không cần quyền Root.
 # ---------------------------------------------------------------------------
 
-resource "aws_iam_role" "scheduler" {
-  count = var.auto_stop_enabled ? 1 : 0
-
-  name = "${local.name_prefix}-scheduler-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Action    = "sts:AssumeRole"
-      Principal = { Service = "scheduler.amazonaws.com" }
-      Condition = {
-        StringEquals = {
-          "aws:SourceAccount" = data.aws_caller_identity.current.account_id
-          "aws:SourceArn"     = "arn:aws:scheduler:${var.aws_region}:${data.aws_caller_identity.current.account_id}:schedule-group/default"
-        }
-      }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy" "scheduler_stop_ec2" {
-  count = var.auto_stop_enabled ? 1 : 0
-
-  name = "stop-ec2-instance"
-  role = aws_iam_role.scheduler[0].name
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid      = "StopOnlyHueRagAppInstance"
-      Effect   = "Allow"
-      Action   = "ec2:StopInstances"
-      Resource = aws_instance.app.arn
-    }]
-  })
+locals {
+  effective_scheduler_role_arn = (
+    var.scheduler_role_arn != ""
+    ? var.scheduler_role_arn
+    : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.name_prefix}-scheduler-role"
+  )
 }
 
 resource "aws_scheduler_schedule" "auto_stop" {
@@ -225,12 +199,34 @@ resource "aws_scheduler_schedule" "auto_stop" {
 
   target {
     arn      = "arn:aws:scheduler:::aws-sdk:ec2:stopInstances"
-    role_arn = aws_iam_role.scheduler[0].arn
+    role_arn = local.effective_scheduler_role_arn
 
     input = jsonencode({
       InstanceIds = [aws_instance.app.id]
     })
   }
+}
 
-  depends_on = [aws_iam_role_policy.scheduler_stop_ec2]
+resource "aws_scheduler_schedule" "auto_start" {
+  count = var.auto_start_enabled ? 1 : 0
+
+  name                         = "${local.name_prefix}-tu-bat-sang"
+  group_name                   = "default"
+  description                  = "hue-rag: tu bat may EC2 moi sang luc 07:00 gio Viet Nam"
+  schedule_expression          = var.auto_start_schedule
+  schedule_expression_timezone = "Asia/Ho_Chi_Minh"
+  state                        = "ENABLED"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:ec2:startInstances"
+    role_arn = local.effective_scheduler_role_arn
+
+    input = jsonencode({
+      InstanceIds = [aws_instance.app.id]
+    })
+  }
 }

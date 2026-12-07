@@ -45,6 +45,7 @@ from api.routes.portal import load_explore_articles
 from api.routes.portal import router as portal_router
 from api.routes.profiles import router as profiles_router
 from api.routes.undo import router as undo_router
+from api.state_sqlite import open_state_db
 
 logger = logging.getLogger("api")
 DISABLE_DOCS_ENV = "HUE_TAT_DOCS"
@@ -181,11 +182,18 @@ def _init_tokenizer_and_memory(app: FastAPI, settings: dict) -> None:
         )
         app.state.tokenizer = tokenizer
         flags = app.state.assistant_flags
+        state_db = open_state_db()
+        app.state.state_db = state_db
+        if state_db is not None:
+            events_cache, json_cache = state_db.load_topic_profiles(GIT_SHA)
+            app.state.ho_so_dem = events_cache
+            app.state.ho_so_dem_json = json_cache
         app.state.conversations = (
             ConversationStore(
                 lambda text: len(tokenizer.encode(text)),
                 keep_answers=False,
                 chi_dap_lien_truoc=flags.nho_cau_tra_loi,
+                state_db=state_db,
             )
             if flags.nho_hoi_thoai
             else None
@@ -254,6 +262,11 @@ async def _shutdown_services(app: FastAPI) -> None:
             await app.state.generator.aclose()
         except Exception:
             logger.warning("Error closing generator during shutdown")
+    if getattr(app.state, "state_db", None) is not None:
+        try:
+            app.state.state_db.close()
+        except Exception:
+            logger.warning("Error closing SQLite state database during shutdown")
 
 
 def _reset_app_state(app: FastAPI) -> None:
@@ -267,6 +280,7 @@ def _reset_app_state(app: FastAPI) -> None:
     app.state.tokenizer = None
     app.state.context_builder = None
     app.state.conversations = None
+    app.state.state_db = None
     app.state.cache_tra_loi = None
     app.state.generator_ready = False
     app.state.generator = None

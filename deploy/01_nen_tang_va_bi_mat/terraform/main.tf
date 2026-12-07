@@ -227,6 +227,12 @@ resource "aws_iam_role_policy" "read_artifacts" {
         Effect   = "Allow"
         Action   = "s3:GetObject"
         Resource = "${aws_s3_bucket.artifacts.arn}/*"
+      },
+      {
+        Sid      = "WriteFeedbackBackups"
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.artifacts.arn}/feedback-backups/*"
       }
     ]
   })
@@ -291,4 +297,51 @@ resource "aws_iam_role_policy_attachment" "cloudwatch_agent" {
 resource "aws_iam_instance_profile" "instance" {
   name = "${var.project_name}-instance-profile"
   role = aws_iam_role.instance.name
+}
+
+# ---------------------------------------------------------------------------
+# (6) Vai IAM cho EventBridge Scheduler (bật/tắt máy EC2 theo thẻ Project)
+# Tạo sẵn 1 lần ở tầng 01 để tầng 03 bật/tắt lịch đêm/sáng không cần gắn lại quyền Root.
+# ---------------------------------------------------------------------------
+
+resource "aws_iam_role" "scheduler" {
+  name = "${var.project_name}-scheduler-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "scheduler.amazonaws.com" }
+      Condition = {
+        StringEquals = {
+          "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          "aws:SourceArn"     = "arn:aws:scheduler:${var.aws_region}:${data.aws_caller_identity.current.account_id}:schedule-group/default"
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "scheduler_ec2_power" {
+  name = "stop-start-ec2-hue-rag"
+  role = aws_iam_role.scheduler.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "StopStartOnlyHueRagTaggedInstances"
+      Effect = "Allow"
+      Action = [
+        "ec2:StopInstances",
+        "ec2:StartInstances"
+      ]
+      Resource = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*"
+      Condition = {
+        StringEquals = {
+          "aws:ResourceTag/Project" = var.project_name
+        }
+      }
+    }]
+  })
 }

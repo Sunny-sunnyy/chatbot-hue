@@ -3,7 +3,7 @@
 # Biến (đặt trong file `hue.env` cạnh file này, nạp bằng `--env-file hue.env` — KHÔNG có bí mật nào trong đó):
 #   HUE_IMAGE            ảnh app, vd <account>.dkr.ecr.ap-southeast-1.amazonaws.com/hue-rag-app:<sha> hoặc hue-rag-app:<sha>
 #   HUE_SITE             tên miền cho HTTPS (vd 13-250-1-2.sslip.io); mặc định ":80" = http, chỉ để thử
-#   HUE_LUOT_MOI_NGAY    lượt gọi model mỗi địa chỉ mỗi ngày (mặc định 50) · HUE_LUOT_TONG_MOI_NGAY trần tổng cả máy mỗi ngày (mặc định 500)
+#   HUE_LUOT_MOI_NGAY    lượt gọi model mỗi địa chỉ mỗi ngày (mặc định 200) · HUE_LUOT_TONG_MOI_NGAY trần tổng cả máy mỗi ngày (mặc định 1000)
 #   HUE_GIT_SHA          mã commit ghi vào log (ảnh không có git)
 #   HUE_TRA_WEB          "true" để bật mục tra web (khi đó phải có SERPER_API_KEY trong hue.khoa.env); mặc định tắt
 #   HUE_OMP_THREADS      số luồng CPU cho PyTorch / OpenMP / MKL (mặc định 2, khớp t3a.medium)
@@ -41,23 +41,26 @@ services:
       HUE_QDRANT_URL: http://qdrant:6333
       TZ: Asia/Ho_Chi_Minh
       HUE_TRA_WEB: ${HUE_TRA_WEB:-false}
-      HUE_LUOT_MOI_NGAY: ${HUE_LUOT_MOI_NGAY:-50}
-      HUE_LUOT_TONG_MOI_NGAY: ${HUE_LUOT_TONG_MOI_NGAY:-500}
+      HUE_LUOT_MOI_NGAY: ${HUE_LUOT_MOI_NGAY:-200}
+      HUE_LUOT_TONG_MOI_NGAY: ${HUE_LUOT_TONG_MOI_NGAY:-1000}
       HUE_COOKIE_SECURE: ${HUE_COOKIE_SECURE:-1}
       HUE_TAT_DOCS: "1"
+      HUE_STATE_DB_PATH: ${HUE_STATE_DB_PATH:-/app/state/hue_state.sqlite3}
       HUE_GIT_SHA: ${HUE_GIT_SHA:-}
+      MALLOC_ARENA_MAX: "2"
       OMP_NUM_THREADS: ${HUE_OMP_THREADS:-2}
       MKL_NUM_THREADS: ${HUE_OMP_THREADS:-2}
     command:
       - sh
       - -c
       - |
-        until python -c "import urllib.request as u; u.urlopen('http://qdrant:6333/collections/${HUE_COLLECTION:-hue_full_corpus_7a2_e5_small_384}', timeout=3)" 2>/dev/null; do
-          echo "chờ Qdrant có collection…"; sleep 2
+        until python -c "import json, sys, urllib.request as u; r = json.load(u.urlopen('http://qdrant:6333/collections/${HUE_COLLECTION:-hue_full_corpus_7a2_e5_small_384}', timeout=3)).get('result') or {}; sys.exit(0 if r.get('status') == 'green' and (r.get('points_count') or 0) > 0 else 1)" 2>/dev/null; do
+          echo "chờ Qdrant sẵn sàng (status=green, points_count>0)…"; sleep 2
         done
-        exec uvicorn api.app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*' --no-access-log --limit-concurrency 64 --timeout-graceful-shutdown 15 --timeout-keep-alive 75
+        exec uvicorn api.app:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*' --no-access-log --limit-concurrency 64 --timeout-graceful-shutdown 30 --timeout-keep-alive 75
     volumes:
       - ./logs:/app/backend/logs
+      - ./state:/app/state
       - type: bind
         source: ./cau_hinh
         target: /app/backend/config
@@ -75,7 +78,7 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 20s
+    stop_grace_period: 35s
     restart: unless-stopped
     <<: *log
 

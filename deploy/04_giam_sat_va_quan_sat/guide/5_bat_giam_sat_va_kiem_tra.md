@@ -227,10 +227,10 @@ filter @message like /chat_metrics /
 | sort luot desc
 ```
 
-#### Truy vấn 2 — Chi phí OpenAI (`usd`) và Token (`input`, `cached`, `output`, `reasoning`) theo ngày
+#### Truy vấn 2 — Chi phí OpenAI (`usd`) và Token (`input`, `cached`, `output`, `reasoning`) theo ngày (đủ 5 nguồn: chat, sổ tay, hồ sơ, ảnh, slide)
 ```text
-filter @message like /chat_metrics /
-| parse @message /chat_metrics\s+(?<json_str>\{.*\})/
+filter @message like /chat_metrics |so_tay done |ho_so done |anh_metrics |slide_designer /
+| parse @message /(?<nguon>chat_metrics|so_tay done|ho_so done|anh_metrics|slide_designer)\s+(?<json_str>\{.*\})/
 | fields jsonParse(json_str) as js
 | filter ispresent(js.usd)
 | stats count(*) as luot,
@@ -240,8 +240,8 @@ filter @message like /chat_metrics /
         sum(js.cached_tokens) as tong_cached,
         sum(js.output_tokens) as tong_output,
         sum(js.reasoning_tokens) as tong_reasoning
-  by bin(1d) as ngay, js.model
-| sort ngay desc
+  by bin(1d) as ngay, nguon, js.model
+| sort ngay desc, tong_usd desc
 ```
 
 #### Truy vấn 3 — Tỉ lệ trúng bộ nhớ đệm câu trả lời (`cache = "trung"` vs `"truot"`)

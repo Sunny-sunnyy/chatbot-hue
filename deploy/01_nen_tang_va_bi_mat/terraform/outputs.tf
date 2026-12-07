@@ -42,3 +42,8 @@ output "ssm_parameter_prefix" {
   description = "Tiền tố SSM Parameter Store (/hue-rag/prod)."
   value       = var.ssm_parameter_prefix
 }
+
+output "scheduler_role_arn" {
+  description = "ARN vai IAM của EventBridge Scheduler (dùng cho lịch tự tắt/bật máy ở tầng 03)."
+  value       = aws_iam_role.scheduler.arn
+}

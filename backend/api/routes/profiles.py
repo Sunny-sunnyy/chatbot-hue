@@ -329,6 +329,15 @@ async def stream_profile_events(
             }
         if not failed and not outline_fallback:
             profile_cache[topic.ma] = [*emitted, sse_event("xong", {**summary, "tu_dem": True})]
+        state_db = getattr(state, "state_db", None)
+        has_json_entry = profile_json_cache is not None and topic.ma in profile_json_cache
+        if state_db is not None and (topic.ma in profile_cache or has_json_entry):
+            state_db.save_topic_profile(
+                topic.ma,
+                GIT_SHA,
+                profile_cache.get(topic.ma),
+                profile_json_cache.get(topic.ma) if profile_json_cache is not None else None,
+            )
         stream_status = "hoan_tat"
         yield sse_event("xong", {**summary, "tu_dem": False})
     except (asyncio.CancelledError, GeneratorExit):

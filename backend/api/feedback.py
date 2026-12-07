@@ -1,20 +1,61 @@
 """Turn feedback (`POST /api/feedback`) and wrong-article reporting (`POST /api/bao_sai`)."""
 import json
 import logging
+import os
 import secrets
+import threading
 from collections import OrderedDict
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Literal
 
+from core.settings_loader import BACKEND_DIR
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.route_deps import error_response
+from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("chat")
 router = APIRouter()
 
 MAX_TURNS = 2000
 FEEDBACK_FIELDS = ("turn_id", "route", "outcome", "n_cited_sources", "rating")
+FEEDBACK_LOG_PATH_ENV = "HUE_FEEDBACK_LOG_PATH"
+DEFAULT_FEEDBACK_LOG_PATH = BACKEND_DIR / "logs" / "feedback_events.jsonl"
+_FEEDBACK_FILE_LOCK = threading.Lock()
+
+
+def feedback_log_path() -> Path | None:
+    """Return destination JSONL file for durable 0-PII feedback backup, or None if disabled."""
+    raw = os.getenv(FEEDBACK_LOG_PATH_ENV, "").strip()
+    if raw:
+        if raw.lower() in {"0", "off", "false", "none"}:
+            return None
+        return Path(raw)
+    return DEFAULT_FEEDBACK_LOG_PATH
+
+
+def _append_feedback_event(event_type: str, payload: dict) -> None:
+    """Append a single 0-PII feedback/report event line to `feedback_events.jsonl` (fail-open)."""
+    target = feedback_log_path()
+    if target is None:
+        return
+    record = {
+        "event": event_type,
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        **payload,
+        "git_sha": GIT_SHA,
+    }
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    try:
+        with _FEEDBACK_FILE_LOCK:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+                handle.flush()
+    except OSError:
+        logger.warning("Failed to append %s to %s", event_type, target)
 
 
 class FeedbackTurns:
@@ -47,7 +88,9 @@ async def submit_feedback(body: FeedbackRequest, request: Request):
     turn = request.app.state.feedback_turns.get(body.turn_id)
     if turn is None:
         return error_response(404, "unknown_turn", "Không tìm thấy lượt trả lời này.")
-    logger.info("chat_feedback %s", json.dumps({"turn_id": body.turn_id, **turn, "rating": body.rating}))
+    payload = {"turn_id": body.turn_id, **turn, "rating": body.rating}
+    logger.info("chat_feedback %s", json.dumps(payload))
+    _append_feedback_event("chat_feedback", payload)
     return {"ok": True}
 
 
@@ -63,4 +106,5 @@ async def report_wrong_article(body: ReportWrongArticleRequest, request: Request
     if articles is None or body.article_id not in articles:
         return error_response(404, "not_found", "Không tìm thấy bài này.")
     logger.info("chat_bao_sai %s", json.dumps({"bai_id": body.article_id}, ensure_ascii=False))
+    _append_feedback_event("chat_bao_sai", {"bai_id": body.article_id})
     return {"ok": True}

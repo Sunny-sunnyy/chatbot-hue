@@ -1,8 +1,9 @@
-"""In-memory per-conversation history and saved itinerary store (30-min TTL, RAM-only).
+"""Per-conversation history and saved itinerary store (30-min TTL; RAM-only by default, optional SQLite WAL).
 
 Stores up to `MAX_CONVERSATIONS` conversations in RAM keyed by random `conversation_id`
-from HttpOnly cookie, retaining up to `MAX_TURNS` recent turns. Never persists to disk
-or logs conversation content/IDs.
+from HttpOnly cookie, retaining up to `MAX_TURNS` recent turns. Only persists locally to
+SQLite WAL when an explicit `state_db` is attached (`HUE_STATE_DB_PATH`). Never logs
+conversation content or IDs.
 """
 import asyncio
 import copy
@@ -137,6 +138,8 @@ class ConversationStore:
         keep_answers: bool = True,
         chi_dap_lien_truoc: bool = False,
         clock: Callable[[], float] = time.monotonic,
+        wall_clock: Callable[[], float] = time.time,
+        state_db=None,
     ) -> None:
         self._count = count_tokens
         self._ttl, self._max_conversations = ttl, max_conversations
@@ -144,16 +147,41 @@ class ConversationStore:
         self._keep_answers = keep_answers
         self.chi_dap_lien_truoc = chi_dap_lien_truoc
         self._clock = clock
+        self._wall_clock = wall_clock
+        self._state_db = state_db
         self._items: OrderedDict[str, Conversation] = OrderedDict()
         self._locks: dict[str, weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]] = {}
         self._state_lock = threading.Lock()
+        if self._state_db is not None:
+            for cid, conv in self._state_db.load_conversations(
+                mono_now=self._clock(),
+                wall_now=self._wall_clock(),
+                max_conversations=self._max_conversations,
+            ):
+                self._items[cid] = conv
+
+    def _persist_locked(self, conversation_id: str | None, conversation: Conversation | None) -> None:
+        if self._state_db is not None and conversation_id and conversation is not None:
+            self._state_db.upsert_conversation(
+                conversation_id,
+                conversation,
+                mono_now=self._clock(),
+                wall_now=self._wall_clock(),
+            )
+
+    def _delete_locked(self, conversation_id: str | None) -> None:
+        if self._state_db is not None and conversation_id:
+            self._state_db.delete_conversation(conversation_id)
 
     def _drop_expired(self) -> None:
         now = self._clock()
         with self._state_lock:
-            for cid in [cid for cid, c in self._items.items() if c.expires_at <= now]:
+            expired = [cid for cid, c in self._items.items() if c.expires_at <= now]
+            for cid in expired:
                 del self._items[cid]
                 self._locks.pop(cid, None)
+            if expired and self._state_db is not None:
+                self._state_db.delete_conversations(expired)
 
     def get_lock(self, conversation_id: str | None) -> asyncio.Lock:
         """Return per-conversation, per-event-loop `asyncio.Lock`."""
@@ -207,6 +235,7 @@ class ConversationStore:
         if victim is not None:
             self._items.pop(victim, None)
             self._locks.pop(victim, None)
+            self._delete_locked(victim)
 
     def ensure(self, conversation_id: str | None) -> str:
         """Return existing valid conversation ID or allocate a new one."""
@@ -215,9 +244,11 @@ class ConversationStore:
             if conversation_id in self._items:
                 return conversation_id
             new_id = secrets.token_urlsafe(16)
-            self._items[new_id] = Conversation(expires_at=self._clock() + self._ttl)
+            conv = Conversation(expires_at=self._clock() + self._ttl)
+            self._items[new_id] = conv
             while len(self._items) > self._max_conversations:
                 self._evict_one_locked(protect_cid=new_id)
+            self._persist_locked(new_id, conv)
             return new_id
 
     def history(self, conversation_id: str) -> tuple[tuple[str, str], ...]:
@@ -258,6 +289,7 @@ class ConversationStore:
             del conversation.turns[:-self._max_turns]
             conversation.expires_at = self._clock() + self._ttl
             self._items.move_to_end(conversation_id)
+            self._persist_locked(conversation_id, conversation)
 
     def get_itinerary(self, conversation_id: str | None) -> dict | None:
         """Return saved itinerary if conversation exists and has not expired."""
@@ -303,6 +335,7 @@ class ConversationStore:
             conversation = self._items.get(conversation_id)
             if conversation is not None and conversation.expires_at > self._clock():
                 conversation.slide_cache[(itinerary_hash, theme_id)] = deck
+                self._persist_locked(conversation_id, conversation)
 
     def get_handbook_cache(self, conversation_id: str | None, itinerary_rev: str | None) -> dict | None:
         """Return cached structured handbook JSON for `(conversation_id, itinerary_rev)`."""
@@ -332,6 +365,7 @@ class ConversationStore:
                 and conversation.lich_rev == itinerary_rev
             ):
                 conversation.handbook_cache = {itinerary_rev: copy.deepcopy(payload)}
+                self._persist_locked(conversation_id, conversation)
 
     def get_suggested_edits(self, conversation_id: str | None) -> tuple:
         """Read-once retrieval of suggested edit lines from the previous turn."""
@@ -340,6 +374,8 @@ class ConversationStore:
             if conversation is None or conversation.expires_at <= self._clock():
                 return ()
             goi_y, conversation.goi_y_sua = conversation.goi_y_sua, ()
+            if goi_y:
+                self._persist_locked(conversation_id, conversation)
             return goi_y
 
     def save_suggested_edits(self, conversation_id: str | None, goi_y: tuple) -> None:
@@ -347,6 +383,7 @@ class ConversationStore:
             conversation = self._items.get(conversation_id)
             if conversation is not None:
                 conversation.goi_y_sua = tuple(goi_y)
+                self._persist_locked(conversation_id, conversation)
 
     def has_planning_draft(self, conversation_id: str | None) -> bool:
         """Check non-destructively whether an active conversation holds a freeform plan draft."""
@@ -375,6 +412,8 @@ class ConversationStore:
             nhap = conversation.nhap_lap_lich
             if consume:
                 conversation.nhap_lap_lich = None
+                if nhap is not None:
+                    self._persist_locked(conversation_id, conversation)
                 return nhap
             return copy.deepcopy(nhap) if isinstance(nhap, dict) else nhap
 
@@ -383,6 +422,7 @@ class ConversationStore:
             conversation = self._items.get(conversation_id)
             if conversation is not None and conversation.expires_at > self._clock():
                 conversation.nhap_lap_lich = copy.deepcopy(nhap) if isinstance(nhap, dict) else None
+                self._persist_locked(conversation_id, conversation)
 
     def attach_safety_notice(self, conversation_id: str | None, safety: str) -> None:
         """Attach storm/flood safety notice to active itinerary without rotating `lich_rev`."""
@@ -395,6 +435,7 @@ class ConversationStore:
             conversation.lich = {**conversation.lich, "an_toan": safety}
             conversation.slide_cache.clear()
             conversation.handbook_cache.clear()
+            self._persist_locked(conversation_id, conversation)
 
     def save_itinerary(
         self,
@@ -429,6 +470,7 @@ class ConversationStore:
             conversation.handbook_cache.clear()
             conversation.expires_at = self._clock() + self._ttl
             self._items.move_to_end(conversation_id)
+            self._persist_locked(conversation_id, conversation)
             return rev
 
     def undo_with_rev(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple, str] | None:
@@ -456,6 +498,7 @@ class ConversationStore:
             conversation.nhap_lap_lich = None
             conversation.slide_cache.clear()
             conversation.handbook_cache.clear()
+            self._persist_locked(conversation_id, conversation)
             return lich, dong, rev
 
     def undo(self, conversation_id: str | None, ma: str) -> tuple[dict, tuple] | None:
@@ -464,9 +507,10 @@ class ConversationStore:
         return None if ra is None else (ra[0], ra[1])
 
     def reset(self, conversation_id: str | None) -> str:
-        """Drop current conversation from RAM and issue a new uncommitted token."""
+        """Drop current conversation from RAM (and SQLite if attached) and issue a new uncommitted token."""
         with self._state_lock:
             self._items.pop(conversation_id, None)
             if conversation_id:
                 self._locks.pop(conversation_id, None)
+            self._delete_locked(conversation_id)
         return secrets.token_urlsafe(16)

@@ -8,7 +8,7 @@
 ## 1. Mục tiêu, chi phí & điều kiện vào
 
 ### Mục tiêu
-Dựng bằng Terraform **18 tài nguyên** nền tảng dùng chung lâu dài và nạp **3 chuỗi bí mật** vào SSM Parameter Store:
+Dựng bằng Terraform **20 tài nguyên** nền tảng dùng chung lâu dài (kèm `hue-rag-scheduler-role`) và nạp **3 chuỗi bí mật** vào SSM Parameter Store:
 1. **Ngân sách tháng (`aws_budgets_budget.monthly`):** tên `hue-rag-monthly`, mặc định `$50 USD/tháng`, cảnh báo qua email tại `50%`, `80%`, `100%` chi phí thực tế (*ACTUAL*) và `100%` dự báo (*FORECASTED*) — cấu hình `include_credit = false` để cảnh báo đúng tiền tiêu thật trước khi trừ tín dụng `$100`.
 2. **Chủ đề email cảnh báo (`aws_sns_topic.alerts`):** tên `hue-rag-alerts` + đăng ký email + chính sách cho phép CloudWatch gửi tin nhắn báo động ở Tầng `04`.
 3. **Thùng chứa gói & snapshot (`aws_s3_bucket.artifacts`):** tên `hue-rag-artifacts-<account_id>`, chặn hoàn toàn truy cập công khai (`BlockPublicAccess`), mã hoá AES256, tự huỷ mảnh upload dở sau `3` ngày.
@@ -92,7 +92,7 @@ terraform plan -out=nen_tang.tfplan
 ```
 
 - *Vì sao:* `fmt` kiểm tra định dạng; `init -lockfile=readonly` tải đúng phiên bản provider AWS đã khoá trong `.terraform.lock.hcl` mà không tự nâng ngoài ý muốn; `validate` kiểm tra cú pháp; `plan -out=nen_tang.tfplan` chốt danh sách thay đổi ra file để bạn đọc kỹ trước khi dựng thật.
-- **Đọc kỹ dòng cuối của `plan`:** phải đúng **`Plan: 18 to add, 0 to change, 0 to destroy.`**, mọi tên tài nguyên đều mang tiền tố `hue-rag-`.
+- **Đọc kỹ dòng cuối của `plan`:** phải đúng **`Plan: 20 to add, 0 to change, 0 to destroy.`**, mọi tên tài nguyên đều mang tiền tố `hue-rag-`.
 
 ### Bước 4 — Dựng tầng nền (`terraform apply`)
 
@@ -187,7 +187,7 @@ cat "$HOME/.hue_rag_01_outputs.env"
 ## 4. Đầu ra đúng phải thấy
 
 - Cuối `terraform apply nen_tang.tfplan`:
-  `Apply complete! Resources: 18 added, 0 changed, 0 destroyed.`
+  `Apply complete! Resources: 20 added, 0 changed, 0 destroyed.`
 - `terraform output` in ra đủ `9` đầu ra:
   - `account_id`: mã 12 số tài khoản AWS
   - `alert_topic_arn`: `arn:aws:sns:ap-southeast-1:<account_id>:hue-rag-alerts`
@@ -265,7 +265,7 @@ aws s3 rm "s3://$THUNG" --recursive
 DIGESTS=$(aws ecr list-images --repository-name hue-rag-app --query 'imageIds[*]' --output json)
 [ "$DIGESTS" != "[]" ] && aws ecr batch-delete-image --repository-name hue-rag-app --image-ids "$DIGESTS" || true
 
-# 3. Huỷ 18 tài nguyên Terraform tầng 01
+# 3. Huỷ 20 tài nguyên Terraform tầng 01
 terraform plan -destroy
 terraform destroy
 

@@ -233,14 +233,17 @@ Trong phiên root tại `/srv/hue` (đã có `dc` và `may.env`):
 
 ---
 
-### 3.5 Bật / tắt tự dừng máy lúc `23:30` giờ Việt Nam (`EventBridge Scheduler`)
-Mặc định `auto_stop_enabled = false` để web mở 24/7. Nếu bạn muốn máy tự tắt mỗi đêm lúc `23:30` (nhằm tiết kiệm khi ít dùng):
-*(Lưu ý: cả khi **bật (`false → true`) lẫn tắt (`true → false`)** lịch tự dừng đều tạo hoặc xoá IAM role `hue-rag-scheduler-role`, nên hãy gắn tạm `HueRagBootstrapIAMAccess` vào nhóm `HueRagDeploy` trước khi `apply`, rồi gỡ ra ngay sau khi xong.)*
+### 3.5 Bật / tắt cặp lịch Tự dừng `23:30` & Tự bật `07:00` giờ Việt Nam (`EventBridge Scheduler`)
+Mặc định `auto_stop_enabled = false`, `auto_start_enabled = false` để web mở 24/7. Nếu bạn muốn máy tự tắt mỗi đêm lúc `23:30` và tự bật lại lúc `07:00` sáng (nhằm tiết kiệm ~30% tiền máy mà không phải bật tay mỗi sáng):
+*(Vai IAM `hue-rag-scheduler-role` đã tạo sẵn ở tầng `01`, nên thao tác bật/tắt dưới đây chạy thẳng bằng profile thường, KHÔNG cần gắn lại `HueRagBootstrapIAMAccess`! Nhớ đặt thêm `status_check_treat_missing_data = "notBreaching"` ở tầng `04` nếu bật `auto_stop_enabled = true` để không nhận email báo động giả lúc máy ngủ đêm.)*
 
 ```bash
 cd /home/minhhieu/hue_rag/deploy/03_mang_va_may_chu/terraform
 nano terraform.tfvars
-# Đặt: auto_stop_enabled = true   (hoặc false để tắt lịch)
+# Đặt:
+#   auto_stop_enabled  = true
+#   auto_start_enabled = true
+# (hoặc đặt cả hai về false khi chạy 24/7 tuần bảo vệ)
 terraform plan -out=lich_dung.tfplan
 terraform apply lich_dung.tfplan
 rm -f lich_dung.tfplan

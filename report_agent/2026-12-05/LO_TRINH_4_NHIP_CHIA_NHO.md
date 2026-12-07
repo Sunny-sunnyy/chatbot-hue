@@ -34,10 +34,10 @@ Cập nhật: `22:28 05/12/2026` (giờ `date`) — Chế độ gói **Pro** ch�
 | **3A** | `p35-nhip3-f2-sotay` | `F2` link nén `#s=...` + QR góc bìa `.pptx`/`.docx` + mục *Nơi ở gợi ý* cuối `#/so-tay` & `.docx` + nguồn | `[XONG]` | **`26b5f705`** (`$0 USD`, thêm `segno==1.6.6`, `npm build` `652ms`, `51 passed`, `check_fast` `18.39s`, `a_nhip3_f2_sotay.md`) |
 | **3B** | `p35-nhip3-f5-mua` | `F5` chip 1-chạm đổi buổi mưa có mái che trên `LichV2.jsx` kèm `Hoàn tác` | `[XONG]` | **`39622ae4`** (`762725d9` + vá 2 Giỏ 1 `coMua` & `dung_thu`/`tam_dung`, `npm build` `389ms`, `a_nhip3_f5_mua.md`) |
 | **3C** | `main` (`--squash`) | Review chéo 2 nhánh `p35-nhip3-*` → `v_review_nhip3.md` → gộp `--squash`, build, `check_fast.sh`, push | `[XONG]` | **`d06f157a`** (`APPROVED` Vòng 2, `npm build` `680ms`, `check_fast` `14.15s` `28 passed`, `59 passed`, `$0,00 USD`) |
-| **4A** | `p36-nhip4-b1-b2-state` | Gói `B.1` `state_sqlite.py` (`SQLite WAL` sau `HUE_STATE_DB_PATH`) + `B.2` `feedback_events.jsonl` + test | **`[KẾ TIẾP]`** | Nền `main` sau `3C` (`$0 USD`, tạo worktree `/tmp/hr_4a`) |
-| **4B** | `p36-nhip4-b3-deploy` | Gói `B.3` vá 5 điểm `deploy/01→05`, sửa Guides `0,1,3,4,6,7`, test Docker cục bộ `<= ~2,95 GB` | `[CHỜ]` | KHÔNG tự chạy `terraform apply` |
-| **4C** | `main` (`--squash`) | Review chéo `p36-nhip4-*` → `v_review_nhip4.md` → gộp `--squash`, `check_fast.sh` + `pytest` offline, push | `[CHỜ]` | Hỏi Hiếu riêng trước bước lên AWS |
-| **4D** | `p36-nhip4-giao-trinh` | Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, sub-agent đối chiếu số → gộp `main` | `[CHỜ]` | Đưa `mo_ngay.sh kiem` về `0 chỗ lệch` |
+| **4A** | `p36-nhip4-b1-b2-state` | Gói `B.1` `state_sqlite.py` (`SQLite WAL` sau `HUE_STATE_DB_PATH`) + `B.2` `feedback_events.jsonl` + test | `[XONG]` | **`b768eca8`** (`$0 USD`, `ruff` 0 lỗi, `43 passed`, `check_fast` `17.31s` `28 passed`, `a_nhip4_b1_b2_state.md`) |
+| **4B** | `p36-nhip4-b3-deploy` | Gói `B.3` vá 5 điểm `deploy/01→05`, sửa Guides `0,1,3,4,6,7`, test Docker cục bộ `<= ~2,95 GB` | `[XONG]` | **`ce53c8ca`** (`$0 USD`, ảnh `2,63 GB`, layer `chown` `28,7 kB`, `terraform validate` 3/3 PASS, Caddy `/health` + `docker restart` SQLite PASS, `a_nhip4_b3_deploy.md`) |
+| **4C** | `main` (`--squash`) | Review chéo `p36-nhip4-*` → `v_review_nhip4.md` → gộp `--squash`, `check_fast.sh` + `pytest` offline, push | `[XONG]` | `v_review_nhip4.md` **`APPROVED` Vòng 2** (`fb64c3bc`), `ruff` 0 lỗi, `43 passed`, `check_fast` `15.22s` `28 passed`, `$0,00 USD` |
+| **4D** | `p36-nhip4-giao-trinh` | Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, sub-agent đối chiếu số → gộp `main` | **`[KẾ TIẾP]`** | Đưa `mo_ngay.sh kiem` về `0 chỗ lệch` (tạo worktree `/tmp/hr_4d`) |
 
 ---
 

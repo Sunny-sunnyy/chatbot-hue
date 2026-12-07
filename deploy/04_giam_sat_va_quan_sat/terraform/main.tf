@@ -15,7 +15,7 @@ locals {
     chat_system_errors = {
       metric_name = "ChatSystemErrors"
       pattern = trimspace(<<-PATTERN
-        ?"\"outcome\": \"internal_error\"" ?"\"outcome\": \"generation_failed\"" ?"\"outcome\": \"stream_error_after_text\""
+        ?"\"outcome\": \"internal_error\"" ?"\"outcome\": \"generation_failed\"" ?"\"outcome\": \"stream_error_after_text\"" ?"\"status\": \"loi\""
       PATTERN
       )
     }
@@ -47,6 +47,18 @@ locals {
       PATTERN
       )
     }
+    so_tay_requests = {
+      metric_name = "SoTayRequests"
+      pattern     = "\"so_tay done\""
+    }
+    ho_so_requests = {
+      metric_name = "HoSoRequests"
+      pattern     = "\"ho_so done\""
+    }
+    anh_requests = {
+      metric_name = "AnhRequests"
+      pattern     = "\"anh_metrics\""
+    }
   }
 }
 
@@ -69,7 +81,7 @@ resource "aws_ssm_parameter" "cw_agent_config" {
 }
 
 # ---------------------------------------------------------------------------
-# (2) 6 CloudWatch Log Metric Filters (khớp chuỗi chuẩn trên dòng có tiền tố timestamp)
+# (2) 9 CloudWatch Log Metric Filters (khớp chuỗi chuẩn trên dòng có tiền tố timestamp)
 # ---------------------------------------------------------------------------
 
 resource "aws_cloudwatch_log_metric_filter" "llmops" {
@@ -101,7 +113,7 @@ resource "aws_cloudwatch_metric_alarm" "status_check" {
   evaluation_periods  = 2
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
+  treat_missing_data  = var.status_check_treat_missing_data
 
   dimensions = {
     InstanceId = var.instance_id
@@ -272,6 +284,9 @@ resource "aws_cloudwatch_dashboard" "overview" {
           period  = 300
           metrics = [
             [local.llmops_ns, "ChatRequests", { label = "Lượt chat qua handler (chat_metrics)" }],
+            [local.llmops_ns, "SoTayRequests", { label = "Sổ tay chuyến đi (so_tay done)" }],
+            [local.llmops_ns, "HoSoRequests", { label = "Hồ sơ chủ đề (ho_so done)" }],
+            [local.llmops_ns, "AnhRequests", { label = "Hỏi bằng ảnh (anh_metrics)" }],
             [local.llmops_ns, "ChatRefusals", { label = "Từ chối ngoài kho" }],
             [local.llmops_ns, "ChatCacheHits", { label = "Trúng cache" }],
             [local.llmops_ns, "ChatWebFallbacks", { label = "Có mục tra web (co_muc)" }]
@@ -304,10 +319,10 @@ resource "aws_cloudwatch_dashboard" "overview" {
         width  = 24
         height = 6
         properties = {
-          title  = "Logs Insights — Mọi lượt chat_metrics, WARNING & ERROR gần đây"
+          title  = "Logs Insights — 5 nguồn OpenAI (chat/sổ tay/hồ sơ/ảnh/slide), WARNING & ERROR gần đây"
           region = var.aws_region
           view   = "table"
-          query  = "SOURCE '${aws_cloudwatch_log_group.app.name}'\n| filter @message like /chat_metrics|ERROR|WARNING/\n| fields @timestamp, @message\n| sort @timestamp desc\n| limit 25"
+          query  = "SOURCE '${aws_cloudwatch_log_group.app.name}'\n| filter @message like /chat_metrics|so_tay done|ho_so done|anh_metrics|slide_designer|ERROR|WARNING/\n| fields @timestamp, @message\n| sort @timestamp desc\n| limit 25"
         }
       }
     ]

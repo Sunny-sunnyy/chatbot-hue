@@ -35,9 +35,9 @@ len)
     case "$(basename "$HUE_KHOA_ENV")" in .env|.env.*) dung "HUE_KHOA_ENV không được là file .env của dự án — tạo một file riêng chỉ có dòng OPENAI_API_KEY=…" ;; esac
   fi
   ss -ltn | grep -q ":$CONG " && dung "cổng $CONG đang có người dùng"
-  mkdir -p "$THU/logs" && cp "$GOI"/compose.yml "$GOI"/Caddyfile "$GOI"/nap_chi_muc.sh "$THU/"
-  # Hộp app chạy dưới USER hue (UID 10001) ⇒ trao quyền thư mục logs gắn từ máy trước khi `up`.
-  docker run --rm --network none -v "$THU":/x -u 0 --entrypoint chown "$HUE_IMAGE" 10001:10001 /x/logs
+  mkdir -p "$THU/logs" "$THU/state" && chmod 700 "$THU/state" && cp "$GOI"/compose.yml "$GOI"/Caddyfile "$GOI"/nap_chi_muc.sh "$THU/"
+  # Hộp app chạy dưới USER hue (UID 10001) ⇒ trao quyền thư mục logs & state gắn từ máy trước khi `up`.
+  docker run --rm --network none -v "$THU":/x -u 0 --entrypoint chown "$HUE_IMAGE" 10001:10001 /x/logs /x/state
   PHU=""; [ "$DUONG" = bedrock ] && { cp "$GOI"/compose.thu.yml "$THU/"; PHU=compose.thu.yml; }
   mkdir -p "$THU/cau_hinh" && docker run --rm --network none --entrypoint tar "$HUE_IMAGE" -C /app/backend/config -cf - . | tar -xf - -C "$THU/cau_hinh"
   sed -i "/^full_corpus_generation:/,/^[^ #]/ s/^\(  provider: \)[a-z]*/\1$DUONG/" "$THU/cau_hinh/settings.yaml"
@@ -119,7 +119,7 @@ don)
   [ -d "$THU" ] || { echo "không có gì để dọn"; exit 0; }
   dc down --remove-orphans
   docker volume ls -q --filter "label=com.docker.compose.project=$DU_AN" | xargs -r docker volume rm >/dev/null
-  docker run --rm -v "$THU":/x --entrypoint bash qdrant/qdrant@sha256:0bd98fa7977f1e75694779359ca4e212822e5a71334e28421182f72f209d5286 -c 'rm -rf /x/qdrant_storage /x/logs'
+  docker run --rm -v "$THU":/x --entrypoint bash qdrant/qdrant@sha256:0bd98fa7977f1e75694779359ca4e212822e5a71334e28421182f72f209d5286 -c 'rm -rf /x/qdrant_storage /x/logs /x/state'
   rm -rf "$THU"
   echo "hộp thử còn lại: $(docker ps -a --format '{{.Names}}' | grep -c "^$DU_AN" || true)   (mong 0)"
   ;;

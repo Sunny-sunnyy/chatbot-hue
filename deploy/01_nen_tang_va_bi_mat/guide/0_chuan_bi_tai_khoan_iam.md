@@ -21,8 +21,10 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 - **OpenAI:** tạo project và khoá API miễn phí; chỉ tính tiền theo số lượt hỏi thử sau này (khoảng `$0,0004–$0,002 USD/câu` trên `gpt-6-luna`).
 
 ### Điều kiện vào
-- Tài khoản AWS mới đã kích hoạt gói **`$100 USD` tín dụng** ở **gói trả phí (`Paid plan`)** và **dành riêng cho đồ án `hue_rag`** (không chứa máy chủ hay dữ liệu của dự án khác) — xác nhận không bị khoá ở `Free plan` (AWS cấp `$100` cho cả Free plan lẫn Paid plan, và Free plan có thể chặn khởi chạy `t3a.medium`/`t3a.large`).
-  - **Cách kiểm tra trước khi làm (trên AWS Console bằng Root user):** mở **Billing and Cost Management → Credits** để xem số dư `$100` và **ngày hết hạn tín dụng** (đảm bảo phủ qua ngày bảo vệ `12/01/2027`); kiểm tra trạng thái tài khoản là **Paid plan**; và vào **EC2 (`ap-southeast-1` — Singapore) → Limits / Service Quotas** xác nhận hạn mức *Running On-Demand Standard instances* đủ chạy `2–4 vCPU` (`t3a.medium`/`t3a.large`).
+- Tài khoản AWS mới có sẵn gói **`$100 USD` tín dụng** và **dành riêng cho đồ án `hue_rag`** (không chứa máy chủ hay dữ liệu của dự án khác):
+  - **Khuyến nghị giữ `Free plan` (cầu chì không bao giờ trừ thẻ ngân hàng khi hết credit):** dùng dòng máy x86_64 thế hệ mới được AWS mở sẵn trên Free Plan là **`c7i-flex.large` (`4 GiB RAM`)** hoặc **`m7i-flex.large` (`8 GiB RAM`)**; đồng thời có thể làm 5 nhiệm vụ trải nghiệm trên AWS Console để nhận thêm tới **`+100 USD` tín dụng miễn phí**.
+  - **Nếu tài khoản đang ở `Paid plan`:** dùng **`t3a.medium` (`4 GiB RAM`)** / **`t3a.large` (`8 GiB RAM`)** như mặc định.
+  - **Cách kiểm tra trước khi làm (trên AWS Console bằng Root user):** mở **Billing and Cost Management → Credits** để xem số dư `$100` và **ngày hết hạn tín dụng** (đảm bảo phủ qua ngày bảo vệ `12/01/2027`), xem tài khoản đang ở `Free plan` hay `Paid plan`, và vào **EC2 (`ap-southeast-1` — Singapore) → Limits / Service Quotas** xác nhận hạn mức *Running On-Demand Standard instances* đủ chạy `2–4 vCPU`.
 - Tài khoản OpenAI có sẵn số dư trả trước cho `gpt-6-luna`.
 - Máy WSL Ubuntu tại `/home/minhhieu/hue_rag`.
 
@@ -37,7 +39,7 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 
 Ý nghĩa ranh giới quyền của 2 file (áp dụng trên **tài khoản AWS riêng cho đồ án `hue_rag`**):
 - **`HueRagDeployAccess` (gắn thường xuyên):** cấp quyền hẹp cho đúng dự án `hue-rag` tại vùng Singapore `ap-southeast-1` gồm S3 `hue-rag-artifacts-*`, ECR `hue-rag*`, SSM `/hue-rag/*`, `iam:PassRole` **chỉ định danh chính xác** `role/hue-rag-instance-role` (cho `ec2.amazonaws.com`) và `role/hue-rag-scheduler-role` (cho `scheduler.amazonaws.com`), EventBridge Scheduler `hue-rag-*`, SNS `hue-rag-*`, Budgets `hue-rag-*`, quyền `ec2:Describe*`/`ec2:Get*` cùng các action dựng/dừng/gắn thẻ/xoá EC2 & EBS tại `ap-southeast-1` (phạm vi EC2 áp dụng cho tài khoản đồ án riêng này — không dùng chung với tài khoản có hạ tầng sản xuất khác), CloudWatch Logs `/hue-rag/*` (kèm `logs:TestMetricFilter`, `logs:StopQuery`), CloudWatch Alarms/Dashboards `hue-rag-*` (kèm `cloudwatch:GetMetricData`), và quyền đọc kiểm sạch `tag:GetResources`. Chính sách thường xuyên **không** có quyền tạo/sửa/xoá IAM user, role, trust policy hay gọi model AWS.
-- **`HueRagBootstrapIAMAccess` (chỉ gắn tạm đúng lúc tạo/sửa/phá IAM rồi gỡ ngay):** chỉ chứa quyền tạo/sửa/gắn/xoá đúng `role/hue-rag-instance-role`, `role/hue-rag-scheduler-role` và `instance-profile/hue-rag-instance-profile`. Bạn **chỉ gắn tạm** vào nhóm `HueRagDeploy` ngay trước khi chạy `terraform apply`/`destroy` động tới IAM (`apply`/`destroy` tầng `01`, hoặc khi bật/tắt `auto_stop_enabled` ở tầng `03`), rồi **gỡ ra ngay lập tức** sau khi xong (tuyệt đối không để gắn thường xuyên trên khoá CLI dài hạn).
+- **`HueRagBootstrapIAMAccess` (chỉ gắn tạm đúng lúc tạo/phá tầng `01` rồi gỡ ngay):** chỉ chứa quyền tạo/sửa/gắn/xoá đúng `role/hue-rag-instance-role`, `role/hue-rag-scheduler-role` và `instance-profile/hue-rag-instance-profile`. Vì cả hai vai IAM đã được tạo sẵn một lần ở tầng `01`, bạn **chỉ gắn tạm** khi `apply`/`destroy` tầng `01` (bật/tắt lịch `auto_stop_enabled` / `auto_start_enabled` ở tầng `03` không cần gắn lại quyền Root này!), rồi **gỡ ra ngay lập tức** sau khi xong.
 
 ---
 
@@ -133,7 +135,7 @@ Truy cập `https://platform.openai.com` và thực hiện:
    - Bật công tắc **"Enforce a hard limit"** → **Save**.
    - *Bài học thực tế:* nếu không bật *Enforce a hard limit*, con số nhập vào chỉ đóng vai trò cảnh báo qua email chứ không chặn cuộc gọi API.
 3. Vào **Billing** → kiểm tra số dư trả trước (**Credit balance**) và **TẮT** mục **"Use auto-reload"** (mặc định OpenAI thường bật sẵn khi thiết lập nạp tiền).
-   - *Bài học thực tế:* phía OpenAI ghi nhận cả *hard limit* lẫn hết *credit balance* đều **không ngắt tức thời** (có thể lố nhẹ một vài giây/yêu cầu). Do đó bản deploy luôn kết hợp trần lượt theo ngày ngay trong code ứng dụng (`HUE_LUOT_MOI_NGAY=50`, `HUE_LUOT_TONG_MOI_NGAY=500`).
+   - *Bài học thực tế:* phía OpenAI ghi nhận cả *hard limit* lẫn hết *credit balance* đều **không ngắt tức thời** (có thể lố nhẹ một vài giây/yêu cầu). Do đó bản deploy luôn kết hợp trần lượt theo ngày ngay trong code ứng dụng (`HUE_LUOT_MOI_NGAY=200`, `HUE_LUOT_TONG_MOI_NGAY=1000` — đủ rộng khi phòng bảo vệ dùng chung 1 mạng Wi-Fi trường mà vẫn khoá trần an toàn).
 4. Trong project `hue-rag-deploy` → **API keys** → **Create new secret key** → lưu tạm vào trình quản lý mật khẩu cá nhân để dùng ở Guide 1 (nạp vào SSM) và Guide 2 (chạy thử local). **Không dùng lại khoá trong file `.env` local.**
 
 ---

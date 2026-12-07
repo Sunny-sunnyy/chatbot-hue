@@ -163,22 +163,22 @@ echo "HUE_IMAGE=$HUE_IMAGE"
 ### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env`
 
 ```bash
-read -r -p "Nhap ten mien SITE (vd 13-250-1-2.sslip.io): " HUE_SITE_IN
+read -r -p "Nhap ten mien SITE (vd ten-cua-ban.id.vn hoac 13-250-1-2.sslip.io): " HUE_SITE_IN
 [ -n "$HUE_SITE_IN" ] || { echo "Thieu SITE"; exit 1; }
 
 cat > /srv/hue/hue.env <<EOF
 HUE_IMAGE=${HUE_IMAGE}
 HUE_SITE=${HUE_SITE_IN}
 HUE_GIT_SHA=${SHA}
-HUE_LUOT_MOI_NGAY=50
-HUE_LUOT_TONG_MOI_NGAY=500
+HUE_LUOT_MOI_NGAY=200
+HUE_LUOT_TONG_MOI_NGAY=1000
 HUE_TRA_WEB=false
 HUE_OMP_THREADS=2
 EOF
 cat /srv/hue/hue.env
 ```
 
-*(Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
+*(Mẹo tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 

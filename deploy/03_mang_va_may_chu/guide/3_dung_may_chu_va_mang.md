@@ -8,16 +8,16 @@
 ## 1. Mục tiêu, chi phí & điều kiện vào
 
 ### Mục tiêu
-Dựng bằng Terraform **12 tài nguyên** mặc định (hoặc **15 tài nguyên** nếu bật lịch tự dừng ban đêm `auto_stop_enabled = true`) gồm:
+Dựng bằng Terraform **12 tài nguyên** mặc định (hoặc **13–14 tài nguyên** nếu bật lịch `auto_stop_enabled` / `auto_start_enabled`) gồm:
 1. **Mạng VPC riêng (`10.0.0.0/16`):** Public Subnet (`10.0.1.0/24`), Internet Gateway, Route Table và liên kết subnet.
 2. **Security Group (`hue-rag-web`):** chỉ mở cổng vào **`TCP 80`** (HTTP / ACME), **`TCP 443`** (HTTPS), **`UDP 443`** (HTTP/3 QUIC) — **cấm hoàn toàn cổng `22` (SSH)**.
-3. **Máy chủ EC2 Ubuntu 24.04 `amd64` (`t3a.medium`, `2 vCPU, 4 GB RAM`):**
+3. **Máy chủ EC2 Ubuntu 24.04 `amd64` (`t3a.medium` trên Paid Plan hoặc `c7i-flex.large` / `m7i-flex.large` trên AWS Free Plan):**
    - Ổ đĩa gốc `40 GB` EBS `gp3` bật mã hoá (`encrypted = true`).
-   - `cpu_credits = "standard"` (tránh phát sinh phụ phí burst không kiểm soát), `IMDSv2` bắt buộc (`http_tokens = "required"`, `hop_limit = 1`).
+   - `cpu_credits = "standard"` tự động gắn riêng cho họ `t*` (tránh lỗi trên `c7i-flex`/`m7i-flex`), `IMDSv2` bắt buộc (`http_tokens = "required"`, `hop_limit = 1`).
    - Gắn `instance_profile_name` của Tầng `01` để vào máy qua **SSM Session Manager**.
-   - Script `user_data.sh.tftpl` chạy 1 lần lúc khởi tạo: đặt múi giờ `Asia/Ho_Chi_Minh`, tạo **Swap `4 GB`**, tinh chỉnh kernel `/etc/sysctl.d/99-hue-rag.conf` (`vm.swappiness=10`, bộ đệm UDP cho HTTP/3 QUIC), cài **Docker CE + Docker Compose**, **AWS CLI**, **Amazon CloudWatch Agent**, tạo `/srv/hue`, `/srv/hue/config` (`0750`), `/srv/hue/logs` (`10001:10001`), `/srv/hue/may.env` (gồm cả `AWS_REGION` và `AWS_DEFAULT_REGION`), và ghi tệp đánh dấu `/var/log/hue-may-chu-san-sang`.
-4. **Elastic IP (`hue-rag-ip-tinh`):** IPv4 công khai cố định, tự ghép thành tên miền **`<ip-gach-ngang>.sslip.io`** (output `sslip_domain`).
-5. **Tuỳ chọn lịch tự dừng ban đêm (`auto_stop_enabled`):** mặc định `false` để chạy 24/7 trong 45 ngày chấm đồ án. Khi bật `true`, tạo EventBridge Scheduler `hue-rag-tu-dung-dem` dừng máy lúc `23:30` giờ Việt Nam.
+   - Script `user_data.sh.tftpl` chạy 1 lần lúc khởi tạo: đặt múi giờ `Asia/Ho_Chi_Minh`, tạo **Swap `4 GB`** + `zram-tools`, giới hạn `journald` `200M`, tinh chỉnh kernel `/etc/sysctl.d/99-hue-rag.conf`, cài **Docker CE + Docker Compose**, **AWS CLI v2 (.zip)**, **Amazon CloudWatch Agent**, tạo `/srv/hue`, `/srv/hue/config` (`0750`), `/srv/hue/logs` (`10001:10001`), `/srv/hue/state` (`0700`, `10001:10001` cho SQLite WAL), `/srv/hue/may.env`, cài timer `hue-backup-feedback.timer` (`22:55` sao lưu góp ý 0 PII lên S3), và ghi `/var/log/hue-may-chu-san-sang`.
+4. **Elastic IP (`hue-rag-ip-tinh`):** IPv4 công khai cố định, tự ghép thành tên miền **`<ip-gach-ngang>.sslip.io`** (output `sslip_domain`) hoặc trỏ bản ghi `A` từ tên miền riêng `.id.vn`.
+5. **Tuỳ chọn cặp lịch Tự dừng đêm `23:30` & Tự bật sáng `07:00` (`auto_stop_enabled`, `auto_start_enabled`):** mặc định `false` để chạy 24/7. Khi bật `true`, dùng sẵn vai `hue-rag-scheduler-role` của tầng `01` (không cần gắn lại quyền Root) để tự dừng lúc `23:30` và tự bật lúc `07:00` giờ Việt Nam.
 
 ### Chi phí (BẮT ĐẦU TÍNH TIỀN từ lệnh `terraform apply`)
 - **Máy bật (`t3a.medium`):** **`$0,0472 / giờ`** (`~$34,46 / tháng` nếu chạy 24/7).

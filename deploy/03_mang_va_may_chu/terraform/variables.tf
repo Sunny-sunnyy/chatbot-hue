@@ -31,13 +31,13 @@ variable "project_name" {
 }
 
 variable "instance_type" {
-  description = "Loại máy EC2 x86_64. Mặc định t3a.medium (2 vCPU, 4 GB RAM); có thể nâng lên t3a.large (8 GB RAM) tuần bảo vệ."
+  description = "Loại máy EC2 x86_64. Paid Plan: t3a.medium/t3a.large; AWS Free Plan: c7i-flex.large (4 GiB) hoặc m7i-flex.large (8 GiB)."
   type        = string
   default     = "t3a.medium"
 
   validation {
-    condition     = !can(regex("^[a-z]+[0-9]+g", var.instance_type)) && can(regex("^[a-z0-9]+\\.[a-z0-9]+$", var.instance_type))
-    error_message = "instance_type phải là loại EC2 x86_64 hợp lệ (không dùng họ ARM t4g…)."
+    condition     = !can(regex("^[a-z]+[0-9]+g", var.instance_type)) && can(regex("^[a-z0-9-]+\\.[a-z0-9]+$", var.instance_type))
+    error_message = "instance_type phải là loại EC2 x86_64 hợp lệ (ví dụ t3a.medium, t3a.large, c7i-flex.large, m7i-flex.large; không dùng họ ARM t4g/c7g…)."
   }
 }
 
@@ -104,6 +104,17 @@ variable "ssm_parameter_prefix" {
   }
 }
 
+variable "scheduler_role_arn" {
+  description = "ARN vai IAM Scheduler từ tầng 01 (`terraform output -raw scheduler_role_arn`). Để trống sẽ tự suy theo tên mặc định `<project_name>-scheduler-role`."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.scheduler_role_arn == "" || can(regex("^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_-]{1,128}$", var.scheduler_role_arn))
+    error_message = "scheduler_role_arn phải rỗng hoặc đúng dạng ARN IAM Role từ tầng 01."
+  }
+}
+
 variable "auto_stop_enabled" {
   description = "Mặc định false (chạy 24/7 trong giai đoạn chấm điểm). Đặt true để bật EventBridge Scheduler tự dừng máy ban đêm."
   type        = bool
@@ -118,5 +129,22 @@ variable "auto_stop_schedule" {
   validation {
     condition     = can(regex("^(cron|rate)\\([A-Za-z0-9 *,/?#_-]+\\)$", var.auto_stop_schedule))
     error_message = "auto_stop_schedule phải theo dạng cron(...) hoặc rate(...), không chứa ký tự shell."
+  }
+}
+
+variable "auto_start_enabled" {
+  description = "Mặc định false. Đặt true đi cặp với auto_stop_enabled để tự bật máy buổi sáng."
+  type        = bool
+  default     = false
+}
+
+variable "auto_start_schedule" {
+  description = "Biểu thức lịch tự bật máy theo múi giờ Asia/Ho_Chi_Minh (khi auto_start_enabled = true)."
+  type        = string
+  default     = "cron(0 7 * * ? *)"
+
+  validation {
+    condition     = can(regex("^(cron|rate)\\([A-Za-z0-9 *,/?#_-]+\\)$", var.auto_start_schedule))
+    error_message = "auto_start_schedule phải theo dạng cron(...) hoặc rate(...), không chứa ký tự shell."
   }
 }

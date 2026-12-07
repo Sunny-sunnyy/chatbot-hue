@@ -71,3 +71,14 @@ variable "log_retention_days" {
     error_message = "log_retention_days phải là một trong các giá trị hợp lệ của CloudWatch Logs."
   }
 }
+
+variable "status_check_treat_missing_data" {
+  description = "Cách xử lý mất dữ liệu cho cảnh báo EC2 StatusCheckFailed. Mặc định 'breaching' khi chạy 24/7; đặt 'notBreaching' nếu bật auto_stop tắt máy ban đêm."
+  type        = string
+  default     = "breaching"
+
+  validation {
+    condition     = contains(["breaching", "notBreaching", "ignore", "missing"], var.status_check_treat_missing_data)
+    error_message = "status_check_treat_missing_data phải là một trong: breaching, notBreaching, ignore, missing."
+  }
+}
