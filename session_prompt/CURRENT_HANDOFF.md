@@ -1,16 +1,25 @@
-# Bàn giao hiện tại — hue_rag (`18:57 07/12/2026`, đã bàn giao đánh giá Codex 02)
+# Bàn giao hiện tại — hue_rag (`20:00 07/12/2026`, KẾT PHIÊN SẠCH — ĐÃ XONG UI `#/kham-pha` + 2 BÁO CÁO CODEX + VÁ 4 LỖI `c84c201d`)
 
 ## Phiên sau đọc trước (bắt buộc)
 
-1. START_SESSION.md → HIEN_TRANG.md → VIEC_DANG_MO.md → data/bo_nho_agent/MEMORY.md → sessions/STATUS_A.md. Lộ trình1A..4D/UI đã gộp; code QA tại main fbaeeba8. Đừng chạy lại các chặng lịch sử bên dưới.
-2. Hiếu giao đọc/thực hiện Đề bài02 Codex07/12: chỉ đọc code, chạy thật :8010, đối chiếu KET_QUA_01, lưu log. Báo cáo đã bàn giao: `data/danh_gia_codex_2026-12-07/KET_QUA_02_HOI_DONG_KN_DMST_VA_QA.md`; KET_QUA_01 cùng thư mục cũng đã có. Khác bộ đề Carbon04/12 ở lịch sử.
-3. Đã đo HTTP/SSE28lượt chính (15câu đa dạng), Chromium1536×695/390×844, touch một ngón, ảnh, sửa/undo giữ dự báo/neo quán, F5 API, share context sạch, XML/PIL và giải2QR khớp lịch. Log riêng38chat/7ảnh/1Sổ tay/1slide; TTFT2,66/6,50s p50/p95 trên15câu; còn4/28thay_chu. Không dùng một mẫu số cho mọi thước.
-4. Scorecard QA7,7/AWS7,0/Hội đồng7,2; GO WITH MINOR FIXES cho thử AWS có mật khẩu/giám sát. **Báo cáo/lưu log đã xong, không phải tất cả test PASS, không phải đã sửa findings hay duyệt deploy.** 3P1/3P2 nằm A.1 sổ việc: gợi ý mưa bỏ lọc đoàn; thẻ lưu trú lệch ngân sách; câu nối dài mất nhánh lịch; thay_chu; web phủ định vẫn hiện; citation sai mệnh đề.
-5. Chi phí riêng02 $0,03465994 (OpenAI$0,03265994 + Serper$0,002), có $0,0032397 phí nhánh hủy; một ngắt client thiếu usage cuối nên không nhận đã đối soát hóa đơn. Không ghi cả ngày07/12 bằng0 hay gộp nhầm phí01. Không gọi model thêm trong lượt cập nhật trạng thái.
-6. Log cuối phiên đã chạy/lưu lúc 2026-12-07T18:53:30.779778+07:00: `logs_de_bai_02/server_8010.log`, `pipeline_8010.log`, `thong_ke_chi_phi.txt`, `luu_log_receipt.json` (bytes/SHA256). Lệnh dem_chat_metrics --sha HEAD exit0,45lượt có phí/$0,0347 khớp làm tròn. data/chat_metrics.jsonl không tồn tại nên không có snapshot nguồn đó; không tạo giả. Hiện vật/scripts ở hien_vat_02 và thư mục đánh giá, không commit data.
-7. Giới hạn: không apply/restart/recovery/loadAWS, điện thoại vật lý/4G, DOM đủ15câu, bộ đếm quota runtime, bộ ảnh ngoài miền có nhãn, khảo sát người dùng/CAC/LTV/doanh thu/hóa đơn. Chấm groundedness11/12 là một chuyên gia đối chiếu excerpts, không phải accuracy đại diện. Mất lịch sau reload là quyết định cũ, không tự sửa. Phân biệt dựng file0USD với viết nội dung Sổ tay lần đầu có phí.
-8. Báo cáo có bốn trục hiệu quả theo hướng dẫn KHMT gốc, BMC9ô, Unit Economics3quy mô,12Q&A/top5slide. Giả định kinh doanh chưa là quyết định thương mại hóa/white-label; chưa sửa giáo trình hoặc pipeline20p. Deploy thật vẫn hỏi Hiếu trước. Yêu cầu mới của Hiếu sau báo cáo: cập nhật đầy đủ ngữ cảnh/trạng thái — chỉ cập nhật sổ, không tự mở sửa code.
-9. Server :8010 do Hiếu bật được giữ nguyên; phiên QA không bật/tắt Qdrant/server/container, Chromium đã đóng, không tạo worktree phụ. Lượt cập nhật sổ chưa commit/push; cần người/phiên khác đọc diff trước khi gộp theo luật tài liệu. Tài liệu trước đó nhắc :8010 tắt/$0 cả ngày đã được sửa theo mốc quan sát; không khẳng định server còn chạy nếu chưa kiểm lại.
+1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Lộ trình 4 Nhịp `1A..4D` đã xong 16/16; đừng chạy lại các chặng lịch sử bên dưới.
+2. **Đã hoàn tất trong phiên chiều–tối `07/12/2026` (mọi code/docs đã vào `origin/main`):**
+   - **Tinh chỉnh UI `#/kham-pha` & bỏ 4 số đếm kho nội bộ (`8dcaf1c8`, review độc lập `APPROVED`, `$0 USD`):** `KhamPha.jsx`, `kp.css`, `TrangBanDo.jsx`, `HoSo.jsx`; banner cross-fade 7,5s + đổi theo lĩnh vực + `prefers-reduced-motion`, đã kiểm Playwright Chromium.
+   - **Cập nhật kịch bản tự test E2E cho Hiếu (`fbaeeba8`):** `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md` đồng bộ 100% Nhịp 1..4 + UI mới + Lượt nhanh 10p `[Lõi]` / Lượt đầy đủ 25–30p + danh sách 8 ảnh `[Chụp ảnh Ch.4]`.
+   - **Đọc toàn bộ tài liệu KN ĐMST 2026 (`tài liệu viêt bao cao/`) & hoàn tất 2 báo cáo đánh giá độc lập Codex (`data/danh_gia_codex_2026-12-07/`):**
+     - `KET_QUA_01_NGUOI_DUNG_THUC_TE.md` (mù code, 5 chân dung du khách Huế, SUS `70/100`, chi phí `$0,0296 USD`, log ở `logs_de_bai_01/`).
+     - `KET_QUA_02_HOI_DONG_KN_DMST_VA_QA.md` (QA `7,7/10`, AWS `7,0/10`, Hội đồng KN ĐMST `7,2/10`, `GO WITH MINOR FIXES`, chi phí `$0,0347 USD`, bảng 4 trục hiệu quả, Unit Economics `100/1k/10k` DAU, BMC 9 ô, 12 Q&A phản biện, log ở `logs_de_bai_02/`).
+   - **Vá trọn 4 lỗi ưu tiên sau đánh giá Codex (`c84c201d`, `$0 USD`, review chéo ngữ cảnh trắng Vòng 2 `APPROVED`, `103 passed`, `check_fast` `28 passed`, `npm run build` `978ms`):**
+     - `QA02-P1-01` (`planning_service.py` `dong_neu_mua` đồng bộ lọc bậc thang `lon_tuoi`/`tre_em`, ngày đóng cửa, nhãn `(có phần trong nhà)`).
+     - `QA02-P1-02` (`theKhachSan.js` + `chat.jsx` đồng bộ thẻ lưu trú với lời tư vấn ngân sách, giữ nguyên lọc chip `ungVien` của luồng `dat_cho`).
+     - `QA02-P1-03` (`freeform_planning.py` + `planning_flow.py` nối câu bổ sung dài sau `thieu_ngay` vào nhánh nháp lịch tương tác, không ghép `cau_goc` khi lượt 2 là câu lập lịch độc lập mới).
+     - `UX05` (`chat.jsx` `laBaiCuThe` chặn nguồn công cụ không có `bai_id`).
+     - Khóa bằng `backend/tests/test_fix_codex4.py`.
+3. **Còn mở (P2 nhẹ — chờ Hiếu test tay xong mới cân nhắc):** `QA02-P2-01` (`thay_chu` 4/28 SSE), `QA02-P2-02` (web phủ định còn 1 ca), `QA02-P2-03` (citation mệnh đề ngoài kho ở câu gộp). Các quyết định giữ nguyên (không sửa): F5 mất lịch/chat, bỏ attribution trên UI đồ án, sửa lịch theo tên cụ thể.
+4. **Việc kế ở phiên sau (Hiếu chốt `20:00 07/12`):**
+   - Hiếu bật lại server `:8010` (`scripts/bat_he_thong.sh` — hiện `:80xx` trống, `frontend/dist` đã build sẵn theo `c84c201d`) và chạy **test full E2E** theo `guides/KICH_BAN_TEST_E2E_TOAN_BO_DU_AN.md`.
+   - Sau khi Hiếu test xong: bàn cập nhật giáo trình (`bai_hoc/giao_trinh/`), `bai_hoc/PIPELINE_THUYET_TRINH_20P.md` (chỉnh đúng khuôn Khoa KHMT KN ĐMST 2026: Ch.4 ≤ 5 trang, Ch.5 ≤ 5 trang; báo cáo 2 bản chính tiếng Việt + tiếng Anh), bàn pilot người dùng thật Ch.4, và chốt thời điểm chạy `terraform apply` AWS `$100`.
+5. **Trạng thái máy sạch (`20:00 07/12/2026`):** `git worktree list` chỉ còn `/home/minhhieu/hue_rag [main]`, `/tmp/hr_*` trống, cổng `:80xx` trống, Qdrant `:6335` bật (`9.540` điểm).
 
 ## 1. Tóm tắt Gói Vá B & Công việc cuối ngày `04/12/2026` (`16:20 → 17:18`)
 - **Gói Vá B (`p32-goi-va-b` → `origin/main @ b4d24ead`, 14 file):**

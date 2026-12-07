@@ -1,4 +1,4 @@
-# STATUS_A — ĐÃ XONG GÓI VÁ 4 LỖI HẬU CODEX (`19:55 07/12/2026`, `$0,00 USD`)
+# STATUS_A — KẾT PHIÊN SẠCH (`20:00 07/12/2026`, `$0,00 USD` phía A)
 
 1. Đang dở: **Không còn việc dở.** Gói vá 4 lỗi (`QA02-P1-01..03` + `UX05`) đã qua review chéo độc lập Vòng 2 (`APPROVED`), gộp vào `origin/main @ c84c201d`, dựng lại `frontend/dist` (`978ms`) và vượt `scripts/check_fast.sh` (`28 passed`).
 2. Đã hoàn thành trong phiên chiều–tối `07/12/2026` (`$0,00 USD` phía A; Codex chạy 2 đề bài riêng tổng `$0,0643 USD`):
@@ -16,7 +16,7 @@
    - **Phiên mới:** bàn cập nhật giáo trình, `bai_hoc/PIPELINE_THUYET_TRINH_20P.md`, số lượng người pilot Ch.4 KN ĐMST, và chốt thời điểm `terraform apply` AWS `$100`.
 4. Ai chờ mình ↔ mình chờ ai: Chờ Hiếu test tay full E2E và mở phiên mới cho phần báo cáo/giáo trình.
 5. Câu treo: Lệnh `terraform apply` lên AWS thật; bàn báo cáo KN ĐMST & pilot người dùng ở phiên sau.
-6. Thứ đang chạy / rác (`19:55 07/12/2026`):
-   - `git worktree list`: chỉ còn `/home/minhhieu/hue_rag [main]` (`0` worktree phụ); `/tmp/hr_*` trống; Qdrant `:6335` bật (`9.540` điểm); không chạm server `:8010` của Hiếu.
+6. Thứ đang chạy / rác (`20:00 07/12/2026`):
+   - `git worktree list`: `/home/minhhieu/hue_rag [main]` (`0` worktree phụ); `/tmp/hr_*`: trống; cổng `:80xx`: trống (`PORTS_80XX_EMPTY`); Qdrant `:6335`: bật (`9.540` điểm).
 7. Bẫy của phiên:
    - Trong `frontend/src/chat.jsx` (`ChatKhachSan`), luồng `dat_cho` có đồng thời `turn.luuTru.co_so` và `turn.luuTru.ung_vien` ⇒ khi lọc nhóm bằng chip phải lọc trên `ungVien` trước khi fallback sang `co_so`.
