@@ -141,7 +141,7 @@ export function DaiChuDe({ hoSo, tieuDe = "Đọc theo chủ đề" }) {
       <div className="hs-dai-dau">
         <h2 id="hs-dai-h" className="hs-dai-h">{tieuDe}</h2>
         <p className="hs-dai-p">Tổng hợp nhanh các bài viết theo từng chủ đề nổi bật ở Huế, kèm nguồn tham khảo.</p>
-        <a className="hs-dai-het" href="#/kham-pha/chu-de">Xem cả {ds.length} chủ đề</a>
+        <a className="hs-dai-het" href="#/kham-pha/chu-de">Xem tất cả chủ đề</a>
       </div>
       <div className="hs-dai-o">{chon.map(c => <OChuDe key={c.ma} c={c} />)}</div>
     </section>
@@ -161,7 +161,7 @@ export function LuoiChuDe({ hoSo }) {
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / <a href="#/kham-pha">Khám phá</a> / Hồ sơ theo chủ đề</p>
           <h1 id="hs-h" className="kp2-h vao" style={{ "--n": 1 }}>Hồ sơ theo chủ đề</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            {ds?.length ? `${ds.length} chủ đề` : "Các chủ đề"} nổi bật về Huế — chọn một chủ đề để đọc bản tổng hợp theo từng mục kèm nguồn tham khảo và tải file Word (.docx).
+            Các chủ đề nổi bật về Huế — chọn một chủ đề để đọc bản tổng hợp theo từng mục kèm nguồn tham khảo và tải file Word (.docx).
           </p>
         </div>
       </section>

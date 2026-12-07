@@ -2,15 +2,25 @@ import { useEffect, useMemo, useState } from "react";
 import { Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Sparkles, Utensils, X, ZoomIn } from "lucide-react";
 import { renderArticleHtml } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
-import { ANH_DAU_TRANG } from "./anh.js";
+import { ANH_DAU_TRANG, ANH_LINH_VUC } from "./anh.js";
 import { anhCuaBai } from "./anhBai.js";
 import { docBaiCache, layBai } from "./duLieuCache.js";
+import { giamChuyenDong } from "./hieuUng.js";
 import { timBai } from "./timBai.js";
 import { Anh, LINH_VUC, LOAI_CON, TRANG, loaiCua } from "./chung.jsx";
 import { Lightbox } from "./Lightbox.jsx";
 import "./kp.css";
 
 const ANH_GOC = import.meta.env.BASE_URL + "anh/";
+const BANNER_ANH = [
+  { key: "ngoMon", a: ANH_DAU_TRANG.ngoMon },
+  { key: "song", a: ANH_DAU_TRANG.song },
+  { key: "heritages", a: ANH_LINH_VUC.heritages },
+  { key: "foods", a: ANH_LINH_VUC.foods },
+  { key: "festivals", a: ANH_LINH_VUC.festivals },
+  { key: "performing_arts", a: ANH_LINH_VUC.performing_arts },
+  { key: "travel", a: ANH_LINH_VUC.travel },
+];
 const ICON_LV = {
   foods: Utensils,
   heritages: Landmark,
@@ -29,8 +39,14 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const [loai, setLoai] = useState(null);
   const [tim, setTim] = useState("");
   const [soHien, setSoHien] = useState(TRANG);
+  const [anhIdx, setAnhIdx] = useState(0);
 
   useEffect(() => { setLv(linhVuc ?? null); setLoai(null); setSoHien(TRANG); }, [linhVuc]);
+  useEffect(() => {
+    if (lv || giamChuyenDong()) return undefined;
+    const t = window.setInterval(() => setAnhIdx(i => (i + 1) % BANNER_ANH.length), 7500);
+    return () => window.clearInterval(t);
+  }, [lv]);
 
   const theoLv = useMemo(() => (bai || []).filter(b => !lv || b.linh_vuc === lv), [bai, lv]);
   const cacLoai = useMemo(() => (lv ? [...new Set(theoLv.map(loaiCua))] : []), [theoLv, lv]);
@@ -38,18 +54,30 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const chonLv = id => { setLv(id); setLoai(null); setSoHien(TRANG); };
   const thongTin = LINH_VUC.find(x => x.id === lv);
   const qTrim = tim.trim();
+  const anhHien = lv && ANH_LINH_VUC[lv] ? lv : BANNER_ANH[anhIdx].key;
 
   return (
     <>
       <section className="kp2-dau" aria-labelledby="kp2-h">
-        <div className="kp2-nen troi-cuon"><Anh a={ANH_DAU_TRANG.ngoMon} className="anh-troi" /></div>
+        <div className="kp2-nen troi-cuon" aria-hidden="true">
+          {BANNER_ANH.map((item, idx) => (
+            <Anh
+              key={item.key}
+              a={item.a}
+              className={anhHien === item.key ? "show" : ""}
+              decoding="async"
+              loading={idx === 0 || anhHien === item.key ? "eager" : "lazy"}
+              fetchPriority={idx === 0 ? "high" : undefined}
+            />
+          ))}
+        </div>
         <div className="khung kp2-dau-in">
           <p className="vet vao" style={{ "--n": 0 }}>
             <a href="#/">Trang chủ</a> / {thongTin ? <><a href="#/kham-pha">Khám phá</a> / {thongTin.ten}</> : "Khám phá"}
           </p>
           <h1 id="kp2-h" className="kp2-h vao" style={{ "--n": 1 }}>{thongTin ? thongTin.ten : "Khám phá Huế"}</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            {bai ? `${theoLv.length} bài viết` : "Tuyển tập bài viết"} về văn hoá, di tích, ẩm thực và điểm đến Huế{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc trọn bài.
+            Tuyển tập bài viết về văn hoá, di tích, ẩm thực và điểm đến Huế{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc trọn bài.
           </p>
           <label className="kp2-tim vao" style={{ "--n": 3 }}>
             <Search size={18} className="kp2-tim-ic" aria-hidden="true" />
@@ -147,7 +175,7 @@ export function LinhVuc({ linhVuc, bai, loi, onTaiLai = null }) {
     return (
       <div className="khung khoi-trang">
         <h1 className="trang-h">Không có chủ đề này</h1>
-        <p className="khoi-p"><a href="#/kham-pha">Xem 5 chủ đề khám phá Huế</a></p>
+        <p className="khoi-p"><a href="#/kham-pha">Xem các chủ đề khám phá Huế</a></p>
       </div>
     );
   }

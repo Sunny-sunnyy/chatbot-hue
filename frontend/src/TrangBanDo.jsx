@@ -434,7 +434,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         <button type="button" className="chip chip-sm" aria-pressed={lopBat.cho_o}
                 onClick={() => setLopBat(o => ({ ...o, cho_o: !o.cho_o }))}>
           <BedDouble size={15} aria-hidden="true" />
-          Chỗ ở ({duLieu.choO.length} cơ sở có vị trí)
+          Chỗ ở ({duLieu.choO.length})
         </button>
       </div>
 
