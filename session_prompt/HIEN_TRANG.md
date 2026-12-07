@@ -1,8 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `11:27 07/12/2026` (giờ `date`) — **CHẠY TIẾP SỨC PHIÊN ĐƠN GÓI PRO (`16` BƯỚC CON `1A..4D` — XONG NHỊP 1..3 + `4A..4C` DEPLOY AWS PHƯƠNG ÁN B, KẾ = `4D` GIÁO TRÌNH):**
-- **Code trên `origin/main` (Nhịp 1..3 + `4A..4C` `APPROVED`):** Đã gộp `--squash` trọn `4A` (`b768eca8` — `state_sqlite.py` SQLite WAL sau `HUE_STATE_DB_PATH` + `feedback_events.jsonl` 0 PII) & `4B` (`fb64c3bc` — vá `deploy/` tầng 01..05 & Guides, ảnh Docker `2,63 GB`, layer `chown` `28,7 kB`, mở `c7i-flex.large`/`m7i-flex.large`, cặp lịch `23:30`/`07:00`, CloudWatch 5 nguồn OpenAI, `v_review_nhip4.md` `APPROVED` Vòng 2, `$0,00 USD`). Kiểm: `ruff` 0 lỗi, `43 passed`, `check_fast` `15.22s` (`28 passed`), `terraform validate` 3/3 PASS, Caddy `/health` + `docker restart` SQLite PASS.
-- **Lộ trình 4 Nhịp (`report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`):** Bước cuối **`[KẾ TIẾP]` = `4D`** (cập nhật 1 lượt `bai_hoc/giao_trinh/`, nhánh p36-nhip4-giao-trinh trong `/tmp/hr_4d`). Mọi lệnh `terraform apply` AWS thật chờ Hiếu gật đầu riêng.
+Cập nhật: `11:41 07/12/2026` (giờ `date`) — **HOÀN TẤT TRỌN BỘ 16/16 BƯỚC LỘ TRÌNH 4 NHỊP (`1A..4D`) TRÊN `origin/main` (`$0,00 USD` SÁNG 07/12):**
+- **Code, Hạ tầng & Giáo trình trên `origin/main` (Nhịp 1..4 `APPROVED`):** `4A..4C` (`435ded6`, `v_review_nhip4.md` `APPROVED` Vòng 2: `state_sqlite.py` SQLite WAL sau `HUE_STATE_DB_PATH`, `feedback_events.jsonl` 0 PII, vá `deploy/` tầng 01..05 & Guides, ảnh Docker `2,63 GB`, mở `c7i-flex.large`/`m7i-flex.large`, cặp lịch `23:30`/`07:00`, CloudWatch 5 nguồn OpenAI); vá CI GitHub Actions (`3f1ca1a` → **`success`** cả `backend-fast` & `frontend-build`); `4D` (`eb447817`, đối chiếu số liệu `APPROVED` Vòng 2: đồng bộ 6 bài trọng tâm `bai_hoc/giao_trinh/`).
+- **Trạng thái tiếp theo:** Lộ trình `1A..4D` đã đóng sạch `16/16`. Chỉ còn 2 mục chờ Hiếu quyết định: **(1) Chạy `terraform apply` lên tài khoản AWS thật** và **(2) Duyệt xoá các nhánh Git cũ ở `VIEC_DANG_MO.md` mục `A.2`**.
 Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 05/12: `git show 336bca04:session_prompt/HIEN_TRANG.md`.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
@@ -28,8 +28,8 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 | 1–17 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Carbon High, Gói Vá A+B, Bộ 3 Đề bài (`01..03`) | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **18** | **Nhịp 1 (`1A..1D` — `$0 USD`): 2 P0, `SEC-01..06`, `diem_v17` `lang_tu_duc`, 4 Bẫy, `check_fast.sh`** | **ĐÃ XONG & VÀO `main @ cd6612b6` (`v_review_nhip1.md` `APPROVED`)** |
 | **19** | **Nhịp 2 (`2A..2E`, `5b4fb25c`) & Nhịp 3 (`3A..3C`, `d06f157a` — `F2` + `F5`, `$0`)** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2` & `v_review_nhip3` `APPROVED`)** |
-| **20** | **Nhịp 4 (`4A..4C` — AWS `$100` Phương án B) & `4D` (Giáo trình)** | **`4A..4C` ĐÃ XONG & VÀO `main` (`v_review_nhip4` `APPROVED`); `[KẾ TIẾP] = 4D`** |
-| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Hoãn tới `4D` để cập nhật 1 lượt (hiện đồng bộ tới `8765110c`) |
+| **20** | **Nhịp 4 (`4A..4C` AWS `$100` Phương án B + `4D` Giáo trình + vá CI `3f1ca1a`)** | **ĐÃ XONG TRỌN 16/16 & VÀO `main` (`v_review_nhip4` & đối chiếu `4D` `APPROVED`)** |
+| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Đã đồng bộ trọn Nhịp 1..4 (`4D`, `11:41 07/12/2026`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
 

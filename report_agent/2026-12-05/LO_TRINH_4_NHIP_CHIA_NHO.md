@@ -37,7 +37,7 @@ Cập nhật: `22:28 05/12/2026` (giờ `date`) — Chế độ gói **Pro** ch�
 | **4A** | `p36-nhip4-b1-b2-state` | Gói `B.1` `state_sqlite.py` (`SQLite WAL` sau `HUE_STATE_DB_PATH`) + `B.2` `feedback_events.jsonl` + test | `[XONG]` | **`b768eca8`** (`$0 USD`, `ruff` 0 lỗi, `43 passed`, `check_fast` `17.31s` `28 passed`, `a_nhip4_b1_b2_state.md`) |
 | **4B** | `p36-nhip4-b3-deploy` | Gói `B.3` vá 5 điểm `deploy/01→05`, sửa Guides `0,1,3,4,6,7`, test Docker cục bộ `<= ~2,95 GB` | `[XONG]` | **`ce53c8ca`** (`$0 USD`, ảnh `2,63 GB`, layer `chown` `28,7 kB`, `terraform validate` 3/3 PASS, Caddy `/health` + `docker restart` SQLite PASS, `a_nhip4_b3_deploy.md`) |
 | **4C** | `main` (`--squash`) | Review chéo `p36-nhip4-*` → `v_review_nhip4.md` → gộp `--squash`, `check_fast.sh` + `pytest` offline, push | `[XONG]` | `v_review_nhip4.md` **`APPROVED` Vòng 2** (`fb64c3bc`), `ruff` 0 lỗi, `43 passed`, `check_fast` `15.22s` `28 passed`, `$0,00 USD` |
-| **4D** | `p36-nhip4-giao-trinh` | Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, sub-agent đối chiếu số → gộp `main` | **`[KẾ TIẾP]`** | Đưa `mo_ngay.sh kiem` về `0 chỗ lệch` (tạo worktree `/tmp/hr_4d`) |
+| **4D** | `p36-nhip4-giao-trinh` | Cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md`, sub-agent đối chiếu số → gộp `main` | `[XONG]` | **`eb447817`** (`APPROVED` Vòng 2, 6 bài giáo trình đồng bộ trọn Nhịp 1..4, `mo_ngay.sh kiem` = `0 chỗ lệch`, `$0,00 USD`) |
 
 ---
 

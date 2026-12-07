@@ -1,11 +1,12 @@
-# Bàn giao hiện tại — hue_rag (`22:28 05/12/2026`, KẾT PHIÊN SẠCH SAU NHỊP 3 `d06f157a` — SẴN SÀNG NHỊP 4 `4A`)
+# Bàn giao hiện tại — hue_rag (`11:41 07/12/2026`, HOÀN TẤT TRỌN 16/16 BƯỚC LỘ TRÌNH 4 NHỊP)
 
 ## Phiên sau đọc trước (bắt buộc)
-1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`, và **bảng trạng thái tại `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md`**.
-2. **Mốc hiện tại đã vào `origin/main` (Nhịp 1 `cd6612b6` + Nhịp 2 `5b4fb25c` + Nhịp 3 `d06f157a`):**
-   - Đã hoàn tất trọn bộ **Nhịp 2 (`2A..2E`, `$0,0048 USD`)** và **Nhịp 3 (`3A..3C`, `$0,00 USD`)**: `F2` link nén `#s=...` + QR `.pptx`/`.docx` (`segno==1.6.6`) + nguồn cuối `.docx` + mục *Nơi ở gợi ý trong lịch* (`0 USD`), `F5` chip 1-chạm đổi buổi mưa `POST /api/lich/doi_mua` trên `LichV2.jsx` kèm `Hoàn tác` (lọc `dung_thu`/`tam_dung`). Chủ dự án đã xác nhận giữ `.github/workflows/ci_tier1.yml` chạy tự động trên push/PR.
-3. **Bước `[KẾ TIẾP]` ngay khi mở phiên mới (`START_SESSION.md` vai A):** đọc trước `data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md` (§4 & §6) rồi mở **`4A`** (nhánh p36-nhip4-b1-b2-state trong `/tmp/hr_4a` từ `main` — Gói `B.1` `state_sqlite.py` + Gói `B.2` `feedback_events.jsonl`, `$0 USD`), tiếp theo `4B` (Gói `B.3` vá `deploy/` tầng 01..05 & Guides — **KHÔNG tự chạy `terraform apply`**), `4C` (review chéo + gộp `--squash`), `4D` (cập nhật 1 lượt `bai_hoc/giao_trinh/`).
-4. **Quy tắc giữ nhịp tiếp sức (gói Pro phiên đơn, KHÔNG `/swarm`):** Xong mỗi bước con cập nhật bảng trạng thái + `STATUS_A.md`; review chéo (`4C`) gọi 1 sub-agent ngữ cảnh trắng khác agent viết code; nhớ symlink/unlink `data/` & `frontend/node_modules` ở `/tmp/hr_*`; cấm `pytest -n auto`; cấm xóa `itinerary_v1.py`, `ics_export.py`, `lich_ics.js`; không bọc backtick tên nhánh tương lai chưa tạo trong file sổ (tránh `mo_ngay.sh kiem` báo lệch). Chỉ dừng hỏi Hiếu trước `terraform apply` AWS thật, xóa nhánh cũ `VIEC_DANG_MO.md` §A.2, hoặc lượt đo `> $1,00 USD`.
+1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
+2. **Mốc hiện tại đã vào `origin/main` (`16/16` bước `1A..4D` XONG, sáng `07/12` chi `$0,00 USD`):**
+   - **`4A..4C` (`435ded6`, `v_review_nhip4.md` `APPROVED` Vòng 2):** `state_sqlite.py` (SQLite WAL sau `HUE_STATE_DB_PATH`), `feedback_events.jsonl` (`0` PII), vá `deploy/` tầng 01..05 & Guides `0,1,3,4,5,6,7`, ảnh Docker `2,63 GB` (layer `chown` `28,7 kB`), mở `c7i-flex.large`/`m7i-flex.large`, cặp lịch `23:30`/`07:00`, CloudWatch 5 nguồn OpenAI (`43 passed`, `check_fast` `28 passed`, `terraform validate` 3/3 PASS, Caddy `/health` + `docker restart` SQLite PASS).
+   - **Vá CI GitHub Actions (`3f1ca1a`):** đổi danh sách test trong `.github/workflows/ci_tier1.yml` sang 3 file thuần offline không cần `data/` (`21 passed`), CI trên GitHub đã chuyển **`success` (XANH)** cả `backend-fast` & `frontend-build`.
+   - **`4D` (`eb447817`, đối chiếu số liệu `APPROVED` Vòng 2):** đồng bộ 6 bài giáo trình trọng tâm (`00_GIAO_TRINH`, `05`, `30`, `36`, `37`, `41`), `mo_ngay.sh kiem` = `0 chỗ lệch`.
+3. **Chờ Hiếu quyết định:** (1) Bắt đầu triển khai thật lên tài khoản AWS `$100` (Guide 0 → Guide 5); (2) Duyệt xoá nhánh Git cũ ở `VIEC_DANG_MO.md` §A.2 (kèm các nhánh đã gộp `p33-*..p36-*`). Qdrant `:6335` trên WSL đang tắt (bật lại bằng `scripts/bat_he_thong.sh` khi cần demo/chụp chỉ mục).
 
 ## 1. Tóm tắt Gói Vá B & Công việc cuối ngày `04/12/2026` (`16:20 → 17:18`)
 - **Gói Vá B (`p32-goi-va-b` → `origin/main @ b4d24ead`, 14 file):**

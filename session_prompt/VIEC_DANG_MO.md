@@ -1,4 +1,4 @@
-# Việc đang mở (sổ việc — cập nhật `11:27 07/12/2026`: XONG `4A..4C` DEPLOY AWS PHƯƠNG ÁN B, KẾ = `4D` GIÁO TRÌNH)
+# Việc đang mở (sổ việc — cập nhật `11:41 07/12/2026`: HOÀN TẤT 16/16 BƯỚC LỘ TRÌNH 4 NHỊP, CHỜ CHỐT DEPLOY AWS THẬT & DỌN NHÁNH GIT)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
@@ -9,8 +9,8 @@
   - Dọn sạch worktree tạm (`git worktree list` còn `main`); chạy tiếp sức phiên đơn gói Pro (KHÔNG `/swarm`).
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
-- **Bảng điều phối duy nhất (đọc trước khi làm):** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (`16` bước con: **Nhịp 1..3 + `4A..4C` XONG** → **Bước cuối: `[KẾ TIẾP] = 4D`**).
-- **Bước `[KẾ TIẾP]` ngay bây giờ:** **`4D`** (tạo nhánh p36-nhip4-giao-trinh trong `/tmp/hr_4d` từ `main` — cập nhật 1 lượt `bai_hoc/giao_trinh/` + `00_GIAO_TRINH.md` cho toàn bộ Nhịp 1..4, 1 sub-agent ngữ cảnh mới đối chiếu 100% số liệu, gộp `--squash`, push). Mọi lệnh `terraform apply` tạo hạ tầng thật trên AWS chờ Hiếu duyệt riêng!
+- **Bảng điều phối duy nhất:** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (**16/16 bước `1A..4D` ĐÃ XONG & VÀO `origin/main`**, CI GitHub `3f1ca1a` **XANH** cả `backend-fast` & `frontend-build`).
+- **2 việc chờ Hiếu duyệt:** (1) Khi sẵn sàng lên AWS thật thì bắt đầu chạy Guide 0 → Guide 5 (`terraform apply` tầng `01`, `03`, `04`); (2) Duyệt xoá các nhánh Git cũ ở mục `A.2` (cộng các nhánh đã gộp xong `p33-*`, `p34-*`, `p35-*`, `p36-*`).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**
