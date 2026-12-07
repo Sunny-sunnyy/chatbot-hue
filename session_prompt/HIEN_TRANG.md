@@ -1,9 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `15:55 07/12/2026` (giờ `date`) — **HOÀN TẤT TRỌN BỘ 16/16 BƯỚC LỘ TRÌNH 4 NHỊP (`1A..4D`) + DỌN NHÁNH GIT + PIPELINE 20P + TINH CHỈNH UI `#/kham-pha` TRÊN `origin/main` (`$0,00 USD` NGÀY 07/12):**
-- **Code, Hạ tầng & Giáo trình trên `origin/main` (Nhịp 1..4 `APPROVED`):** `4A..4C` (`435ded6`, `v_review_nhip4.md` `APPROVED` Vòng 2: `state_sqlite.py` SQLite WAL sau `HUE_STATE_DB_PATH`, `feedback_events.jsonl` 0 PII, vá `deploy/` tầng 01..05 & Guides, ảnh Docker `2,63 GB`, mở `c7i-flex.large`/`m7i-flex.large`, cặp lịch `23:30`/`07:00`, CloudWatch 5 nguồn OpenAI); vá CI GitHub Actions (`3f1ca1a` → **`success`** cả `backend-fast` & `frontend-build`); `4D` (`8fe2f6c9`, đối chiếu số liệu `APPROVED` Vòng 2: đồng bộ 6 bài trọng tâm `bai_hoc/giao_trinh/`); dọn `82` nhánh local + `11` nhánh remote cũ (`11:55 07/12`); tạo `bai_hoc/PIPELINE_THUYET_TRINH_20P.md` (`17be4ac5`); tinh chỉnh UI `#/kham-pha` & bỏ 4 số đếm kho nội bộ (`8dcaf1c8`, review độc lập `APPROVED`).
-- **Trạng thái tiếp theo:** Lộ trình `1A..4D` và việc tinh chỉnh UI `#/kham-pha` đã đóng sạch. Chỉ còn 1 mục chính chờ Hiếu quyết định sau khi test local: **Chạy `terraform apply` lên tài khoản AWS thật (`$100` credit, Guide 0 → Guide 5)**.
-Bản trước Đợt 8: `git show bffc76e0:session_prompt/HIEN_TRANG.md`. Bản trước gọt 05/12: `git show 336bca04:session_prompt/HIEN_TRANG.md`.
+Cập nhật: `19:55 07/12/2026` (giờ `date`) — **ĐÃ VÁ & GỘP 4 LỖI HẬU ĐÁNH GIÁ CODEX (`QA02-P1-01..03` + `UX05`) VÀO `origin/main @ c84c201d` (`$0,00 USD`, review Vòng 2 `APPROVED`, `check_fast` `28 passed`, `npm run build` `978ms`); CHƯA DEPLOY AWS.**
+- Lộ trình 4 nhịp `1A..4D`, UI Khám phá (`8dcaf1c8`), kịch bản tự test E2E (`fbaeeba8`) và gói vá 4 lỗi hậu đánh giá Codex (`c84c201d`) đã vào `origin/main`. Báo cáo đánh giá độc lập Codex: `data/danh_gia_codex_2026-12-07/KET_QUA_01_NGUOI_DUNG_THUC_TE.md` (`$0,0296`) & `KET_QUA_02_HOI_DONG_KN_DMST_VA_QA.md` (`$0,0347`).
+- QA `7,7/10`, AWS `7,0/10`, Hội đồng KN ĐMST `7,2/10`; khuyến nghị **GO WITH MINOR FIXES cho thử AWS có mật khẩu/giám sát** (3 P1 + `UX05` đã vá sạch ở `c84c201d`, còn 3 P2 nhẹ ở sổ việc). Đây không phải User duyệt deploy.
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
 
@@ -11,14 +10,13 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 
 ## 1. Hệ thống đang chạy
 
-- **Là gì:** trợ lý hỏi đáp + lập lịch (biểu mẫu Homestay & câu tự do nối `CanonicalItinerary` kèm Hỏi lại 3 tầng) + bản đồ đa lớp Esri + xuất `.pptx`, `.docx` (`0 USD`), trả lời CHỈ từ kho có nguồn; ngoài kho từ chối cố định rồi tra web 1 lần *"Tham khảo thêm từ web"* (ẩn khi web phủ định). Web: FastAPI (`backend/`) + React 19.3 dựng sẵn (`frontend/dist`, Mẫu 3 Tối ↔ Sáng). Chạy local; **chưa deploy**.
+- **Là gì:** trợ lý hỏi đáp + lập lịch (biểu mẫu Homestay & câu tự do nối `CanonicalItinerary`, luồng Hỏi lại 3 tầng còn ca nối lỗi) + bản đồ đa lớp Esri + xuất `.pptx`, `.docx` (`0 USD` cho dựng file), trả lời từ kho có nguồn; ngoài kho từ chối rồi tra web 1 lần *"Tham khảo thêm từ web"* (QA02 còn ca phủ định chưa ẩn). Web: FastAPI (`backend/`) + React 19.3 dựng sẵn (`frontend/dist`, Mẫu 3 Tối ↔ Sáng). Chạy local; **chưa deploy**.
 - **Kho & chỉ mục:** **269 bài ⇒ 9.540 đoạn** (`hue_full_corpus_7a2_e5_small_384`), Qdrant cổng **6335**. Công cụ sửa kho: `ops.de_xuat_sua_kho` → `ops.duyet_sua_kho` → `ingestion.cap_nhat_rieng`.
-- **Tìm & Model (`gpt-6-luna` OpenAI):** `dense_bm25_rrf` (`e5-small` Top-30 + BM25 RRF `k=60`), **10 đoạn** vào ngữ cảnh (`MAX_VONG_CONG_CU_TOI_DA = 6`), không rerank; `provider: openai`. Bật bằng `scripts/bat_he_thong.sh` (`:8010` hiện tắt; Qdrant `:6335` `9.540` điểm giữ nguyên). Chi phí `04/12`: `$0,3292 USD` chính thức (E2E Đề bài 01 `$0,1855 USD`, `TTFT` `p50=2,86s`, prompt cache `76,09%`); Nhịp 1 `05/12`: `$0,00 USD`.
+- **Tìm & Model:** `gpt-6-luna` (OpenAI), `dense_bm25_rrf` (e5-small Top30 + BM25 RRF k60), 10 đoạn/vòng, tối đa6vòng, không rerank. :8010 do Hiếu bật cho QA07/12; health OK lúc đo, không bật/tắt server/Qdrant. Chi phí lịch sử xem CURRENT_HANDOFF; chi phí riêng QA02 ở đầu trang.
 - **Tính năng (`backend/config/settings.yaml`):** `slide_designer_cfg.use_llm: false` (Code thuần bản 2 `~0,25s`, `0 USD` cho cả local & AWS), `cong_cong_cu: linh_hoat`, `ho_so_muc_reasoning: low`, `lap_lich_tu_do: true`, `ban_do_lich: true`. Đang tắt ở `assistant:`: `lich_trinh`, `today_line`, `so_vet` (`HUE_SO_VET=true`), `vong_cuoi_chi_viet`, `khoang_cach_trang_thai`, `bo_toi_de_trong`, `siet_tro_chuyen`, `kiem_du_bang_chung`, `tinh_ve_tham_quan`. Nhánh giữ: `VIEC_DANG_MO.md` mục `A.2`.
-- **Mốc đã vào `main`:**
-  - **05/12 trưa (`1D`, Nhịp 1):** Gộp `--squash` `3` nhánh (`fe-ui @ ba289205`, `sec-api @ fabfba0e`, `llm-data @ b171ba91`) + vá `chat.py` & `5` test; `npm run build` `781 ms`, `ruff` 0 lỗi, `scripts/check_fast.sh` `13.29s`, `129` file `pytest` offline + `.env`, smoke `:8022` `5/5 PASS`.
-  - **04/12 tối (`059438e6`, nền `b4d24ead`):** Gói Vá B (`2.798 passed`) + trọn bộ 3 Đề bài Carbon High (`data/danh_gia_carbon_2026-12-04/KET_QUA_01_DANH_GIA_E2E.md`, `KET_QUA_02_DINH_HUONG_NANG_CAP.md`, `KET_QUA_03_DEVOPS_DEPLOY.md`, `KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`).
-  - **Trước đó:** `freeze-2026-12-04` (`8765110c`, Gói Vá A3 giáo trình), Master Spec `7da2b950b60d` (`820960a7`), Carbon High (`9121154e`), Đợt 5A→9 (`73a69e14`), AWS `01–05` (`24552ed8`), 40 Homestay (`03de6b1e`), Refactor 2A+PA2 (`6119266d`).
+- **Mốc đã vào main:** Nhịp 1 `cd6612b6`, Nhịp 2 `5b4fb25c`, Nhịp 3 `d06f157a`, Nhịp 4 `435ded6`, CI `3f1ca1a`, giáo trình `8fe2f6c9`, pipeline20p `17be4ac5`, UI `8dcaf1c8`; lịch sử kiểm/review ở `CURRENT_HANDOFF.md` và `report_agent/2026-12-05/`.
+- **QA Codex 02 (07/12, chỉ đọc code + chạy thật):** bộ chính 28 SSE/15 câu đa dạng; server riêng 38 chat; TTFT p50/p95 2,66/6,50s (n=15), 4/28 thay_chu. Đã kiểm Chromium desktop/mobile, chạm một ngón, undo giữ dự báo/neo ăn, XML/PIL và giải QR hai file. Sổ tay lần đầu có phí nội dung; dựng/tải PPTX/DOCX từ dữ liệu có sẵn ~0,22s, 0 USD API.
+- **Không khẳng định sạch lỗi:** 3 P1 và 3 P2 ở A.1 sổ việc; mất lịch sau reload vẫn là quyết định sản phẩm. Chưa kiểm AWS thực/tải đồng thời, điện thoại vật lý, DOM đủ15câu, quota runtime, khảo sát/CAC/LTV. Số bám nguồn 11/12 là chấm chuyên gia trên excerpts của mẫu, không phải accuracy toàn hệ thống.
 - **Mức kiểm & bẫy máy:** Demo `1536×695`; tab 2 không đè cookie tab 1; khoá sai `/health` vẫn xanh; **RAM:** `< 4 GB` không chạy nặng, tối đa `2` tiến trình lõi.
 
 ## 2. Mốc và hướng (bước kế ở `VIEC_DANG_MO.md`)
@@ -26,9 +24,8 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 | Bước | Việc | Trạng thái |
 |---|---|---|
 | 1–17 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Carbon High, Gói Vá A+B, Bộ 3 Đề bài (`01..03`) | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
-| **18** | **Nhịp 1 (`1A..1D` — `$0 USD`): 2 P0, `SEC-01..06`, `diem_v17` `lang_tu_duc`, 4 Bẫy, `check_fast.sh`** | **ĐÃ XONG & VÀO `main @ cd6612b6` (`v_review_nhip1.md` `APPROVED`)** |
-| **19** | **Nhịp 2 (`2A..2E`, `5b4fb25c`) & Nhịp 3 (`3A..3C`, `d06f157a` — `F2` + `F5`, `$0`)** | **ĐÃ XONG & VÀO `main` (`v_review_nhip2` & `v_review_nhip3` `APPROVED`)** |
-| **20** | **Nhịp 4 (`4A..4C` AWS `$100` Phương án B + `4D` Giáo trình + vá CI `3f1ca1a`)** | **ĐÃ XONG TRỌN 16/16 & VÀO `main` (`v_review_nhip4` & đối chiếu `4D` `APPROVED`)** |
+| **18–20** | Nhịp1–4, 16/16 bước | ĐÃ GỘP, review APPROVED theo hồ sơ CURRENT_HANDOFF |
+| **21** | **Đánh giá Codex 01+02 (07/12) & Gói vá 4 lỗi (`QA02-P1-01..03` + `UX05`)** | **ĐÃ VÁ & GỘP `c84c201d` (review Vòng 2 `APPROVED`, `103 passed` + `check_fast` `28 passed`); còn 3 P2 nhẹ; báo cáo/giáo trình để phiên sau** |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Đã đồng bộ trọn Nhịp 1..4 (`4D`, `11:41 07/12/2026`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4). Theo dõi quy trình: `session_prompt/SO_CAI_TIEN_CACH_LAM.md`.
@@ -36,6 +33,7 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 ## 3. Đang chờ User & ranh giới
 
 - **Đã chốt (`0` câu hỏi sản phẩm tồn đọng):** chủ dự án đã chốt `M-P1-24`, `M-P2-01`, `B-P0-01`, **`Phương án A` Đề bài 02**, **`Phương án B` Deploy AWS `$100` (Đề bài 03)**, **3 quyết định `Phương án 1` Đề bài 01**, và lệnh `"làm đi"` cho lộ trình `1A..4D` — **chỉ dừng hỏi lại trước khi `terraform apply` tạo tài nguyên AWS thật**, xóa nhánh cũ `VIEC_DANG_MO.md` mục `A.2`, hoặc việc đo `> $1,00 USD`.
+- **Ngữ cảnh mới 07/12:** Hiếu đã giao đánh giá Codex về QA/Hội đồng KN ĐMST, rồi yêu cầu cập nhật đầy đủ trạng thái. Nội dung BMC/Unit Economics/slide trong báo cáo là phân tích và giả định, **chưa phải quyết định đổi sản phẩm B2C hay lệnh sửa giáo trình**; sửa code không thuộc phiên đánh giá.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, Codex, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài. **Chưa mở:** giá phòng cụ thể, SĐT…, vị trí người dùng.
 
 ## 4. Quyết định còn hiệu lực — không hỏi lại, không trình lại như lỗi
