@@ -16,14 +16,13 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --frozen
       - name: Lint backend with ruff
-        run: uv run ruff check backend/
-      - name: Run fast deterministic tests (single-process)
+        run: uv run ruff check backend/ deploy/02_dong_goi_va_day_len/docker/dung_ngu_canh.py
+      - name: Run fast deterministic tests (no private data/ or Qdrant required)
         run: |
           uv run pytest -q \
-            backend/tests/test_boundaries.py \
-            backend/tests/test_citations.py \
-            backend/tests/test_prompt_messages.py \
-            backend/tests/test_rate_limit.py
+            backend/tests/test_deploy_guards.py \
+            backend/tests/test_sqlite_state_persistence.py \
+            backend/tests/test_nhip3_f2_sotay.py
 
   frontend-build:
     runs-on: ubuntu-latest
