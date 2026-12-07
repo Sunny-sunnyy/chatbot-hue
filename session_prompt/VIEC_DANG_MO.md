@@ -1,4 +1,4 @@
-# Việc đang mở (sổ việc — cập nhật `11:41 07/12/2026`: HOÀN TẤT 16/16 BƯỚC LỘ TRÌNH 4 NHỊP, CHỜ CHỐT DEPLOY AWS THẬT & DỌN NHÁNH GIT)
+# Việc đang mở (sổ việc — cập nhật `12:55 07/12/2026`: HOÀN TẤT 16/16 BƯỚC LỘ TRÌNH 4 NHỊP + DỌN NHÁNH GIT + PIPELINE THUYẾT TRÌNH 20P)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
@@ -10,7 +10,10 @@
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
 - **Bảng điều phối duy nhất:** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (**16/16 bước `1A..4D` ĐÃ XONG & VÀO `origin/main`**, CI GitHub `3f1ca1a` **XANH** cả `backend-fast` & `frontend-build`).
-- **2 việc chờ Hiếu duyệt:** (1) Khi sẵn sàng lên AWS thật thì bắt đầu chạy Guide 0 → Guide 5 (`terraform apply` tầng `01`, `03`, `04`); (2) Duyệt xoá các nhánh Git cũ ở mục `A.2` (cộng các nhánh đã gộp xong `p33-*`, `p34-*`, `p35-*`, `p36-*`).
+- **Việc chờ làm ở phiên sau / chờ Hiếu duyệt:**
+  - *(Chờ triển khai ở phiên sau — Hiếu đã nêu `12:47 07/12` & dặn làm ở session sau, chưa sửa code)* **Tinh chỉnh giao diện `#/kham-pha` & câu từ (0 USD):** (a) bỏ số đếm nội bộ ở 4 chỗ: `frontend/src/KhamPha.jsx:52` (bỏ `269 bài viết...`), `TrangBanDo.jsx:437` (bỏ `"có vị trí"`), `HoSo.jsx:144,164` (bỏ số `20`), `KhamPha.jsx:150` (bỏ số `5`) — giữ bộ đếm kết quả lọc (`ChoO.jsx:118`, `HoSo.jsx:367`); (b) thêm hiệu ứng đổi ảnh nền mượt (cross-fade `7–8s`, mờ `1,5s`, lazy-load, tôn trọng `prefers-reduced-motion`, đổi theo lĩnh vực khi lọc) ở `KhamPha.jsx:45` (ảnh tham chiếu `report_agent/2026-12-07/ảnh của hiêu/1.png`, tái dùng mẫu `TrangChu.jsx`).
+  - *(Chờ Hiếu duyệt khi test local xong)* Triển khai thật lên tài khoản AWS `$100` (Guide 0 → Guide 5: `terraform apply` tầng `01`, `03`, `04`).
+  - *(Đã xong `12:55 07/12`)* File thuyết trình riêng biệt `bai_hoc/PIPELINE_THUYET_TRINH_20P.md` (17 slide + 4 phụ lục Q&A + bản đồ mở code).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*
 1. **Thi công Hợp nhất `Phương án A` (Đề bài 02) + `24 Finding & 3 Quyết định Đề bài 01` *(đọc `KET_QUA_01` Mục 5a & 6.2.2 + `KET_QUA_02` Mục 5.3–6.2)*:**
    - **4 BẪY THI CÔNG BẮT BUỘC NHỚ TRƯỚC KHI SỬA CODE (`KET_QUA_01` Mục 5a):**
@@ -30,6 +33,5 @@
 2. **Nhịp 4 — Thi công `Phương án B` Deploy AWS `$100` Credit *(đặc tả `data/danh_gia_carbon_2026-12-04/KE_HOACH_DEPLOY_AWS_100USD_PHUONG_AN_B.md`: `B.1` SQLite WAL + `B.2` S3 feedback + `B.3` vá 5 điểm `deploy/` tầng 01..05, vượt 6 cổng nghiệm thu; cập nhật 1 lượt `bai_hoc/giao_trinh/`)*.**
 3. **Dọn dẹp Git (mục A.2)** → chờ Hiếu duyệt xoá các nhánh/worktree cũ.
 
-### A.2. Nhánh Git đang giữ (chờ chủ dự án duyệt xoá)
-- Đợt 9 + `deploy/` + `p26..p32` (`p32-goi-va-b` đã `--squash` vào `b4d24ead`): `p26-*` (11), `p27-*` (9), `p28-*` (4), `p29-*` (3), `p30-*` (3), `p31-*` (6), `p32-goi-va-b` (1), `stash@{0}`, các nhánh `refactor-2a-*` và `swarm-*` cũ.
-- 9 nhánh hồ sơ giữ đối chiếu: `thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`.
+### A.2. Nhánh Git đang giữ *(Đã dọn `11:55 07/12`: xoá 82 nhánh local `p26..p36`, `refactor-2a-*`, `swarm-*` + `stash@{0}` + 11 nhánh remote cũ; `check_fast.sh` 28 passed)*
+- **Đang giữ:** `main` (`origin/main`), **9 nhánh hồ sơ đối chiếu** (`thu-b-mo-doc-tiep` · `thu-c-khung-truoc` · `thu-b-ba-duong-tim` · `thu-b-dem-loi-dan` · `p9-b-dem-y-go-tat-2` · `p9-c-ve-loi-nho` · `p9-c-sua-2-het-vong` · `p9-b-vong-cuoi-chu-2` · `p9-e-chi-sang-len-ke-hoach`), và tạm giữ 1 nhánh local `tich-hop-spec-03-12`.
