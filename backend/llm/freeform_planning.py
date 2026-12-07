@@ -215,6 +215,10 @@ _THOI_LUONG_TU_DO = re.compile(
 )
 _Y_DINH_DI_CHOI = re.compile(r"(?<!\w)(?:đi\s+đâu|đi\s+chơi|lịch|tham\s+quan|chơi\s+gì|gợi\s+ý)(?!\w)", re.I)
 _NGAY_VUOT_TRAN = re.compile(r"(?<!\w)(?:[6-9]|[1-9]\d)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)", re.I)
+_BO_SUNG_NGAY_RE = re.compile(
+    r"(?<!\w)(?:[1-5]|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)",
+    re.I,
+)
 
 
 class LapLichTuDoOutput(BaseModel):
@@ -332,6 +336,20 @@ def doc_so_ngay_tiep(query: str) -> str | None:
         return None
     so = m.group(1) or m.group(2)
     return _SO_NGAY_CHU.get(so.lower()) if so else None
+
+
+def la_bo_sung_nhap_lap_lich(query: str) -> bool:
+    """True khi lượt ngay sau thẻ `thieu_ngay` bổ sung số ngày kèm chi tiết (nhóm, sở thích, kiểu đi...)."""
+    q = _chuan_hoa_chu_vao(query)
+    if not q or len(q) > 220:
+        return False
+    if _KHAN_CAP_TU_DO.search(q) or _LAM_THAY_GHEP.search(q):
+        return False
+    if _KHONG.search(_BO_LICH_CU.sub(" ", q)) or _HOI_DU_KIEN_CHUNG.search(q) or so_y_gpt6(q) >= 1:
+        return False
+    if co_dia_danh_ngoai_hue(q):
+        return False
+    return bool(_BO_SUNG_NGAY_RE.search(q) or _NGAY_VUOT_TRAN.search(q))
 
 
 def tom_tat_truong(truong: dict) -> str:

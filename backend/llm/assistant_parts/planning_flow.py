@@ -48,6 +48,7 @@ from llm.freeform_planning import (
     co_the_lap_lich,
     doc_so_ngay_tiep,
     gan_so_ngay_nhap,
+    la_bo_sung_nhap_lap_lich,
     so_y_gpt6,
 )
 from llm.full_corpus_prompt import today_line
@@ -241,7 +242,9 @@ def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -
         return False
     if flags.noi_that_lam_thay and nho_lam_thay(query) is not None:
         return False
-    if trace.nhap_lap_lich_truoc is not None and doc_so_ngay_tiep(query) is not None:
+    if trace.nhap_lap_lich_truoc is not None and (
+        doc_so_ngay_tiep(query) is not None or la_bo_sung_nhap_lap_lich(query)
+    ):
         return True
     return co_the_lap_lich(query, co_lich_cu=trace.lich_luu is not None)
 
@@ -267,10 +270,15 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
             return True
     if generator is None:
         return False
+    cau_trich = query
+    if trace.nhap_lap_lich_truoc is not None and not co_the_lap_lich(query, co_lich_cu=co_lich_cu):
+        cau_goc = (trace.nhap_lap_lich_truoc.get("cau_goc") or "").strip()
+        if cau_goc and cau_goc.lower() not in query.lower():
+            cau_trich = f"{cau_goc}. Bổ sung: {query}"
     started = time.perf_counter()
     call_log = CallLog()
     try:
-        out = await generator.trich_lap_lich_tu_do(query, today=today_line(), call_log=call_log)
+        out = await generator.trich_lap_lich_tu_do(cau_trich, today=today_line(), call_log=call_log)
     except (GenerationError, TimeoutError):
         out = None
     finally:
@@ -281,7 +289,7 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
         so_thich_hien=flags.so_thich_hien,
         co_lich_cu=co_lich_cu,
         rev_lich_cu=trace.rev_lich_cu,
-        query=query,
+        query=cau_trich,
     )
     if payload is None:
         return False

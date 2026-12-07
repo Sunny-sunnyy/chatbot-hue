@@ -82,10 +82,8 @@ const TRUNG_DAI_NOI_RE = /đại nội|kinh thành huế|hoàng thành|tử cấ
 function laBaiCuThe(src) {
   if (!src || typeof src.title !== "string" || !src.title.trim()) return false;
   if (BAI_TONG_HOP_RE.test(src.title.trim())) return false;
-  if (typeof src.bai_id === "string" && src.bai_id) {
-    return LOAI_MOT_NOI.has(loaiCuaMa(src.bai_id));
-  }
-  return true;
+  if (typeof src.bai_id !== "string" || !src.bai_id) return false;
+  return LOAI_MOT_NOI.has(loaiCuaMa(src.bai_id));
 }
 
 function goiYHoiTiep(turn) {
@@ -1153,8 +1151,9 @@ function ChatKhachSan({ turn, onZoom }) {
     ? turn.luuTru.bo_loc_nhom
     : BO_LOC_MAC_DINH;
 
+  const filterPool = ungVien || (tuDuLieu ? turn.luuTru.co_so : rawDs);
   const ds = hasFilterPool
-    ? (boLoc === "tat_ca" && tuDuLieu ? turn.luuTru.co_so : rawDs.filter(c => khopNhomLuuTru(c, boLoc))).slice(0, 5)
+    ? (boLoc === "tat_ca" && tuDuLieu ? (ungVien ? turn.luuTru.co_so : rawDs) : filterPool.filter(c => khopNhomLuuTru(c, boLoc))).slice(0, 5)
     : rawDs;
 
   if (!rawDs.length) return null;

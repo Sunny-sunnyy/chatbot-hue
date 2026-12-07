@@ -95,23 +95,36 @@ def ngay_mua_xep(db: dict | None) -> dict | None:
 
 
 def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
-    """Ngày dự báo mưa ≥ ngưỡng ⇒ luôn đúng 1 dòng 'Nếu mưa'."""
+    """Ngày dự báo mưa ≥ ngưỡng ⇒ luôn đúng 1 dòng 'Nếu mưa', đồng bộ bộ lọc đoàn & ngày mở cửa với F5."""
     by_id = bang.theo_id
+    ts = khung.get("tham_so") or {}
+    han_che = bool((ts.get("tre_em") or 0) >= 1 or ts.get("lon_tuoi"))
+    ngay_thuc = None
+    ngay_thang = khung.get("ngay_thang") or ()
+    idx_ngay = ng.get("ngay")
+    if isinstance(idx_ngay, int) and 1 <= idx_ngay <= len(ngay_thang) and isinstance(ngay_thang[idx_ngay - 1], str):
+        with contextlib.suppress(ValueError):
+            ngay_thuc = dt.date.fromisoformat(ngay_thang[idx_ngay - 1])
+    da_dung = set(lt2.diem_v2(khung))
     ngoai = [j for b in lt2.BUOI_NGAY for j in ng["buoi"][b] if by_id[j]["trong_nha"] == "ngoai_troi"]
     for j in ngoai:
-        thay = next(
-            (
-                x["id"]
-                for x in bang.diem
-                if x["trong_nha"] in ("trong_nha", "ca_hai")
-                and x["cum"] == by_id[j]["cum"]
-                and x["id"] not in lt2.diem_v2(khung)
-                and set(x["buoi"]) & set(lt2.BUOI_NGAY)
-            ),
-            None,
-        )
-        if thay is not None:
-            return f"Nếu mưa ngày {ng['ngay']}: có thể thay {by_id[j]['ten']} bằng {by_id[thay]['ten']} (trong nhà)."
+        ung_vien = [
+            x
+            for x in bang.diem
+            if x["trong_nha"] in ("trong_nha", "ca_hai")
+            and not x.get("la_quan")
+            and not x.get("chi_muc_toi")
+            and x["cum"] == by_id[j]["cum"]
+            and x["id"] not in da_dung
+            and set(x["buoi"]) & set(lt2.BUOI_NGAY)
+            and not (han_che and x.get("bac_thang") == "nhieu")
+            and (ngay_thuc is None or (lt2.dung_thu(x, ngay_thuc) and not lt2.tam_dung(x, ngay_thuc)))
+        ]
+        ung_vien.sort(key=lambda x: (x["trong_nha"] != "trong_nha", x["id"]))
+        if ung_vien:
+            cand = ung_vien[0]
+            nhan = "trong nhà" if cand["trong_nha"] == "trong_nha" else "có phần trong nhà"
+            return f"Nếu mưa ngày {ng['ngay']}: có thể thay {by_id[j]['ten']} bằng {cand['ten']} ({nhan})."
     if ngoai:
         return (
             f"Nếu mưa ngày {ng['ngay']}: {by_id[ngoai[0]]['ten']} ở ngoài trời và gần đó "

@@ -30,15 +30,7 @@ export function phangCoSo(choO) {  // `/api/cho_o` ⇒ danh sách cơ sở phẳ
   return (choO?.nhom || []).flatMap(n => (n.muc || []).flatMap(m => m.co_so || []));
 }
 
-export function theKhachSan(turn, coSo) {
-  if (!turn || turn.phase !== "done" || turn.lich || turn.lichV2 || turn.clarify || turn.suaThe) return [];
-  if (Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0) {
-    return turn.luuTru.co_so.slice(0, 5);
-  }
-  if (turn.outcome !== "success" || turn.tuChoiKho || turn.web) return [];
-  if (!Array.isArray(turn.sources) || !Array.isArray(coSo) || coSo.length === 0) return [];
-  if (!turn.sources.some(s => typeof s.bai_id === "string" && s.bai_id.startsWith(BAI_LUU_TRU))) return [];
-  const chu = String(turn.text || "").normalize("NFC");
+function khopTrongChu(chu, coSo) {
   const khop = [];
   for (const c of coSo) {
     for (const t of tenLoi(c.ten)) {
@@ -52,5 +44,22 @@ export function theKhachSan(turn, coSo) {
   const giu = khop.filter(k => !khop.some(o => o !== k && o.dau <= k.dau && o.cuoi >= k.cuoi && o.cuoi - o.dau > k.cuoi - k.dau));
   const ra = [];
   for (const k of giu.sort((a, b) => a.dau - b.dau)) if (!ra.includes(k.c)) ra.push(k.c);
-  return ra.slice(0, SO_THE_TOI_DA);
+  return ra;
+}
+
+export function theKhachSan(turn, coSo) {
+  if (!turn || turn.phase !== "done" || turn.lich || turn.lichV2 || turn.clarify || turn.suaThe) return [];
+  if (Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0) {
+    const chu = String(turn.text || "").normalize("NFC");
+    if (chu) {
+      const khop = khopTrongChu(chu, turn.luuTru.co_so);
+      if (khop.length > 0) return khop.slice(0, 5);
+    }
+    return turn.luuTru.co_so.slice(0, 5);
+  }
+  if (turn.outcome !== "success" || turn.tuChoiKho || turn.web) return [];
+  if (!Array.isArray(turn.sources) || !Array.isArray(coSo) || coSo.length === 0) return [];
+  if (!turn.sources.some(s => typeof s.bai_id === "string" && s.bai_id.startsWith(BAI_LUU_TRU))) return [];
+  const chu = String(turn.text || "").normalize("NFC");
+  return khopTrongChu(chu, coSo).slice(0, SO_THE_TOI_DA);
 }
