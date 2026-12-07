@@ -1,4 +1,4 @@
-# Việc đang mở (sổ việc — cập nhật `12:55 07/12/2026`: HOÀN TẤT 16/16 BƯỚC LỘ TRÌNH 4 NHỊP + DỌN NHÁNH GIT + PIPELINE THUYẾT TRÌNH 20P)
+# Việc đang mở (sổ việc — cập nhật `15:55 07/12/2026`: HOÀN TẤT 16/16 LỘ TRÌNH 4 NHỊP + DỌN GIT + PIPELINE 20P + TINH CHỈNH UI `#/kham-pha`)
 
 > Sổ điều phối. Luật: `Session_Prompt.md`; cách làm: `WORKFLOW.md`. Hạn 60 dòng.
 
@@ -10,8 +10,8 @@
 
 ### A.1. Việc đang mở / kế tiếp *(Chủ dự án đã duyệt `"làm đi"` cho lộ trình chia nhỏ — phiên mới mở bằng `START_SESSION.md` tự làm thẳng bước `[KẾ TIẾP]`)*
 - **Bảng điều phối duy nhất:** `report_agent/2026-12-05/LO_TRINH_4_NHIP_CHIA_NHO.md` (**16/16 bước `1A..4D` ĐÃ XONG & VÀO `origin/main`**, CI GitHub `3f1ca1a` **XANH** cả `backend-fast` & `frontend-build`).
-- **Việc chờ làm ở phiên sau / chờ Hiếu duyệt:**
-  - *(Chờ triển khai ở phiên sau — Hiếu đã nêu `12:47 07/12` & dặn làm ở session sau, chưa sửa code)* **Tinh chỉnh giao diện `#/kham-pha` & câu từ (0 USD):** (a) bỏ số đếm nội bộ ở 4 chỗ: `frontend/src/KhamPha.jsx:52` (bỏ `269 bài viết...`), `TrangBanDo.jsx:437` (bỏ `"có vị trí"`), `HoSo.jsx:144,164` (bỏ số `20`), `KhamPha.jsx:150` (bỏ số `5`) — giữ bộ đếm kết quả lọc (`ChoO.jsx:118`, `HoSo.jsx:367`); (b) thêm hiệu ứng đổi ảnh nền mượt (cross-fade `7–8s`, mờ `1,5s`, lazy-load, tôn trọng `prefers-reduced-motion`, đổi theo lĩnh vực khi lọc) ở `KhamPha.jsx:45` (ảnh tham chiếu `report_agent/2026-12-07/ảnh của hiêu/1.png`, tái dùng mẫu `TrangChu.jsx`).
+- **Việc chờ làm / chờ Hiếu duyệt:**
+  - *(Đã xong `15:55 07/12`, `8dcaf1c8`, review độc lập `APPROVED`, `$0 USD`)* **Tinh chỉnh giao diện `#/kham-pha` & câu từ:** bỏ 4 số đếm kho nội bộ (`KhamPha.jsx:52,150`, `TrangBanDo.jsx:437`, `HoSo.jsx:144,164`) + thêm cross-fade ảnh nền chậm `7,5s` (`opacity 1,5s`, tôn trọng `prefers-reduced-motion`, đổi và giữ yên theo lĩnh vực) ở banner `#/kham-pha`.
   - *(Chờ Hiếu duyệt khi test local xong)* Triển khai thật lên tài khoản AWS `$100` (Guide 0 → Guide 5: `terraform apply` tầng `01`, `03`, `04`).
   - *(Đã xong `12:55 07/12`)* File thuyết trình riêng biệt `bai_hoc/PIPELINE_THUYET_TRINH_20P.md` (17 slide + 4 phụ lục Q&A + bản đồ mở code).
 - *(Chỉ dừng hỏi Hiếu trước khi chạy `terraform apply` tạo tài nguyên AWS thật ở Nhịp 4, trước khi xóa nhánh Git cũ mục `A.2`, hoặc khi việc đo vượt `$1,00 USD`.)*

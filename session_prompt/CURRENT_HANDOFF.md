@@ -1,4 +1,4 @@
-# Bàn giao hiện tại — hue_rag (`12:55 07/12/2026`, XONG 16/16 LỘ TRÌNH 4 NHỊP + DỌN GIT + PIPELINE 20P; GHI NHẬN VIỆC UI `#/kham-pha` CHO PHIÊN SAU)
+# Bàn giao hiện tại — hue_rag (`15:55 07/12/2026`, XONG 16/16 LỘ TRÌNH 4 NHỊP + DỌN GIT + PIPELINE 20P + TINH CHỈNH UI `#/kham-pha`)
 
 ## Phiên sau đọc trước (bắt buộc)
 1. Đọc theo thứ tự `session_prompt/START_SESSION.md` → `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `data/bo_nho_agent/MEMORY.md`, `session_prompt/sessions/STATUS_A.md`.
@@ -9,10 +9,8 @@
 3. **Đã xong thêm giữa trưa `07/12` (`$0,00 USD`):**
    - **Dọn nhánh Git cũ:** đã xoá an toàn `82` nhánh local (`p26-*..p36-*`, `refactor-2a-*`, `swarm-*`) + `stash@{0}` + `11` nhánh remote (`p26-*`, `p32-goi-va-b`); giữ nguyên `main`, `9` nhánh hồ sơ (`p9-*`, `thu-*`) và tạm giữ `tich-hop-spec-03-12`. Kiểm lại ngay sau khi xoá: `scripts/check_fast.sh` đạt `28 passed (16.17s)`.
    - **Tạo file Pipeline thuyết trình 20 phút + 10 phút Q&A:** `bai_hoc/PIPELINE_THUYET_TRINH_20P.md` (tách biệt khỏi giáo trình; gồm kết quả tra web chuẩn bảo vệ CNTT & CS Thesis Defense RAG, 7 con số mỏ neo, 17 slide chính theo chuẩn *Assertion–Evidence* + 4 slide phụ lục Q&A, kịch bản demo 3 phút, 10 câu hỏi phản biện, bản đồ mở code nhanh và khung 5 chương báo cáo đồ án).
-4. **Việc chuyển sang phiên sau (CHƯA sửa code — Hiếu dặn ghi đủ ngữ cảnh để làm ở phiên sau):**
-   - **Tinh chỉnh UI `#/kham-pha` & câu từ bỏ số đếm kho nội bộ (`0 USD`, ảnh Hiếu chụp tại `report_agent/2026-12-07/ảnh của hiêu/1.png`):**
-     - Sửa 4 chỗ câu từ nghe thô/nội bộ: (1) `frontend/src/KhamPha.jsx:52` bỏ `269 bài viết về văn hoá...` → câu tự nhiên không số đếm; (2) `frontend/src/TrangBanDo.jsx:437` `Chỗ ở (166 cơ sở có vị trí)` → bỏ `"có vị trí"`; (3) `frontend/src/HoSo.jsx:144,164` bỏ số `20` ở câu mở đầu & nút `"Xem cả 20 chủ đề"`; (4) `frontend/src/KhamPha.jsx:150` bỏ số `5` ở `"Xem 5 chủ đề khám phá Huế"`. Giữ bộ đếm kết quả lọc hữu ích (`ChoO.jsx:118`, `HoSo.jsx:367`).
-     - Thêm hiệu ứng đổi ảnh nền mờ dần chậm (`7–8s`, cross-fade `~1,5s`, lazy-load ảnh sau, tôn trọng `prefers-reduced-motion`) cho banner `#/kham-pha` (`frontend/src/KhamPha.jsx:45`, tái dùng mẫu `TrangChu.jsx` và ảnh tĩnh sẵn có; đổi theo lĩnh vực khi lọc + chuyển chậm ở chế độ "Tất cả"). Xác nhận lại với Hiếu trước khi build & kiểm trên local.
+4. **Đã xong chiều `07/12` (`15:55`, `$0,00 USD`, `main @ 8dcaf1c8`, review chéo độc lập `APPROVED`):**
+   - **Tinh chỉnh UI `#/kham-pha` & bỏ 4 chỗ số đếm kho nội bộ (`KhamPha.jsx`, `kp.css`, `TrangBanDo.jsx`, `HoSo.jsx`):** bỏ `269 bài viết`, bỏ `cơ sở có vị trí` → `Chỗ ở (166)`, bỏ số `20` ở nút/câu mở đầu `HoSo.jsx`, bỏ số `5` ở `KhamPha.jsx:150` (giữ các bộ đếm lọc hữu ích); thêm cross-fade ảnh nền chậm `7,5s` (`opacity 1,5s`, tôn trọng `prefers-reduced-motion`, đổi & giữ yên ảnh lĩnh vực khi lọc) bằng 7 ảnh tĩnh sẵn có; đã build `frontend/dist` và kiểm thực tế bằng Playwright Chromium trên `:8025` (`0` lỗi console, tắt sạch `:8025`, dọn sạch worktree `/tmp/hr_a_ui_kham_pha`).
 5. **Chờ Hiếu quyết định sau khi test local xong:** Triển khai thật lên tài khoản AWS `$100` (Guide 0 → Guide 5). Hiếu đang tự chạy `scripts/bat_he_thong.sh` để test local và đọc toàn bộ giáo trình.
 
 ## 1. Tóm tắt Gói Vá B & Công việc cuối ngày `04/12/2026` (`16:20 → 17:18`)
