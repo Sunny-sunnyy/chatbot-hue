@@ -12,7 +12,9 @@
    - Phiên mới xử lý kết quả E2E v2 (nếu còn lỗi) rồi triển khai Bộ Thực Nghiệm Chương 4 bản tinh gọn.
 4. Ai chờ mình ↔ mình chờ ai: Chờ Hiếu restart `:8010` và gửi báo cáo Codex E2E v2.
 5. Câu treo: 4 ảnh đại diện nhóm sạch ở `frontend/public/anh/mac_dinh/`; lệnh `terraform apply` AWS `$100`; cập nhật `bai_hoc/` sau khi chạy thực nghiệm Chương 4.
-6. Thứ đang chạy / rác (`22:38 08/12/2026`): Qdrant `:6335` bật (`9.540` điểm); `:8010` do Hiếu quản lý (cần restart để nạp `64a65c44`); sắp xoá worktree `/tmp/hr_a_p36` và nhánh `p36-p2qa-fixes-exp`.
+6. Thứ đang chạy / rác (`22:43 08/12/2026`):
+   - `git worktree list`: `/home/minhhieu/hue_rag  8d2b60c8 [main]` (`ls -d /tmp/hr_*`: trống, đã xóa `/tmp/hr_a_p36` và nhánh `p36-p2qa-fixes-exp`); đã dọn subagent (`0` đang chạy).
+   - `ss -ltn | grep -E ':80[0-9][0-9]'`: rỗng (chưa bật `:8010`); Qdrant `:6335` bật (`9.540` điểm).
 7. Bẫy của phiên:
    - Khi chạy `pytest` chạm Qdrant `:6335` hoặc OpenAI API, Sandbox mặc định chặn localhost/mạng ⇒ chạy bằng `BypassSandbox: true`, giữ `npm run build` / `ruff` / unit test trong sandbox.
    - `AssistantFlags.uses_tools` là `@property`, không phải tham số khởi tạo; và nhánh `tom_tat_hoi_thoai` phải kiểm `trace.route in (None, ROUTE_TRO_LY_HUE)` + `trace.lich_luu is None` để không cướp lượt `tro_chuyen` hay bỏ sót lịch đang sửa.
