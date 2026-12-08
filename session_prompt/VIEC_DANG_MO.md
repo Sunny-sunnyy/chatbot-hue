@@ -1,23 +1,19 @@
-# Việc đang mở — cập nhật `18:23 08/12/2026`: ĐÃ XONG PHẦN 1 + PHẦN 2 + 4 ĐIỂM GỌN UI CHAT (`c0f07a29`); CHỜ KẾT QUẢ CODEX E2E & DỰNG BỘ THỰC NGHIỆM CHƯƠNG 4
+# Việc đang mở — cập nhật `22:38 08/12/2026`: ĐÃ VÁ `P2QA-01..05` + THỰC NGHIỆM (`64a65c44`); CHỜ RESTART `:8010` & CODEX CHẠY `kich_ban_test_toan_dien_v2.md`
 
 > Sổ điều phối; luật `Session_Prompt.md`, cách làm `WORKFLOW.md`. Hạn 60 dòng.
 
-## A. Hiện trạng (`18:23 08/12/2026`)
+## A. Hiện trạng (`22:38 08/12/2026`)
 
-- **Đã hoàn tất & gộp vào `origin/main @ c0f07a29` (`$0,00 USD` phía A, review độc lập `APPROVED`, `check_fast` `28 passed`, `npm run build` `635ms`):**
-  1. Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày + gỡ Hồ sơ theo chủ đề (`cb069937`).
-  2. Hai báo cáo Codex độc lập (`report_agent/2026-12-08/codex_de1_test_tu_do_tro_ly.md` & `codex_de2_research_khung_danh_gia.md`).
-  3. Phần 2 Trợ lý Huế + vá toàn bộ 12 lỗi Đề 1 `F01–F12` (`8e793822` + `bffb7948`, `312 passed`).
-  4. 4 điểm gọn UI trang Trợ lý (`c0f07a29`: nút Chép xuống chân bong bóng, tiêu đề/câu chào mới, gọn cột trái đẩy "Trợ lý làm được gì" lên trên).
-- **Đã soạn sẵn 2 kịch bản E2E mới (`report_agent/2026-12-08/`):**
-  - `kich_ban_test_e2e_tro_ly.md` (11 kịch bản / 10 nhóm cho Codex chạy trên `:8010` → xuất `codex_ket_qua_e2e_phan2.md`).
-  - `kich_ban_hieu_test_e2e.md` (checklist 4 phần có ô tick cho Hiếu tự test trên trình duyệt).
+- **Đã hoàn tất & gộp vào `main @ 64a65c44` (`~$0,097 USD` tổng thực nghiệm < trần `$2,00 USD`, review độc lập `APPROVED`, `npm run build` `913ms`, `check_fast` `28 passed`):**
+  1. **Vá dứt điểm 5 điểm `P2QA-01..05`** từ `codex_ket_qua_e2e_phan2.md`: `P2QA-03` (gỡ Booking.com BE+FE còn 2 nút), `P2QA-04` (giữ `nguon` khi hoàn tác & đổi mưa), `P2QA-05` (lời từ chối thân thiện theo ngữ cảnh), `P2QA-02` (LLM `rang_buoc_chua_loc` + regex fallback chỉ khi rỗng), `P2QA-01` (`MAX_TURNS=5`, `giu_dap_rut_gon=700`, `tom_tat_hoi_thoai` sau `pick_route == tro_ly_hue`).
+  2. **Thực nghiệm đối chứng thật (Qdrant + OpenAI API) & báo cáo Chương 4:** `report_agent/2026-12-08/a_thu_nghiem_p2qa01_p2qa02.md` (`B0/H1/H2` cho `P2QA-02` `$0.004342 USD`; `M0/M1/M2` cho `P2QA-01` `$0.047796 USD` + ~$0.045 bản nháp timeout).
+  3. **Bộ kịch bản E2E toàn diện v2:** `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` (13 nhóm: hỏi đáp, đa lượt 5–6 lượt, lịch 1–7d/đổi mưa/hoàn tác, nháp & ràng buộc, lưu trú, chống bịa/giá thật, ngoài phạm vi/khẩn cấp/tiêm lệnh, Cache 2 tầng tức thì & +5 phút, 4 người dùng song song + va chạm khóa cùng phiên, SSE ngắt giữa chừng & `pass^3`).
 
 ### A.1. Bước kế tiếp ưu tiên (theo thứ tự)
 
-1. **Nhận & xử lý kết quả tái kiểm E2E (phiên mới mở lên làm ngay):**
-   - Đọc `report_agent/2026-12-08/codex_ket_qua_e2e_phan2.md` (sau khi Hiếu restart `:8010` và cho Codex chạy) + phản hồi test tay từ `kich_ban_hieu_test_e2e.md`.
-   - Nếu còn lỗi thật (`P0`/`P1`/lỗi UI) → vá dứt điểm 1 lượt sạch sẽ trước khi đóng băng bản chạy thực nghiệm.
+1. **Nhận & xử lý kết quả Codex E2E v2 (ngay sau khi Hiếu restart `:8010` và chạy xong):**
+   - Đọc báo cáo Codex chạy theo `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` + phản hồi kiểm tay trình duyệt nếu có.
+   - Vá nốt nếu còn lỗi `P0`/`P1`/concurrency/cache rồi đóng băng mã nguồn cho Bộ Thực Nghiệm Chương 4.
 2. **Dựng Bộ Thực Nghiệm Chương 4 bản tinh gọn (từ thiết kế Codex Đề 2 `codex_de2_research_khung_danh_gia.md`):**
    - **Module E2E đa lượt (dùng chung cho Chế độ A hồi quy & trục E4 Chương 4):** code hóa 11 kịch bản trong `kich_ban_test_e2e_tro_ly.md` chạy thật qua SSE + đo lặp `pass^3` + assertion máy cho lịch/ăn uống/ràng buộc/reset/an toàn.
    - **Trục truy hồi & Ablation (60 câu qrels):** so sánh `dense` vs `dense_bm25_rrf` (BM25 trên top-30 dense hiện tại) vs `native_hybrid_rrf`.

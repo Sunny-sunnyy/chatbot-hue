@@ -1,20 +1,18 @@
-# STATUS_A — KẾT PHIÊN SẠCH (`18:23 08/12/2026`, `$0,00 USD` phía A)
+# STATUS_A — KẾT PHIÊN SẠCH (`22:38 08/12/2026`, `~$0,097 USD` tổng thực nghiệm < trần `$2,00 USD`)
 
-1. Đang dở: **Không còn việc code nào dang dở.** Toàn bộ Phần 1 (`cb069937`), Phần 2 + 12 lỗi Codex Đề 1 (`8e793822` + `bffb7948`) và 4 điểm gọn UI chat (`c0f07a29`) đã qua review độc lập (`APPROVED`), gộp vào `origin/main`, build mới `frontend/dist` (`635ms`) và vượt `scripts/check_fast.sh` (`28 passed`).
-2. Đã hoàn thành trong ngày `08/12/2026` (`$0,00 USD` phía A):
-   - **Phần 1 UI/Copy & Lịch 1–7 ngày (`cb069937` + docs `f79e90cd`):** làm mới giọng văn 7 trang, gỡ Hồ sơ theo chủ đề, *Mùa này ở Huế* 4 mùa, đẩy mục có ảnh thật lên đầu + cơ chế ảnh đại diện nhóm, tối giản Lên kế hoạch (`1–7` ngày, `Người lớn` + `Trẻ em`, chọn thoải mái trải nghiệm).
-   - **Đọc & phản biện 2 báo cáo Codex `08/12`:** `codex_de1_test_tu_do_tro_ly.md` (`F01–F12`) và `codex_de2_research_khung_danh_gia.md` (blueprint Bộ Thực Nghiệm Chương 4).
-   - **Phần 2 Trợ lý Huế + vá trọn 12 lỗi Đề 1 (`8e793822` + `bffb7948`, review Vòng 2 `APPROVED`, `312 passed`):** đồng bộ `1–7` ngày & đổi mưa ngày `6–7` cập nhật ăn uống (`F02/F03`), khai báo ràng buộc chưa lọc (`F01`), sửa chuyển điểm không chèn chỗ lạ (`F04`), hoàn tác khôi phục cả ăn uống (`F05`), chặn web cho câu cấm (`F06`), giữ nháp chưa xếp lịch (`F07`), đặt phòng trung thực (`F08`), hỏi lại 0 đồng câu mơ hồ (`F09`), nêu rõ trần 7 ngày (`F10`), `WebSectionOutput.du_thong_tin` & tra web ngầm 3 dấu chấm + Serper song song `zip_longest` + bỏ `Booking.com` & `"2 người lớn"` (`F11` & Phần 2).
-   - **4 điểm gọn UI chat (`c0f07a29`, review `APPROVED`):** chuyển nút Chép xuống chân bong bóng (`.bubble-foot-bar`), đổi tiêu đề/câu chào, gọn cột trái đẩy `"Trợ lý làm được gì"` lên trên, bật lại chip gợi ý trong màn hình chào desktop.
-   - **Soạn 2 kịch bản E2E mới (`report_agent/2026-12-08/`):** `kich_ban_test_e2e_tro_ly.md` (11 kịch bản cho Codex) và `kich_ban_hieu_test_e2e.md` (checklist tự test cho Hiếu).
+1. Đang dở: **Không còn việc code nào dang dở.** Toàn bộ gói vá `P2QA-01..05`, 2 thực nghiệm đối chứng và bộ kịch bản E2E v2 đã qua review độc lập (`APPROVED`, Vòng 2), gộp squash vào `main @ 64a65c44`, build mới `frontend/dist` (`913ms`) và vượt `scripts/check_fast.sh` (`28 passed`).
+2. Đã hoàn thành trong đợt tối `08/12/2026` (`~$0,097 USD`):
+   - **Vá `P2QA-03/04/05` (`64a65c44`):** gỡ sạch Booking.com khỏi BE (`itinerary_lodging.py`, `lodging_recommendations.py`) và FE (`TheKhachSan.jsx`, `markdown.js`) còn 2 nút `Tìm giá` / `Xem bản đồ`; thêm `_sync_item_source_ids` trong `undo.py` giữ đủ `item["nguon"]` khi đổi mưa & hoàn tác; thêm câu từ chối thân thiện theo ngữ cảnh trong `chat.jsx`.
+   - **Thực nghiệm 1 `P2QA-02` (`$0.004342 USD`, 20 câu × 2 lượt LLM):** `B0` đạt `4/12` vs `H1` đạt `12/12` ở cả 2 lượt chạy, `0/8` dương tính giả, p50 `2.170,7 ms`; tích hợp LLM Structured Output `LapLichTuDoOutput.rang_buoc_chua_loc` + fallback regex mở rộng (`tránh/bỏ chùa/lăng/...`) chỉ khi LLM trả rỗng.
+   - **Thực nghiệm 2 `P2QA-01` (`$0.047796 USD` lượt sạch + ~$0.045 lượt đầu timeout, 6 chuỗi / 24 lượt mỗi biến thể):** chọn `M1` (`MAX_TURNS=5`, `giu_dap_rut_gon=700`, `tom_tat_hoi_thoai` chỉ chạy khi `trace.route in (None, ROUTE_TRO_LY_HUE)`, `lich_luu is None` và không hỏi thêm dữ kiện mới); vượt 3/3 sàn an toàn (`S04–S06`), xử lý dứt điểm tóm tắt đa lượt (`S01 T5`: `3,49s` vs `37,01s`) và nhớ ràng buộc lượt 1 qua 5 lượt (`S02 T5`).
+   - **Tài liệu & kịch bản (`report_agent/2026-12-08/`):** `a_thu_nghiem_p2qa01_p2qa02.md` và `kich_ban_test_toan_dien_v2.md` (13 nhóm gồm Cache +5 phút, 4 người dùng song song, SSE ngắt giữa chừng, `pass^3`).
+   - **Kiểm thử sau chỉnh cuối (`daf2022b` / `64a65c44`):** `ruff check backend/` (0 lỗi), `test_phan2_fixes.py` + `test_freeform_planning.py` (`96 passed`), `test_b3_memory.py` (`14 passed`), `test_api_chat.py` + `test_chat_stream.py` (`55 passed, 1 skipped`), `check_fast.sh` (`28 passed`). *(Ghi chú ngoài phạm vi: `test_previous_answer_memory.py` còn 1 fail cũ sẵn có `False5` từ `origin/main`.)*
 3. Việc kế tiếp + "xong khi":
-   - Hiếu restart `:8010` (`scripts/bat_he_thong.sh`), chạy Codex theo `kich_ban_test_e2e_tro_ly.md` và gửi kết quả (`codex_ket_qua_e2e_phan2.md`) + phản hồi test tay vào phiên mới.
-   - Phiên mới kiểm báo cáo E2E (vá nếu còn lỗi sót) rồi dựng **Bộ Thực Nghiệm Chương 4 bản tinh gọn** từ thiết kế Codex Đề 2 (bắt đầu từ module E2E đa lượt + retrieval ablation).
-4. Ai chờ mình ↔ mình chờ ai: Chờ Hiếu mở phiên mới gửi kết quả Codex E2E và nhận xét test tay.
+   - Hiếu restart `:8010` (`scripts/bat_he_thong.sh`) để nạp `64a65c44` + `frontend/dist` mới, rồi giao `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` cho Codex chạy E2E v2.
+   - Phiên mới xử lý kết quả E2E v2 (nếu còn lỗi) rồi triển khai Bộ Thực Nghiệm Chương 4 bản tinh gọn.
+4. Ai chờ mình ↔ mình chờ ai: Chờ Hiếu restart `:8010` và gửi báo cáo Codex E2E v2.
 5. Câu treo: 4 ảnh đại diện nhóm sạch ở `frontend/public/anh/mac_dinh/`; lệnh `terraform apply` AWS `$100`; cập nhật `bai_hoc/` sau khi chạy thực nghiệm Chương 4.
-6. Thứ đang chạy / rác (`18:23 08/12/2026`):
-   - `git worktree list`: sẽ sạch chỉ còn `/home/minhhieu/hue_rag [main]` sau khi gộp nhánh docs này; Qdrant `:6335` bật (`9.540` điểm); `:8010` do Hiếu quản lý (cần Hiếu restart để nạp bản `c0f07a29`).
+6. Thứ đang chạy / rác (`22:38 08/12/2026`): Qdrant `:6335` bật (`9.540` điểm); `:8010` do Hiếu quản lý (cần restart để nạp `64a65c44`); sắp xoá worktree `/tmp/hr_a_p36` và nhánh `p36-p2qa-fixes-exp`.
 7. Bẫy của phiên:
-   - Khi giao subagent review/test, luôn yêu cầu đọc thêm `AGENTS.md` và mục 4 `session_prompt/HIEN_TRANG.md` (không cho đọc `START_SESSION.md`).
-   - Khi ghép 2 truy vấn Serper song song, phải xen kẽ bằng `itertools.zip_longest` (không nối tuần tự vì sẽ làm query 1 chiếm hết 8 slot).
-   - `rain_swap_schedule` phải tính lại `saved_new["an"]` giống luồng sửa lịch, nếu không ăn uống sẽ lệch sau khi đổi điểm mưa.
+   - Khi chạy `pytest` chạm Qdrant `:6335` hoặc OpenAI API, Sandbox mặc định chặn localhost/mạng ⇒ chạy bằng `BypassSandbox: true`, giữ `npm run build` / `ruff` / unit test trong sandbox.
+   - `AssistantFlags.uses_tools` là `@property`, không phải tham số khởi tạo; và nhánh `tom_tat_hoi_thoai` phải kiểm `trace.route in (None, ROUTE_TRO_LY_HUE)` + `trace.lich_luu is None` để không cướp lượt `tro_chuyen` hay bỏ sót lịch đang sửa.

@@ -1,26 +1,26 @@
-# Bàn giao hiện tại — hue_rag (`18:23 08/12/2026`, KẾT PHIÊN SẠCH — ĐÃ XONG PHẦN 1 + PHẦN 2 + 4 ĐIỂM GỌN UI CHAT `c0f07a29` + 2 KỊCH BẢN E2E)
+# Bàn giao hiện tại — hue_rag (`22:38 08/12/2026`, KẾT PHIÊN SẠCH — ĐÃ GỘP VÁ `P2QA-01..05` + THỰC NGHIỆM + KỊCH BẢN V2 `64a65c44`)
 
 ## Phiên sau đọc trước (bắt buộc)
 
 1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`.
-2. **Đã hoàn tất trọn vẹn trong ngày `08/12/2026` (mọi code đã vào `origin/main @ c0f07a29`, `$0,00 USD` phía A):**
-   - **Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày (`cb069937`, docs `f79e90cd`, review Vòng 2 `APPROVED`):** giọng Cẩm nang du lịch trên 7 trang, gỡ Hồ sơ theo chủ đề (`ho_so_chu_de: false`), đổi sang *Mùa này ở Huế* (4 mùa), Bản đồ/Chỗ ở đẩy mục có ảnh thật lên đầu + hỗ trợ ảnh đại diện nhóm (`frontend/public/anh/mac_dinh/`), tối giản Lên kế hoạch (`Người lớn` + `Trẻ em`, `1–7` ngày, chọn trải nghiệm thoải mái).
-   - **Hai báo cáo Codex độc lập (`report_agent/2026-12-08/`):**
-     - `codex_de1_test_tu_do_tro_ly.md` (34 lượt chat + 2 ảnh thật, tìm ra `0 P0 · 6 P1 · 6 P2`, mã `F01–F12`).
-     - `codex_de2_research_khung_danh_gia.md` (24 nguồn 2024–2026, thiết kế Chế độ A hồi quy + Chế độ B Bộ Thực Nghiệm Chương 4; phát hiện `dense_bm25_rrf` hiện chạy BM25 trên top-30 dense).
-   - **Phần 2 Trợ lý Huế + vá toàn bộ `F01–F12` (`8e793822` + `bffb7948`, review độc lập Vòng 2 `APPROVED`, `312 passed` + `check_fast` `28 passed`):**
-     - Lập lịch & trạng thái: đồng bộ `1–7` ngày ở `freeform_planning.py` & `undo.py` (`F02/F03`), `rain_swap_schedule` tính lại `an`, khai báo ràng buộc chưa lọc (`F01`), `extra_trong` ở `planner.py` không chèn điểm lạ khi chuyển chỗ (`F04`), lưu & khôi phục snapshot `an` khi hoàn tác (`F05`), giữ nháp chưa bấm Xếp lịch (`F07`), nêu rõ giới hạn `1–7` ngày (`F10`), 7 nút phẳng `1 ngày..7 ngày` ở `LenKeHoach.jsx`.
-     - Tra web ngầm, Lưu trú & Harness: `WebSectionOutput.du_thong_tin: bool` (`F11`), ẩn bong bóng từ chối kho tạm thời + 3 dấu chấm động (quá 4s mới hiện chữ nhẹ), bỏ `"Tham khảo thêm từ web"` và `"Bạn có thể thử:"`, Serper `num=8` + `location=Hue` + tối đa 2 truy vấn song song xen kẽ `zip_longest` cho câu lưu trú có ngân sách, bỏ `Booking.com`, bỏ `"& đặt phòng"`, không tự thêm `"2 người lớn"` khi chưa nêu số khách, cấm tra web câu cấm (`F06`), từ chối đặt phòng trung thực (`F08`), hỏi lại 0 đồng câu mơ hồ không tiền đề (`F09`).
-   - **4 điểm gọn UI trang Trợ lý (`c0f07a29`, review độc lập `APPROVED`, `test_static_ui.py` `10 passed`, `npm run build` `635ms`, `check_fast` `28 passed`):** chuyển nút Chép xuống `.bubble-foot-bar` (bỏ khoảng trắng đầu bong bóng), đổi tiêu đề `"Hỏi đáp văn hoá, ẩm thực & lên lịch trình Huế"`, gọn cột trái bỏ `"Hỏi gì cũng được về Huế"` + hộp PII và đẩy `"Trợ lý làm được gì"` (4 dòng) lên đầu, bật lại chip gợi ý trong khung chat lúc chưa có tin nhắn, dọn CSS chết.
-   - **2 file kịch bản E2E mới (`report_agent/2026-12-08/`):** `kich_ban_test_e2e_tro_ly.md` (11 kịch bản / 10 nhóm cho Codex chạy trên `:8010`) và `kich_ban_hieu_test_e2e.md` (checklist tự test trên trình duyệt cho Hiếu).
-3. **Quy ước làm việc mới Hiếu chốt ngày `08/12/2026`:**
-   - Chủ động **phản biện kỹ thuật khách quan** với các đề xuất của Hiếu (chỉ rõ trade-off, không mặc định đồng ý).
-   - Mọi subagent review/test luôn được yêu cầu đọc thêm `AGENTS.md` và mục 4 `session_prompt/HIEN_TRANG.md` (KHÔNG cho đọc `START_SESSION.md`).
-4. **Việc kế ngay khi mở phiên mới:**
-   - Hiếu restart `:8010` (`scripts/bat_he_thong.sh`) để nạp `c0f07a29`, tự test theo `kich_ban_hieu_test_e2e.md` và gửi kết quả Codex chạy 11 kịch bản E2E (`report_agent/2026-12-08/codex_ket_qua_e2e_phan2.md`).
-   - Kiểm báo cáo Codex E2E (vá nhanh nếu còn lỗi sót), rồi dựng **Bộ Thực Nghiệm Chương 4 bản tinh gọn** từ thiết kế Codex Đề 2 (module E2E đa lượt + retrieval ablation dense/BM25/hybrid + QA/web/abstention + ảnh/an toàn).
-   - Nhận 4 ảnh đại diện nhóm sạch vào `frontend/public/anh/mac_dinh/` để build lại; sau khi có số liệu Chương 4 mới cập nhật `bai_hoc/` và chốt thời điểm `terraform apply` AWS `$100`.
-5. **Trạng thái máy sạch (`18:23 08/12/2026`):** `main @ c0f07a29` (sắp kèm commit docs này), `0` worktree phụ, Qdrant `:6335` bật (`9.540` điểm), `:8010` do Hiếu quản lý.
+2. **Đã hoàn tất & gộp vào `main @ 64a65c44` trong tối `08/12/2026` (`~$0,097 USD` tổng thực nghiệm < trần `$2,00 USD`, review độc lập `APPROVED` Vòng 2, `npm run build` `913ms`, `check_fast.sh` `28 passed`):**
+   - **Vá `P2QA-03`, `P2QA-04`, `P2QA-05`:** gỡ sạch Booking.com khỏi BE & FE (còn 2 nút `Tìm giá`, `Xem bản đồ`); thêm `_sync_item_source_ids` trong `backend/api/routes/undo.py` giữ đủ `nguon` khi đổi mưa & hoàn tác; thêm câu từ chối thân thiện theo ngữ cảnh trong `frontend/src/chat.jsx`.
+   - **Thực nghiệm 1 (`P2QA-02`, `$0.004342 USD`, 20 câu × 2 lượt LLM):** `B0` regex gốc `4/12` vs `H1` LLM Structured Output `12/12` ở cả 2 lượt với `0/8` dương tính giả (p50 `2.170,7 ms`); tích hợp `LapLichTuDoOutput.rang_buoc_chua_loc` làm đường chính + fallback regex mở rộng (`tránh/bỏ chùa/lăng/...`) chỉ khi LLM trả rỗng.
+   - **Thực nghiệm 2 (`P2QA-01`, `$0.047796 USD` lượt sạch + ~$0.045 lượt đầu timeout, 6 chuỗi / 24 lượt mỗi biến thể):** chọn `M1` (`MAX_TURNS=5`, `giu_dap_rut_gon=700`, thêm `tom_tat_hoi_thoai` kiểm `trace.route in (None, ROUTE_TRO_LY_HUE)` và `trace.lich_luu is None`); vượt 3/3 sàn an toàn (`S04–S06`), rút `S01 T5` từ `37,01s/$0.00109` xuống `3,49s/$0.00027` và giữ được ràng buộc lượt 1 qua 5 lượt (`S02 T5`).
+   - **Tài liệu & bộ kiểm thử mới (`report_agent/2026-12-08/`):** `a_thu_nghiem_p2qa01_p2qa02.md` (số liệu đối chứng cho Chương 4) và `kich_ban_test_toan_dien_v2.md` (13 nhóm: hỏi đáp, đa lượt 5–6 lượt, lịch 1–7d/đổi mưa/hoàn tác, lưu trú, Cache 2 tầng tức thì & +5 phút, 4 người dùng song song + va chạm khóa cùng phiên, SSE abort, `pass^3`).
+   - **Kiểm thử sau chỉnh cuối:** `ruff` 0 lỗi, `test_phan2_fixes.py` + `test_freeform_planning.py` (`96 passed`), `test_b3_memory.py` (`14 passed`), `test_api_chat.py` + `test_chat_stream.py` (`55 passed, 1 skipped`), `check_fast.sh` (`28 passed`). *(Còn 1 fail cũ sẵn có `False5` trong `test_previous_answer_memory.py` từ `origin/main`.)*
+3. **Việc kế ngay khi mở phiên mới:**
+   - Hiếu restart `:8010` (`scripts/bat_he_thong.sh`) để nạp `64a65c44` + `frontend/dist` mới, giao `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` cho Codex chạy E2E v2 và gửi kết quả về.
+   - Xử lý nốt phát hiện E2E v2 (nếu có), sau đó dựng Bộ Thực Nghiệm Chương 4 bản tinh gọn và đồng bộ `bai_hoc/` khi có số liệu đầy đủ.
+4. **Trạng thái máy sạch (`22:38 08/12/2026`):** `main @ 64a65c44` (+ commit docs kế tiếp), `0` worktree phụ, Qdrant `:6335` bật (`9.540` điểm), `:8010` do Hiếu quản lý.
+
+---
+
+### Nhật ký trước (`18:23 08/12/2026` — `c0f07a29`, vẫn giữ tóm tắt đối chiếu)
+1. **Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày (`cb069937`, docs `f79e90cd`, review Vòng 2 `APPROVED`)**
+2. **Hai báo cáo Codex Đề 1 & Đề 2 (`codex_de1_test_tu_do_tro_ly.md`, `codex_de2_research_khung_danh_gia.md`)**
+3. **Phần 2 Trợ lý Huế + `F01–F12` (`8e793822` + `bffb7948`, review `APPROVED`)**
+4. **4 điểm gọn UI chat (`c0f07a29`, review `APPROVED`)**; quy ước phản biện khách quan + đọc `AGENTS.md` & mục 4 `HIEN_TRANG.md` cho subagent.
 
 ---
 

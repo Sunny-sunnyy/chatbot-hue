@@ -1,8 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `18:23 08/12/2026` (giờ `date`) — **ĐÃ XONG & GỘP PHẦN 1 (`cb069937`), PHẦN 2 TRỢ LÝ + 12 LỖI CODEX ĐỀ 1 (`8e793822` + `bffb7948`) VÀ 4 ĐIỂM GỌN UI CHAT (`c0f07a29`) VÀO `origin/main` (`$0,00 USD` phía A, review độc lập `APPROVED`, `check_fast` `28 passed`, `npm run build` `635ms`); CHƯA DEPLOY AWS.**
-- Đã hoàn tất 2 báo cáo Codex ngày `08/12` tại `report_agent/2026-12-08/`: `codex_de1_test_tu_do_tro_ly.md` (34 lượt chat + 2 ảnh, `0 P0 · 6 P1 · 6 P2`, toàn bộ `F01–F12` đã vá ở `8e793822`) và `codex_de2_research_khung_danh_gia.md` (24 nguồn tham khảo 2024–2026, blueprint Bộ Thực Nghiệm Chương 4).
-- Đã soạn 2 file kịch bản E2E mới tại `report_agent/2026-12-08/`: `kich_ban_test_e2e_tro_ly.md` (11 kịch bản / 10 nhóm cho Codex tái kiểm trên `:8010`) và `kich_ban_hieu_test_e2e.md` (checklist tự test trên trình duyệt cho Hiếu).
+Cập nhật: `22:38 08/12/2026` (giờ `date`) — **ĐÃ XONG & GỘP VÁ `P2QA-01..05`, THỰC NGHIỆM ĐỐI CHỨNG (`~$0,097 USD` < `$2,00 USD`) VÀ KỊCH BẢN E2E V2 VÀO `main @ 64a65c44` (review độc lập `APPROVED`, `npm run build` `913ms`, `check_fast` `28 passed`); CHỜ HIẾU RESTART `:8010` + CODEX CHẠY `kich_ban_test_toan_dien_v2.md`.**
+- Đã xử lý dứt điểm 5 điểm từ `report_agent/2026-12-08/codex_ket_qua_e2e_phan2.md`: `P2QA-01` (nâng `MAX_TURNS=5`, giữ đáp rút gọn 700 ký tự, thêm nhánh `tom_tat_hoi_thoai` kiểm `ROUTE_TRO_LY_HUE` & `lich_luu is None`), `P2QA-02` (LLM Structured Output `rang_buoc_chua_loc` + fallback regex chỉ khi rỗng), `P2QA-03` (gỡ sạch Booking.com BE+FE còn 2 nút), `P2QA-04` (giữ `nguon` khi hoàn tác & đổi mưa), `P2QA-05` (lời từ chối thân thiện theo ngữ cảnh).
+- Đã xuất báo cáo thực nghiệm đối chứng tại `report_agent/2026-12-08/a_thu_nghiem_p2qa01_p2qa02.md` và bộ kịch bản kiểm thử v2 tại `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` (13 nhóm: đa lượt, lịch 1–7d, Cache 2 tầng + 5 phút, 4 người dùng song song, SSE abort, `pass^3`).
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
 
@@ -14,7 +14,7 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 - **Kho & chỉ mục:** **269 bài ⇒ 9.540 đoạn** (`hue_full_corpus_7a2_e5_small_384`), Qdrant cổng **6335**. Công cụ sửa kho: `ops.de_xuat_sua_kho` → `ops.duyet_sua_kho` → `ingestion.cap_nhat_rieng`.
 - **Tìm & Model:** `gpt-6-luna` (OpenAI), `dense_bm25_rrf` (e5-small Top30 + BM25 RRF k60 — lưu ý Đề 2: BM25 hiện chạy trên top-30 dense, sẽ tách ablation ở Chương 4), 10 đoạn/vòng, tối đa 6 vòng, không rerank. Server `:8010` do Hiếu quản lý; không tự tắt/restart tiến trình của Hiếu.
 - **Tính năng (`backend/config/settings.yaml`):** `slide_designer_cfg.use_llm: false` (Code thuần bản 2 `~0,25s`, `0 USD`), `cong_cong_cu: linh_hoat`, `ho_so_chu_de: false`, `lap_lich_tu_do: true`, `ban_do_lich: true`. Đang tắt ở `assistant:`: `lich_trinh`, `today_line`, `so_vet`, `vong_cuoi_chi_viet`, `khoang_cach_trang_thai`, `bo_toi_de_trong`, `siet_tro_chuyen`, `kiem_du_bang_chung`, `tinh_ve_tham_quan`. Nhánh giữ: `VIEC_DANG_MO.md` mục `A.2`.
-- **Mốc đã vào main:** Nhịp 1..4 (`435ded6`), CI (`3f1ca1a`), giáo trình (`8fe2f6c9`), UI Khám phá (`8dcaf1c8`), vá Codex 07/12 (`c84c201d`), **Phần 1 UI/Copy (`cb069937`)**, **Phần 2 Trợ lý + `F01–F12` (`8e793822` + `bffb7948`)**, **4 điểm gọn UI chat (`c0f07a29`)**.
+- **Mốc đã vào main:** Nhịp 1..4 (`435ded6`), CI (`3f1ca1a`), giáo trình (`8fe2f6c9`), UI Khám phá (`8dcaf1c8`), vá Codex 07/12 (`c84c201d`), **Phần 1 UI/Copy (`cb069937`)**, **Phần 2 Trợ lý + `F01–F12` (`8e793822` + `bffb7948`)**, **4 điểm gọn UI chat (`c0f07a29`)**, **vá `P2QA-01..05` + thực nghiệm + E2E v2 (`64a65c44`)**.
 - **Mức kiểm & bẫy máy:** Demo `1536×695`; tab 2 không đè cookie tab 1; khoá sai `/health` vẫn xanh; **RAM:** `< 4 GB` không chạy nặng, tối đa `2` tiến trình lõi.
 
 ## 2. Mốc và hướng (bước kế ở `VIEC_DANG_MO.md`)
@@ -24,14 +24,14 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 | 1–21 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Nhịp `1A..4D`, Codex `07/12` & vá `c84c201d` | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **22** | **Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày (`cb069937`)** | **ĐÃ GỘP `main`** (review Vòng 2 `APPROVED`, `213 passed`) |
 | **23** | **2 báo cáo Codex `08/12` (Đề 1 QA + Đề 2 Khung đánh giá Ch.4)** | **ĐÃ XONG** (`report_agent/2026-12-08/codex_de1_*.md`, `codex_de2_*.md`) |
-| **24** | **Phần 2 Trợ lý + `F01–F12` (`8e793822`+`bffb7948`) + 4 điểm gọn UI chat (`c0f07a29`)** | **ĐÃ GỘP `main`** (review độc lập `APPROVED`, `312 passed` + `check_fast` `28 passed`); chờ Hiếu restart `:8010` + Codex chạy `kich_ban_test_e2e_tro_ly.md` |
+| **24** | **Phần 2 Trợ lý (`8e793822`+`c0f07a29`) & vá `P2QA-01..05` + thực nghiệm (`64a65c44`)** | **ĐÃ GỘP `main`** (review độc lập `APPROVED`, `npm run build` `913ms`, `check_fast` `28 passed`); chờ Hiếu restart `:8010` + Codex chạy `kich_ban_test_toan_dien_v2.md` |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Đã đồng bộ trọn Nhịp `1..4` (`07/12/2026`); cập nhật Chương 4 sau khi chạy bộ thực nghiệm |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4).
 
 ## 3. Đang chờ User & ranh giới
 
-- **Chờ ngay ở phiên mới:** Hiếu restart `:8010`, gửi kết quả Codex chạy 11 kịch bản E2E (`report_agent/2026-12-08/codex_ket_qua_e2e_phan2.md`) + nhận xét test tay theo `kich_ban_hieu_test_e2e.md`; và 4 ảnh đại diện nhóm sạch (không watermark) cho `frontend/public/anh/mac_dinh/{khach_san,homestay,quan_an,ca_phe}.jpg`.
+- **Chờ ngay ở phiên mới:** Hiếu restart `:8010` (`scripts/bat_he_thong.sh`) để nạp `64a65c44` + bundle UI mới, gửi `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md` cho Codex chạy E2E v2 và gửi kết quả về phiên mới (kèm 4 ảnh đại diện nhóm sạch nếu có cho `frontend/public/anh/mac_dinh/`).
 - **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.2`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 
@@ -47,6 +47,7 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
   1. **Tra web ngầm & không lộ 2 tầng mâu thuẫn:** khi kho không có thông tin, ẩn bong bóng từ chối kho tạm thời và chỉ hiện 3 dấu chấm động (quá 4s mới hiện dòng nhẹ `"Đang tổng hợp thông tin…"` — bỏ `"Tư liệu chưa có — đang tra web"`). Bỏ tiêu đề `"Tham khảo thêm từ web"` và khối `"Bạn có thể thử:"`. Dùng 1 lượt Structured Output có `du_thong_tin: bool` (không tách thêm LLM Judge thứ 2); cấm giọng kỹ thuật `"Các đoạn trích không xác nhận…"`.
   2. **Lưu trú có ngân sách & Serper:** không nhồi ngày hôm nay vào query; dùng `gl=vn`, `hl=vi`, `location="Hue, Thua Thien Hue, Vietnam"`, `num=8` và tối đa 2 truy vấn song song xen kẽ (`zip_longest`) khi hỏi cả khách sạn + homestay; giá web luôn ghi rõ là giá tham khảo. Thẻ lưu trú & Bản đồ chỉ còn 2 nút **`Tìm giá`** và **`Xem bản đồ`** (bỏ `Booking.com`, bỏ `"& đặt phòng"`); không tự gắn `"2 người lớn"` khi người dùng không nêu số khách.
   3. **Gọn giao diện Trợ lý (`c0f07a29`):** bỏ số đếm `(2 bài)`/`(1)` → `"Nguồn tham khảo"`, `"Công cụ đã dùng"`; bỏ nút `"Đính kèm ảnh"` ở hero Trang chủ và khay `"Thử nhanh hỏi bằng ảnh"` ở chat; đổi placeholder thành `"Bạn muốn hỏi gì về Huế?"`; tiêu đề `"Hỏi đáp văn hoá, ẩm thực & lên lịch trình Huế"`; bỏ khoảng trắng đầu bong bóng (chuyển nút **Chép** xuống chân bong bóng `.bubble-foot-bar`); cột trái bỏ `"Hỏi gì cũng được về Huế"` và hộp lưu ý PII, đẩy `"Trợ lý làm được gì"` (4 dòng: hỏi đáp, xếp lịch, gợi ý chỗ ở, thời tiết 7 ngày) lên đầu và hiện chip gợi ý gọn trong khung chat lúc chưa có tin nhắn.
+- **Bộ nhớ đa lượt & Ràng buộc tự do (`08/12/2026`, `64a65c44`):** `ConversationStore` giữ `MAX_TURNS = 5` và `giu_dap_rut_gon = 700` ký tự kèm `NHAN_LOI_TRUOC`; nhánh `tom_tat_hoi_thoai` chỉ chạy khi `trace.route in (None, ROUTE_TRO_LY_HUE)`, `trace.lich_luu is None` và không chứa yêu cầu dữ kiện/công cụ mới; `rang_buoc_chua_loc` trích chính từ LLM Structured Output (`LapLichTuDoOutput`), chỉ dùng regex mở rộng khi LLM trả rỗng.
 - **Nhóm & Công cụ:** `data/bo_nho_agent/`, Playwright MCP (`8011–8099`), **KHÔNG ghi `/mnt/c`**, không gọi `agy`; đường dẫn cho Hiếu dạng text thuần `/home/minhhieu/hue_rag/...` (không link markdown, không backtick); repo public giữ sạch `data/`/`*sealed*`/`.env`.
 
 ## 5. Bật hệ thống và kiểm
