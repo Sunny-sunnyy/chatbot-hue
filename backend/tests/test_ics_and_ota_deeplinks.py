@@ -253,17 +253,18 @@ def test_ics_route_removed_returns_404():
 
 
 def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
-    # Phía 1: Chặn ca xấu (URL injection, .., javascript:, host lạ, Agoda/Traveloka cũ, path Google lạ, \r\n\0)
-    assert ltl.ALLOWED_OTA_HOSTS == frozenset({"www.booking.com", "www.google.com"})
+    # Phía 1: Chặn ca xấu (URL injection, .., javascript:, host lạ, Booking/Agoda/Traveloka cũ, path Google lạ, \r\n\0)
+    assert ltl.ALLOWED_OTA_HOSTS == frozenset({"www.google.com"})
     assert ltl.kiem_tra_ota_url("javascript:alert(1)") is None
-    assert ltl.kiem_tra_ota_url("http://www.booking.com/searchresults.html?ss=Hue") is None
+    assert ltl.kiem_tra_ota_url("http://www.google.com/search?q=Hue") is None
+    assert ltl.kiem_tra_ota_url("https://www.booking.com/searchresults.html?ss=Hue") is None
     assert ltl.kiem_tra_ota_url("https://evil.example.com/search?q=hue") is None
     assert ltl.kiem_tra_ota_url("https://www.agoda.com/search?q=hue") is None
     assert ltl.kiem_tra_ota_url("https://www.traveloka.com/vi-vn/hotel/search?q=hue") is None
     assert ltl.kiem_tra_ota_url("https://www.google.com/url?q=https://evil.example.com") is None
-    assert ltl.kiem_tra_ota_url("https://www.booking.com/../../etc/passwd") is None
-    assert ltl.kiem_tra_ota_url("https://www.booking.com/searchresults.html?ss=a%2F..%2Fb") is None
-    assert ltl.kiem_tra_ota_url("https://www.booking.com/searchresults.html\r\nSet-Cookie:a=b") is None
+    assert ltl.kiem_tra_ota_url("https://www.google.com/../../etc/passwd") is None
+    assert ltl.kiem_tra_ota_url("https://www.google.com/search?q=a%2F..%2Fb") is None
+    assert ltl.kiem_tra_ota_url("https://www.google.com/search?q=Hue\r\nSet-Cookie:a=b") is None
 
     evil_name = "Khách sạn Hotel X &admin=1 /path?x=2 ../evil %2F\r\nX-Inject: 1"
     links = ltl.tao_deep_links_co_so(
@@ -275,7 +276,7 @@ def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
         tre_em=1,
         anh_trang="https://www.agoda.com/../../evil",
     )
-    assert set(links) == {"tim_gia", "booking", "ban_do"}
+    assert set(links) == {"tim_gia", "ban_do"}
     for host_key, url in links.items():
         assert ltl.kiem_tra_ota_url(url) == url
         p = urlparse(url)
@@ -291,7 +292,7 @@ def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
         "Khách sạn Huế Heritage Hotel & Spa",
         {"ngay_di": "2026-12-10", "so_ngay": 3, "nguoi_lon": 2, "tre_em": 1},
     )
-    assert set(dl_wrap) == {"tim_gia", "booking", "ban_do"} and all(
+    assert set(dl_wrap) == {"tim_gia", "ban_do"} and all(
         ltl.link_phong_hop_le(u) == u for u in dl_wrap.values()
     )
     s_cfg = load_settings(validate_private_paths=False)
@@ -303,21 +304,17 @@ def test_ota_deep_links_and_inquiry_template_two_sided_guardrail():
     od = ltl.o_dau(bang_lt, cums, 3, False, tham_so={"ngay_di": "2026-12-10", "so_ngay": 3, "nguoi_lon": 2})
     assert od and all("deep_links" in c and "mau_hoi_phong" not in c for c in od["co_so"])
 
-    # Phía 2: Làm sạch tiền tố "Khách sạn " ở Booking, giữ tên hợp lệ có &, / và nối địa chỉ/ngày/khách vào Google Search
-    for ten_hop_le, expected_booking in (
-        ("Khách Sạn Bình Minh Sunrise", "Bình Minh Sunrise, Huế"),
-        ("Khách sạn Huế Heritage Hotel & Spa", "Huế Heritage Hotel & Spa, Huế"),
-        ("Nhà nghỉ Sông Hương / 12 Lê Lợi", "Nhà nghỉ Sông Hương / 12 Lê Lợi, Huế"),
+    # Phía 2: Nối địa chỉ/ngày/khách vào Google Search & giữ Google Maps an toàn
+    for ten_hop_le in (
+        "Khách Sạn Bình Minh Sunrise",
+        "Khách sạn Huế Heritage Hotel & Spa",
+        "Nhà nghỉ Sông Hương / 12 Lê Lợi",
     ):
         dl = ltl.tao_deep_links_co_so(
             ten_hop_le, dia_chi="36 Nguyễn Tri Phương", ngay_di="2026-12-10", so_ngay=3, nguoi_lon=2, tre_em=1
         )
         assert all(ltl.kiem_tra_ota_url(u) == u for u in dl.values())
-        qs_b = parse_qs(urlparse(dl["booking"]).query)
         qs_g = parse_qs(urlparse(dl["tim_gia"]).query)
-        assert qs_b["ss"][0] == expected_booking
-        assert qs_b["checkin"][0] == "2026-12-10" and qs_b["checkout"][0] == "2026-12-12"
-        assert qs_b["group_adults"][0] == "2" and qs_b["group_children"][0] == "1" and qs_b["no_rooms"][0] == "1"
         assert "36 Nguyễn Tri Phương" in qs_g["q"][0] and "Huế" in qs_g["q"][0]
         assert "2026-12-10" in qs_g["q"][0] and "2026-12-12" in qs_g["q"][0] and "2 người lớn" in qs_g["q"][0]
         assert dl["ban_do"].startswith(ltl.MAP_BASE)

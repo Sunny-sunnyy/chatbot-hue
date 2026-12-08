@@ -324,6 +324,11 @@ class OpenAIFullCorpusGenerator:
     async def generate_chat(self, query: str, call_log: CallLog | None = None, history=()) -> GeneratedText:
         return await self._execute_agent(self.chat_agent, with_history(query.strip(), history), AnswerOutput, call_log)
 
+    async def generate_history_recap(self, query: str, call_log: CallLog | None = None, history=()) -> GeneratedText:
+        return await self._execute_agent(
+            self.tom_tat_hoi_thoai_agent, with_history(query.strip(), history), AnswerOutput, call_log
+        )
+
     async def generate_web_section(self, user_prompt: str, call_log: CallLog | None = None) -> GeneratedText:
         if not self.noi_dung_dai_gpt6:
             return await self._execute_agent(self.web_agent, user_prompt, AnswerOutput, call_log)
@@ -342,6 +347,9 @@ class OpenAIFullCorpusGenerator:
 
     def start_chat_stream(self, query: str, history=()) -> tuple[RunResultStreaming, CallLog]:
         return self._start_stream(self.chat_agent, with_history(query.strip(), history))
+
+    def start_history_recap_stream(self, query: str, history=()) -> tuple[RunResultStreaming, CallLog]:
+        return self._start_stream(self.tom_tat_hoi_thoai_agent, with_history(query.strip(), history))
 
     async def _execute_agent(
         self, agent: Agent, user_prompt: str | list[dict], expected_type: type[BaseModel],

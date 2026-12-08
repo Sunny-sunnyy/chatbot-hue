@@ -644,14 +644,24 @@ function Turn({
   laCuoi = false, laLichHienHanh = true, sauLichHienHanh = false, coLichHienHanh = false, chatPending = false, truongGoc = null,
 }) {
   const chuHien = useMemo(() => moDauWeb(turn.text, turn.web), [turn.text, turn.web]);
-  const html = useMemo(() => renderAnswerHtml(chuHien), [chuHien]);
+  const pending = PENDING.has(turn.phase);
+  const chuTrim = (chuHien || "").trim();
+  const chuHienThanThien = useMemo(() => {
+    if (pending || chuTrim !== CAU_TU_CHOI) return chuHien;
+    if (turn.web?.outcome === "chua_xac_minh") {
+      return "Thông tin này thay đổi theo thời gian nên mình chưa xác minh được độ chính xác ở thời điểm hiện tại.";
+    }
+    if (turn.web?.outcome === "khong_tin_cay") {
+      return "Hiện mình chưa tìm thấy thông tin đáng tin về nội dung này trong cẩm nang Huế cũng như trên web.";
+    }
+    return "Hiện mình chưa tìm thấy đủ thông tin về nội dung này trong cẩm nang Huế.";
+  }, [pending, chuTrim, chuHien, turn.web?.outcome]);
+  const html = useMemo(() => renderAnswerHtml(chuHienThanThien), [chuHienThanThien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && !turn.lich && !turn.clarify
     && Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0;
   const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
     : turn.notice;
-  const pending = PENDING.has(turn.phase);
-  const chuTrim = (chuHien || "").trim();
   const dangGiongTuChoiKho = Boolean(chuTrim) && (CAU_TU_CHOI.startsWith(chuTrim) || chuTrim === CAU_TU_CHOI);
   // Khi đang xử lý ngầm (chưa có chữ hoặc đang stream câu từ chối kho tạm), giữ 3 dấu chấm để không nhấp nháy/lộ 2 tầng mâu thuẫn
   const anBongBongTam = pending && (!chuTrim || dangGiongTuChoiKho);
@@ -728,9 +738,9 @@ function Turn({
                   <span>{ghiChuCoLink(noticeHien)}</span>
                 </p>
               )}
-              {turn.phase === "done" && chuHien && (
+              {turn.phase === "done" && chuHienThanThien && (
                 <div className="bubble-foot-bar">
-                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHien} />
+                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHienThanThien} />
                 </div>
               )}
               {followUps.length > 0 && (

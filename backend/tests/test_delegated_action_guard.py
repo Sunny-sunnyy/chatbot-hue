@@ -261,8 +261,8 @@ def test_cluster4_tier3_dat_cho_attaches_3_to_5_real_lodging_cards_0usd():
     assert [f["gia_tri"] for f in du_lieu["bo_loc_nhom"]] == ["tat_ca", "cao", "vua", "homestay"]
     assert any(c["xep_hang"] == "Homestay" for c in du_lieu["ung_vien"])
     for c in du_lieu["co_so"]:
-        assert set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"}
-        assert "Kh%C3%A1ch" not in c["deep_links"]["booking"] and "Khách" not in c["deep_links"]["booking"]
+        assert set(c["deep_links"]) == {"tim_gia", "ban_do"}
+        assert c["deep_links"]["tim_gia"].startswith("https://www.google.com/search?")
     assert "In / Lưu PDF" not in CAU_LAM_THAY[GUI]
 
     tr = AnswerTrace(lam_thay=DAT_CHO)

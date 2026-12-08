@@ -225,26 +225,26 @@ _BO_SUNG_NGAY_RE = re.compile(
     re.I,
 )
 
-# Nhận diện các ràng buộc ngoài schema để báo trung thực ngay bước xác nhận (F01).
+# Nhận diện ràng buộc ngoài schema để báo trung thực ở bước xác nhận (F01 — lớp dự phòng 0 USD).
 _RANG_BUOC_CHUA_LOC: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"(?<!\w)(?:không\s+(?:ăn|dùng)\s+(?:hải\s+sản|tôm|cua|hến|thịt|bò|heo)|ăn\s+chay|dị\s+ứng)(?!\w)",
+            r"(?<!\w)(?:không\s+(?:ăn|dùng)\s+(?:hải\s+sản|tôm|cua|hến|thịt|bò|heo)|ăn\s+chay|chay\s+trường|dị\s+ứng|kiêng)(?!\w)",
             re.I,
         ),
         "ăn kiêng / dị ứng món ăn (bạn nhớ kiểm tra lại thực đơn quán)",
     ),
     (
         re.compile(
-            r"(?<!\w)(?:nghỉ\s+trưa\s+\d{1,2}|trưa\s+nghỉ\s+\d{1,2}|không\s+đi\s+(?:từ|lúc)\s+\d{1,2})(?!\w)",
+            r"(?<!\w)(?:nghỉ\s+trưa\s+\d{1,2}|trưa\s+nghỉ\s+\d{1,2}|không\s+đi\s+(?:từ|lúc)\s+\d{1,2}|về\s+(?:trước|lúc)\s+\d{1,2})(?!\w)",
             re.I,
         ),
         "khung giờ nghỉ cố định theo giờ cụ thể",
     ),
     (
         re.compile(
-            r"(?<!\w)(?:không\s+(?:đi|ghé|vào)\s+(?:chùa|đền|miếu|lăng|nhà\s+thờ)|"
-            r"bỏ\s+(?:tất\s+cả\s+)?(?:chùa|lăng))(?!\w)",
+            r"(?<!\w)(?:(?:tránh|ngại|không\s+(?:đi|ghé|vào|muốn\s+đi)|đừng\s+xếp|bỏ(?:\s+(?:tất\s+cả|hết))?)\s+"
+            r"(?:chùa(?:\s+chiền)?|đền|miếu|lăng(?:\s+tẩm)?|nhà\s+thờ|bảo\s+tàng|biển|chỗ\s+đông))(?!\w)",
             re.I,
         ),
         "loại trừ hẳn một nhóm điểm ngay khi tạo lịch (sau khi bấm Xếp lịch bạn có thể nhắn bỏ điểm cụ thể)",
@@ -277,6 +277,7 @@ class LapLichTuDoOutput(BaseModel):
     so_thich: list[SoThich] | None = None
     ngay_di: str | None = None
     ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None
+    rang_buoc_chua_loc: list[str] | None = Field(default=None, max_length=6)
 
 
 LAP_LICH_TU_DO_INSTRUCTIONS = (
@@ -310,6 +311,13 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
     '(vd "ngày mai", "15/12"), không rõ → `null`.\n'
     '- `ngan_sach`: "binh_dan" (tiết kiệm/1 sao), "vua" (vừa phải/2–3 sao), '
     '"cao" (cao cấp/4–5 sao), "homestay" (homestay), hoặc `null`.\n'
+    "- `rang_buoc_chua_loc`: danh sách ngắn (tối đa 4 cụm tiếng Việt súc tích) các điều kiện/ràng buộc CÁ NHÂN "
+    "ngoài 8 trường biểu mẫu trên mà hệ thống chưa tự lọc được, CHỈ điền khi người dùng nêu rõ trong câu "
+    "(ví dụ: ăn chay/dị ứng hải sản, tránh/không muốn đi chùa/lăng/biển, tiếp cận xe lăn/ít bậc thang, "
+    "mang thú cưng, khung giờ nghỉ trưa hoặc về sớm cố định, tránh chỗ quá đông, chỉ chọn góc chụp ảnh đẹp). "
+    "TUYỆT ĐỐI không lặp lại các thông tin đã nằm ở 8 trường chuẩn (`so_ngay`, `nguoi_lon`, `tre_em`, `lon_tuoi`, "
+    "`kieu_di`, `so_thich`, `ngay_di`, `ngan_sach`). "
+    "Nếu câu không có ràng buộc cá nhân nào ngoài 8 trường chuẩn, để `null`.\n"
     'Nếu `intent == "ngoai_nhanh"`, để mọi trường còn lại là `null`.'
 )
 
@@ -527,6 +535,25 @@ def _can_bo_sung(raw: dict, query: str) -> bool:
     return raw.get("tre_em") is None and not raw.get("lon_tuoi")
 
 
+def _hop_nhat_rang_buoc(raw: dict, query: str) -> list[str]:
+    """Chuẩn hoá `rang_buoc_chua_loc` do LLM trích; chỉ fallback regex khi model không trích được mục nào."""
+    clean: list[str] = []
+    seen: set[str] = set()
+    for item in raw.get("rang_buoc_chua_loc") or ():
+        s = " ".join(str(item or "").split()).strip(" .;,")
+        if not s:
+            continue
+        key = s.casefold()
+        if key not in seen:
+            seen.add(key)
+            clean.append(s[:120])
+        if len(clean) >= 4:
+            break
+    if clean:
+        return clean
+    return phat_hien_rang_buoc_chua_loc(query)
+
+
 def _tao_payload(
     raw: dict,
     *,
@@ -542,7 +569,7 @@ def _tao_payload(
     truong = _chuan_hoa_truong_dict(
         raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=fill_defaults
     )
-    han_che = phat_hien_rang_buoc_chua_loc(query)
+    han_che = _hop_nhat_rang_buoc(raw, query)
     if not has_days:
         trang_thai = "thieu_ngay"
         cau_hoi = CAU_HOI_VUOT_TRAN_NGAY if _NGAY_VUOT_TRAN.search(query or "") else CAU_HOI_THIEU_NGAY
@@ -637,6 +664,8 @@ def gan_so_ngay_nhap(
         return None
     goc = dict(nhap.get("truong") or {})
     goc["so_ngay"] = so_ngay
+    if nhap.get("ghi_chu_han_che"):
+        goc["rang_buoc_chua_loc"] = list(nhap["ghi_chu_han_che"])
     return _tao_payload(
         goc,
         so_thich_hien=so_thich_hien,

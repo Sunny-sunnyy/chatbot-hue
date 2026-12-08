@@ -179,6 +179,20 @@ def _sync_item_citations(
     return synced
 
 
+def _sync_item_source_ids(itinerary: dict, flags, rel_to_id: dict[str, int]) -> None:
+    """Restore per-item `nguon` index after rebuilding itinerary in undo or rain-swap."""
+    bang = getattr(flags, "bang_lich_v2", None)
+    if bang is None or not rel_to_id:
+        return
+    for item in lt2.moi_muc(itinerary):
+        id_diem = item.get("id_diem")
+        if not id_diem or id_diem not in bang.theo_id:
+            continue
+        rel = bang.theo_id[id_diem].get("nguon")
+        if rel in rel_to_id:
+            item["nguon"] = rel_to_id[rel]
+
+
 @router.post("/api/lich/hoan_tac")
 async def undo_schedule_edit(body: UndoRequest, request: Request):
     """Revert the saved itinerary by one step when the undo token matches."""
@@ -209,6 +223,7 @@ async def undo_schedule_edit(body: UndoRequest, request: Request):
     if rev:
         itinerary["lich_rev"] = rev
     sources, rel_to_id = _undo_sources_with_map(itinerary, flags, state)
+    _sync_item_source_ids(itinerary, flags, rel_to_id)
     item_descriptions = _sync_item_citations(item_descriptions, itinerary, flags, rel_to_id)
     van_ban = f"{message}\n\n{lt2.ghep_chu(itinerary, _undo_item_descriptions(itinerary, item_descriptions, flags))}"
     return {
@@ -277,6 +292,7 @@ async def rain_swap_schedule(body: RainSwapRequest, request: Request):
     if hoan_tac:
         itinerary["hoan_tac"] = hoan_tac
     sources, rel_to_id = _undo_sources_with_map(itinerary, flags, state)
+    _sync_item_source_ids(itinerary, flags, rel_to_id)
     item_descriptions = _sync_item_citations(item_descriptions, itinerary, flags, rel_to_id)
     summary = " ".join(lines)
     van_ban = f"{summary}\n\n{lt2.ghep_chu(itinerary, _undo_item_descriptions(itinerary, item_descriptions, flags))}"

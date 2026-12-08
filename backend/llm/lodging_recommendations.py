@@ -1,6 +1,6 @@
 """Công cụ `goi_y_luu_tru` — Đợt 6 (6.3b, mặc định tắt).
 
-Tái sử dụng trực tiếp `llm.itinerary_lodging` (bảng cơ sở lưu trú, deep link Tìm giá / Booking.com / Bản đồ,
+Tái sử dụng trực tiếp `llm.itinerary_lodging` (bảng cơ sở lưu trú, deep link Tìm giá / Bản đồ,
 danh sách tên miền cho phép `ALLOWED_OTA_HOSTS`).
 Bất biến cứng:
 - Luôn kèm đúng `ltl.NHAN`: "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -14,7 +14,7 @@ from llm import itinerary_lodging as ltl
 from llm import itinerary_v2 as lt2
 
 TIEU_DE_NGUON = "Gợi ý cơ sở lưu trú Huế (theo vị trí và hạng)"
-MUC_NGUON = "Danh sách gợi ý lưu trú (kèm link Tìm giá / Booking.com / Bản đồ)"
+MUC_NGUON = "Danh sách gợi ý lưu trú (kèm link Tìm giá / Bản đồ)"
 NGUON_SOURCE = "he_thong://goi_y_luu_tru"
 NHAN = ltl.NHAN
 
@@ -284,7 +284,7 @@ def ket_qua(
     so_khach: int | None = None,
     toi_da: int = 5,
 ) -> tuple[str, int]:
-    """Trả `(văn_bản_gợi_ý, số_cơ_sở)` có link Tìm giá / Booking.com / Bản đồ an toàn và đúng `NHAN`."""
+    """Trả `(văn_bản_gợi_ý, số_cơ_sở)` có link Tìm giá / Bản đồ an toàn và đúng `NHAN`."""
     text_out, du_lieu = ket_qua_co_kieu(
         bang_luu_tru,
         bang_v2,
@@ -311,7 +311,7 @@ _MO_TA_CACH_DUNG = (
     "(như trung tâm / hai bờ sông Hương, gần Đại Nội, phía tây Kim Long/Thủy Xuân, Thuận An, "
     "Lăng Cô), HÃY GỌI công cụ này "
     "thay vì chỉ tự liệt kê từ bài kho để trả đủ danh sách từ bảng cơ sở lưu trú, "
-    "3 link Tìm giá / Booking.com / Bản đồ và nhãn chuẩn "
+    "2 link Tìm giá / Bản đồ và nhãn chuẩn "
     "(không gọi cho câu ngoài Huế như Đà Nẵng, hoặc câu chỉ hỏi giá/phòng trống của "
     "1 khách sạn cụ thể).\n"
     "- khu: trung_tam (hai bờ sông Hương, Bờ Nam, Kinh thành, gần Đại Nội/Đông Ba), "

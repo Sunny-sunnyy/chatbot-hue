@@ -435,14 +435,14 @@ def test_goi_y_luu_tru_homestay_mode_and_hotel_preservation():
     assert "136 cơ sở" not in gylt._MO_TA_CACH_DUNG
     assert "homestay" in gylt._MO_TA_CACH_DUNG
 
-    # 1. hang_sao="homestay" trả đúng Homestay ở các khu đều có dữ liệu, kèm 3 OTA links & ltl.NHAN
+    # 1. hang_sao="homestay" trả đúng Homestay ở các khu đều có dữ liệu, kèm 2 OTA links & ltl.NHAN
     for khu in ("trung_tam", "phia_tay", "ven_bien_bac", "ven_bien_nam", "bat_ky"):
         txt, du_lieu = gylt.ket_qua_co_kieu(bang_lt, bang_v2, khu=khu, hang_sao="homestay", so_khach=2)
         assert du_lieu["da_noi_hang"] is False
         assert du_lieu["co_so"] and all(c["xep_hang"] == ltl.HANG_HOMESTAY for c in du_lieu["co_so"])
         assert ltl.NHAN in txt
         for c in du_lieu["co_so"]:
-            assert set(c["links"]) == {"tim_gia", "booking", "ban_do"}
+            assert set(c["links"]) == {"tim_gia", "ban_do"}
             assert all(ltl.kiem_tra_ota_url(u) == u for u in c["links"].values())
         assert "150k" not in txt and "200k" not in txt and "@" not in txt
 

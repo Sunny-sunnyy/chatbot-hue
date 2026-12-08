@@ -35,6 +35,31 @@ def test_f01_freeform_reports_unsupported_constraints_honestly():
     assert len(nhap.get("ghi_chu_han_che") or []) >= 3
     assert "chưa tự lọc" in nhap["cau_hoi"].lower()
 
+    # P2QA-02: LLM trích `rang_buoc_chua_loc` được ưu tiên, khử trùng, không bị regex lặp
+    out_llm = fp.LapLichTuDoOutput(
+        intent="tao_lich",
+        so_ngay="2",
+        nguoi_lon=2,
+        rang_buoc_chua_loc=["ăn chay trường", "tránh chùa chiền", "ăn chay trường", "mang theo cún nhỏ"],
+    )
+    nhap_llm = fp.chuan_hoa_nhap(
+        out_llm,
+        query="Lên lịch Huế 2 ngày, mình ăn chay trường, tránh chùa chiền, mang theo cún nhỏ",
+    )
+    assert nhap_llm is not None
+    assert nhap_llm["ghi_chu_han_che"] == ["ăn chay trường", "tránh chùa chiền", "mang theo cún nhỏ"]
+    assert "tránh chùa chiền" in nhap_llm["cau_hoi"]
+
+    # Nhánh thiếu ngày -> bổ sung ngày vẫn giữ nguyên ghi_chu_han_che
+    out_thieu = fp.LapLichTuDoOutput(
+        intent="tao_lich",
+        so_ngay=None,
+        rang_buoc_chua_loc=["tránh chùa chiền"],
+    )
+    nhap_thieu = fp.chuan_hoa_nhap(out_thieu, query="Lên lịch Huế tránh chùa chiền")
+    nhap_du = fp.gan_so_ngay_nhap(nhap_thieu, "3")
+    assert nhap_du is not None and nhap_du["ghi_chu_han_che"] == ["tránh chùa chiền"]
+
 
 def test_f02_and_f03_seven_days_freeform_and_rain_swap():
     assert fp.doc_so_ngay_tiep("6 ngày") == "6"
@@ -102,6 +127,7 @@ def test_lodging_no_default_two_adults_and_no_booking_link():
     assert "Số khách tìm phòng" not in txt
     assert "[Booking.com]" not in txt
     assert du_lieu["co_so"]
+    assert set(du_lieu["co_so"][0]["links"]) == {"tim_gia", "ban_do"}
     tim_gia_url = du_lieu["co_so"][0]["links"]["tim_gia"]
     assert "ng%C6%B0%E1%BB%9Di" not in tim_gia_url and "nguoi" not in tim_gia_url.lower()
 
@@ -234,3 +260,202 @@ def test_parallel_serper_interleaves_both_queries():
     assert len(so_web) == 8
     domains = {s["domain"] for s in so_web}
     assert "ks.vn" in domains and "hs.vn" in domains
+
+
+def test_p2qa04_undo_and_rain_swap_preserve_item_nguon():
+    from api.app import create_app
+    from api.conversations import ConversationStore
+    from core.settings_loader import load_settings
+    from fastapi.testclient import TestClient
+
+    app = create_app(load_settings())
+    flags = flags_from(len_ke_hoach_v2=True, sua_lich_v2=True, sua_lich_hoan_tac=True, quan_lich=True)
+    app.state.assistant_flags = flags
+    store = app.state.conversations = ConversationStore(len)
+    cid = store.ensure(None)
+    khung = lt2.xep_v2(flags.bang_lich_v2, lt2.ThamSoV2(2, so_thich=("di_tich",)))
+    saved = sl.luu_tu_lich(khung, None, None)
+    store.save_itinerary(cid, saved)
+
+    client = TestClient(app)
+    res_rain = client.post("/api/lich/doi_mua", json={"ngay": 1}, cookies={"conversation_id": cid})
+    assert res_rain.status_code == 200
+    rain_data = res_rain.json()
+    assert rain_data["trang_thai"] == "da_doi"
+    for item in lt2.moi_muc(rain_data["lich"]):
+        if item.get("id_diem") in flags.bang_lich_v2.theo_id:
+            assert item.get("nguon") is not None
+    token = rain_data["hoan_tac"]["ma"]
+    res_undo = client.post("/api/lich/hoan_tac", json={"ma": token}, cookies={"conversation_id": cid})
+    assert res_undo.status_code == 200
+    undo_data = res_undo.json()
+    for item in lt2.moi_muc(undo_data["lich"]):
+        if item.get("id_diem") in flags.bang_lich_v2.theo_id:
+            assert item.get("nguon") is not None
+
+
+def test_p2qa01_window5_compact_history_and_recap_detector():
+    from api.conversations import NHAN_LOI_TRUOC, ConversationStore
+    from llm.full_corpus_prompt import la_cau_tom_tat_hoi_thoai
+
+    s = ConversationStore(len, keep_answers=False, chi_dap_lien_truoc=True, giu_dap_rut_gon=700)
+    cid = s.ensure(None)
+    long_ans = "Đại Nội Huế mở cửa hằng ngày [1]. " + ("Chi tiết bổ sung. " * 60)
+    for i in range(1, 5):
+        s.append(cid, f"Câu {i}", f"{long_ans} Lượt {i}.")
+    hist = s.history(cid)
+    assert len(hist) == 4
+    # Lượt cũ được rút gọn <= 700 ký tự + nhãn ngữ cảnh (không bị xóa thành rỗng)
+    assert hist[0][1].startswith(NHAN_LOI_TRUOC + "\n")
+    assert len(hist[0][1]) <= len(NHAN_LOI_TRUOC) + 1 + 700 + 2
+    # Lượt liền trước giữ dài hơn trần rút gọn 700
+    assert len(hist[-1][1]) > len(NHAN_LOI_TRUOC) + 1 + 700
+
+    assert la_cau_tom_tat_hoi_thoai("Tóm tắt lại giúp mình kế hoạch buổi chiều và tối vừa bàn", hist) is True
+    assert la_cau_tom_tat_hoi_thoai("Tóm tắt lại địa chỉ bảo tàng đó vừa nói", hist) is True
+    # Không kích hoạt khi không có lịch sử hoặc kèm câu hỏi dữ kiện mới
+    assert la_cau_tom_tat_hoi_thoai("Tóm tắt lại kế hoạch vừa bàn", ()) is False
+    assert la_cau_tom_tat_hoi_thoai("Tóm tắt lại lưu ý và gợi ý thêm quán ăn trưa", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Tóm tắt lại kế hoạch vừa bàn và gợi ý quán chay gần đó", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Nhắc lại điểm vừa chọn rồi xem giúp thời tiết chiều nay", hist) is False
+
+    # P2QA-02: kiểm lỗi regex dự phòng cho cách nói đơn giản "bỏ chùa" / "bỏ lăng"
+    assert fp.phat_hien_rang_buoc_chua_loc("Lên lịch Huế 2 ngày, bỏ chùa")
+    assert fp.phat_hien_rang_buoc_chua_loc("Lên lịch Huế 2 ngày, bỏ lăng")
+
+
+def test_p2qa01_recap_respects_route_and_schedule_state_in_sync_and_stream():
+    from types import SimpleNamespace
+
+    from llm.assistant import answer_turn
+    from llm.assistant_parts.streaming import answer_turn_stream
+    from llm.assistant_parts.trace import ROUTE_TOM_TAT, ROUTE_TRO_CHUYEN, ROUTE_TRO_LY_HUE
+
+    class _FakeStreamResult:
+        def __init__(self, text: str):
+            self.text = text
+
+        def cancel(self):
+            return None
+
+        async def stream_events(self):
+            yield SimpleNamespace(
+                type="raw_response_event",
+                data=SimpleNamespace(type="response.output_text.delta", delta=self.text),
+            )
+
+    class _StubEmptyRetrieval:
+        def search(self, query):
+            return SimpleNamespace(documents=[], trace=SimpleNamespace(timings_ms={"dense_ms": 0.0}))
+
+    class _StubEmptyContextBuilder:
+        def build(self, *args, **kwargs):
+            return SimpleNamespace(
+                sources=(), document_ids=(), text="", selected_document_ids=(), chunk_tokens=0, input_tokens=0
+            )
+
+    class _StubRecapOrChatGen:
+        timeout = 5.0
+        assistant_instructions = ""
+
+        def __init__(self, routed_as: str):
+            self.routed_as = routed_as
+            self.calls = []
+
+        async def route(self, query, call_log, **kwargs):
+            return self.routed_as
+
+        async def generate_chat(self, query, call_log, **kwargs):
+            self.calls.append(("chat", query))
+            call_log.calls.append({"usd": 0.0})
+            return SimpleNamespace(text="Rất vui được hỗ trợ bạn!")
+
+        async def generate_history_recap(self, query, call_log, **kwargs):
+            self.calls.append(("recap", query))
+            call_log.calls.append({"usd": 0.0})
+            return SimpleNamespace(text="Tóm tắt lịch sử: Đại Nội.")
+
+        def start_chat_stream(self, query, **kwargs):
+            self.calls.append(("chat_stream", query))
+            return _FakeStreamResult("Rất vui được hỗ trợ bạn!"), SimpleNamespace(calls=[{"usd": 0.0}], chi_tiet=None)
+
+        def start_history_recap_stream(self, query, **kwargs):
+            self.calls.append(("recap_stream", query))
+            return _FakeStreamResult("Tóm tắt stream: Đại Nội."), SimpleNamespace(calls=[{"usd": 0.0}], chi_tiet=None)
+
+        def finish_answer_stream(self, result, call_log, started, tool_state):
+            return SimpleNamespace(text=result.text)
+
+    async def _drain_stream(gen_fn):
+        events = []
+        async for ev in gen_fn:
+            events.append(ev)
+        return events
+
+    hist = (("Gợi ý điểm mát", "Bạn có thể đi Bảo tàng Cổ vật Cung đình Huế."),)
+    flags = AssistantFlags(router=True, sua_lich_v2=False)
+
+    # 1. Router phân loại `tro_chuyen` -> không bị `tom_tat_hoi_thoai` cướp lượt ở cả non-stream & stream
+    gen_chat = _StubRecapOrChatGen(ROUTE_TRO_CHUYEN)
+    t_chat = AnswerTrace(history=hist)
+    asyncio.run(answer_turn("Tóm lại nãy giờ cảm ơn bạn rất nhiều", None, None, gen_chat, t_chat, flags))
+    assert t_chat.answer == "Rất vui được hỗ trợ bạn!"
+    assert gen_chat.calls == [("chat", "Tóm lại nãy giờ cảm ơn bạn rất nhiều")]
+
+    t_chat_s = AnswerTrace(history=hist)
+    asyncio.run(
+        _drain_stream(
+            answer_turn_stream("Tóm lại nãy giờ cảm ơn bạn rất nhiều", None, None, gen_chat, t_chat_s, flags)
+        )
+    )
+    assert t_chat_s.answer == "Rất vui được hỗ trợ bạn!"
+    assert gen_chat.calls[-1][0] == "chat_stream"
+
+    # 2. Router phân loại `tro_ly_hue` + không có lịch đang lưu -> cả non-stream & stream đều đi qua `tom_tat_hoi_thoai`
+    gen_recap = _StubRecapOrChatGen(ROUTE_TRO_LY_HUE)
+    t_recap = AnswerTrace(history=hist, lich_luu=None)
+    asyncio.run(answer_turn("Tóm tắt lại kế hoạch buổi chiều và tối vừa bàn", None, None, gen_recap, t_recap, flags))
+    assert t_recap.llm_calls and t_recap.llm_calls[-1]["route"] == ROUTE_TOM_TAT
+    assert gen_recap.calls[-1][0] == "recap"
+
+    t_recap_s = AnswerTrace(history=hist, lich_luu=None)
+    asyncio.run(
+        _drain_stream(
+            answer_turn_stream(
+                "Tóm tắt lại kế hoạch buổi chiều và tối vừa bàn", None, None, gen_recap, t_recap_s, flags
+            )
+        )
+    )
+    assert t_recap_s.llm_calls and t_recap_s.llm_calls[-1]["route"] == ROUTE_TOM_TAT
+    assert gen_recap.calls[-1][0] == "recap_stream"
+
+    # 3. Khi đã có lịch đang lưu (`lich_luu != None`) hoặc câu ghép có ý mới -> không đi vào `recap`
+    gen_bypass = _StubRecapOrChatGen(ROUTE_TRO_LY_HUE)
+    empty_ret, empty_ctx = _StubEmptyRetrieval(), _StubEmptyContextBuilder()
+    t_sched = AnswerTrace(history=hist, lich_luu={"khung": {}})
+    asyncio.run(answer_turn("Tóm tắt lại kế hoạch vừa bàn", empty_ret, empty_ctx, gen_bypass, t_sched, flags))
+    assert t_sched.fixed_outcome == "refusal_no_sources"
+    assert gen_bypass.calls == []
+
+    t_sched_s = AnswerTrace(history=hist, lich_luu={"khung": {}})
+    asyncio.run(
+        _drain_stream(
+            answer_turn_stream("Tóm tắt lại kế hoạch vừa bàn", empty_ret, empty_ctx, gen_bypass, t_sched_s, flags)
+        )
+    )
+    assert t_sched_s.fixed_outcome == "refusal_no_sources"
+    assert gen_bypass.calls == []
+
+    t_compound = AnswerTrace(history=hist, lich_luu=None)
+    asyncio.run(
+        answer_turn(
+            "Tóm tắt lại kế hoạch vừa bàn và gợi ý quán chay gần đó",
+            empty_ret,
+            empty_ctx,
+            gen_bypass,
+            t_compound,
+            flags,
+        )
+    )
+    assert t_compound.fixed_outcome == "refusal_no_sources"
+    assert gen_bypass.calls == []

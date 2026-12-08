@@ -19,6 +19,7 @@ ROUTE_TRO_LY_HUE = "tro_ly_hue"
 ROUTE_TRO_CHUYEN = "tro_chuyen"
 ROUTE_NGOAI_PHAM_VI = "ngoai_pham_vi"
 ROUTE_KHAN_CAP = "khan_cap"
+ROUTE_TOM_TAT = "tom_tat_hoi_thoai"
 # H4c (B1 D8): nguồn trích thuộc vé / điểm đến / lễ hội ⇒ dòng "có thể đã thay đổi".
 NOTICE_SOURCE_PREFIXES = ("travel/tickets/", "travel/places/", "festivals/", "travel/services/Lưu trú ở Huế")
 STREAM_DRAIN_SECONDS = 0.5  # ngắt giữa chừng: sau `result.cancel()` đọc nốt tối đa chừng này giây

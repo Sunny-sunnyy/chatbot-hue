@@ -21,7 +21,7 @@ from llm.schedule_edit import dau_khung
 
 TTL_SECONDS = 30 * 60
 MAX_CONVERSATIONS = 500
-MAX_TURNS = 3
+MAX_TURNS = 5
 _SPACE_BEFORE_PUNCT = re.compile(r"\s+([.,;:!?])")
 # Marker prepended to previous turn's answer in history so LLM treats it as context, not evidence.
 NHAN_LOI_TRUOC = (
@@ -31,13 +31,13 @@ NHAN_LOI_TRUOC = (
 CAT_LOI_TRUOC = 4000
 
 
-def format_previous_answer(answer: str) -> str:
+def format_previous_answer(answer: str, max_chars: int = CAT_LOI_TRUOC) -> str:
     """Format immediately preceding assistant answer for history with citation tags stripped."""
     text = stored_answer(answer or "")
     if not text:
         return ""
-    if len(text) > CAT_LOI_TRUOC:
-        text = text[:CAT_LOI_TRUOC].rstrip() + " …"
+    if len(text) > max_chars:
+        text = text[:max_chars].rstrip() + " …"
     return f"{NHAN_LOI_TRUOC}\n{text}"
 
 
@@ -137,6 +137,7 @@ class ConversationStore:
         max_turns: int = MAX_TURNS,
         keep_answers: bool = True,
         chi_dap_lien_truoc: bool = False,
+        giu_dap_rut_gon: int | None = None,
         clock: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
         state_db=None,
@@ -146,6 +147,7 @@ class ConversationStore:
         self._max_turns = max_turns
         self._keep_answers = keep_answers
         self.chi_dap_lien_truoc = chi_dap_lien_truoc
+        self._giu_dap_rut_gon = giu_dap_rut_gon
         self._clock = clock
         self._wall_clock = wall_clock
         self._state_db = state_db
@@ -280,7 +282,15 @@ class ConversationStore:
                 return
             if self.chi_dap_lien_truoc:
                 if conversation.turns and conversation.ghi_chu_cuoi is not None:
-                    conversation.turns[-1] = (conversation.turns[-1][0], conversation.ghi_chu_cuoi)
+                    if self._giu_dap_rut_gon is not None:
+                        cu_q, cu_a = conversation.turns[-1]
+                        if cu_a.startswith(NHAN_LOI_TRUOC + "\n"):
+                            noi_dung_cu = cu_a[len(NHAN_LOI_TRUOC) + 1:]
+                            if len(noi_dung_cu) > self._giu_dap_rut_gon:
+                                rut_gon = format_previous_answer(noi_dung_cu, max_chars=self._giu_dap_rut_gon)
+                                conversation.turns[-1] = (cu_q, rut_gon)
+                    else:
+                        conversation.turns[-1] = (conversation.turns[-1][0], conversation.ghi_chu_cuoi)
                 dap = format_previous_answer(answer)
                 conversation.turns.append((question, dap or ghi_chu))
                 conversation.ghi_chu_cuoi = ghi_chu if dap else None

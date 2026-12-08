@@ -3,10 +3,10 @@ import { MapPin, Search, ZoomIn } from "lucide-react";
 
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
-const ALLOWED_BOOKING_HOSTS = new Set(["www.booking.com", "www.google.com"]);
+const ALLOWED_BOOKING_HOSTS = new Set(["www.google.com"]);
 const TIEN_TO_KHACH_SAN = /^(?:khách\s+sạn(?:\s+ngh[ỉĩ]\s+dưỡng)?|khu\s+ngh[ỉĩ]\s+dưỡng(?:\s+và\s+spa|\s+sinh\s+thái)?)\s+/iu;
 
-/** Kiểm tra link đặt phòng / tìm giá hợp lệ (chỉ nhận HTTPS sạch từ Booking.com hoặc Google). */
+/** Kiểm tra link tìm giá / bản đồ hợp lệ (chỉ nhận HTTPS sạch từ Google). */
 export function linkPhongHopLe(url) {
   if (typeof url !== "string" || !url || /[\r\n\0]/.test(url)) return false;
   try {
@@ -22,15 +22,6 @@ export function linkPhongHopLe(url) {
       return false;
     }
     return true;
-  } catch {
-    return false;
-  }
-}
-
-function isBookingHost(url) {
-  if (!linkPhongHopLe(url)) return false;
-  try {
-    return new URL(url).hostname.toLowerCase() === "www.booking.com";
   } catch {
     return false;
   }
@@ -67,21 +58,6 @@ function buildGoogleSearchUrl(coSo, { ngayNhan, ngayTra, soNguoi } = {}) {
   if (ngayNhan && ngayTra) parts.push(`${ngayNhan} đến ${ngayTra}`);
   if (Number.isFinite(soNguoi) && soNguoi > 0) parts.push(`${soNguoi} khách`);
   return `https://www.google.com/search?q=${encodeURIComponent(parts.join(" "))}`;
-}
-
-function buildBookingUrl(coSo, { ngayNhan, ngayTra, soNguoi } = {}) {
-  const existing = coSo?.deep_links?.booking || coSo?.links?.booking || coSo?.link;
-  if (isBookingHost(existing)) return existing;
-  const cleaned = lamSachTenKhachSan(coSo?.ten) || String(coSo?.ten || "").trim();
-  const params = new URLSearchParams({ ss: `${cleaned}, Huế`, lang: "vi" });
-  if (ngayNhan && ngayTra) {
-    params.set("checkin", ngayNhan);
-    params.set("checkout", ngayTra);
-  }
-  if (Number.isFinite(soNguoi) && soNguoi > 0) {
-    params.set("group_adults", String(soNguoi));
-  }
-  return `https://www.booking.com/searchresults.html?${params.toString()}`;
 }
 
 function buildMapUrl(coSo) {

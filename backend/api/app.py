@@ -193,6 +193,7 @@ def _init_tokenizer_and_memory(app: FastAPI, settings: dict) -> None:
                 lambda text: len(tokenizer.encode(text)),
                 keep_answers=False,
                 chi_dap_lien_truoc=flags.nho_cau_tra_loi,
+                giu_dap_rut_gon=700 if flags.nho_cau_tra_loi else None,
                 state_db=state_db,
             )
             if flags.nho_hoi_thoai

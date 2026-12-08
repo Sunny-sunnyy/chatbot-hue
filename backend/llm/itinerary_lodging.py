@@ -9,7 +9,6 @@ Bảng: `bang_luu_tru_lich_v2.json` = bảng E (danh mục công khai, có ngu�
 import datetime as dt
 import itertools
 import json
-import math
 import re
 import unicodedata
 from collections import Counter
@@ -40,11 +39,7 @@ MUC_NGAN_SACH = {"cao": 0, "vua": 1, "binh_dan": 2}
 CUM_DI_TRONG_NGAY = {"nam_xa"}
 PHIA_CUM = {"dong_bien": "bac", "nam_xa": "nam"}
 LINK_TIM = "https://www.google.com/search?q="  # link tìm giá & đặt phòng (Google Search), chỉ mở khi người dùng bấm
-ALLOWED_OTA_HOSTS = frozenset({"www.booking.com", "www.google.com"})
-_KHACH_SAN_PREFIX = re.compile(
-    r"^(?:khách\s+sạn(?:\s+ngh[ỉĩ]\s+dưỡng)?|khu\s+ngh[ỉĩ]\s+dưỡng(?:\s+và\s+spa|\s+sinh\s+thái)?)\s+",
-    re.IGNORECASE,
-)
+ALLOWED_OTA_HOSTS = frozenset({"www.google.com"})
 _CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
 ANH_GOC = "/anh/khach_san/"  # ảnh tự host; bảng ghi đường khác gốc này ⇒ không khởi động
 NHAN = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
@@ -69,8 +64,6 @@ def kiem_tra_ota_url(url: str | None) -> str | None:
     host = parsed.netloc.lower()
     if parsed.scheme != "https" or host not in ALLOWED_OTA_HOSTS:
         return None
-    if host == "www.booking.com" and parsed.path != "/searchresults.html":
-        return None
     if host == "www.google.com" and parsed.path not in ("/search", "/maps/search/"):
         return None
     raw_decoded = unquote(raw)
@@ -80,30 +73,6 @@ def kiem_tra_ota_url(url: str | None) -> str | None:
 
 
 link_phong_hop_le = kiem_tra_ota_url
-
-
-def _clean_booking_name(ten: str) -> str:
-    """Bỏ tiền tố tiếng Việt (`Khách sạn [nghỉ dưỡng] `, `Khu nghỉ dưỡng ... `) trước khi ghép `ss` cho Booking.com."""
-    ten_sach = sach_chuoi_tham_so(ten)
-    cleaned = _KHACH_SAN_PREFIX.sub("", ten_sach).strip()
-    if not cleaned or cleaned[0].islower():
-        return ten_sach or "Huế"
-    return cleaned
-
-
-def _booking_url(ten: str, checkin: str | None, checkout: str | None, adults: int, children: int, rooms: int) -> str:
-    ten_booking = _clean_booking_name(ten)
-    params: dict[str, str | int] = {"ss": f"{ten_booking}, Huế", "lang": "vi"}
-    if checkin and checkout:
-        params["checkin"] = checkin
-        params["checkout"] = checkout
-    params["group_adults"] = adults
-    params["group_children"] = children
-    params["no_rooms"] = rooms
-    url = f"https://www.booking.com/searchresults.html?{urlencode(params, quote_via=quote_plus)}"
-    fallback_q = urlencode({"ss": f"{ten_booking}, Huế"}, quote_via=quote_plus)
-    fallback = f"https://www.booking.com/searchresults.html?{fallback_q}"
-    return kiem_tra_ota_url(url) or fallback
 
 
 def _google_search_url(
@@ -149,15 +118,13 @@ def tao_deep_links_co_so(
     tre_em: int = 0,
     anh_trang: str | None = None,
 ) -> dict[str, str]:
-    """Sinh đúng 3 link lưu trú (`tim_gia`, `booking`, `ban_do`) xác định (`0 USD`), kiểm allowlist host."""
+    """Sinh đúng 2 link lưu trú (`tim_gia`, `ban_do`) xác định (`0 USD`), kiểm allowlist host."""
     del anh_trang  # không còn dùng URL ngoài từ bảng thô
     ten_sach = sach_chuoi_tham_so(ten) or "Huế"
     dc_sach = sach_chuoi_tham_so(dia_chi)
     so_dem = max(1, int(so_ngay or 2) - 1) if int(so_ngay or 2) >= 2 else 1
     adults_opt = max(1, int(nguoi_lon)) if nguoi_lon is not None else None
-    adults_booking = adults_opt if adults_opt is not None else 2
     children = max(0, int(tre_em or 0))
-    rooms = max(1, math.ceil(adults_booking / 2))
     checkin = checkout = None
     if ngay_di:
         try:
@@ -168,7 +135,6 @@ def tao_deep_links_co_so(
             checkin = checkout = None
     return {
         "tim_gia": _google_search_url(ten_sach, dc_sach, checkin, checkout, adults_opt, children),
-        "booking": _booking_url(ten_sach, checkin, checkout, adults_booking, children, rooms),
         "ban_do": _google_maps_url(ten_sach, dc_sach),
     }
 

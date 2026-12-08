@@ -380,7 +380,7 @@ def test_p11_du_lieu_luu_tru_co_kieu_qua_sse_va_json():
     payload = ev_lt[0]
     assert payload["nhan"] == ltl.NHAN and isinstance(payload["da_noi_hang"], bool)
     assert payload["co_so"] and {"ten", "xep_hang", "dia_chi", "vi_tri", "links"} <= set(payload["co_so"][0])
-    assert set(payload["co_so"][0]["links"]) == {"tim_gia", "booking", "ban_do"}
+    assert set(payload["co_so"][0]["links"]) == {"tim_gia", "ban_do"}
 
     # ChatResponse (non-stream JSON) cũng có field luu_tru
     assert any(f.alias == "luu_tru" or name == "luu_tru" for name, f in r_chat.ChatResponse.model_fields.items())
@@ -396,7 +396,7 @@ def test_p11_du_lieu_luu_tru_co_kieu_qua_sse_va_json():
         )
         res = subprocess.run([NODE, "--input-type=module", "-e", js_code], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
         parsed = json.loads(res.stdout.strip())
-        assert parsed["n"] >= 1 and set(parsed["links"]) == {"tim_gia", "booking", "ban_do"}
+        assert parsed["n"] >= 1 and set(parsed["links"]) == {"tim_gia", "ban_do"}
 
 
 # ---------- P9: Slide Designer hau_kiem kiểm overview_summaries & day_number khớp id_muc ----------

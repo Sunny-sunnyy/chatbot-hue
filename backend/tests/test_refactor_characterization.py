@@ -52,7 +52,7 @@ EXPECTED_INSTRUCTION_SHA256: dict[str, tuple[int, str]] = {
     "sua_lich_toi_hoi_agent": (3283, "a67735628a5177229e5a9929afc2d0174aa9f827e8f190278d0284cec6286f81"),
     "sua_lich_toi_hoi_bo_agent": (3219, "6f055aaadda0d2a80f7bdc0938ee06c8b628e57cd46d978bd5e384b77c1225ac"),
     "web_agent": (995, "7f53fbd66d61d1424d97b768401862e40b40ee711723678f61981e9113da32c5"),
-    "lap_lich_tu_do_agent": (2234, "e7531533b01504ec391226bb5946f9ef12ef50966df588d5220c5c08c91740af"),
+    "lap_lich_tu_do_agent": (2872, "f39a212511224f6de32797e06a350d37625f4f331b9a2a2e0195ae0ce07b6baf"),
 }
 
 EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
@@ -186,7 +186,7 @@ EXPECTED_OUTPUT_SCHEMA_SHA256: dict[str, str] = {
     "SuaLichOutputHoi": "cfe4bea52a9d96e009d4be22a62165933eaf31bde402bdde4dbf0da2c7b0a97b",
     "SuaLichOutputToiHoi": "f01e0c8448fe6b9c0d169f1631b6ee0fa51e7b1b9e8e2d6bc228d45388c131f1",
     "SuaLichOutputToiHoiBo": "7cddd8cb8b3752b13555e3404dbddf1760fa5029d6665146c23a0b2b83f7421b",
-    "LapLichTuDoOutput": "6bccf12ce746a54b508f93087dba25b0cda0445ec4fee1d9fd3f13d14bc0b244",
+    "LapLichTuDoOutput": "26c62869c1acd9e6f4704563c9067f8a89b19e27d8ce28936fe5954d1bd41740",
 }
 
 EXPECTED_CALLER_REEXPORTS: dict[str, tuple[str, ...]] = {

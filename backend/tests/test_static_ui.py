@@ -77,9 +77,9 @@ def test_portal_images_are_in_repo_and_private_image_is_gitignored():
 
 
 def test_ota_links_use_shared_allowlist_helper_everywhere():
-    """Lưu trú thống nhất qua `TheKhachSan.jsx` (`linkPhongHopLe` allowlist 2 host HTTPS Booking/Google, bỏ Agoda/Traveloka)."""
+    """Lưu trú thống nhất qua `TheKhachSan.jsx` (`linkPhongHopLe` allowlist host HTTPS Google, bỏ Booking/Agoda/Traveloka)."""
     the_ks = (REPO_ROOT / "frontend/src/TheKhachSan.jsx").read_text(encoding="utf-8")
-    assert 'new Set(["www.booking.com", "www.google.com"])' in the_ks
+    assert 'new Set(["www.google.com"])' in the_ks
     assert 'u.protocol !== "https:"' in the_ks and "linkPhongHopLe" in the_ks
     for rel in ("frontend/src/TheKhachSan.jsx", "frontend/src/LichV2.jsx", "frontend/src/ChoO.jsx", "frontend/src/chat.jsx"):
         src = (REPO_ROOT / rel).read_text(encoding="utf-8")

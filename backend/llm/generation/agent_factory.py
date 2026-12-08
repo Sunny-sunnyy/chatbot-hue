@@ -181,6 +181,11 @@ def build_agent_bundle(responses_model: Any, cfg: AgentBuildConfig) -> dict[str,
         name="hue_chat", instructions=chat_instructions, model=responses_model,
         model_settings=_make_settings(), output_type=schemas.AnswerOutput,
     )
+    tom_tat_hoi_thoai_agent = Agent(
+        name="hue_tom_tat_hoi_thoai", instructions=fcp.TOM_TAT_HOI_THOAI_INSTRUCTIONS, model=responses_model,
+        model_settings=_make_settings(reasoning="low", cache_key="hue_tom_tat_hoi_thoai_v1"),
+        output_type=schemas.AnswerOutput,
+    )
     router_search_agents = {
         variant: router_agent.clone(instructions=f"{router_instructions}\n\n{note}", output_type=output_type)
         for variant, (output_type, note) in schemas.ROUTER_OUTPUTS.items()
@@ -197,6 +202,7 @@ def build_agent_bundle(responses_model: Any, cfg: AgentBuildConfig) -> dict[str,
 
     bundle: dict[str, Any] = {
         "answer_agent": answer_agent, "router_agent": router_agent, "chat_agent": chat_agent,
+        "tom_tat_hoi_thoai_agent": tom_tat_hoi_thoai_agent,
         "router_search_agents": router_search_agents, "assistant_instructions": assistant_instructions,
         "assistant_agent": assistant_agent, "router_history_agent": router_history_agent,
         "assistant_history_instructions": assistant_history_instructions,

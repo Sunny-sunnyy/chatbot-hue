@@ -375,7 +375,7 @@ def test_14_canonical_and_ics_uid_and_uri_contract():
     assert uris == [f"{MAP_PREFIX}16.469,107.577"]
 
 
-# ---------- #15 OTA 3 host allowlist & round-trip tham số ----------
+# ---------- #15 OTA allowlist & round-trip tham số ----------
 def test_15_ota_three_hosts_allowlist_and_parameter_roundtrip():
     links = ltl.tao_deep_links_co_so(
         "Khách sạn Hương Giang & Spa\r\n../evil",
@@ -384,25 +384,22 @@ def test_15_ota_three_hosts_allowlist_and_parameter_roundtrip():
         nguoi_lon=3,
         tre_em=1,
     )
-    assert set(links) == {"tim_gia", "booking", "ban_do"}
-    expected_hosts = {"tim_gia": "www.google.com", "booking": "www.booking.com", "ban_do": "www.google.com"}
+    assert set(links) == {"tim_gia", "ban_do"}
+    expected_hosts = {"tim_gia": "www.google.com", "ban_do": "www.google.com"}
     for key, url in links.items():
         assert ltl.kiem_tra_ota_url(url) == url
         p = urlparse(url)
         assert p.scheme == "https" and p.netloc == expected_hosts[key]
         assert ".." not in url and "\r" not in url and "\n" not in url
-    qs_b = parse_qs(urlparse(links["booking"]).query)
-    assert qs_b["ss"] == ["Hương Giang & Spa /evil, Huế"]
-    assert qs_b["checkin"] == ["2026-12-10"] and qs_b["checkout"] == ["2026-12-12"]
-    assert qs_b["group_adults"] == ["3"] and qs_b["group_children"] == ["1"]
 
     for bad in (
-        "http://www.booking.com/searchresults.html",
+        "http://www.google.com/search?q=hue",
+        "https://www.booking.com/searchresults.html?ss=Hue",
         "https://evil.com/search",
         "https://www.agoda.com/search?q=hue",
         "https://www.traveloka.com/vi-vn/hotel/search?q=hue",
         "https://www.google.com/url?q=https://evil.com",
-        "https://www.booking.com/../etc",
+        "https://www.google.com/../etc",
         "javascript:alert(1)",
     ):
         assert ltl.kiem_tra_ota_url(bad) is None

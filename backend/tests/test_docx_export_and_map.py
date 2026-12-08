@@ -227,7 +227,7 @@ def test_esri_map_config_three_layers_and_article_diem_gan():
         assert q["bai_id"] in app.state.kham_pha
     for c in map_data["cho_o"]:
         assert set(c) == {"id", "ten", "xep_hang", "dia_chi", "khu", "toa_do", "anh", "map_url", "deep_links"}
-        assert set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"}
+        assert set(c["deep_links"]) == {"tim_gia", "ban_do"}
         assert "agoda" not in json.dumps(c) and "traveloka" not in json.dumps(c)
 
     art_dai_noi = client.get("/api/kham_pha/bai", params={"id": "heritages/heritage/Đại Nội Huế.md"}).json()

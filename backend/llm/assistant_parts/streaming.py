@@ -36,6 +36,7 @@ from llm.assistant_parts.rewrite import (
     viet_lai_trich_dan_cau,
 )
 from llm.assistant_parts.trace import (
+    ROUTE_TOM_TAT,
     ROUTE_TRO_CHUYEN,
     ROUTE_TRO_LY_HUE,
     STREAM_DRAIN_SECONDS,
@@ -47,7 +48,7 @@ from llm.assistant_parts.trace import (
 )
 from llm.assistant_parts.web_gate import con_la_y_thieu, web_stream
 from llm.citations import SentenceStreamBuffer
-from llm.full_corpus_prompt import INSUFFICIENT_ANSWER
+from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, la_cau_tom_tat_hoi_thoai
 
 logger = logging.getLogger("chat")
 
@@ -170,6 +171,16 @@ async def _prepare_stream_call(
         st.result, st.call_log = generator.start_answer_stream(
             query, context, st.today, bieu_mau=True, **history_kwargs(trace)
         )
+        return
+    if (
+        trace.route in (None, ROUTE_TRO_LY_HUE)
+        and trace.lich_luu is None
+        and la_cau_tom_tat_hoi_thoai(query, trace.history)
+        and hasattr(generator, "start_history_recap_stream")
+    ):
+        yield "status", {"stage": "generating"}
+        st.call_route = ROUTE_TOM_TAT
+        st.result, st.call_log = generator.start_history_recap_stream(query, **history_kwargs(trace))
         return
     if trace.route == ROUTE_TRO_CHUYEN:
         yield "status", {"stage": "generating"}
@@ -433,7 +444,7 @@ async def answer_turn_stream(
             async for event in events:
                 yield event
         trace.generated = generator.finish_answer_stream(st.result, st.call_log, generator_started, st.tool_state)
-        if st.call_route == ROUTE_TRO_CHUYEN:
+        if st.call_route in (ROUTE_TRO_CHUYEN, ROUTE_TOM_TAT):
             trace.answer, trace.cited = trace.generated.text, ()
         else:
             async with contextlib.aclosing(_emit_post_stream(st, query, generator, trace, flags, tim_web)) as events:

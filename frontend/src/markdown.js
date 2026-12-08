@@ -19,7 +19,7 @@ const CITATION_TAIL = /\s*\[\s*(?:(?:nguồn\s*)?\d+(?:\s*(?:,|;|[-–—])\s*(?
 const WEB_CITATION_SHOWN = /\s*\[\s*w\s*\d+\s*\]/giu;
 const WEB_CITATION_TAIL = /\s*\[\s*w?\s*\d*\s*$/iu;
 const EXTERNAL = /^(https?:)?\/\//i;  // cả link `//host` (cùng giao thức) — review S4 m-f1
-const ALLOWED_ANSWER_HOSTS = new Set(["www.booking.com", "www.google.com"]);
+const ALLOWED_ANSWER_HOSTS = new Set(["www.google.com"]);
 
 // Thứ tự nguồn ở dòng "Nguồn: …" (B3 D9 (c)): theo lần xuất hiện đầu tiên của mã trong câu; nguồn được trích mà không thấy mã (không nên có) xếp cuối.
 // Trả Map(số gốc dạng chuỗi ⇒ thứ tự 1..k).
@@ -61,9 +61,6 @@ export function laLinkTraLoiHopLe(href) {
     const decodedPath = decodeURIComponent(u.pathname);
     const decodedSearch = decodeURIComponent(u.search);
     if (decodedPath.includes("..") || decodedSearch.includes("..")) {
-      return { ok: false, external: false };
-    }
-    if (host === "www.booking.com" && u.pathname !== "/searchresults.html") {
       return { ok: false, external: false };
     }
     if (host === "www.google.com" && u.pathname !== "/search" && u.pathname !== "/maps/search/") {

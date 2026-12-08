@@ -50,13 +50,12 @@ def test_p1_03_no_internal_kho_or_agoda_traveloka_strings():
     assert du_lieu["co_so"] and "dia_chi" in du_lieu["co_so"][0]
 
 
-def test_p1_04_booking_name_strips_resort_prefixes_safely():
-    assert ltl._clean_booking_name("Khách sạn nghỉ dưỡng Azerai La Residence") == "Azerai La Residence"
-    assert ltl._clean_booking_name("Khách sạn nghỉ dưỡng Laguna Lăng Cô") == "Laguna Lăng Cô"
-    assert ltl._clean_booking_name("Khu nghỉ dưỡng và spa Sankofa Village Hill") == "Sankofa Village Hill"
-    assert ltl._clean_booking_name("Khu Nghỉ Dưỡng Sinh Thái Bên Sông Hương") == "Bên Sông Hương"
-    # Generic lowercase phrase must keep full name instead of degrading to "ven sông Huế"
-    assert ltl._clean_booking_name("Khu nghỉ dưỡng ven sông Huế") == "Khu nghỉ dưỡng ven sông Huế"
+def test_p1_04_lodging_links_only_allow_google_search_and_maps():
+    dl = ltl.tao_deep_links_co_so("Khách sạn Azerai La Residence", dia_chi="5 Lê Lợi")
+    assert set(dl) == {"tim_gia", "ban_do"}
+    assert "booking" not in dl
+    assert dl["tim_gia"].startswith("https://www.google.com/search?")
+    assert dl["ban_do"].startswith(ltl.MAP_BASE)
 
 
 def test_p1_05_p1_06_map_cafe_hours_and_166_lodging_pins():

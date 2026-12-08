@@ -380,7 +380,7 @@ def test_homestay_excluded_from_o_dau_and_included_in_trang_cho_o(mo_phong, tmp_
         assert c["xep_hang"] == ltl.HANG_HOMESTAY
         assert c["anh"] is None
         assert c["map_url"].startswith(ltl.MAP_BASE) and c["link"].startswith(ltl.LINK_TIM)
-        assert set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"}
+        assert set(c["deep_links"]) == {"tim_gia", "ban_do"}
         assert "mau_hoi_phong" not in c
 
     # nap_bang_luu_tru() vẫn chặn xếp hạng lạ và ảnh ngoài /anh/khach_san/

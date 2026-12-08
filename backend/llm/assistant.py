@@ -100,6 +100,7 @@ from llm.assistant_parts.trace import (
     ROUTE_INPUTS,
     ROUTE_KHAN_CAP,
     ROUTE_NGOAI_PHAM_VI,
+    ROUTE_TOM_TAT,
     ROUTE_TRO_CHUYEN,
     ROUTE_TRO_LY_HUE,
     STREAM_DRAIN_SECONDS,
@@ -129,7 +130,12 @@ from llm.assistant_parts.web_gate import (
 )
 from llm.citations import CITATION_PATTERN
 from llm.freeform_planning import so_y, so_y_gpt6
-from llm.full_corpus_prompt import CAU_LAM_THAY, INSUFFICIENT_ANSWER, MAY_HAVE_CHANGED_NOTICE
+from llm.full_corpus_prompt import (
+    CAU_LAM_THAY,
+    INSUFFICIENT_ANSWER,
+    MAY_HAVE_CHANGED_NOTICE,
+    la_cau_tom_tat_hoi_thoai,
+)
 from llm.generator_openai_full_corpus import CallLog, GeneratedText
 
 logger = logging.getLogger("chat")
@@ -305,6 +311,21 @@ async def answer_turn(
             return
         await pick_route(query, generator, trace, flags)
     if trace.fixed_outcome is not None:
+        return
+    if (
+        trace.route in (None, ROUTE_TRO_LY_HUE)
+        and trace.lich_luu is None
+        and la_cau_tom_tat_hoi_thoai(query, trace.history)
+        and hasattr(generator, "generate_history_recap")
+    ):
+        started = time.perf_counter()
+        call_log = CallLog()
+        try:
+            trace.generated = await generator.generate_history_recap(query, call_log, **history_kwargs(trace))
+        finally:
+            trace.generation_ms = elapsed_ms(started)
+            record_llm_calls(trace, call_log.calls, ROUTE_TOM_TAT, chi_tiet=getattr(call_log, "chi_tiet", None))
+        trace.answer, trace.cited = trace.generated.text, ()
         return
     if trace.route == ROUTE_TRO_CHUYEN:
         started = time.perf_counter()

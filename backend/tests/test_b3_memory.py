@@ -41,12 +41,24 @@ def store(**kw) -> ConversationStore:
 def test_store_keeps_last_three_turns_and_has_no_token_cap():
     s = store()
     cid = s.ensure(None)
-    for i in range(5):
+    for i in range(7):
         s.append(cid, f"câu {i}", f"đáp {i}")
-    assert s.history(cid) == (("câu 2", "đáp 2"), ("câu 3", "đáp 3"), ("câu 4", "đáp 4"))  # 3 lượt gần nhất
+    assert s.history(cid) == (
+        ("câu 2", "đáp 2"),
+        ("câu 3", "đáp 3"),
+        ("câu 4", "đáp 4"),
+        ("câu 5", "đáp 5"),
+        ("câu 6", "đáp 6"),
+    )  # 5 lượt gần nhất (nâng từ 3 lượt sau thí nghiệm P2QA-01)
     dai = "chữ " * 5000  # User 19/11/2026: bỏ trần 1.500 token của lịch sử ⇒ lượt dài bao nhiêu cũng giữ, chỉ còn trần SỐ lượt
     s.append(cid, dai, "đáp")
-    assert s.history(cid) == (("câu 3", "đáp 3"), ("câu 4", "đáp 4"), (dai, "đáp")) and s.history_tokens(cid) > 1500
+    assert s.history(cid) == (
+        ("câu 3", "đáp 3"),
+        ("câu 4", "đáp 4"),
+        ("câu 5", "đáp 5"),
+        ("câu 6", "đáp 6"),
+        (dai, "đáp"),
+    ) and s.history_tokens(cid) > 1500
 
 
 def test_store_ttl_new_conversation_and_reset():

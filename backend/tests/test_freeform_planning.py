@@ -637,7 +637,7 @@ def test_cluster4_tier1b_tier2_and_homestay_lodging():
     assert all("truong_sua" in c and "nhan" in c for c in nhap_ok["tinh_chinh"])
     assert len(goi_y_tinh_chinh({"kieu_di": "nhe_nhang", "ngan_sach": "homestay", "lon_tuoi": True})) >= 2
 
-    # Homestay trong o_dau_khung -> 3 nút sạch, không tiền tố "Khách sạn " trên Booking
+    # Homestay trong o_dau_khung -> 2 nút sạch (tim_gia, ban_do), không còn Booking.com
     from test_portal_routes import flags_from
     fl_lt = flags_from(len_ke_hoach_v2=True, luu_tru_lich=True)
     bang = fl_lt.bang_lich_v2
@@ -645,7 +645,7 @@ def test_cluster4_tier1b_tier2_and_homestay_lodging():
     o_dau = p2.o_dau_khung(fl_lt.luu_tru_bang, bang, khung, "homestay")
     assert o_dau is not None and len(o_dau["co_so"]) >= 1
     assert all(c["xep_hang"] == ltl.HANG_HOMESTAY for c in o_dau["co_so"])
-    assert all(set(c["deep_links"]) == {"tim_gia", "booking", "ban_do"} for c in o_dau["co_so"])
+    assert all(set(c["deep_links"]) == {"tim_gia", "ban_do"} for c in o_dau["co_so"])
 
 
 class _BangRetrieval:
