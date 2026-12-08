@@ -55,12 +55,6 @@ const NGAN_SACH = [
   ["cao", "4–5 sao"],
   ["homestay", "Homestay"],
 ];
-const NHOM_DI = [
-  { id: "single", nhan: "Một mình", nguoi_lon: 1, tre_em: 0, lon_tuoi: false },
-  { id: "couple", nhan: "Cặp đôi", nguoi_lon: 2, tre_em: 0, lon_tuoi: false },
-  { id: "family", nhan: "Gia đình", nguoi_lon: 2, tre_em: 1, lon_tuoi: false },
-  { id: "friends", nhan: "Nhóm bạn", nguoi_lon: 4, tre_em: 0, lon_tuoi: false },
-];
 
 function ngayIso(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -176,7 +170,6 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
 
 export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, onEditPlan, onAsk = null }) {
   const [chon, setChon] = useState(() => tuTruong(prefill ?? lichTurn?.truong));
-  const [nhomChon, setNhomChon] = useState(null);
   const [moBieuMau, setMoBieuMau] = useState(!lichTurn);
 
   useEffect(() => {
@@ -212,11 +205,6 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
     truong.ngan_sach && `chỗ ở ${NGAN_SACH.find(([v]) => v === truong.ngan_sach)?.[1] || truong.ngan_sach}`,
   ].filter(Boolean).join(" · ");
 
-  function chonNhom(g) {
-    setNhomChon(g.id);
-    setChon(old => ({ ...old, nguoi_lon: g.nguoi_lon, tre_em: g.tre_em, lon_tuoi: g.lon_tuoi }));
-  }
-
   function bamSoThich(v) {
     setChon(old => {
       if (old.so_thich.includes(v)) return { ...old, so_thich: old.so_thich.filter(x => x !== v) };
@@ -237,9 +225,9 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / Lên kế hoạch</p>
           <div className="lkh-dau-hang">
             <div>
-              <h1 className="trang-h vao" style={{ "--n": 1 }}>Lên kế hoạch chuyến đi Huế</h1>
+              <h1 className="trang-h vao" style={{ "--n": 1 }}>Lên kế hoạch chuyến đi</h1>
               <p className="khoi-p vao" style={{ "--n": 2 }}>
-                Chọn số ngày, nhóm đi cùng và trải nghiệm yêu thích — lịch trình theo buổi sẽ hiển thị cùng bản đồ lộ trình trực quan.
+                Dù bạn chỉ có một ngày ghé ngang hay cả tuần thong thả, hãy để chúng tôi gợi ý cung đường hợp lý nhất cho bạn.
               </p>
             </div>
             {lichTurn && (
@@ -268,30 +256,18 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
             }
           }}
         >
-          {(hien.has("nguoi_lon") || hien.has("tre_em") || hien.has("lon_tuoi")) && (
+          {(hien.has("nguoi_lon") || hien.has("tre_em")) && (
             <fieldset className="lc-nhom f-group f-col-6">
-              <legend className="lc-ten"><Users size={15} aria-hidden="true" /> Chuyến đi này bạn đi cùng ai?</legend>
-              <div className="lc-chip lc-nhom-nhanh">
-                {NHOM_DI.map(g => (
-                  <button key={g.id} type="button" className="chip chip-sm" aria-pressed={nhomChon === g.id} onClick={() => chonNhom(g)}>
-                    {g.nhan}
-                  </button>
-                ))}
-              </div>
+              <legend className="lc-ten"><Users size={15} aria-hidden="true" /> Đồng hành cùng bạn</legend>
               <div className="lc-chip">
-                {hien.has("nguoi_lon") && <SoDem id="lc-nguoi-lon" nhan="Người lớn" giaTri={chon.nguoi_lon} min={1} max={10} onDoi={v => { setNhomChon(null); doi("nguoi_lon", v); }} />}
-                {hien.has("tre_em") && <SoDem id="lc-tre-em" nhan="Trẻ em" giaTri={chon.tre_em} min={0} max={6} onDoi={v => { setNhomChon(null); doi("tre_em", v); }} />}
-                {hien.has("lon_tuoi") && (
-                  <button type="button" className="chip chip-sm" aria-pressed={chon.lon_tuoi} onClick={() => doi("lon_tuoi", !chon.lon_tuoi)}>
-                    Có người lớn tuổi
-                  </button>
-                )}
+                {hien.has("nguoi_lon") && <SoDem id="lc-nguoi-lon" nhan="Người lớn" giaTri={chon.nguoi_lon} min={1} max={10} onDoi={v => doi("nguoi_lon", v)} />}
+                {hien.has("tre_em") && <SoDem id="lc-tre-em" nhan="Trẻ em" giaTri={chon.tre_em} min={0} max={6} onDoi={v => doi("tre_em", v)} />}
               </div>
             </fieldset>
           )}
 
           <fieldset className="lc-nhom f-group f-col-6">
-            <legend className="lc-ten"><Calendar size={15} aria-hidden="true" /> Thời gian và ngày khởi hành</legend>
+            <legend className="lc-ten"><Calendar size={15} aria-hidden="true" /> Thời gian chuyến đi</legend>
             <div className="lc-chip">
               <div className="lc-ngay-nhanh" role="group" aria-label="Chọn nhanh số ngày">
                 {[1, 2, 3, 4, 5].filter(n => n <= cauHinh.so_ngay_toi_da).map(n => (
@@ -305,7 +281,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
               )}
               {hien.has("ngay_di") && (
                 <label className="lc-hop">
-                  <span>Ngày đi (tuỳ chọn)</span>
+                  <span>Ngày khởi hành (tuỳ chọn)</span>
                   <input type="date" className="date-in" value={chon.ngay_di} min={ngayIso(homNay)} max={ngayIso(toiDa)} onChange={e => doi("ngay_di", e.target.value)} />
                 </label>
               )}
@@ -314,7 +290,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
 
           {hien.has("kieu_di") && (
             <fieldset className="lc-nhom f-group f-col-4">
-              <legend className="lc-ten">Bạn muốn đi theo nhịp độ nào? <small>(tuỳ chọn)</small></legend>
+              <legend className="lc-ten">Nhịp độ mong muốn <small>(tuỳ chọn)</small></legend>
               <div className="lc-chip">
                 {KIEU_DI.map(([v, nhan, giai]) => (
                   <button key={v} type="button" className="chip chip-sm lkh-kieu" aria-pressed={chon.kieu_di === v}
@@ -324,15 +300,15 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
                   </button>
                 ))}
               </div>
-              {chon.kieu_di && chon.kieu_di !== "nhe_nhang" && (chon.tre_em > 0 || chon.lon_tuoi) && (
-                <p className="lc-tom">Có trẻ em hoặc người lớn tuổi: lịch giữ mức nhẹ nhàng, mỗi buổi một điểm.</p>
+              {chon.kieu_di && chon.kieu_di !== "nhe_nhang" && chon.tre_em > 0 && (
+                <p className="lc-tom">Đi cùng trẻ em: lịch giữ mức nhẹ nhàng, mỗi buổi một điểm.</p>
               )}
             </fieldset>
           )}
 
           {hien.has("so_thich") && (
             <fieldset className="lc-nhom f-group f-col-8">
-              <legend className="lc-ten"><Compass size={15} aria-hidden="true" /> Bạn quan tâm trải nghiệm nào? <small>{cauHinh.so_thich_toi_da > 1 ? `(chọn tối đa ${cauHinh.so_thich_toi_da})` : "(chọn một)"}</small></legend>
+              <legend className="lc-ten"><Compass size={15} aria-hidden="true" /> Điều bạn mong chờ ở chuyến đi <small>{cauHinh.so_thich_toi_da >= cauHinh.so_thich_hien.length ? "(chọn tuỳ thích)" : cauHinh.so_thich_toi_da > 1 ? `(chọn tối đa ${cauHinh.so_thich_toi_da})` : "(chọn một)"}</small></legend>
               <div className="lc-chip lc-thich-row">
                 {SO_THICH.filter(([v]) => cauHinh.so_thich_hien.includes(v)).map(([v, nhan]) => (
                   <button key={v} type="button" className="interest-chip" aria-pressed={chon.so_thich.includes(v)} onClick={() => bamSoThich(v)}>
@@ -346,7 +322,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
 
           {hien.has("ngan_sach") && (
             <fieldset className="lc-nhom f-group f-col-12">
-              <legend className="lc-ten">Gợi ý chỗ ở theo hạng sao hoặc loại hình <small>(tuỳ chọn)</small></legend>
+              <legend className="lc-ten">Phong cách lưu trú <small>(tuỳ chọn)</small></legend>
               <div className="lc-chip">
                 {NGAN_SACH.map(([v, nhan]) => (
                   <button key={v} type="button" className="chip chip-sm" aria-pressed={chon.ngan_sach === v}

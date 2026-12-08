@@ -22,3 +22,53 @@ export function baiHomNay(bai, luc = Date.now()) {
   const b = tap[soNgayVN(luc) % tap.length][1];
   return { bai: b, anh: anhCuaBai(b.id).anh };
 }
+
+// Khối "Mùa này ở Huế" (chủ dự án chốt 08/12/2026): tự đổi theo 4 mùa thực tế của Huế (giờ VN),
+// thay cho chọn bài ngẫu nhiên theo ngày trên Trang chủ.
+const BON_MUA = [
+  {
+    id: "xuan",
+    nhan: "Mùa xuân ở Huế",
+    tieu_de: "Xuân chậm trên đất Cố đô",
+    mo_ta: "Tiết trời se mát, sân Điện Thái Hòa rợp sắc mai vàng và những lễ hội đầu năm rộn ràng khắp các làng cổ.",
+    anh: "lich/dai_noi",
+    linh_vuc: "festivals",
+    bai_duoi: "Đại Nội Huế.md",
+  },
+  {
+    id: "ha",
+    nhan: "Mùa hạ ở Huế",
+    tieu_de: "Sắc hạ trong veo bên biển và đầm phá",
+    mo_ta: "Nắng vàng trải dài trên mặt nước phá Tam Giang, biển Lăng Cô xanh ngắt và những buổi chiều mát rượi dưới tán thông đồi Thiên An.",
+    anh: "lich/pha_tam_giang",
+    linh_vuc: "travel",
+    bai_duoi: "Phá Tam Giang.md",
+  },
+  {
+    id: "thu",
+    nhan: "Mùa thu ở Huế",
+    tieu_de: "Chiều thu lắng đọng dọc sông Hương",
+    mo_ta: "Nắng dịu dần trên những mái ngói cổ, lý tưởng để thong thả dạo bước qua các lăng tẩm và dừng chân ở những quán trà yên tĩnh.",
+    anh: "lich/chua_thien_mu",
+    linh_vuc: "heritages",
+    bai_duoi: "Chùa Thiên Mụ.md",
+  },
+  {
+    id: "dong",
+    nhan: "Mùa đông ở Huế",
+    tieu_de: "Huế trầm mặc trong làn mưa cuối năm",
+    mo_ta: "Mưa giăng nhẹ qua tường thành rêu phong — khoảnh khắc tuyệt nhất để thưởng thức tô bún bò nóng hổi, nhâm nhi cà phê muối và lắng nghe ca Huế về đêm.",
+    anh: "lich/kinh_thanh",
+    linh_vuc: "foods",
+    bai_duoi: "Đại Nội Huế.md",
+  },
+];
+
+export function muaNayOHue(bai, luc = Date.now()) {
+  const vn = new Date(luc + LECH_VN_MS);
+  const thang = vn.getUTCMonth() + 1;  // 1..12 theo giờ VN
+  const idx = thang <= 3 ? 0 : thang <= 6 ? 1 : thang <= 9 ? 2 : 3;
+  const mua = BON_MUA[idx];
+  const baiChon = (bai || []).find(b => b.id.endsWith(mua.bai_duoi)) || null;
+  return { ...mua, baiId: baiChon?.id || null };
+}

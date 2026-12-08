@@ -28,6 +28,14 @@ const ICON_LV = {
   performing_arts: Music,
   travel: Compass,
 };
+const MO_TA_LV = {
+  _all: "Mỗi góc phố, món ăn và công trình cổ nơi đây đều cất giữ một câu chuyện đáng để dừng lại lắng nghe.",
+  foods: "Nơi bữa cơm cung đình cầu kỳ đứng cạnh gánh chè hẻm, tô bún bò sáng sớm và ly cà phê muối đậm vị.",
+  heritages: "Bước qua những cánh cổng rêu phong để chạm vào ký ức vàng son của kinh đô triều Nguyễn.",
+  festivals: "Không khí rộn ràng chảy suốt bốn mùa — qua những nghi lễ cổ truyền, hội làng dân gian và sắc màu Festival.",
+  performing_arts: "Tiếng Nhã nhạc vang vọng nơi sân chầu, điệu ca Huế ngân nga trên thuyền rồng và những vở tuồng lưu giữ hồn xưa.",
+  travel: "Cẩm nang thiết thực về đường đi, giá vé và những mẹo nhỏ để chuyến ghé thăm thật nhẹ nhàng.",
+};
 
 function IconLv({ lv, lon = false }) {
   const Icon = ICON_LV[lv] || Compass;
@@ -77,16 +85,16 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
           </p>
           <h1 id="kp2-h" className="kp2-h vao" style={{ "--n": 1 }}>{thongTin ? thongTin.ten : "Khám phá Huế"}</h1>
           <p className="kp2-p vao" style={{ "--n": 2 }}>
-            Tuyển tập bài viết về văn hoá, di tích, ẩm thực và điểm đến Huế{thongTin ? ` — ${thongTin.mo.toLowerCase()}` : ""}. Bấm để đọc trọn bài.
+            {MO_TA_LV[lv || "_all"] || MO_TA_LV._all}
           </p>
           <label className="kp2-tim vao" style={{ "--n": 3 }}>
             <Search size={18} className="kp2-tim-ic" aria-hidden="true" />
-            <span className="sr-only">Tìm bài theo tên</span>
+            <span className="sr-only">Tìm điểm đến, món ăn hoặc chủ đề</span>
             <input
               type="search"
               value={tim}
               onChange={e => { setTim(e.target.value); setSoHien(TRANG); }}
-              placeholder="Tìm theo tên bài, ví dụ: lăng, chè, ca Huế"
+              placeholder="Bạn muốn tìm hiểu gì ở Huế?"
             />
             {tim && (
               <button type="button" className="kp2-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => { setTim(""); setSoHien(TRANG); }}>
@@ -120,11 +128,11 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
 
         <div className="kp2-loc" role="group" aria-label="Lọc theo lĩnh vực">
           <button type="button" className="chip chip-sm nhan-nut" aria-pressed={!lv} onClick={() => chonLv(null)}>
-            Tất cả {bai && <b>{bai.length}</b>}
+            Tất cả
           </button>
           {LINH_VUC.map(x => (
             <button key={x.id} type="button" className="chip chip-sm nhan-nut" aria-pressed={lv === x.id} onClick={() => chonLv(x.id)}>
-              <IconLv lv={x.id} />{x.ten} {bai && <b>{bai.filter(b => b.linh_vuc === x.id).length}</b>}
+              <IconLv lv={x.id} />{x.ten}
             </button>
           ))}
         </div>
@@ -151,16 +159,15 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
             : loc.slice(0, soHien).map((b, i) => <TheBai key={b.id} b={b} n={i % 4} />)}
         </div>
 
-        {bai && loc.length === 0 && <p className="kp2-rong" role="status">Không có bài nào khớp “{qTrim}”.</p>}
+        {bai && loc.length === 0 && <p className="kp2-rong" role="status">Chưa thấy nội dung nào khớp “{qTrim}” — thử tìm bằng từ khoá ngắn hơn.</p>}
 
         {loc.length > soHien && (
           <p className="ds-them">
             <button className="btn-glass nhan-nut" type="button" onClick={() => setSoHien(n => n + TRANG)}>
-              Xem thêm {Math.min(TRANG, loc.length - soHien)} bài
+              Xem thêm
             </button>
           </p>
         )}
-        <p className="ds-ghi">Thông tin trong từng bài viết được biên soạn theo tư liệu văn hoá – du lịch Huế và kèm nguồn tham khảo.</p>
       </div>
     </>
   );

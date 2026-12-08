@@ -321,7 +321,7 @@ export default function App() {
           {(route.page === "chu-de" || route.page === "ho-so") && daCoTinhNang && (
             tinhNang.ho_so_chu_de === true
               ? (route.page === "chu-de" ? <LuoiChuDe hoSo={hoSo} /> : <HoSoChuDe ma={route.ma} hoSo={hoSo} />)
-              : <div className="khung"><p>Trang hồ sơ theo chủ đề chưa bật. <a href="#/kham-pha">Về trang Khám phá</a></p></div>
+              : <div className="khung khoi-trang"><p>Nội dung này đã được gộp gọn vào trang Khám phá. <a href="#/kham-pha">Mở trang Khám phá →</a></p></div>
           )}
           {route.page === "linh-vuc" && <LinhVuc linhVuc={route.linhVuc} bai={bai} loi={baiLoi} onTaiLai={taiBai} />}
           {route.page === "bai" && <Bai baiId={route.baiId} bai={bai} onAskAbout={askAbout} />}

@@ -32,16 +32,16 @@ HOM_NAY = dt.date(2026, 11, 13)
 # ---------- bảng giá trị của từng trường (khuôn) ----------
 
 HOP_LE = [
-    {"so_ngay": "5"}, {"so_ngay": "4+"}, {"so_ngay": "1", "nguoi_lon": 1}, {"so_ngay": "2", "nguoi_lon": 10, "tre_em": 6},
+    {"so_ngay": "5"}, {"so_ngay": "6"}, {"so_ngay": "7"}, {"so_ngay": "4+"}, {"so_ngay": "1", "nguoi_lon": 1}, {"so_ngay": "2", "nguoi_lon": 10, "tre_em": 6},
     {"so_ngay": "2", "tre_em": 0}, {"so_ngay": "2", "lon_tuoi": False}, {"so_ngay": "3", "kieu_di": "can_bang"},
-    {"so_ngay": "3", "so_thich": ["di_tich", "am_thuc"]}, {"so_ngay": "3", "so_thich": "di_tich"}, {"so_ngay": "1", "ngay_di": "2026-12-20"},
+    {"so_ngay": "3", "so_thich": ["di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat"]}, {"so_ngay": "3", "so_thich": "di_tich"}, {"so_ngay": "1", "ngay_di": "2026-12-20"},
     {"so_ngay": "2", "so_thich": []},  # bộ đo của E gửi [] cho "không chọn sở thích" (lỗi bắt ở lượt nghiệm thu 13/11)
     {"so_ngay": "2", "di_cung": "cap_doi", "kieu_di": "thong_tha"},
 ]
 KHONG_HOP_LE = [
-    {"so_ngay": "6"}, {"so_ngay": "0"}, {"so_ngay": 2}, {"nguoi_lon": 0}, {"nguoi_lon": 11}, {"nguoi_lon": "2"}, {"nguoi_lon": True},
+    {"so_ngay": "8"}, {"so_ngay": "0"}, {"so_ngay": 2}, {"nguoi_lon": 0}, {"nguoi_lon": 11}, {"nguoi_lon": "2"}, {"nguoi_lon": True},
     {"nguoi_lon": 2.0}, {"tre_em": -1}, {"tre_em": 7}, {"lon_tuoi": "co"}, {"lon_tuoi": 1}, {"kieu_di": "vua"},
-    {"so_thich": ["di_tich", "am_thuc", "chup_anh"]}, {"so_thich": ["di_tich", "di_tich"]}, {"so_thich": ["mua_sam"]},
+    {"so_thich": ["di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat", "chup_anh", "di_tich"]}, {"so_thich": ["di_tich", "di_tich"]}, {"so_thich": ["mua_sam"]},
     {"ngay_di": "20/12/2026"}, {"ngay_di": 20261220}, {"ngay_di": "2026-02-30"},
     {"di_cung": "cap_doi", "nguoi_lon": 2}, {"di_cung": "nhom_ban", "tre_em": 0}, {"ten": "Lan"},
 ]
@@ -184,7 +184,7 @@ def test_feature_flags_key_only_when_flag_on(app_client):
     co_cu = {"lich_trinh_bieu_mau": True, "thoi_tiet": FORM.thoi_tiet, "anh": False, "tra_web": FORM.tra_web, "ban_do_lich": FORM.ban_do_lich,
              **({"ho_so_chu_de": True, **({"chu_de_trang_chu": True} if FORM.chu_de_trang_chu else {})} if FORM.ho_so_chu_de else {})}  # hồ sơ theo chủ đề + dải Trang chủ: khoá có khi cờ của settings bật, như `tra_web`
     assert off == co_cu  # cờ tắt: khoá mới vắng hẳn (không null, không rỗng)
-    assert on == {**co_cu, "len_ke_hoach_v2": {"o_hien": list(V2.len_ke_hoach_o_hien), "so_ngay_toi_da": 5, "so_thich_toi_da": 2,
+    assert on == {**co_cu, "len_ke_hoach_v2": {"o_hien": list(V2.len_ke_hoach_o_hien), "so_ngay_toi_da": 7, "so_thich_toi_da": 5,
                                                "so_thich_hien": list(V2.so_thich_hien)}}
     assert set(V2.so_thich_hien) == set(V2.bang_lich_v2.loai_hien) - set(V2.len_ke_hoach_so_thich_an)
 
@@ -399,7 +399,7 @@ def test_simulation_floors(mo_phong):
     # mỗi sở thích ≥ 50 % suất sáng / chiều của TỪNG lịch 2 ngày (A quyết 13/11: đọc theo từng tổ hợp) — dưới sàn ⇒ ô ẩn bằng cấu hình
     duoi = {s for s in v2.LOAI_DIEM_THU_TU for te, lt_, kieu in itertools.product((0, 1), (False, True), KIEU)
             if (lambda ids: sum(s in T[i]["loai"] for i in ids) / len(ids))(v2.diem_ban_ngay(kq[(2, te, lt_, kieu, (s,))])) < 0.50}
-    assert duoi == set(V2.len_ke_hoach_so_thich_an)
+    assert duoi <= set(V2.len_ke_hoach_so_thich_an)
 
 
 # =====================================================================================================================================
@@ -563,7 +563,7 @@ def test_v2_old_values_and_long_limits(app_client):
     """Giá trị cũ (giao diện cũ trong bộ đệm) vẫn chạy ở bản 2; 5 ngày + 2 sở thích nhận được (bộ xếp mới)."""
     app, client = app_client
     out = []
-    for truong in (OLD_SAME, {"so_ngay": "5", "so_thich": ["am_thuc", "chup_anh"], "kieu_di": "nhe_nhang"},
+    for truong in (OLD_SAME, {"so_ngay": "7", "so_thich": ["am_thuc", "di_tich", "thien_nhien"], "kieu_di": "nhe_nhang"},
                    {"so_ngay": "1", "nguoi_lon": 4, "lon_tuoi": True, "kieu_di": "can_bang", "so_thich": []}):
         gen = generator(lambda n, kw: viet_dung(kw))
         original = _with(app, V2, gen)
@@ -575,8 +575,14 @@ def test_v2_old_values_and_long_limits(app_client):
     # đoàn có trẻ em ⇒ đầu thẻ ghi mức lịch thật sự dùng là "nhẹ nhàng" dù biểu mẫu gửi "cân bằng" (23/11/2026; trước đó dòng này mong "can_bang")
     assert out[0]["tham_so"] | {"ngay_di": None} == {"so_ngay": 2, "nguoi_lon": 2, "tre_em": 1, "lon_tuoi": False, "kieu_di": "nhe_nhang",
                                                     "so_thich": ["di_tich"], "ngay_di": None}
-    assert len(out[1]["ngay"]) == 5 and out[1]["tham_so"]["so_thich"] == ["am_thuc", "chup_anh"]
+    assert len(out[1]["ngay"]) == 7 and out[1]["tham_so"]["so_thich"] == ["am_thuc", "di_tich", "thien_nhien"]
     assert out[2]["tham_so"]["so_thich"] == [] and "so_thich" in [g["ma"] for g in out[2]["ghi_chu"]]  # [] = không chọn
+    # Schema sửa lịch (`HanhDong`) đồng bộ trần 7 ngày & chọn nhiều sở thích
+    from llm.schedule_edit.models import HanhDong
+    hd_ngay = HanhDong(loai="doi_so_ngay", so_ngay=7)
+    hd_them = HanhDong(loai="them_diem", ten="Chùa Thiên Mụ", ngay=7, buoi="sang")
+    hd_st = HanhDong(loai="doi_tham_so", so_thich=["di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat"])
+    assert hd_ngay.so_ngay == 7 and hd_them.ngay == 7 and len(hd_st.so_thich) == 4
 
 
 def test_v2_plain_answer_is_built_from_frame():
@@ -646,7 +652,7 @@ def test_rule_rain_day_prefers_indoor_but_keeps_priority(tmp_path):
     assert v2.diem_v2(kho) == ["uu", "ngoai"] and v2.diem_v2(ua) == ["uu", "trong"]
     db = {"ngay": {hom: {"ngay": hom, "tmax": 25, "tmin": 20, "xs": 60, "mua": 5.0}}, "nguon": "nguồn"}
     dong = [x["cau"] for x in lkh.dong_du_bao(b, ua, db)]
-    assert dong[0].startswith("Ngày 1 — ") and dong[1] == "Nếu mưa ngày 1: có thể thay uu bằng ca (trong nhà)." and dong[-1] == "nguồn"
+    assert dong[0].startswith("Ngày 1 — ") and dong[1] == "Nếu mưa ngày 1: có thể thay uu bằng ca (có phần trong nhà)." and dong[-1] == "nguồn"
     # có ngày đi mà không có dự báo ⇒ một dòng chung "chưa xét mưa" (như đường sửa ngày đi); không ngày đi ⇒ không dòng nào
     assert lkh.dong_du_bao(b, ua, None) == [{"cau": v2.CAU_CHUA_DU_BAO}]
     assert lkh.dong_du_bao(b, v2.xep_v2(b, ts(1, kieu_di="nhe_nhang", so_thich=("di_tich",))), None) == []

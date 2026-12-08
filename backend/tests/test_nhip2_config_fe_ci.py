@@ -21,7 +21,7 @@ def test_settings_yaml_under_60_lines_and_preset_v1_preserves_runtime_contract()
     assert raw_yaml["full_corpus_generation"]["provider"] == "openai"
     assert raw_yaml["slide_designer_cfg"]["use_llm"] is False
     assert raw_yaml["assistant"]["so_tay"] is True
-    assert raw_yaml["assistant"]["ho_so_chu_de"] is True
+    assert raw_yaml["assistant"]["ho_so_chu_de"] is False
 
     full = load_settings(validate_private_paths=False)
     assert full["assistant"]["router"] is True

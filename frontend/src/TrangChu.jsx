@@ -12,9 +12,9 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { ANH_DAU_TRANG, ANH_LINH_VUC, MAN_NHO } from "./anh.js";
-import { GOI_Y, LINH_VUC, LOAI_CON, soBai } from "./chung.jsx";
+import { GOI_Y, LINH_VUC } from "./chung.jsx";
 import { giamChuyenDong } from "./hieuUng.js";
-import { baiHomNay } from "./homNay.js";
+import { muaNayOHue } from "./homNay.js";
 import Lightbox from "./Lightbox.jsx";
 import { baiHref, banDoHref } from "./route.js";
 import "./tc.css";
@@ -28,7 +28,7 @@ const DIEM = [
     anh: "dai_noi",
     bai: "Đại Nội Huế.md",
     ten: "Đại Nội Huế",
-    tag: "Di tích · Kinh thành",
+    tag: "Kinh thành",
     mo: "Quần thể cung điện, điện Thái Hòa và Ngọ Môn giữa lòng Kinh thành Huế.",
   },
   {
@@ -36,7 +36,7 @@ const DIEM = [
     anh: "chua_thien_mu",
     bai: "Chùa Thiên Mụ.md",
     ten: "Chùa Thiên Mụ",
-    tag: "Di tích · Kim Long",
+    tag: "Kim Long",
     mo: "Tháp Phước Duyên bảy tầng soi bóng bên bờ bắc sông Hương.",
   },
   {
@@ -44,7 +44,7 @@ const DIEM = [
     anh: "lang_khai_dinh",
     bai: "Lăng Khải Định.md",
     ten: "Lăng Khải Định",
-    tag: "Di tích · Thủy Xuân",
+    tag: "Thủy Xuân",
     mo: "Kiến trúc giao thoa Đông – Tây tinh xảo với nghệ thuật khảm sành sứ.",
   },
   {
@@ -52,7 +52,7 @@ const DIEM = [
     anh: "cau_truong_tien",
     bai: "Cầu Trường Tiền.md",
     ten: "Cầu Trường Tiền",
-    tag: "Biểu tượng · Trung tâm",
+    tag: "Trung tâm",
     mo: "Sáu vài mười hai nhịp nối hai bờ sông Hương rực sáng về đêm.",
   },
   {
@@ -60,15 +60,15 @@ const DIEM = [
     anh: "doi_thien_an",
     bai: "Đồi Thiên An.md",
     ten: "Đồi Thiên An",
-    tag: "Thiên nhiên · Thủy Xuân",
-    mo: "Đồi thông lộng gió, thích hợp dạo mát và chụp ảnh buổi chiều.",
+    tag: "Thủy Xuân",
+    mo: "Rừng thông lộng gió bên hồ Thủy Tiên, nơi lý tưởng để dạo mát và đón ánh nắng xế chiều.",
   },
   {
     id: "pha_tam_giang",
     anh: "pha_tam_giang",
     bai: "Phá Tam Giang.md",
     ten: "Phá Tam Giang",
-    tag: "Thiên nhiên · Đầm phá",
+    tag: "Đầm phá",
     mo: "Mặt nước mênh mông và sắc hoàng hôn rực rỡ trên hệ đầm phá.",
   },
 ];
@@ -122,7 +122,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
   }
 
   const maBai = duoi => (bai || []).find(b => b.id.endsWith(duoi))?.id;
-  const homNay = useMemo(() => baiHomNay(bai), [bai]);
+  const muaNay = useMemo(() => muaNayOHue(bai), [bai]);
   const coBanDo = Boolean(tinhNang?.ban_do_lich);
   const coLich = Boolean(tinhNang?.lich_trinh_bieu_mau);
   const coAnh = Boolean(tinhNang?.anh);
@@ -155,12 +155,12 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
 
         <div className="hero-inner">
           <div>
-            <span className="hero-eyebrow vao" style={{ "--n": 0 }}>Huế · Trải nghiệm Cố đô</span>
+            <span className="hero-eyebrow vao" style={{ "--n": 0 }}>Trải nghiệm Cố đô</span>
             <h1 id="hero-h" className="hero-h1 vao" style={{ "--n": 1 }}>
               Khám phá <em>Huế</em> theo nhịp của riêng bạn
             </h1>
             <p className="hero-lead vao" style={{ "--n": 2 }}>
-              Hỏi đáp di sản, ẩm thực, xếp lịch trình gắn bản đồ trực quan và chuẩn bị sổ tay hành trình chỉ trong vài chạm.
+              Di sản trăm năm, hương vị phố cổ và nhịp sống dịu dàng bên dòng sông Hương — tất cả gói gọn cho hành trình của riêng bạn.
             </p>
 
             <form className="hero-ask vao" style={{ "--n": 3 }} onSubmit={submit}>
@@ -170,7 +170,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
                 type="text"
                 value={cau}
                 onChange={e => setCau(e.target.value)}
-                placeholder="Bạn muốn hỏi gì về Huế?"
+                placeholder="Bạn đang tìm cảm hứng gì cho chuyến đi Huế?"
                 autoComplete="off"
                 maxLength={500}
               />
@@ -237,14 +237,14 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
       </section>
 
       <div className="khung">
-        {homNay && (
+        {muaNay && (
           <section className="tc-hn" aria-labelledby="hn-h">
-            <a className="tc-hn-the nang hien" href={baiHref(homNay.bai.id)}>
+            <a className="tc-hn-the nang hien" href={muaNay.baiId ? baiHref(muaNay.baiId) : `#/kham-pha/${muaNay.linh_vuc}`}>
               <figure className="tc-hn-anh">
                 {!hnErr ? (
                   <img
-                    src={`${ANH_GOC}${homNay.anh}.jpg`}
-                    alt={homNay.bai.tieu_de}
+                    src={`${ANH_GOC}${muaNay.anh}.jpg`}
+                    alt={muaNay.tieu_de}
                     decoding="async"
                     onError={() => setHnErr(true)}
                   />
@@ -255,14 +255,12 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
                 )}
               </figure>
               <div className="tc-hn-than">
-                <h2 id="hn-h" className="tc-hn-nhan">Hôm nay ở Huế</h2>
-                <p className="tc-hn-ten">{homNay.bai.tieu_de}</p>
-                {homNay.bai.tom_tat && <p className="tc-hn-tt">{homNay.bai.tom_tat}</p>}
+                <h2 id="hn-h" className="tc-hn-nhan">{muaNay.nhan}</h2>
+                <p className="tc-hn-ten">{muaNay.tieu_de}</p>
+                <p className="tc-hn-tt">{muaNay.mo_ta}</p>
                 <div className="tc-hn-meta">
-                  <span className="tc-hn-loai">
-                    {LOAI_CON[homNay.bai.loai_con] ?? LINH_VUC.find(lv => lv.id === homNay.bai.linh_vuc)?.ten ?? "Tổng quan"}
-                  </span>
-                  <span className="btn-glass spot-act-btn">Đọc bài chi tiết</span>
+                  <span className="tc-hn-loai">Gợi ý theo mùa</span>
+                  <span className="btn-glass spot-act-btn">Khám phá gợi ý</span>
                 </div>
               </div>
             </a>
@@ -272,8 +270,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         <section className="sec" aria-labelledby="dn-h">
           <div className="sec-head">
             <div>
-              <h2 id="dn-h" className="sec-title chu-hien">Điểm dừng chân nổi bật ở Cố đô</h2>
-              <p className="sec-sub">Từ quần thể cung đình bên bờ Bắc sông Hương đến đồi thông Thủy Xuân và phá Tam Giang lúc hoàng hôn.</p>
+              <h2 id="dn-h" className="sec-title chu-hien">Những điểm hẹn mang hồn Cố đô</h2>
+              <p className="sec-sub">Mỗi địa danh là một lát cắt riêng — nơi hoàng thành uy nghi, mái chùa soi bóng nước và sắc chiều buông chậm trên đầm phá.</p>
             </div>
             <a className="btn-glass" href="#/kham-pha">Xem tất cả điểm đến →</a>
           </div>
@@ -319,12 +317,10 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         </section>
 
         <section className="khoi" aria-labelledby="kp-h">
-          <h2 id="kp-h" className="sec-title chu-hien">Khám phá theo lĩnh vực</h2>
-          <p className="sec-sub">Ẩm thực, di tích, lễ hội, nghệ thuật biểu diễn và kinh nghiệm đi lại ở Huế.</p>
+          <h2 id="kp-h" className="sec-title chu-hien">Khám phá theo sở thích</h2>
+          <p className="sec-sub">Dù bạn mê kiến trúc cổ, thích la cà quán ngon hay muốn tìm một góc thiên nhiên yên bình, Huế luôn có điều chờ đợi.</p>
           <div className="tc-kham">
-            {LINH_VUC.map((lv, i) => {
-              const n = soBai(bai, lv.id);
-              return (
+            {LINH_VUC.map((lv, i) => (
                 <a key={lv.id} className="tc-o nang hien" style={{ "--n": i % 3 }} href={`#/kham-pha/${lv.id}`}>
                   {!lvErrs[lv.id] && (
                     <picture>
@@ -340,11 +336,9 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
                   <div className="nhan">
                     <h3>{lv.ten}</h3>
                     <p>{lv.mo}</p>
-                    {n != null && <span className="tc-dem">{n} bài</span>}
                   </div>
                 </a>
-              );
-            })}
+            ))}
           </div>
           {dai}
         </section>
@@ -352,8 +346,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         {coLich && (
           <section className="tc-ke hien" aria-labelledby="lc-h">
             <div>
-              <h2 id="lc-h" className="sec-title">Lên kế hoạch đi Huế</h2>
-              <p className="sec-sub">Chọn số ngày, người đi cùng và sở thích để xếp lịch theo từng buổi gắn trực tiếp lên bản đồ.</p>
+              <h2 id="lc-h" className="sec-title">Vẽ nên hành trình của riêng bạn</h2>
+              <p className="sec-sub">Chỉ cần chọn vài ngày dừng chân và điều bạn yêu thích — lịch trình hợp lý theo từng buổi cùng bản đồ lộ trình sẽ sẵn sàng ngay.</p>
             </div>
             <a className="btn-gold" href="#/len-ke-hoach">Bắt đầu lên kế hoạch</a>
           </section>

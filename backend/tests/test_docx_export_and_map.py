@@ -124,7 +124,8 @@ def test_handbook_docx_export_embeds_images_and_strips_citations_and_attribution
 
 
 def test_profile_docx_export_embeds_images_and_preserves_safety_and_sources():
-    flags = AssistantFlags.from_settings(SETTINGS)
+    import dataclasses
+    flags = dataclasses.replace(AssistantFlags.from_settings(SETTINGS), ho_so_chu_de=True)
     app = FastAPI()
     app.include_router(profiles_router)
     app.state.assistant_flags = flags

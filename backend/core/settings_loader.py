@@ -127,7 +127,7 @@ _PRESET_V1: dict = {
         "tim_ve_bo_cut": True,
         "len_ke_hoach_v2": True,
         "len_ke_hoach_o_hien": [
-            "so_ngay", "nguoi_lon", "tre_em", "lon_tuoi",
+            "so_ngay", "nguoi_lon", "tre_em",
             "kieu_di", "so_thich", "ngay_di", "ngan_sach",
         ],
         "anh_lich": True,
@@ -158,7 +158,7 @@ _PRESET_V1: dict = {
         "luu_tru_lich": True,
         "quan_lich": True,
         "quan_trua_kho_truoc": True,
-        "len_ke_hoach_so_thich_an": [],
+        "len_ke_hoach_so_thich_an": ["chup_anh"],
         "xuat_nang_cao": True,
         "slide_designer": True,
         "tinh_ve_tham_quan": False,

@@ -7,11 +7,11 @@ import { ANH_LINH_VUC, MAN_NHO } from "./anh.js";
 
 // 5 lĩnh vực kho (mã = tên thư mục); thứ tự như bản mẫu.
 export const LINH_VUC = [
-  { id: "foods", ten: "Ẩm thực", mo: "Món Huế, quán ăn, cà phê, đặc sản" },
-  { id: "heritages", ten: "Di tích", mo: "Kinh thành, lăng tẩm, chùa, di sản" },
-  { id: "festivals", ten: "Lễ hội", mo: "Lễ cung đình, lễ dân gian, Festival" },
-  { id: "performing_arts", ten: "Nghệ thuật biểu diễn", mo: "Nhã nhạc, ca Huế, tuồng" },
-  { id: "travel", ten: "Đi lại và tham quan", mo: "Điểm đến, vé tham quan, dịch vụ" },
+  { id: "foods", ten: "Ẩm thực", mo: "Đặc sản cung đình, quán ngon, cà phê" },
+  { id: "heritages", ten: "Di tích", mo: "Kinh thành, lăng tẩm, chùa cổ, di sản" },
+  { id: "festivals", ten: "Lễ hội", mo: "Nghi lễ cung đình, hội làng, Festival" },
+  { id: "performing_arts", ten: "Nghệ thuật biểu diễn", mo: "Nhã nhạc, ca Huế, tuồng cổ" },
+  { id: "travel", ten: "Đi lại & tham quan", mo: "Danh thắng, vé tham quan, mẹo di chuyển" },
 ];
 export const LOAI_CON = { restaurants: "Quán ăn", cafes: "Quán cà phê", local_specialties: "Đặc sản", heritage: "Di tích", festival: "Lễ hội",
                    arts: "Loại hình nghệ thuật", places: "Điểm đến", tickets: "Vé tham quan", services: "Dịch vụ" };

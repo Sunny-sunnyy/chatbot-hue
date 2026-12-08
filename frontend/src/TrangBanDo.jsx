@@ -8,14 +8,25 @@ import { TUY_CHON_BAN_DO } from "./BanDoLich.jsx";
 import { BIEU_MAU } from "./chung.jsx";
 import { boDau } from "./timBai.js";
 import { baiHref, banDoHref } from "./route.js";
+import { ANH_DAI_DIEN_NHOM } from "./anh.js";
 import { anhCuaBai } from "./anhBai.js";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { docBanDoCache, layBanDo } from "./duLieuCache.js";
 import "./co.css";
 
-const LOAI = BIEU_MAU.find(t => t.ten === "so_thich").chon;  // [mã, nhãn]
+const LOAI = BIEU_MAU.find(t => t.ten === "so_thich").chon.filter(([ma]) => ma !== "chup_anh");  // [mã, nhãn]
+const LOAI_UU_TIEN = ["di_tich", "thien_nhien", "am_thuc", "le_hoi_nghe_thuat"];
+const NHAN_THEO_MA = Object.fromEntries(LOAI);
 const coDau = s => String(s || "").normalize("NFC").toLowerCase();
-const nhanLoai = ds => LOAI.filter(([ma]) => (ds || []).includes(ma)).map(([, nhan]) => nhan).join(" · ");
+function maLoaiChinh(ds) {
+  if (Array.isArray(ds)) {
+    for (const k of LOAI_UU_TIEN) {
+      if (ds.includes(k)) return k;
+    }
+  }
+  return "di_tich";  // điểm chỉ gắn `chup_anh` (Cầu Trường Tiền, Làng nón Tây Hồ, Nhà vườn An Hiên) quy về Di tích
+}
+const nhanLoai = ds => NHAN_THEO_MA[maLoaiChinh(ds)] || "Di tích";
 
 const BIEU_TUONG_LOP = {
   di_tich: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V10l7-5 7 5v10"/></svg>',
@@ -31,12 +42,7 @@ const BIEU_TUONG_LOP = {
 function phanLoaiGhim(d) {
   if (d.lop === "cho_o") return "cho_o";
   if (d.lop === "quan") return d.loai === "ca_phe" ? "ca_phe" : "quan_an";
-  if (Array.isArray(d.loai)) {
-    for (const k of ["di_tich", "thien_nhien", "am_thuc", "le_hoi_nghe_thuat", "chup_anh"]) {
-      if (d.loai.includes(k)) return k;
-    }
-  }
-  return "di_tich";
+  return maLoaiChinh(d.loai);
 }
 
 function anhGhim(d) {
@@ -46,6 +52,16 @@ function anhGhim(d) {
   if (d.lop === "quan" && typeof d.bai_id === "string") {
     const a = anhCuaBai(d.bai_id);
     if (a && !a.kc) return `${import.meta.env.BASE_URL}anh/${a.anh}.jpg`;
+  }
+  return null;
+}
+
+function anhMacDinhGhim(d) {
+  if (d.lop === "cho_o") {
+    return /homestay/i.test(`${d.xep_hang || ""} ${d.ten || ""}`) ? ANH_DAI_DIEN_NHOM.homestay : ANH_DAI_DIEN_NHOM.khach_san;
+  }
+  if (d.lop === "quan") {
+    return d.loai === "ca_phe" ? ANH_DAI_DIEN_NHOM.ca_phe : ANH_DAI_DIEN_NHOM.quan_an;
   }
   return null;
 }
@@ -75,11 +91,8 @@ function uuTienGhim(d) {
 }
 
 function phuDeGhim(d) {
-  if (d.lop === "cho_o") return [d.xep_hang, d.dia_chi].filter(Boolean).join(" · ");
-  if (d.lop === "quan") {
-    const loaiTxt = d.loai === "ca_phe" ? "Quán cà phê" : "Quán ăn";
-    return [loaiTxt, d.gio_kho].filter(Boolean).join(" · ");
-  }
+  if (d.lop === "cho_o") return d.xep_hang || "Lưu trú";
+  if (d.lop === "quan") return d.loai === "ca_phe" ? "Quán cà phê" : "Quán ăn";
   return nhanLoai(d.loai);
 }
 
@@ -197,10 +210,11 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
 
   const hien = useMemo(() => {
     if (!duLieu) return [];
+    const uuTienAnh = ds => [...ds].sort((a, b) => Number(Boolean(anhGhim(b))) - Number(Boolean(anhGhim(a))));
     const list = [];
-    if (lopBat.diem) list.push(...duLieu.diem.filter(d => !loai || (d.loai || []).includes(loai)));
-    if (lopBat.quan) list.push(...duLieu.quan);
-    if (lopBat.cho_o) list.push(...duLieu.choO);
+    if (lopBat.diem) list.push(...uuTienAnh(duLieu.diem.filter(d => !loai || maLoaiChinh(d.loai) === loai)));
+    if (lopBat.quan) list.push(...uuTienAnh(duLieu.quan));
+    if (lopBat.cho_o) list.push(...uuTienAnh(duLieu.choO));
     return list;
   }, [duLieu, lopBat, loai]);
 
@@ -320,7 +334,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
     setMoGoiY(false);
     setChonIdx(-1);
     setActiveUid(d.uid);
-    if (!lopBat[d.lop] || (d.lop === "diem" && loai && !(d.loai || []).includes(loai))) {
+    if (!lopBat[d.lop] || (d.lop === "diem" && loai && maLoaiChinh(d.loai) !== loai)) {
       pendingTargetRef.current = d.uid;
       setLopBat(old => ({ ...old, [d.lop]: true }));
       if (d.lop === "diem") setLoai(null);
@@ -409,7 +423,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         <div className="bd-dau-hang">
           <div>
             <h1 className="co-h">Bản đồ du lịch Huế</h1>
-            <p className="co-p">Khám phá điểm tham quan, quán ăn, cà phê và chỗ ở tại Huế. Bật từng lớp hoặc bấm ghim để xem ảnh, đọc bài và đặt câu hỏi cho trợ lý.</p>
+            <p className="co-p">Bức tranh trực quan các danh thắng, quán ngon, cà phê và điểm dừng chân trải dọc đôi bờ sông Hương.</p>
           </div>
           {nguon && hien.length > 0 && (
             <button type="button" className="btn-glass bd-reset-nut" onClick={resetZoom}>
@@ -424,30 +438,30 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         <button type="button" className="chip chip-sm" aria-pressed={lopBat.diem}
                 onClick={() => setLopBat(o => ({ ...o, diem: !o.diem }))}>
           <Compass size={15} aria-hidden="true" />
-          Điểm tham quan ({duLieu.diem.length})
+          Điểm tham quan
         </button>
         <button type="button" className="chip chip-sm" aria-pressed={lopBat.quan}
                 onClick={() => setLopBat(o => ({ ...o, quan: !o.quan }))}>
           <Utensils size={15} aria-hidden="true" />
-          Quán ăn &amp; Cà phê ({duLieu.quan.length})
+          Quán ăn &amp; Cà phê
         </button>
         <button type="button" className="chip chip-sm" aria-pressed={lopBat.cho_o}
                 onClick={() => setLopBat(o => ({ ...o, cho_o: !o.cho_o }))}>
           <BedDouble size={15} aria-hidden="true" />
-          Chỗ ở ({duLieu.choO.length})
+          Chỗ ở
         </button>
       </div>
 
       {lopBat.diem && (
         <div className="co-loc bd-loc-loai" role="group" aria-label="Loại điểm tham quan">
           <button type="button" className="chip chip-sm" aria-pressed={!loai} onClick={() => { setLoai(null); setChonIdx(-1); }}>
-            Tất cả điểm ({duLieu.diem.length})
+            Tất cả điểm
           </button>
           {LOAI.map(([ma, nhan]) => {
-            const n = duLieu.diem.filter(d => (d.loai || []).includes(ma)).length;
+            const n = duLieu.diem.filter(d => maLoaiChinh(d.loai) === ma).length;
             return n > 0 && (
               <button key={ma} type="button" className="chip chip-sm" aria-pressed={loai === ma} onClick={() => { setLoai(ma); setChonIdx(-1); }}>
-                {nhan} ({n})
+                {nhan}
               </button>
             );
           })}
@@ -474,7 +488,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
             aria-controls="bd-goi-y"
             aria-autocomplete="list"
             aria-activedescendant={hienGoiY && chonIdx >= 0 && goiY[chonIdx] ? `bd-gy-${chonIdx}` : undefined}
-            placeholder="Tìm điểm tham quan, quán ăn, khách sạn (vd: Đại Nội, CỦI Coffee)…"
+            placeholder="Tìm điểm đến, quán ngon hoặc chỗ ở..."
             onFocus={() => { if (qTrim) setMoGoiY(true); }}
             onChange={e => {
               const v = e.target.value;
@@ -525,17 +539,25 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
           ) : (
             <ol className="bd-ds bd-trang-ds">
               {hien.map(d => {
-                const imgSrc = anhGhim(d);
+                const imgSrc = anhGhim(d) || anhMacDinhGhim(d);
                 const isActive = d.uid === activeUid;
                 return (
                   <li key={d.uid} className={`bd-ds-card${isActive ? " is-active" : ""}`}>
                     {imgSrc ? (
-                      <img className="bd-ds-anh" src={imgSrc} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.display = "none"; }} />
-                    ) : (
-                      <span className={`bd-ds-icon bd-ds-icon-${phanLoaiGhim(d)}`} aria-hidden="true">
-                        {d.lop === "cho_o" ? <BedDouble size={18} /> : d.loai === "ca_phe" ? <Coffee size={18} /> : d.lop === "quan" ? <Utensils size={18} /> : <Compass size={18} />}
-                      </span>
-                    )}
+                      <img className="bd-ds-anh" src={imgSrc} alt="" loading="lazy" decoding="async" onError={e => {
+                        e.currentTarget.style.display = "none";
+                        if (e.currentTarget.nextElementSibling?.classList.contains("bd-ds-icon")) {
+                          e.currentTarget.nextElementSibling.style.display = "inline-flex";
+                        }
+                      }} />
+                    ) : null}
+                    <span
+                      className={`bd-ds-icon bd-ds-icon-${phanLoaiGhim(d)}`}
+                      style={imgSrc ? { display: "none" } : undefined}
+                      aria-hidden="true"
+                    >
+                      {d.lop === "cho_o" ? <BedDouble size={18} /> : d.loai === "ca_phe" ? <Coffee size={18} /> : d.lop === "quan" ? <Utensils size={18} /> : <Compass size={18} />}
+                    </span>
                     <div className="bd-ds-than">
                       {nguon ? (
                         <button type="button" className="bd-ds-nut" onClick={() => toiDiem(d)}>{d.ten}</button>

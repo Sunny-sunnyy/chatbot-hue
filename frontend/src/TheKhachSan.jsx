@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BedDouble, ExternalLink, MapPin, Search, ZoomIn } from "lucide-react";
+import { ExternalLink, MapPin, Search, ZoomIn } from "lucide-react";
 
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
@@ -103,14 +103,19 @@ export function TheKhachSan({
   ngayTra = "",
   soNguoi = 0,
   compact = false,
+  anhMacDinh = "",
   onZoomImage = null,
 }) {
   const [imgErr, setImgErr] = useState(false);
+  const [fallbackErr, setFallbackErr] = useState(false);
   const imgSrc = anhKsHopLe(coSo?.anh);
+  const dungAnhThat = Boolean(imgSrc && !imgErr);
+  const dungAnhNhom = Boolean(!dungAnhThat && anhMacDinh && !fallbackErr);
 
   useEffect(() => {
     setImgErr(false);
-  }, [imgSrc]);
+    setFallbackErr(false);
+  }, [imgSrc, anhMacDinh]);
 
   if (!coSo?.ten) return null;
 
@@ -119,10 +124,10 @@ export function TheKhachSan({
   const mapUrl = buildMapUrl(coSo);
   const meta = [coSo.dia_chi, coSo.vi_tri].filter(Boolean).join(" · ");
   const badge = coSo.xep_hang || coSo.loai_hinh || "";
-  const canZoom = Boolean(imgSrc && !imgErr && onZoomImage);
+  const canZoom = Boolean(dungAnhThat && onZoomImage);
 
   return (
-    <article className={`stay-card${compact ? " stay-card-compact" : ""}`}>
+    <article className={`stay-card${compact ? " stay-card-compact" : ""}${!dungAnhThat && !dungAnhNhom ? " stay-card-no-media" : ""}`}>
       {canZoom ? (
         <button
           type="button"
@@ -135,17 +140,15 @@ export function TheKhachSan({
             <ZoomIn size={14} />
           </span>
         </button>
-      ) : (
+      ) : dungAnhThat ? (
         <div className="stay-media">
-          {imgSrc && !imgErr ? (
-            <img src={imgSrc} alt={coSo.ten} loading="lazy" decoding="async" onError={() => setImgErr(true)} />
-          ) : (
-            <div className="stay-fallback" aria-hidden="true">
-              <BedDouble size={22} />
-            </div>
-          )}
+          <img src={imgSrc} alt={coSo.ten} loading="lazy" decoding="async" onError={() => setImgErr(true)} />
         </div>
-      )}
+      ) : dungAnhNhom ? (
+        <div className="stay-media">
+          <img src={anhMacDinh} alt="" loading="lazy" decoding="async" onError={() => setFallbackErr(true)} />
+        </div>
+      ) : null}
 
       <div className="stay-body">
         <div className="stay-top">

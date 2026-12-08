@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MapPin, Search, X } from "lucide-react";
+import { ANH_DAI_DIEN_NHOM } from "./anh.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan } from "./TheKhachSan.jsx";
 import { boDau } from "./timBai.js";
@@ -43,11 +44,13 @@ export function ChoO({ khu }) {
       const mucLoc = n.muc
         .filter(m => !muc || m.ten === muc)
         .map(m => {
-          const coSo = m.co_so.filter(c => {
-            if (!qTrim) return true;
-            const hay = `${c.ten || ""} ${c.dia_chi || ""}`;
-            return coDau(hay).includes(qDau) || boDau(hay).includes(qBo);
-          });
+          const coSo = m.co_so
+            .filter(c => {
+              if (!qTrim) return true;
+              const hay = `${c.ten || ""} ${c.dia_chi || ""}`;
+              return coDau(hay).includes(qDau) || boDau(hay).includes(qBo);
+            })
+            .sort((a, b) => Number(Boolean(b.anh)) - Number(Boolean(a.anh)));
           tong += coSo.length;
           return { ...m, co_so: coSo };
         })
@@ -77,7 +80,7 @@ export function ChoO({ khu }) {
         <div className="bd-dau-hang">
           <div>
             <h1 className="co-h">Chỗ ở tại Huế</h1>
-            <p className="co-p">Khách sạn, khu nghỉ dưỡng và homestay phân theo khu vực và hạng sao hoặc loại hình. {du.nhan}</p>
+            <p className="co-p">Những điểm dừng chân chọn lọc quanh Cố đô — có khách sạn ven sông tiện đi lại, có homestay ẩn mình trong những con hẻm xanh mát.</p>
           </div>
           <a href="#/ban-do" className="btn-glass bd-reset-nut">
             <MapPin size={15} aria-hidden="true" />
@@ -107,7 +110,7 @@ export function ChoO({ khu }) {
               type="search"
               value={tuKhoa}
               onChange={e => setTuKhoa(e.target.value)}
-              placeholder="Tìm theo tên cơ sở hoặc tên đường (vd: Lê Lợi, homestay)…"
+              placeholder="Tìm khách sạn, homestay hoặc tên đường..."
             />
             {tuKhoa && (
               <button type="button" className="bd-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => setTuKhoa("")}>
@@ -115,13 +118,13 @@ export function ChoO({ khu }) {
               </button>
             )}
           </label>
-          <span className="co-dem" role="status">Đang hiện <b>{ketQua.tong}</b> cơ sở</span>
+          {qTrim && <span className="co-dem" role="status">Tìm thấy <b>{ketQua.tong}</b> kết quả</span>}
         </div>
       </div>
 
       {ketQua.nhom.length === 0 ? (
         <div className="co-rong" role="status">
-          <p>Không có cơ sở lưu trú nào khớp bộ lọc hiện tại.</p>
+          <p>Chưa thấy chỗ ở nào khớp bộ lọc hiện tại.</p>
           <button type="button" className="chip chip-sm" onClick={() => { setChon(null); setMuc(null); setTuKhoa(""); }}>
             Xem tất cả chỗ ở
           </button>
@@ -132,12 +135,13 @@ export function ChoO({ khu }) {
             <h2>{n.ten}</h2>
             {n.muc.map(m => (
               <div key={m.ten} className="co-muc">
-                <h3>{m.ten} <small>· {m.co_so.length} cơ sở</small></h3>
+                <h3>{m.ten}</h3>
                 <div className="co-luoi">
                   {m.co_so.map(c => (
                     <TheKhachSan
                       key={`${c.ten}|${c.dia_chi}`}
                       coSo={c}
+                      anhMacDinh={/homestay/i.test(`${m.ten} ${c.xep_hang || ""} ${c.ten || ""}`) ? ANH_DAI_DIEN_NHOM.homestay : ANH_DAI_DIEN_NHOM.khach_san}
                       onZoomImage={(src, title) => setZoom({ src, title })}
                     />
                   ))}

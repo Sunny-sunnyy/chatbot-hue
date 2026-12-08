@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from llm import itinerary_v2 as v2
+from llm.clarify_form import SO_THICH_TOI_DA
 
 MAX_AP = 2
 MAX_HANH_DONG = 3  # ý thứ 3 trở đi ⇒ "Chưa làm"
@@ -162,11 +163,11 @@ class HanhDong(BaseModel):
     ]
     ten: str | None = Field(default=None, max_length=80)
     ten_moi: str | None = Field(default=None, max_length=80)
-    ngay: int | None = Field(default=None, ge=1, le=5)
+    ngay: int | None = Field(default=None, ge=1, le=v2.SO_NGAY_TOI_DA)
     buoi: Literal["sang", "chieu"] | None = None
-    so_ngay: int | None = Field(default=None, ge=1, le=5)
+    so_ngay: int | None = Field(default=None, ge=1, le=v2.SO_NGAY_TOI_DA)
     kieu_di: Literal["nhe_nhang", "can_bang", "kham_pha"] | None = None
-    so_thich: list[SoThich] | None = Field(default=None, max_length=2)
+    so_thich: list[SoThich] | None = Field(default=None, max_length=SO_THICH_TOI_DA)
     tre_em: int | None = Field(default=None, ge=0, le=6)
     lon_tuoi: bool | None = None
     ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None

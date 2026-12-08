@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BookOpen, CalendarRange, Camera, CloudSun, FolderOpen, Globe, MapPin, MessageCircle } from "lucide-react";
+import { BookOpen, CalendarRange, Camera, CloudSun, Globe, MapPin, MessageCircle } from "lucide-react";
 import { ANH_DAU_TRANG } from "./anh.js";
 import { Anh } from "./chung.jsx";
 import { HueQuaCacThoiKy } from "./HueQuaCacThoiKy.jsx";
@@ -17,15 +17,14 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
   }, [muc, daCo]);
 
   const lam = [
-    [MessageCircle, "Hỏi về Huế", "Món ăn, di tích, lễ hội, nghệ thuật biểu diễn, đi lại và vé tham quan — trả lời bằng tiếng Việt, kèm nguồn."],
-    ...(tinhNang?.lich_trinh_bieu_mau ? [[CalendarRange, "Lên kế hoạch", "Chọn số ngày, người đi cùng, sở thích; trợ lý xếp lịch theo buổi kèm bản đồ tương tác"
-      + (tinhNang?.xuat_pptx ? " và tải về PowerPoint (.pptx)." : ".")]] : []),
-    ...(tinhNang?.ban_do_lich ? [[MapPin, "Bản đồ Huế", "Khám phá các điểm tham quan, quán ăn, cà phê và chỗ ở tại Huế trên bản đồ tương tác nhiều lớp."]] : []),
-    ...(tinhNang?.tra_web ? [[Globe, "Tham khảo thêm từ web", "Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tra web và đưa đường dẫn để bạn đọc thêm."]] : []),
-    ...(tinhNang?.thoi_tiet ? [[CloudSun, "Thời tiết Huế", "Thời tiết hôm nay ở trang chủ; hỏi trợ lý “mai trời thế nào” để có dự báo tới 7 ngày, kèm nguồn."]] : []),
-    ...(anh ? [[Camera, "Hỏi bằng ảnh", "Gửi ảnh kèm câu hỏi; trợ lý nhận diện địa điểm hoặc món ăn ở Huế và trả lời ngay."]] : []),
-    ...(tinhNang?.so_tay ? [[BookOpen, "Sổ tay cho chuyến đi", "Tổng hợp lịch trình bạn đã lập thành cuốn sổ tay gọn gàng: điểm nên xem, giờ mở cửa, giá vé và lưu ý cần nhớ, tải về file Word (.docx)."]] : []),
-    ...(tinhNang?.ho_so_chu_de ? [[FolderOpen, "Hồ sơ theo chủ đề", "Đọc tóm tắt theo từng chủ đề văn hoá – du lịch Huế tổng hợp từ nhiều bài viết, kèm lưu ý an toàn, đường dẫn về bài gốc và tải về file Word (.docx)."]] : []),
+    [MessageCircle, "Hỏi đáp về Huế", "Tra cứu nhanh di tích, ẩm thực, lễ hội, nghệ thuật biểu diễn, vé tham quan và kinh nghiệm đi lại."],
+    ...(tinhNang?.lich_trinh_bieu_mau ? [[CalendarRange, "Lên kế hoạch chuyến đi", "Gợi ý lịch trình hợp lý theo từng buổi kèm bản đồ lộ trình trực quan"
+      + (tinhNang?.xuat_pptx ? " và bộ trình chiếu mang theo." : ".")]] : []),
+    ...(tinhNang?.ban_do_lich ? [[MapPin, "Bản đồ Huế", "Toàn cảnh điểm tham quan, quán ngon, cà phê và chỗ ở trên bản đồ tương tác nhiều lớp."]] : []),
+    ...(tinhNang?.tra_web ? [[Globe, "Tra cứu mở rộng", "Khi cần thông tin mới nhất ngoài cẩm nang, trợ lý tự động tìm thêm và gửi kèm đường dẫn để bạn tham khảo."]] : []),
+    ...(tinhNang?.thoi_tiet ? [[CloudSun, "Thời tiết theo ngày", "Cập nhật thời tiết hôm nay ngay trên trang chủ và dự báo tới 7 ngày giúp bạn chủ động sắp xếp lịch trình."]] : []),
+    ...(anh ? [[Camera, "Nhận diện qua ảnh", "Gửi một bức ảnh địa danh hoặc món ăn ở Huế để nhận ngay thông tin và gợi ý ghé thăm."]] : []),
+    ...(tinhNang?.so_tay ? [[BookOpen, "Sổ tay hành trình", "Tóm gọn lịch trình bạn đã chọn thành cuốn cẩm nang nhỏ gọn gồm giờ mở cửa, giá vé và lưu ý quan trọng."]] : []),
   ];
 
   return (
@@ -36,7 +35,7 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / Giới thiệu</p>
           <h1 id="gt-h" className="gt-h vao" style={{ "--n": 1 }}>Về Trợ lý Huế</h1>
           <p className="gt-dan vao" style={{ "--n": 2 }}>
-            Người bạn đồng hành tra cẩm nang về Huế: hỏi gì cũng trả lời từ tài liệu đã biên soạn, và chỉ cho bạn nguồn tham khảo.
+            Người bạn đồng hành giúp bạn hiểu sâu hơn về văn hoá, ẩm thực và tự tay sắp xếp một chuyến đi Huế trọn vẹn.
           </p>
         </div>
       </section>

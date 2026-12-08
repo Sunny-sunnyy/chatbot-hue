@@ -577,6 +577,9 @@ picture { display: contents; }
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: stretch;
 }
+.stay-card-compact.stay-card-no-media {
+  grid-template-columns: 1fr;
+}
 .stay-media {
   position: relative;
   aspect-ratio: 16 / 10;

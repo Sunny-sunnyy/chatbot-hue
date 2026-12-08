@@ -62,10 +62,10 @@ class TruongInput(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid")
-    so_ngay: Literal["1", "2", "3", "4", "5", "4+"] | None = None
+    so_ngay: Literal["1", "2", "3", "4", "5", "6", "7", "4+"] | None = None
     di_cung: Literal["mot_minh", "cap_doi", "gia_dinh_tre_em", "nguoi_lon_tuoi", "nhom_ban"] | None = None
     kieu_di: Literal["thong_tha", "day_lich", "nhe_nhang", "can_bang", "kham_pha"] | None = None
-    so_thich: SoThich | Annotated[list[SoThich], Field(max_length=2)] | None = None
+    so_thich: SoThich | Annotated[list[SoThich], Field(max_length=5)] | None = None
     nguoi_lon: Annotated[int, Field(strict=True, ge=1, le=10)] | None = None
     tre_em: Annotated[int, Field(strict=True, ge=0, le=6)] | None = None
     lon_tuoi: Annotated[bool, Field(strict=True)] | None = None
@@ -96,15 +96,15 @@ DI_CUNG_MOI = {
 }
 TRUONG_CHI_MOI = ("nguoi_lon", "tre_em", "lon_tuoi", "ngay_di", "ngan_sach")
 NGAY_DI_TOI_DA = 180  # spec §5: ngày đi từ hôm nay tới + 180 ngày
-# Giới hạn biểu mẫu báo ở `/api/tinh_nang` (từ bước (c) bộ xếp mới nhận đủ khuôn: 5 ngày / 2 sở thích)
-SO_NGAY_TOI_DA = 5
-SO_THICH_TOI_DA = 2
+# Giới hạn biểu mẫu báo ở `/api/tinh_nang` (mở 1–7 ngày và chọn thoải mái các sở thích đang hiện)
+SO_NGAY_TOI_DA = 7
+SO_THICH_TOI_DA = 5
 
 
 def co_gia_tri_moi(truong: TruongInput) -> bool:
     """Có giá trị chỉ biểu mẫu mới gửi (route: chỉ nhận ở lượt biểu mẫu khi cờ `len_ke_hoach_v2` bật)."""
     return (
-        truong.so_ngay in ("4", "5")
+        truong.so_ngay in ("4", "5", "6", "7")
         or truong.kieu_di in KIEU_DI_CU
         or isinstance(truong.so_thich, list)
         or any(getattr(truong, ten) is not None for ten in TRUONG_CHI_MOI)

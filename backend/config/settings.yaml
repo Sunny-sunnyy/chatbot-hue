@@ -30,7 +30,7 @@ assistant:
   ho_so_muc_reasoning: low
   lap_lich_tu_do: true
   so_tay: true
-  ho_so_chu_de: true
+  ho_so_chu_de: false
   xuat_nang_cao: true            # Booking.com + Google deep link (không .ics)
   lich_trinh_bang: ../data/phase_9/lich_trinh/diem_v3.json
   lich_trinh_toa_do: ../data/phase_9/lich_trinh/diem_toa_do_v12.json
