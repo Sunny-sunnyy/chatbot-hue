@@ -223,7 +223,8 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
         if tw.la_cau_mo_ho_khong_tien_de(query):
             set_fixed(
                 trace,
-                "Bạn đang hỏi về địa điểm nào ở Huế vậy? Nhắn rõ tên nơi đó (và điểm xuất phát nếu hỏi khoảng cách) để mình kiểm tra giúp bạn nhé.",
+                "Bạn đang hỏi về địa điểm nào ở Huế vậy? Nhắn rõ tên nơi đó "
+                "(và điểm xuất phát nếu hỏi khoảng cách) để mình kiểm tra giúp bạn nhé.",
                 "clarify_ambiguous",
             )
             return True

@@ -321,7 +321,7 @@ _MO_TA_CACH_DUNG = (
     "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), "
     "homestay (khi khách hỏi riêng homestay), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
-    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (chỉ truyền khi người dùng nêu rõ số người, không nêu thì để 0); "
+    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (chỉ truyền khi khách nêu số người, không nêu để 0); "
     "gắn đúng [n] ngay cuối từng mục/câu gợi ý, không tự gán mức giá phòng cụ thể cho từng cơ sở "
     "và không khẳng định còn/hết phòng; nếu khách nêu tầm ngân sách, được phép nhắc lại đúng tầm ngân sách khách nêu "
     "để gợi ý hạng sao phù hợp và mời xem giá theo ngày trên trang đặt phòng; "

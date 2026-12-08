@@ -7,15 +7,14 @@ from api.routes.undo import RainSwapRequest
 from llm import freeform_planning as fp
 from llm import itinerary_v2 as lt2
 from llm import lodging_recommendations as lr
-from llm import planning_service as ps
 from llm import schedule_edit as sl
 from llm import web_fallback as tw
 from llm.assistant_parts.flags import AssistantFlags
-from test_portal_routes import flags_from
 from llm.assistant_parts.planning_flow import thu_thoat_som_dat_cho
 from llm.assistant_parts.trace import AnswerTrace
 from llm.assistant_parts.web_gate import _cac_cau_tim_web, web_gate_open
 from llm.full_corpus_prompt import INSUFFICIENT_ANSWER
+from test_portal_routes import flags_from
 
 
 def test_f01_freeform_reports_unsupported_constraints_honestly():
@@ -127,7 +126,10 @@ def test_f04_move_place_keeps_source_slot_empty_without_injecting_new_place():
     # Tìm 1 điểm đang đứng một mình ở 1 buổi và thử dời sang 1 buổi khác đã có điểm (doi_cho=False)
     solo = next((i for i, slot in vt.items() if sum(1 for v in vt.values() if v == slot) == 1), None)
     assert solo is not None
-    target_slot = next((v for j, v in vt.items() if j != solo and v != vt[solo] and v[1] in bang.theo_id[solo]["buoi"]), None)
+    target_slot = next(
+        (v for j, v in vt.items() if j != solo and v != vt[solo] and v[1] in bang.theo_id[solo]["buoi"]),
+        None,
+    )
     if target_slot is not None:
         k2, _, _ = sep.thu_cho(bang, luu, ts, vt, [], solo, target_slot, doi_cho=False)
         if k2 is not None:
@@ -194,7 +196,14 @@ def test_parallel_serper_interleaves_both_queries():
         return tw.KetQuaWeb(
             trang_thai="ok",
             so_web=[
-                {"id": i + 1, "title": f"{tag}-{i}", "snippet": f"Giá 600.000đ {tag}", "link": f"https://{tag}.vn/{i}", "domain": f"{tag}.vn", "ngay": None}
+                {
+                    "id": i + 1,
+                    "title": f"{tag}-{i}",
+                    "snippet": f"Giá 600.000đ {tag}",
+                    "link": f"https://{tag}.vn/{i}",
+                    "domain": f"{tag}.vn",
+                    "ngay": None,
+                }
                 for i in range(8)
             ],
             ms=10.0,

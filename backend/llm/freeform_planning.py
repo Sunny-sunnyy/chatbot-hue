@@ -228,15 +228,25 @@ _BO_SUNG_NGAY_RE = re.compile(
 # Nhận diện các ràng buộc ngoài schema để báo trung thực ngay bước xác nhận (F01).
 _RANG_BUOC_CHUA_LOC: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        re.compile(r"(?<!\w)(?:không\s+(?:ăn|dùng)\s+(?:hải\s+sản|tôm|cua|hến|thịt|bò|heo)|ăn\s+chay|dị\s+ứng)(?!\w)", re.I),
+        re.compile(
+            r"(?<!\w)(?:không\s+(?:ăn|dùng)\s+(?:hải\s+sản|tôm|cua|hến|thịt|bò|heo)|ăn\s+chay|dị\s+ứng)(?!\w)",
+            re.I,
+        ),
         "ăn kiêng / dị ứng món ăn (bạn nhớ kiểm tra lại thực đơn quán)",
     ),
     (
-        re.compile(r"(?<!\w)(?:nghỉ\s+trưa\s+\d{1,2}|trưa\s+nghỉ\s+\d{1,2}|không\s+đi\s+(?:từ|lúc)\s+\d{1,2})(?!\w)", re.I),
+        re.compile(
+            r"(?<!\w)(?:nghỉ\s+trưa\s+\d{1,2}|trưa\s+nghỉ\s+\d{1,2}|không\s+đi\s+(?:từ|lúc)\s+\d{1,2})(?!\w)",
+            re.I,
+        ),
         "khung giờ nghỉ cố định theo giờ cụ thể",
     ),
     (
-        re.compile(r"(?<!\w)(?:không\s+(?:đi|ghé|vào)\s+(?:chùa|đền|miếu|lăng|nhà\s+thờ)|bỏ\s+(?:tất\s+cả\s+)?(?:chùa|lăng))(?!\w)", re.I),
+        re.compile(
+            r"(?<!\w)(?:không\s+(?:đi|ghé|vào)\s+(?:chùa|đền|miếu|lăng|nhà\s+thờ)|"
+            r"bỏ\s+(?:tất\s+cả\s+)?(?:chùa|lăng))(?!\w)",
+            re.I,
+        ),
         "loại trừ hẳn một nhóm điểm ngay khi tạo lịch (sau khi bấm Xếp lịch bạn có thể nhắn bỏ điểm cụ thể)",
     ),
     (

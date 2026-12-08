@@ -116,11 +116,11 @@ def test_freeform_planning_durations_group_and_max_days_prompt():
     nhap_friends = chuan_hoa_nhap(out, query="Lập lịch đi Huế 3 ngày cho nhóm bạn")
     assert nhap_friends is not None and nhap_friends["trang_thai"] == "san_sang"
 
-    # Xin 7 ngày -> hỏi lại rõ trần 1–5 ngày
+    # Xin 8 ngày -> hỏi lại rõ trần 1–7 ngày
     out_over = LapLichTuDoOutput(intent="tao_lich", so_ngay=None)
-    nhap_over = chuan_hoa_nhap(out_over, query="Lập lịch đi Huế 7 ngày")
+    nhap_over = chuan_hoa_nhap(out_over, query="Lập lịch đi Huế 8 ngày")
     assert nhap_over is not None and nhap_over["trang_thai"] == "thieu_ngay"
-    assert "1 đến 5 ngày" in nhap_over["cau_hoi"]
+    assert "1 đến 7 ngày" in nhap_over["cau_hoi"]
 
 
 def test_lunar_calendar_ignores_banh_co_so_buoi_ordinals():
