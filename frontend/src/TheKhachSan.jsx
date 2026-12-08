@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, MapPin, Search, ZoomIn } from "lucide-react";
+import { MapPin, Search, ZoomIn } from "lucide-react";
 
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
@@ -95,7 +95,7 @@ function buildMapUrl(coSo) {
 
 /**
  * Thẻ lưu trú dùng chung cho #/cho-o, LichV2 và chat.jsx.
- * Hiển thị đúng 3 nút: Tìm giá & đặt phòng · Booking.com · Xem bản đồ.
+ * Hiển thị 2 nút: Tìm giá · Xem bản đồ.
  */
 export function TheKhachSan({
   coSo,
@@ -120,7 +120,6 @@ export function TheKhachSan({
   if (!coSo?.ten) return null;
 
   const googleUrl = buildGoogleSearchUrl(coSo, { ngayNhan, ngayTra, soNguoi });
-  const bookingUrl = buildBookingUrl(coSo, { ngayNhan, ngayTra, soNguoi });
   const mapUrl = buildMapUrl(coSo);
   const meta = [coSo.dia_chi, coSo.vi_tri].filter(Boolean).join(" · ");
   const badge = coSo.xep_hang || coSo.loai_hinh || "";
@@ -160,11 +159,7 @@ export function TheKhachSan({
         <div className="hotel-3btns">
           <a className="h-btn h-btn-main" href={googleUrl} target="_blank" rel="noopener noreferrer">
             <Search size={12} aria-hidden="true" />
-            Tìm giá &amp; đặt phòng
-          </a>
-          <a className="h-btn" href={bookingUrl} target="_blank" rel="noopener noreferrer">
-            <ExternalLink size={12} aria-hidden="true" />
-            Booking.com
+            Tìm giá
           </a>
           <a className="h-btn" href={mapUrl} target="_blank" rel="noopener noreferrer">
             <MapPin size={12} aria-hidden="true" />

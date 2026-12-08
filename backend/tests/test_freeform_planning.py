@@ -215,15 +215,15 @@ def test_missing_days_emits_thieu_ngay_and_never_commits_or_fabricates_days():
     assert len(nhap["ma_nhap"]) == 12
     assert int(nhap["ma_nhap"], 16) >= 0
     assert nhap["trang_thai"] == "thieu_ngay"
-    assert nhap["cau_hoi"] == "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"
+    assert nhap["cau_hoi"] == "Bạn muốn đi Huế mấy ngày? (từ 1 đến 7 ngày)"
     assert nhap["co_lich_cu"] is False
     assert nhap["rev_lich_cu"] is None
-    assert [c["so_ngay"] for c in nhap["lua_chon_ngay"]] == ["1", "2", "3", "4", "5"]
+    assert [c["so_ngay"] for c in nhap["lua_chon_ngay"]] == ["1", "2", "3", "4", "5", "6", "7"]
     assert "so_ngay" not in nhap["truong"]  # KHÔNG tự bịa số ngày
     assert "nguoi_lon" not in nhap["truong"]  # KHÔNG tự điền ngầm khi chưa nêu
     assert nhap["truong"]["tre_em"] == 1
     assert "kieu_di" not in nhap["truong"]  # KHÔNG tự điền ngầm nhịp đi
-    assert nhap["truong"]["so_thich"] == ["am_thuc", "di_tich"]
+    assert nhap["truong"]["so_thich"] == ["am_thuc", "di_tich", "thien_nhien"]
     assert "ngay_di" not in nhap["truong"]  # ngày quá khứ bị loại
     assert app.state.conversations.get_itinerary(cid) is None  # 0 commit lịch
 
@@ -250,7 +250,8 @@ def test_follow_up_days_text_completes_draft_and_unrelated_turn_clears_it():
 
     assert doc_so_ngay_tiep("3 ngày") == "3"
     assert doc_so_ngay_tiep("mình đi 4 ngày nhé") == "4"
-    assert doc_so_ngay_tiep("6 ngày") is None
+    assert doc_so_ngay_tiep("6 ngày") == "6"
+    assert doc_so_ngay_tiep("8 ngày") is None
     assert doc_so_ngay_tiep("Đại Nội mở cửa mấy giờ?") is None
 
     app = _app_with_flags(_flags(lap_lich_tu_do=True), _FakeGen())

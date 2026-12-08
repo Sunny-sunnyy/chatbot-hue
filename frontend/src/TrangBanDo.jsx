@@ -146,15 +146,7 @@ function oGhim(d, onAsk) {
       a.href = d.deep_links.tim_gia;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      a.textContent = "Tìm giá & đặt phòng";
-      links.append(a);
-    }
-    if (d.deep_links.booking) {
-      const a = document.createElement("a");
-      a.href = d.deep_links.booking;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = "Booking.com";
+      a.textContent = "Tìm giá";
       links.append(a);
     }
   }

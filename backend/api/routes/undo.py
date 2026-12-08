@@ -37,7 +37,7 @@ class UndoRequest(BaseModel):
 
 class RainSwapRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    ngay: int = Field(ge=1, le=5)
+    ngay: int = Field(ge=1, le=lt2.SO_NGAY_TOI_DA)
 
 
 def doi_buoi_mua_khung(bang: lt2.BangV2, khung: dict, ngay: int) -> tuple[dict, list[dict]]:
@@ -249,6 +249,19 @@ async def rain_swap_schedule(body: RainSwapRequest, request: Request):
                 "cau": f"Ngày {body.ngay} đã toàn điểm trong nhà / có mái che hoặc chưa còn điểm thay phù hợp.",
             }
         saved_new = {**saved, "khung": new_khung}
+        if getattr(flags, "quan_lich", False):
+            from llm import itinerary_dining as ql
+            saved_new["an"] = ql.an_uong(
+                flags.quan_bang,
+                bang,
+                new_khung,
+                flags.quan_toa_do,
+                flags.quan_trua_kho_truoc,
+                khung_cu=saved["khung"],
+                an_cu=saved.get("an") if isinstance(saved.get("an"), list) else None,
+            )
+        else:
+            saved_new.pop("an", None)
         lines = tuple(d["cau"] for d in thay_doi)
         rev = store.save_itinerary(cid, saved_new, truoc=saved, dong=lines)
         store.append(

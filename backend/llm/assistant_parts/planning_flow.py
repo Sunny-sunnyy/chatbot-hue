@@ -1,5 +1,6 @@
 """Itinerary tool assembly, planning form execution, free-text planning gate, and parallel merge."""
 
+import re
 import time
 
 from core.schema import GenerationError, GeneratorNotReadyError
@@ -209,7 +210,23 @@ async def answer_bieu_mau(
 
 
 def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
-    """Thoát sớm < 5ms (0 USD) cho yêu cầu `dat_cho` lưu trú đơn ý, không bão lũ/khẩn cấp."""
+    """Thoát sớm < 5ms (0 USD) cho câu mơ hồ không có tiền đề (F09) hoặc yêu cầu `dat_cho` lưu trú đơn ý."""
+    if (
+        not trace.history
+        and not trace.bieu_mau
+        and trace.truong is None
+        and trace.sua_chon is None
+        and trace.emergency_by is None
+        and trace.lich_luu is None
+    ):
+        from llm import web_fallback as tw
+        if tw.la_cau_mo_ho_khong_tien_de(query):
+            set_fixed(
+                trace,
+                "Bạn đang hỏi về địa điểm nào ở Huế vậy? Nhắn rõ tên nơi đó (và điểm xuất phát nếu hỏi khoảng cách) để mình kiểm tra giúp bạn nhé.",
+                "clarify_ambiguous",
+            )
+            return True
     if (
         not flags.noi_that_lam_thay
         or trace.bieu_mau
@@ -231,6 +248,19 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
     return True
 
 
+_SUA_NHAP_CHUA_XEP = re.compile(
+    r"(?<!\w)(?:ngày\s+[1-7]|giữ\s+nguyên\s+ngày|đổi\s+(?:sang|ngày|buổi)|bỏ\s+(?:tất\s+cả\s+)?[^\n,.]{1,30}\s+khỏi\s+lịch)(?!\w)",
+    re.I,
+)
+
+
+def _la_sua_tren_nhap_chua_xep(query: str, trace: AnswerTrace) -> bool:
+    """True khi đang có bản nháp chưa xác nhận (`lich_luu is None`) mà người dùng nhắn lệnh sửa lịch từng ngày."""
+    if trace.nhap_lap_lich_truoc is None or trace.lich_luu is not None:
+        return False
+    return bool(_SUA_NHAP_CHUA_XEP.search(query or ""))
+
+
 def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
     """Cổng 0 USD trước khi trích tham số lập lịch tự do (`lap_lich_tu_do`)."""
     if (
@@ -243,7 +273,9 @@ def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -
     if flags.noi_that_lam_thay and nho_lam_thay(query) is not None:
         return False
     if trace.nhap_lap_lich_truoc is not None and (
-        doc_so_ngay_tiep(query) is not None or la_bo_sung_nhap_lap_lich(query)
+        doc_so_ngay_tiep(query) is not None
+        or la_bo_sung_nhap_lap_lich(query)
+        or _la_sua_tren_nhap_chua_xep(query, trace)
     ):
         return True
     return co_the_lap_lich(query, co_lich_cu=trace.lich_luu is not None)
@@ -268,6 +300,15 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
             trace.lap_lich_nhap = payload
             set_fixed(trace, "", "lap_lich_nhap")
             return True
+    if _la_sua_tren_nhap_chua_xep(query, trace) and not co_the_lap_lich(query, co_lich_cu=co_lich_cu):
+        nhap_cu = dict(trace.nhap_lap_lich_truoc or {})
+        nhap_cu["cau_hoi"] = (
+            "Lịch chính thức chưa được tạo nên mình chưa sửa từng ngày được — "
+            "bạn bấm Xếp lịch trước rồi nhắn yêu cầu chỉnh sửa nhé."
+        )
+        trace.lap_lich_nhap = nhap_cu
+        set_fixed(trace, "", "lap_lich_nhap")
+        return True
     if generator is None:
         return False
     cau_trich = query

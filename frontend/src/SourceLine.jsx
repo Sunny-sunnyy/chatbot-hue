@@ -17,8 +17,8 @@ export function SourceLine({ turn }) {
   const baiGroups = groups.filter(group => group.bai_id != null);
   const toolGroups = groups.filter(group => group.bai_id == null);
   const sections = [
-    { key: "bai", label: `Nguồn tham khảo (${baiGroups.length} bài)`, items: baiGroups },
-    { key: "cong-cu", label: `Công cụ đã dùng (${toolGroups.length})`, items: toolGroups },
+    { key: "bai", label: "Nguồn tham khảo", items: baiGroups },
+    { key: "cong-cu", label: "Công cụ đã dùng", items: toolGroups },
   ].filter(section => section.items.length > 0);
   const shown = groups.find(group => group.key === open);
   const panelId = `nguon-${turn.key}`;

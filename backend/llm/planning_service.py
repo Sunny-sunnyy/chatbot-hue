@@ -244,15 +244,18 @@ def gan_o_an(
         elif len(khung["ngay"]) >= 2:
             lich["cho_o_link"] = True
     if flags.quan_lich:
-        lich["an"] = ql.an_uong(
-            flags.quan_bang,
-            bang,
-            khung,
-            flags.quan_toa_do,
-            flags.quan_trua_kho_truoc,
-            khung_cu=khung_cu,
-            an_cu=an_cu,
-        )
+        if khung_cu is khung and isinstance(an_cu, list):
+            lich["an"] = copy.deepcopy(an_cu)
+        else:
+            lich["an"] = ql.an_uong(
+                flags.quan_bang,
+                bang,
+                khung,
+                flags.quan_toa_do,
+                flags.quan_trua_kho_truoc,
+                khung_cu=khung_cu,
+                an_cu=an_cu,
+            )
 
 
 def dong_quan_doi(bang, cu: dict, moi: dict, flags: AssistantFlags, an_cu: list[dict] | None = None) -> list[dict]:
@@ -654,9 +657,13 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
 
 def _build_sua_payload(bang, luu: dict, kq: dict, flags: AssistantFlags) -> tuple[list[dict], dict]:
     an_cu = (
-        ql.an_uong(flags.quan_bang, bang, luu["khung"], flags.quan_toa_do, flags.quan_trua_kho_truoc)
-        if flags.quan_lich
-        else None
+        copy.deepcopy(luu["an"])
+        if flags.quan_lich and isinstance(luu.get("an"), list)
+        else (
+            ql.an_uong(flags.quan_bang, bang, luu["khung"], flags.quan_toa_do, flags.quan_trua_kho_truoc)
+            if flags.quan_lich
+            else None
+        )
     )
     thay_doi = sl.thay_doi(bang, kq)
     n_duoc = sum(d["duoc"] for d in thay_doi)
@@ -745,4 +752,6 @@ def luu_sau_luot(trace: AnswerTrace, flags: AssistantFlags) -> dict | None:
     luu["loai"] = list(v.get("loai") or [])
     muc = {m["id_muc"]: m["id_diem"] for m in lt2.moi_muc(v["lich"]) if m.get("id_diem")}
     luu["cau"] = {muc[k]: c for k, c in v["cau"].items() if k in muc}
+    if isinstance((v.get("lich") or {}).get("an"), list):
+        luu["an"] = copy.deepcopy(v["lich"]["an"])
     return luu

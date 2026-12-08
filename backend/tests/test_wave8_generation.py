@@ -69,13 +69,13 @@ def _route_msg(route: str = "tro_ly_hue") -> dict:
     }
 
 
-def _web_msg(ans: str, suc_khoe: bool) -> dict:
+def _web_msg(ans: str, suc_khoe: bool, du_thong_tin: bool = True) -> dict:
     return {
         "type": "message",
         "id": "r_web",
         "role": "assistant",
         "status": "completed",
-        "content": [{"type": "output_text", "text": json.dumps({"answer": ans, "suc_khoe": suc_khoe}, ensure_ascii=False), "annotations": []}],
+        "content": [{"type": "output_text", "text": json.dumps({"answer": ans, "suc_khoe": suc_khoe, "du_thong_tin": du_thong_tin}, ensure_ascii=False), "annotations": []}],
     }
 
 

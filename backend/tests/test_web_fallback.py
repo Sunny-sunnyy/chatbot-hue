@@ -71,11 +71,11 @@ def test_lodging_question_detected():
 
 # ---------- D3 Serper ----------
 
-def test_parse_keeps_five_clean_links_and_rejects_wrong_schema():
-    many = [{"title": f"t{i}", "link": f"https://s{i}.example.vn/?utm_medium=a&k={i}", "snippet": "s"} for i in range(7)]
+def test_parse_keeps_eight_clean_links_and_rejects_wrong_schema():
+    many = [{"title": f"t{i}", "link": f"https://s{i}.example.vn/?utm_medium=a&k={i}", "snippet": "s"} for i in range(10)]
     bad = [{"title": "x", "link": "javascript:alert(1)", "snippet": "s"}, {"title": 1, "link": "https://x.vn", "snippet": "s"}]
     so_web = tw.doc_ket_qua({"organic": bad + many})
-    assert [s["id"] for s in so_web] == [1, 2, 3, 4, 5] and so_web[0]["link"] == "https://s0.example.vn/?k=0" and so_web[0]["domain"] == "s0.example.vn"
+    assert [s["id"] for s in so_web] == [1, 2, 3, 4, 5, 6, 7, 8] and so_web[0]["link"] == "https://s0.example.vn/?k=0" and so_web[0]["domain"] == "s0.example.vn"
     assert tw.doc_ket_qua({"knowledgeGraph": {}}) is None and tw.doc_ket_qua([]) is None
 
 
@@ -106,7 +106,9 @@ def test_request_body_is_built_by_code():
     calls = []
     kq = asyncio.run(serper(calls=calls)("phở Huế"))
     assert kq.trang_thai == "ok" and len(calls) == 1 and str(calls[0].url) == tw.SERPER_URL
-    assert json.loads(calls[0].content) == {"q": "phở Huế", "gl": "vn", "hl": "vi", "num": 5} and calls[0].headers["X-API-KEY"] == "test-key"
+    assert json.loads(calls[0].content) == {
+        "q": "phở Huế", "gl": "vn", "hl": "vi", "num": 8, "location": "Hue, Thua Thien Hue, Vietnam"
+    } and calls[0].headers["X-API-KEY"] == "test-key"
 
 
 @pytest.mark.parametrize("kw, trang_thai, loi", [
@@ -143,8 +145,9 @@ def test_final_check_each_rule(text, loi):
     assert tw.kiem_muc_web(text, SO, luu_tru=False) == loi
 
 
-def test_lodging_section_has_no_money_even_if_in_snippet():
-    assert tw.kiem_muc_web("Giá 300.000đ [w1].", SO, luu_tru=True) == ["gia_luu_tru"]
+def test_lodging_section_allows_snippet_money_but_blocks_ungrounded_money():
+    assert tw.kiem_muc_web("Giá 300.000đ [w1].", SO, luu_tru=True) == []
+    assert tw.kiem_muc_web("Giá 999.000đ [w1].", SO, luu_tru=True) == ["tien_ngoai_trich"]
 
 
 # ---------- D1 cổng (luật một chỗ) ----------
@@ -197,9 +200,9 @@ def test_injected_snippet_cannot_put_link_or_foreign_code_in_front_of_user(text)
     assert trace.web["outcome"] == "khong_tin_cay" and trace.web["text"] == tw.WEB_KHONG_TIN_CAY_TEXT and trace.web["nguon"] == []
 
 
-def test_lodging_price_is_caught():
-    trace, _ = run_web("Phòng đôi 300.000đ một đêm [w1].", query="Khách sạn nào gần chợ Đông Ba?")
-    assert trace.web["outcome"] == "khong_tin_cay" and trace.web["kiem"] == ["gia_luu_tru"]
+def test_lodging_ungrounded_price_is_caught():
+    trace, _ = run_web("Phòng đôi 950.000đ một đêm [w1].", query="Khách sạn nào gần chợ Đông Ba?")
+    assert trace.web["outcome"] == "khong_tin_cay" and trace.web["kiem"] == ["tien_ngoai_trich"]
 
 
 @pytest.mark.parametrize("text, outcome, giu", [
@@ -597,9 +600,10 @@ def test_dong_symbol_and_prefix_are_money(text, gia_tri):
     assert [tw.gia_tri_tien(x) for x in tim_so_tien(text)] == gia_tri
 
 
-def test_lodging_web_section_with_dong_symbol_is_blocked():
+def test_lodging_web_section_with_dong_symbol_grounded_vs_ungrounded():
     so = tw.doc_ket_qua({"organic": [{"title": "Nhà nghỉ Huế", "link": "https://n.example.vn/x", "snippet": "Nhà nghỉ ở Huế có giá từ 230.000 ₫/đêm."}]})
-    assert tw.kiem_muc_web("Nhà nghỉ ở Huế có giá từ 230.000 ₫/đêm [w1].", so, luu_tru=True) == ["gia_luu_tru"]
+    assert tw.kiem_muc_web("Nhà nghỉ ở Huế có giá tham khảo từ 230.000 ₫/đêm [w1].", so, luu_tru=True) == []
+    assert tw.kiem_muc_web("Nhà nghỉ ở Huế có giá từ 550.000 ₫/đêm [w1].", so, luu_tru=True) == ["tien_ngoai_trich"]
 
 
 # ---------- 18/11 (soát khác hãng, hai điểm an toàn): lượt bão / lũ ở mục web ----------

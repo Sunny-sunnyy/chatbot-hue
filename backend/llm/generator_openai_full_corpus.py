@@ -335,7 +335,9 @@ class OpenAIFullCorpusGenerator:
         if not text:
             raise GenerationError("OpenAI generation returned empty structured content")
         return dataclasses.replace(
-            self._generated_text(result, text, started, call_log), suc_khoe=bool(parsed.suc_khoe)
+            self._generated_text(result, text, started, call_log),
+            suc_khoe=bool(parsed.suc_khoe),
+            du_thong_tin=bool(parsed.du_thong_tin),
         )
 
     def start_chat_stream(self, query: str, history=()) -> tuple[RunResultStreaming, CallLog]:

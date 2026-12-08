@@ -492,7 +492,7 @@ def goi_y_luu_tru_for_turn(
         hang_sao: Hang = "tat_ca",
         ngay_nhan: str = "",
         ngay_tra: str = "",
-        so_khach: int = 2,
+        so_khach: int = 0,
     ) -> str:
         """Gợi ý cơ sở lưu trú Huế theo khu vực, hạng sao hoặc gần điểm tham quan, kèm link tìm phòng OTA."""
         if bang is not None and gan_diem and gan_diem.strip().casefold() != "khong":
@@ -531,7 +531,7 @@ def goi_y_luu_tru_for_turn(
         started = time.perf_counter()
         text_out, du_lieu = gylt.ket_qua_co_kieu(
             bang_luu_tru, bang, khu=khu, gan_diem=gan_diem, hang_sao=hang_sao,
-            ngay_nhan=ngay_nhan, ngay_tra=ngay_tra, so_khach=so_khach,
+            ngay_nhan=ngay_nhan, ngay_tra=ngay_tra, so_khach=(so_khach if so_khach > 0 else None),
         )
         n = len(du_lieu["co_so"])
         entry["ms"] = elapsed_ms(started)

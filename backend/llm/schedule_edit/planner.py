@@ -51,13 +51,22 @@ def _collect_day_marks(luu: dict, so_ngay: int, key: str, extra: int | None) -> 
 
 
 def xep(
-    bang, luu: dict, ts: v2.ThamSoV2, giu: dict | None, loai, day_moi: int | None = None, khu_moi: int | None = None
+    bang,
+    luu: dict,
+    ts: v2.ThamSoV2,
+    giu: dict | None,
+    loai,
+    day_moi: int | None = None,
+    khu_moi: int | None = None,
+    extra_trong: set[tuple[int, str]] | None = None,
 ) -> dict:
     """Run `xep_v2` preserving `buoi_trong`, `day_them`, and `khu_them` flags across edits."""
     ngay = dt.date.fromisoformat(luu["ngay_di"]) if luu["ngay_di"] else None
     mua = {dt.date.fromisoformat(k): v for k, v in luu["mua"].items()} or None
     raw_trong = (*(luu.get("buoi_trong") or ()), *(luu["khung"].get("buoi_trong") or ()))
     trong = {(d, b) for d, b in raw_trong if d <= ts.so_ngay} if giu is not None else set()
+    if extra_trong:
+        trong |= {(d, b) for d, b in extra_trong if d <= ts.so_ngay}
     kw = {"trong": frozenset(trong)} if trong else {}
     k = v2.xep_v2(bang, ts, ngay_bat_dau=ngay, mua=mua, giu=giu, loai=frozenset(loai), **kw)
     if con_trong := sorted([d, b] for d, b in trong if not next(x for x in k["ngay"] if x["ngay"] == d)["buoi"][b]):
@@ -241,14 +250,24 @@ def thu_cho(
                     giu2[i] = cho
                 if j != i:
                     giu2[j] = v
-            k2 = xep(bang, luu, ts, giu2, [x for x in loai if x != i], day_moi, khu_moi)
+            extra_trong_chen = (
+                {vt[i]}
+                if (i in vt and vt[i] != cho and vt[i] not in giu2.values())
+                else None
+            )
+            k2 = xep(bang, luu, ts, giu2, [x for x in loai if x != i], day_moi, khu_moi, extra_trong=extra_trong_chen)
             if not v2.kiem_khung_v2(bang, k2) and i in m.vi_tri(k2):
                 return k2, [], None
         return None, [], None
     kia = o_kia[0] if doi_cho and len(o_kia) == 1 else None
     if kia is not None:
         giu[kia] = vt[i]
-    k = xep(bang, luu, ts, giu, [x for x in loai if x != i], day_moi, khu_moi)
+    extra_trong = (
+        {vt[i]}
+        if (kia is None and i in vt and vt[i] != cho and vt[i] not in giu.values())
+        else None
+    )
+    k = xep(bang, luu, ts, giu, [x for x in loai if x != i], day_moi, khu_moi, extra_trong=extra_trong)
     loi = v2.kiem_khung_v2(bang, k)
     return (k if not loi and i in m.vi_tri(k) else None), loi, kia
 

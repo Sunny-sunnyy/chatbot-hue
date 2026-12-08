@@ -270,15 +270,12 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
             <legend className="lc-ten"><Calendar size={15} aria-hidden="true" /> Thời gian chuyến đi</legend>
             <div className="lc-chip">
               <div className="lc-ngay-nhanh" role="group" aria-label="Chọn nhanh số ngày">
-                {[1, 2, 3, 4, 5].filter(n => n <= cauHinh.so_ngay_toi_da).map(n => (
+                {[1, 2, 3, 4, 5, 6, 7].filter(n => n <= cauHinh.so_ngay_toi_da).map(n => (
                   <button key={n} type="button" className="chip chip-sm" aria-pressed={soNgay === n} onClick={() => doi("so_ngay", n)}>
                     {n} ngày
                   </button>
                 ))}
               </div>
-              {cauHinh.so_ngay_toi_da > 5 && (
-                <SoDem id="lc-so-ngay" nhan="Số ngày" giaTri={soNgay} min={1} max={cauHinh.so_ngay_toi_da} onDoi={v => doi("so_ngay", v)} />
-              )}
               {hien.has("ngay_di") && (
                 <label className="lc-hop">
                   <span>Ngày khởi hành (tuỳ chọn)</span>

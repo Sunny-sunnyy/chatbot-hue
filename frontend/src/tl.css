@@ -88,6 +88,8 @@
 @keyframes tl-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
 .searching { flex-wrap: wrap; }
+.typing-wrap { display: inline-flex; align-items: center; gap: 10px; }
+.typing-slow { font-size: var(--text-nho); color: var(--muted); }
 .buoc-dang { font-size: var(--text-nho); font-weight: 600; color: var(--accent); }
 .go { display: inline-flex; gap: 5px; padding: 6px 2px; }
 .go i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: .35; }

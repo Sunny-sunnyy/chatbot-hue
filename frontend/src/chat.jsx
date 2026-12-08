@@ -2,10 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Bus, Calendar, Check, Copy, Info, Landmark, Music, RotateCcw, Send, Sparkles, Square, Utensils } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
-import { ANH_MAU_HUYEN, useHoiBangAnh } from "./HoiBangAnh.jsx";
+import { useHoiBangAnh } from "./HoiBangAnh.jsx";
 import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
-import { ChoSong } from "./song/Song.jsx";
 import { linhVuc, trangTriTraLoi } from "./song/nhin.js";
 import { LOAI_MOT_NOI, anhTraLoi, loaiCuaMa } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
@@ -15,7 +14,8 @@ import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
 import { LichV2, LuuLich, NutDoi, TinhChinhLich, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
-import { moDauWeb } from "./moDauWeb.js";
+import { ANH_DAI_DIEN_NHOM } from "./anh.js";
+import { CAU_TU_CHOI, moDauWeb } from "./moDauWeb.js";
 import "./tl.css";
 
 const BanDoLich = lazy(() => import("./BanDoLich.jsx"));
@@ -26,7 +26,7 @@ const STATUS_TEXT = {
   searched: "Đã tìm trong tư liệu, đang chuẩn bị câu trả lời…",
   generating: "Đang viết câu trả lời…",
   lich_trinh: "Đang xếp lịch…",
-  tra_web: "Tư liệu chưa có — đang tra web…",
+  tra_web: "Đang tổng hợp thông tin…",
   thoi_tiet: "Đang xem dự báo thời tiết…",
   khoang_cach: "Đang tra khoảng cách…",
   gan_diem: "Đang tìm điểm gần đây…",
@@ -47,15 +47,11 @@ const LICH_BUOC = {
   lay_nguon: d => `Đã lấy tài liệu cho từng điểm (${d.n_doan} đoạn mới)`,
 };
 const PENDING = new Set(Object.keys(STATUS_TEXT));
-const HIEN_BUOC_LUC_CHO = true;
+const HIEN_BUOC_LUC_CHO = false;
 const NEW_CONVERSATION_ERROR = "Chưa bắt đầu được cuộc trò chuyện mới. Vui lòng thử lại.";
 const OUT_OF_SCOPE_SUGGESTIONS = ["Vào Đại Nội nên mặc thế nào?", "Lễ hội Điện Huệ Nam diễn ra khi nào?", "Nhã nhạc cung đình diễn lúc nào?"];
 const MAX_QUERY = 500;
 const DEM_KY_TU_TU = 450;
-const REFUSAL_TIPS = [
-  "Gõ đúng tên nơi, món hay lễ hội bạn muốn hỏi (tên riêng giúp tìm đúng tài liệu).",
-  "Câu có nhiều ý thì tách thành từng câu ngắn, mỗi câu một ý.",
-];
 
 function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -592,19 +588,6 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
       <form onSubmit={submit} className="chat-form">
         {hoiAnh.the}
         {hoiAnh.kemGoiY}
-        {anh && turns.length === 0 && !hoiAnh.the && !hoiAnh.kem && (
-          <div className="sample-img-tray">
-            <span>Thử nhanh hỏi bằng ảnh (hoặc kéo-thả ảnh vào đây):</span>
-            <div className="sample-img-list">
-              {ANH_MAU_HUYEN.map(sample => (
-                <button key={sample.id} type="button" className="sample-img-btn" disabled={pending || resetting} onClick={() => hoiAnh.guiAnhMau(sample)}>
-                  <img src={sample.src} alt="" />
-                  {sample.ten}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
         <div className={hoiAnh.nut ? "composer composer-co-nut" : "composer"}>
           {hoiAnh.nut}
           {hoiAnh.kem}
@@ -620,7 +603,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
             onChange={event => setDraft(event.target.value)}
             onKeyDown={onQueryKeyDown}
             onPaste={hoiAnh.onPaste}
-            placeholder={turns.length > 0 ? "Hỏi tiếp hoặc kéo-thả ảnh…" : "Hỏi gì về Huế hoặc kéo-thả ảnh…"}
+            placeholder={turns.length > 0 ? "Hỏi tiếp về Huế…" : "Bạn muốn hỏi gì về Huế?"}
           />
           {pending ? (
             <button type="button" onClick={stop} className="send send-stop">
@@ -668,6 +651,20 @@ function CopyAnswerBtn({ getText }) {
   );
 }
 
+function TypingDots({ slowText = "Đang tổng hợp thông tin…" }) {
+  const [lau, setLau] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setLau(true), 4000);
+    return () => window.clearTimeout(id);
+  }, []);
+  return (
+    <div className="searching typing-wrap" role="status" aria-label="Đang trả lời">
+      <span className="go" aria-hidden="true"><i /><i /><i /></span>
+      {lau && <span className="typing-slow">{slowText}</span>}
+    </div>
+  );
+}
+
 function Turn({
   turn, turnRef, onRetry, onAsk, onEditPlan, onChonNgay, onZoom, gon,
   laCuoi = false, laLichHienHanh = true, sauLichHienHanh = false, coLichHienHanh = false, chatPending = false, truongGoc = null,
@@ -679,8 +676,12 @@ function Turn({
   const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
     : turn.notice;
-  const coBongBong = Boolean(chuHien || noticeHien || turn.noticeAnToan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0) || (turn.luuTru?.ung_vien?.length > 0));
   const pending = PENDING.has(turn.phase);
+  const chuTrim = (chuHien || "").trim();
+  const dangGiongTuChoiKho = Boolean(chuTrim) && (CAU_TU_CHOI.startsWith(chuTrim) || chuTrim === CAU_TU_CHOI);
+  // Khi đang xử lý ngầm (chưa có chữ hoặc đang stream câu từ chối kho tạm), giữ 3 dấu chấm để không nhấp nháy/lộ 2 tầng mâu thuẫn
+  const anBongBongTam = pending && (!chuTrim || dangGiongTuChoiKho);
+  const coBongBong = !anBongBongTam && Boolean(chuHien || noticeHien || turn.noticeAnToan || (turn.sources?.length > 0) || (turn.luuTru?.co_so?.length > 0) || (turn.luuTru?.ung_vien?.length > 0));
   const answerRef = useRef(null);
 
   // Tối ưu: CHỈ chạy trangTriTraLoi khi streaming đã xong (!pending), tránh quét toàn DOM mỗi frame stream
@@ -707,11 +708,8 @@ function Turn({
           <Sparkles size={16} />
         </span>
         <div className="tra-noi">
-          {pending && !turn.text && (
-            <div className="searching" role="status">
-              <ChoSong daTim={turn.daTim} dongBuoc={STATUS_TEXT[turn.buoc.length ? turn.buoc[turn.buoc.length - 1].stage : turn.phase]} />
-              <span className="sr-only">{STATUS_TEXT[turn.phase]}</span>
-            </div>
+          {anBongBongTam && (
+            <TypingDots slowText={turn.bieuMau ? "Đang chuẩn bị lịch trình…" : "Đang tổng hợp thông tin…"} />
           )}
 
           {turn.phase === "error" && (
@@ -746,7 +744,7 @@ function Turn({
           {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (
             <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
               <div className="bubble-top-bar">
-                {pending ? <p className="bubble-status" aria-live="polite">{STATUS_TEXT[turn.phase]}</p> : <span />}
+                <span />
                 {turn.phase === "done" && chuHien && (
                   <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHien} />
                 )}
@@ -772,7 +770,7 @@ function Turn({
             </div>
           )}
 
-          {turn.web && turn.phase !== "error" && !["khong_tin_cay", "web_rong", "khong_xac_nhan"].includes(turn.web.outcome) && (
+          {turn.web && turn.phase !== "error" && ["co_muc", "thien_tai"].includes(turn.web.outcome) && (
             <WebSection web={turn.web} turnKey={turn.key} />
           )}
           {HIEN_BUOC_LUC_CHO && pending && turn.progress.length > 0 && (
@@ -810,28 +808,17 @@ function Turn({
               {OUT_OF_SCOPE_SUGGESTIONS.map(question => <button key={question} type="button" onClick={() => onAsk(question)}>{question}</button>)}
             </div>
           )}
-          {turn.phase === "done" && turn.tuChoiKho && !turn.bieuMau && turn.web?.outcome !== "co_muc" && (
-            <div className="goi-y-hoi" aria-label="Gợi ý cách hỏi">
-              <p className="suggest-title">Bạn có thể thử:</p>
-              <ul>
-                {REFUSAL_TIPS.map(tip => <li key={tip}>{tip}</li>)}
-                <li>Xem <a href="#/kham-pha">mục Khám phá</a> để tìm thêm địa điểm và món ăn ở Huế.</li>
-              </ul>
-            </div>
-          )}
         </div>
       </div>
     </article>
   );
 }
 
-const TIEU_DE_WEB = "Tham khảo thêm từ web";
 function WebSection({ web, turnKey }) {
   const sources = web.sources.filter(source => WEB_LINK.test(source.link));
   const html = useMemo(() => renderWebHtml(web.text), [web.text]);
   return (
-    <section className="bubble web" aria-label={TIEU_DE_WEB}>
-      <h3 className="web-h">{TIEU_DE_WEB}</h3>
+    <section className="bubble web" aria-label="Thông tin bổ sung">
       <div className="answer" dangerouslySetInnerHTML={{ __html: html }} />
       {sources.length > 0 && (
         <ul className="web-src">
@@ -1152,9 +1139,10 @@ function ChatKhachSan({ turn, onZoom }) {
     : BO_LOC_MAC_DINH;
 
   const filterPool = ungVien || (tuDuLieu ? turn.luuTru.co_so : rawDs);
-  const ds = hasFilterPool
+  const dsRaw = hasFilterPool
     ? (boLoc === "tat_ca" && tuDuLieu ? (ungVien ? turn.luuTru.co_so : rawDs) : filterPool.filter(c => khopNhomLuuTru(c, boLoc))).slice(0, 5)
     : rawDs;
+  const ds = [...dsRaw].sort((a, b) => Number(Boolean(b?.anh)) - Number(Boolean(a?.anh)));
 
   if (!rawDs.length) return null;
 
@@ -1182,6 +1170,7 @@ function ChatKhachSan({ turn, onZoom }) {
               key={`${c.ten}|${c.dia_chi}`}
               coSo={c}
               compact
+              anhMacDinh={khopNhomLuuTru(c, "homestay") ? ANH_DAI_DIEN_NHOM.homestay : ANH_DAI_DIEN_NHOM.khach_san}
               onZoomImage={onZoom}
             />
           ))}

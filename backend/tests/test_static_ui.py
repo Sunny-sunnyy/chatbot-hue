@@ -99,15 +99,16 @@ def test_dot9_no_chua_kiem_and_updated_copy():
             assert "chưa kiểm" not in text.lower(), str(path.relative_to(REPO_ROOT))
 
     chat_jsx = (src_dir / "chat.jsx").read_text(encoding="utf-8")
-    assert "Tham khảo thêm từ web" in chat_jsx
+    assert "Tham khảo thêm từ web" not in chat_jsx
+    assert "Tư liệu chưa có — đang tra web" not in chat_jsx
+    assert "Bạn có thể thử:" not in chat_jsx
     assert "Đang tìm trong kho" not in chat_jsx
     assert "mục lục kho" not in chat_jsx
     assert "Đã dừng trả lời." in chat_jsx
     assert "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng." in chat_jsx
 
     gioi_thieu = (src_dir / "GioiThieu.jsx").read_text(encoding="utf-8")
-    assert "Tham khảo thêm từ web" in gioi_thieu
-    assert "Khi tư liệu về Huế chưa có câu trả lời, trợ lý có thể tra web và đưa đường dẫn để bạn đọc thêm." in gioi_thieu
+    assert "Tham khảo thêm từ web" not in gioi_thieu
 
     lich_ics = (src_dir / "lich_ics.js").read_text(encoding="utf-8")
     assert "Gợi ý giờ nhận phòng" in lich_ics and "Gợi ý giờ trả phòng" in lich_ics

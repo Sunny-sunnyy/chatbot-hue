@@ -283,7 +283,15 @@ async def viet_lai_het_luot(
         thoi_tiet_cuoi(trace)
     con_loi = trace.citation_error is not None and str(trace.citation_error).startswith(LOI_KHONG_MA_NGUON)
     if con_loi:
-        trace.citation_error, trace.answer, trace.cited = None, INSUFFICIENT_ANSWER, ()
+        from llm.delegated_action_guard import DAT_CHO, nho_lam_thay
+        if flags.noi_that_lam_thay and nho_lam_thay(query) == DAT_CHO:
+            trace.citation_error, trace.cited = None, ()
+            trace.answer = (
+                "Mình không thể đặt phòng thay bạn. Hiện mình chưa có đủ thông tin về tình trạng phòng trống "
+                "hay yêu cầu cụ thể này — bạn có thể kiểm tra trực tiếp qua nút Tìm giá nhé."
+            )
+        else:
+            trace.citation_error, trace.answer, trace.cited = None, INSUFFICIENT_ANSWER, ()
         if flags.thoi_tiet:
             thoi_tiet_cuoi(trace)
     entry = {"name": TEN_VIET_LAI, "ms": elapsed_ms(started), "tu_choi": con_loi}

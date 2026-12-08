@@ -1,5 +1,7 @@
 """Web search fallback gate, clause decomposition for multi-part queries, and Serper/web section handling."""
 
+import asyncio
+import itertools
 import re
 import unicodedata
 
@@ -68,17 +70,46 @@ NGUON_CHINH_THUC = [
 ]
 
 
-def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web) -> bool:
+_NGAN_SACH_LUU_TRU = re.compile(
+    r"(?<!\w)(?:\d+(?:[.,]\d+)?\s*(?:k|nghìn|ngàn|triệu|tr|đ|đồng|vnđ|vnd)|giá\s+(?:phòng|bao\s+nhiêu)|tầm\s+giá|ngân\s+sách)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _co_ngan_sach_luu_tru(query: str) -> bool:
+    """True khi câu hỏi lưu trú có hỏi mức giá / ngân sách (để tra giá tham khảo qua Serper)."""
+    q = unicodedata.normalize("NFC", query or "")
+    return tw.la_cau_luu_tru(q) and bool(_NGAN_SACH_LUU_TRU.search(q))
+
+
+def _cac_cau_tim_web(cau_web: str) -> list[str]:
+    """Tối đa 2 query song song khi câu hỏi lưu trú nhắc cả khách sạn và homestay; ngược lại 1 query."""
+    chuan = tw.cau_tim_web(cau_web)
+    low = unicodedata.normalize("NFC", cau_web or "").casefold()
+    if "khách sạn" in low and "homestay" in low:
+        q_ks = tw.cau_tim_web(re.sub(r"\b(?:hoặc|hay|và)\s+homestay\b", "", cau_web, flags=re.I))
+        q_hs = tw.cau_tim_web(re.sub(r"\bkhách\s+sạn\s*(?:hoặc|hay|và)?\s*", "", cau_web, flags=re.I))
+        ds = [q for q in dict.fromkeys((q_ks, q_hs)) if q.strip()]
+        if len(ds) >= 2:
+            return ds[:2]
+    return [chuan]
+
+
+def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web, query: str = "") -> bool:
     """Luật mở cổng web dùng chung cho cả non-stream, stream và parallel."""
+    if query and tw.la_cau_cam_tra_web(query):
+        return False
+    luu_tru_co_gia = bool(trace.goi_y_luu_tru and query and _co_ngan_sach_luu_tru(query))
     return (
         flags.tra_web and tim_web is not None and trace.web is None
         and trace.route == ROUTE_TRO_LY_HUE and trace.emergency_by is None
         and trace.fixed_outcome in (None, "refusal_no_sources")
         and trace.citation_error is None and trace.tool_error is None
         and trace.clarify is None and trace.lich is None and trace.truong is None
-        and not trace.goi_y_luu_tru
+        and (not trace.goi_y_luu_tru or luu_tru_co_gia)
         and (
-            (trace.answer or "").strip() == INSUFFICIENT_ANSWER
+            luu_tru_co_gia
+            or (trace.answer or "").strip() == INSUFFICIENT_ANSWER
             or (trace.nhieu_y and not flags.web_chi_khi_tu_choi and co_y_thieu(trace.answer or ""))
         )
     )
@@ -173,8 +204,35 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
     cau_web = cau_cho_web(query, trace, flags)
     tu_model = cau_web != query
     xet = f"{cau_web} {query}" if tu_model else query
-    cau_serper = tw.cau_tim_web(cau_web)
-    kq = await tim_web(cau_serper)
+    cac_cau = _cac_cau_tim_web(cau_web)
+    cau_serper = cac_cau[0]
+    if len(cac_cau) == 1:
+        kq = await tim_web(cac_cau[0])
+    else:
+        ds_kq = await asyncio.gather(*(tim_web(c) for c in cac_cau))
+        gop: list[dict] = []
+        seen_links: set[str] = set()
+        for row in itertools.zip_longest(*(item.so_web for item in ds_kq)):
+            for s in row:
+                if s is None:
+                    continue
+                lk = s.get("link") or ""
+                if lk and lk in seen_links:
+                    continue
+                seen_links.add(lk)
+                gop.append({**s, "id": len(gop) + 1})
+                if len(gop) >= tw.MAX_RESULTS:
+                    break
+            if len(gop) >= tw.MAX_RESULTS:
+                break
+        trang_thai = "ok" if gop else ("rong" if any(x.trang_thai == "rong" for x in ds_kq) else "loi")
+        kq = tw.KetQuaWeb(
+            trang_thai=trang_thai,
+            so_web=gop,
+            ms=round(max(x.ms for x in ds_kq), 1),
+            loi=None if gop else next((x.loi for x in ds_kq if x.loi), None),
+            usd=round(sum(x.usd for x in ds_kq), 6),
+        )
     trace.vet["web"] = {"cau_gui_tra_web": cau_serper, "so_web": list(kq.so_web)}
     trace.tools.append({
         "name": "tra_web",
@@ -224,9 +282,16 @@ async def _generate_web_section(
         record_llm_calls(trace, call_log.calls, "tra_web", chi_tiet=getattr(call_log, "chi_tiet", None))
     trace.vet["web"]["chu_model"] = generated.text
     if getattr(generator, "noi_dung_dai_gpt6", False):
-        text, suc_khoe = generated.text, bool(getattr(generated, "suc_khoe", False))
+        text = generated.text
+        suc_khoe = bool(getattr(generated, "suc_khoe", False))
+        du_thong_tin = bool(getattr(generated, "du_thong_tin", True))
     else:
         text, suc_khoe = tw.tach_suc_khoe(generated.text)
+        du_thong_tin = True
+    if not du_thong_tin:
+        web["kiem"] = ["khong_du_thong_tin"]
+        web.update(outcome="khong_tin_cay", text=tw.WEB_KHONG_TIN_CAY_TEXT)
+        return
     loi = tw.kiem_muc_web(text, kq.so_web, tw.la_cau_luu_tru(xet), tw.la_cau_thoi_gian_thuc(xet), cau_hoi=query)
     web["kiem"] = loi
     if loi == ["so_thoi_gian_thuc"]:
@@ -242,6 +307,6 @@ async def _generate_web_section(
 
 async def web_stream(query: str, generator, trace: AnswerTrace, flags: AssistantFlags, tim_web):
     """Đường stream của cổng web: phát `tra_web` status rồi gọi `cong_web`."""
-    if web_gate_open(trace, flags, tim_web):
+    if web_gate_open(trace, flags, tim_web, query=query):
         yield "status", {"stage": "tra_web"}
         await cong_web(query, generator, trace, tim_web, flags)

@@ -45,7 +45,7 @@ def test_p1_03_no_internal_kho_or_agoda_traveloka_strings():
     fl = flags_from(len_ke_hoach_v2=True, luu_tru_lich=True)
     txt, du_lieu = lr.ket_qua_co_kieu(fl.luu_tru_bang, fl.bang_lich_v2, khu="trung_tam", hang_sao="tat_ca")
     assert "tat_ca" not in txt and "[tim_gia]" not in txt and "[booking]" not in txt and "[ban_do]" not in txt
-    assert "tất cả các hạng" in txt and "[Tìm giá]" in txt and "[Booking.com]" in txt and "[Xem bản đồ]" in txt
+    assert "tất cả các hạng" in txt and "[Tìm giá]" in txt and "[Booking.com]" not in txt and "[Xem bản đồ]" in txt
     assert "trong bảng" not in txt
     assert du_lieu["co_so"] and "dia_chi" in du_lieu["co_so"][0]
 

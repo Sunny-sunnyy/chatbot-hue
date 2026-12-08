@@ -37,10 +37,11 @@ class AnswerOutput(StrictOutput):
 
 
 class WebSectionOutput(StrictOutput):
-    """Đợt 8 Mũi 8.2: thay magic token `SUC_KHOE` bằng boolean có cấu trúc."""
+    """Đợt 8 Mũi 8.2 + Phần 2: Structured Output cho mục web (tự kiểm đủ thông tin + sức khoẻ)."""
 
     answer: str
     suc_khoe: bool
+    du_thong_tin: bool
 
 
 class CauMuc(StrictOutput):
@@ -182,8 +183,9 @@ class GeneratedText:
     bao_vong_cuoi: bool = False
     # B5 D15 (đường B4 D8): công cụ `lich_trinh` thiếu số ngày ⇒ lượt dừng, trả thẻ hỏi lại
     clarify: dict | None = None
-    # Đợt 8 Mũi 8.2 (`WebSectionOutput`): cờ sức khoẻ có cấu trúc từ `web_agent`
+    # Đợt 8 Mũi 8.2 (`WebSectionOutput`): cờ sức khoẻ và cờ đủ thông tin từ `web_agent`
     suc_khoe: bool = False
+    du_thong_tin: bool = True
 
 
 def max_turns_for(

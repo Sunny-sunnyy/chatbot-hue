@@ -18,7 +18,7 @@ from llm.currency_parser import tim_so_tien
 SERPER_URL = "https://google.serper.dev/search"
 SERPER_API_KEY_ENV = "SERPER_API_KEY"
 SERPER_USD_PER_CALL = 0.001
-MAX_RESULTS = 5
+MAX_RESULTS = 8
 MAX_QUERY_CHARS = 120
 MAX_TITLE_CHARS = 200
 MAX_SNIPPET_CHARS = 400
@@ -79,6 +79,30 @@ def la_cau_thien_tai(cau_hoi: str) -> bool:
 
 def la_cau_thoi_gian_thuc(cau_hoi: str) -> bool:
     return bool(_THOI_GIAN_THUC.search(_nfc(cau_hoi)))
+
+
+_CAM_TRA_WEB = re.compile(
+    r"(?<!\w)(?:(?:không|đừng|chớ)\s+tra\s+web|chỉ\s+(?:dùng|tìm\s+trong)\s+kho|không\s+dùng\s+web)(?!\w)",
+    re.IGNORECASE,
+)
+_MO_HO_KHONG_TIEN_DE = re.compile(
+    r"^\s*(?:chỗ|nơi|quán|điểm|khách\s+sạn|lăng|chùa)\s+(?:đó|ấy|này|kia)\b[^?.!]{0,45}[?.!]*\s*$"
+    r"|^\s*(?:ở\s+(?:đó|ấy|đấy)|tới\s+đó|đến\s+đó|từ\s+đó)\b[^?.!]{0,45}[?.!]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def la_cau_cam_tra_web(cau_hoi: str) -> bool:
+    """True khi người dùng yêu cầu rõ chỉ dùng kho / không tra web (F06)."""
+    return bool(_CAM_TRA_WEB.search(_nfc(cau_hoi or "")))
+
+
+def la_cau_mo_ho_khong_tien_de(cau_hoi: str) -> bool:
+    """True khi câu ngắn dùng đại từ chỉ định ('chỗ đó', 'ở đó'...) mà chưa có ngữ cảnh trước đó (F09)."""
+    text = " ".join(_nfc(cau_hoi or "").split())
+    if not text or len(text) > 70 or "huế" in text.casefold():
+        return False
+    return bool(_MO_HO_KHONG_TIEN_DE.fullmatch(text))
 
 
 def la_cau_luu_tru(cau_hoi: str) -> bool:
@@ -221,12 +245,15 @@ async def tim_web(
     def xong(**kwargs) -> KetQuaWeb:
         return KetQuaWeb(ms=round((time.perf_counter() - started) * 1000, 1), **kwargs)
 
+    payload: dict = {"q": cau, "gl": "vn", "hl": "vi", "num": MAX_RESULTS}
+    if "huế" in _nfc(cau).casefold():
+        payload["location"] = "Hue, Thua Thien Hue, Vietnam"
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
             response = await client.post(
                 SERPER_URL,
                 headers={"X-API-KEY": api_key},
-                json={"q": cau, "gl": "vn", "hl": "vi", "num": MAX_RESULTS},
+                json=payload,
             )
     except httpx.TimeoutException:
         return xong(trang_thai="loi", loi="het_gio")
@@ -366,11 +393,9 @@ def _nguon_co_mien_phi(so: dict) -> bool:
 
 
 def _check_web_prices(doan: list[str], so_theo_id: dict[int, dict], text: str, luu_tru: bool, loi: list[str]) -> None:
+    del luu_tru  # Phần 2: cho phép nêu giá tham khảo lưu trú nếu con số có thật trong snippet web
     tien = _so_tien_chuan(text)
-    if luu_tru and tien:
-        loi.append("gia_luu_tru")
-        return
-    if luu_tru or not tien:
+    if not tien:
         return
     for p in doan:
         tien_p = _so_tien_chuan(p)

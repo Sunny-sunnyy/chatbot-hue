@@ -174,12 +174,6 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
                 autoComplete="off"
                 maxLength={500}
               />
-              {coAnh && (
-                <a href="#/tro-ly/anh" className="hero-img-btn" title="Gửi ảnh để nhận diện địa điểm hoặc món ăn Huế">
-                  <Camera size={16} aria-hidden="true" />
-                  Đính kèm ảnh
-                </a>
-              )}
               <button type="submit" className="btn-gold">
                 <Search size={15} aria-hidden="true" />
                 Hỏi trợ lý

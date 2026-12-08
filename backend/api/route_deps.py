@@ -239,7 +239,14 @@ def build_saved_itinerary(saved: dict, flags) -> tuple[dict, dict]:
     if saved.get("lich_id"):
         itinerary["lich_id"] = saved["lich_id"]
     itinerary["tinh_chinh"] = goi_y_tinh_chinh(frame["tham_so"])
-    gan_o_an(itinerary, table, frame, flags)
+    gan_o_an(
+        itinerary,
+        table,
+        frame,
+        flags,
+        khung_cu=frame if isinstance(saved.get("an"), list) else None,
+        an_cu=saved.get("an") if isinstance(saved.get("an"), list) else None,
+    )
     verified = saved.get("cau") or {}
     item_desc = {
         item["id_muc"]: verified[item["id_diem"]]

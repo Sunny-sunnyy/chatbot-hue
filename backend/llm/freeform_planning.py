@@ -19,11 +19,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from llm import lunar_calendar as nl
-from llm.clarify_form import GIA_TRI, SoThich, TruongInput, loi_v2
+from llm.clarify_form import GIA_TRI, SO_NGAY_TOI_DA, SO_THICH_TOI_DA, SoThich, TruongInput, loi_v2
 
-CAU_HOI_THIEU_NGAY = "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"
-CAU_HOI_VUOT_TRAN_NGAY = "Hiện mình hỗ trợ lập lịch tối đa từ 1 đến 5 ngày — bạn muốn chọn mấy ngày?"
-LUA_CHON_NGAY = [{"nhan": f"{d} ngày", "so_ngay": str(d)} for d in range(1, 6)]
+_SO_NGAY_HOP_LE = tuple(str(d) for d in range(1, SO_NGAY_TOI_DA + 1))
+CAU_HOI_THIEU_NGAY = f"Bạn muốn đi Huế mấy ngày? (từ 1 đến {SO_NGAY_TOI_DA} ngày)"
+CAU_HOI_VUOT_TRAN_NGAY = f"Hiện mình hỗ trợ lập lịch tối đa từ 1 đến {SO_NGAY_TOI_DA} ngày — bạn muốn chọn mấy ngày?"
+LUA_CHON_NGAY = [{"nhan": f"{d} ngày", "so_ngay": str(d)} for d in range(1, SO_NGAY_TOI_DA + 1)]
 
 _NHAN_KIEU_DI = {
     "nhe_nhang": "đi nhẹ nhàng",
@@ -191,34 +192,66 @@ _SO_NGAY_CHU = {
     "3": "3",
     "4": "4",
     "5": "5",
+    "6": "6",
+    "7": "7",
     "một": "1",
     "hai": "2",
     "ba": "3",
     "bốn": "4",
     "năm": "5",
+    "sáu": "6",
+    "bảy": "7",
 }
 _NGAY_TIEP_RE = re.compile(
     r"^(?:"
-    r"(?:(?:chọn|lấy)\s+)?(1|2|3|4|5)(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
+    r"(?:(?:chọn|lấy)\s+)?(1|2|3|4|5|6|7)(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
     r"|"
     r"(?:(?:mình|tôi|em|anh|chị|nhóm|đoàn|gia đình)\s+)?"
     r"(?:(?:muốn|định|sẽ|chắc|khoảng|tầm|chọn|lấy|đi|lên lịch|xếp|tạo)\s+){0,3}"
-    r"(1|2|3|4|5|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n)(?:\s*\d{1,2}\s*(?:đêm|dem|đ))?(?!\w)"
+    r"(1|2|3|4|5|6|7|một|hai|ba|bốn|năm|sáu|bảy)\s*(?:ngày|ngay|n)(?:\s*\d{1,2}\s*(?:đêm|dem|đ))?(?!\w)"
     r"(?:\s+(?:nhé|nha|ạ|nhỉ|đi|thôi|luôn))?"
     r")$",
     re.I,
 )
 _NHAC_HUE = re.compile(r"(?<!\w)(?:huế|hue)(?!\w)", re.I)
 _THOI_LUONG_TU_DO = re.compile(
-    r"(?<!\w)(?:\d{1,2}\s*n\s*\d{1,2}\s*đ|(?:\d{1,2}|hai|ba|bốn|năm)\s+ngày\s+\d{1,2}\s+đêm)(?!\w)",
+    r"(?<!\w)(?:\d{1,2}\s*n\s*\d{1,2}\s*đ|(?:\d{1,2}|hai|ba|bốn|năm|sáu|bảy)\s+ngày\s+\d{1,2}\s+đêm)(?!\w)",
     re.I,
 )
 _Y_DINH_DI_CHOI = re.compile(r"(?<!\w)(?:đi\s+đâu|đi\s+chơi|lịch|tham\s+quan|chơi\s+gì|gợi\s+ý)(?!\w)", re.I)
-_NGAY_VUOT_TRAN = re.compile(r"(?<!\w)(?:[6-9]|[1-9]\d)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)", re.I)
+_NGAY_VUOT_TRAN = re.compile(r"(?<!\w)(?:[8-9]|[1-9]\d)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)", re.I)
 _BO_SUNG_NGAY_RE = re.compile(
-    r"(?<!\w)(?:[1-5]|một|hai|ba|bốn|năm)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)",
+    r"(?<!\w)(?:[1-7]|một|hai|ba|bốn|năm|sáu|bảy)\s*(?:ngày|ngay|n\s*\d*\s*đ)(?!\w)",
     re.I,
 )
+
+# Nhận diện các ràng buộc ngoài schema để báo trung thực ngay bước xác nhận (F01).
+_RANG_BUOC_CHUA_LOC: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"(?<!\w)(?:không\s+(?:ăn|dùng)\s+(?:hải\s+sản|tôm|cua|hến|thịt|bò|heo)|ăn\s+chay|dị\s+ứng)(?!\w)", re.I),
+        "ăn kiêng / dị ứng món ăn (bạn nhớ kiểm tra lại thực đơn quán)",
+    ),
+    (
+        re.compile(r"(?<!\w)(?:nghỉ\s+trưa\s+\d{1,2}|trưa\s+nghỉ\s+\d{1,2}|không\s+đi\s+(?:từ|lúc)\s+\d{1,2})(?!\w)", re.I),
+        "khung giờ nghỉ cố định theo giờ cụ thể",
+    ),
+    (
+        re.compile(r"(?<!\w)(?:không\s+(?:đi|ghé|vào)\s+(?:chùa|đền|miếu|lăng|nhà\s+thờ)|bỏ\s+(?:tất\s+cả\s+)?(?:chùa|lăng))(?!\w)", re.I),
+        "loại trừ hẳn một nhóm điểm ngay khi tạo lịch (sau khi bấm Xếp lịch bạn có thể nhắn bỏ điểm cụ thể)",
+    ),
+    (
+        re.compile(r"(?<!\w)(?:xe\s+lăn|ít\s+bậc\s+thang|không\s+leo\s+bậc|wheelchair)(?!\w)", re.I),
+        "tiêu chí tiếp cận xe lăn / bậc thang chi tiết",
+    ),
+)
+
+
+def phat_hien_rang_buoc_chua_loc(query: str) -> list[str]:
+    """Liệt kê (0 USD) các ràng buộc cá nhân ngoài schema để thông báo trung thực ngay ở thẻ nháp."""
+    q = _chuan_hoa_chu_vao(query)
+    if not q:
+        return []
+    return [nhan for pat, nhan in _RANG_BUOC_CHUA_LOC if pat.search(q)]
 
 
 class LapLichTuDoOutput(BaseModel):
@@ -226,7 +259,7 @@ class LapLichTuDoOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ly_do_ngan: str = Field(default="", max_length=160)
     intent: Literal["tao_lich", "ngoai_nhanh"]
-    so_ngay: Literal["1", "2", "3", "4", "5"] | None = None
+    so_ngay: Literal["1", "2", "3", "4", "5", "6", "7"] | None = None
     nguoi_lon: int | None = None
     tre_em: int | None = None
     lon_tuoi: bool | None = None
@@ -251,9 +284,9 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
     "(c) câu hỏi đánh giá hoặc chỉnh sửa cục bộ một phần lịch trình hiện tại "
     "(vd đổi ngày 2, bỏ/thêm điểm, chỉnh một buổi); (d) không phải yêu cầu xếp lịch đi Huế.\n\n"
     '2. Khi `intent == "tao_lich"`, chỉ điền các trường được nêu rõ hoặc suy ra trực tiếp từ câu:\n'
-    '- `so_ngay`: CHỈ "1", "2", "3", "4", hoặc "5" nếu người dùng nói rõ số ngày '
-    '(1–5 ngày, hoặc kiểu "2N1Đ" → "2"). '
-    "Nếu KHÔNG nói rõ số ngày hoặc xin > 5 ngày: ĐỂ `null` (TUYỆT ĐỐI không tự đoán hay tự chọn số ngày).\n"
+    '- `so_ngay`: CHỈ "1", "2", "3", "4", "5", "6", hoặc "7" nếu người dùng nói rõ số ngày '
+    '(1–7 ngày, hoặc kiểu "2N1Đ" → "2"). '
+    "Nếu KHÔNG nói rõ số ngày hoặc xin > 7 ngày: ĐỂ `null` (TUYỆT ĐỐI không tự đoán hay tự chọn số ngày).\n"
     '- `nguoi_lon`: số người lớn (1–10) nếu có nêu (ví dụ "cặp đôi"/"2 vợ chồng" → 2, '
     '"một mình" → 1), không nêu → `null`.\n'
     "- `tre_em`: số trẻ em (0–6) nếu có nêu trẻ nhỏ / em bé / con nhỏ (không nêu rõ số → 1), "
@@ -261,8 +294,8 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
     "- `lon_tuoi`: `true` nếu có ông bà / bố mẹ lớn tuổi / người cao tuổi, ngược lại `null`.\n"
     '- `kieu_di`: "nhe_nhang" (thong thả, thư giãn, nhẹ nhàng), "can_bang" (vừa phải, cân bằng), '
     '"kham_pha" (đi nhiều, dày lịch), hoặc `null`.\n'
-    '- `so_thich`: danh sách tối đa 2 mục từ ["di_tich", "am_thuc", "thien_nhien", '
-    '"le_hoi_nghe_thuat", "chup_anh"], hoặc `null`.\n'
+    '- `so_thich`: danh sách các mục phù hợp từ ["di_tich", "am_thuc", "thien_nhien", '
+    '"le_hoi_nghe_thuat"], hoặc `null`.\n'
     '- `ngay_di`: chuỗi "YYYY-MM-DD" theo [Hôm nay] nếu có ngày khởi hành cụ thể '
     '(vd "ngày mai", "15/12"), không rõ → `null`.\n'
     '- `ngan_sach`: "binh_dan" (tiết kiệm/1 sao), "vua" (vừa phải/2–3 sao), '
@@ -412,7 +445,7 @@ def _chuan_hoa_truong_dict(
 ) -> dict:
     """Chuẩn hoá trường qua `TruongInput` + `loi_v2`; chỉ điền mặc định `nguoi_lon`/`kieu_di` khi `fill_defaults`."""
     hom_nay = hom_nay or nl.hom_nay()
-    so_ngay = raw.get("so_ngay") if raw.get("so_ngay") in ("1", "2", "3", "4", "5") else None
+    so_ngay = raw.get("so_ngay") if raw.get("so_ngay") in _SO_NGAY_HOP_LE else None
 
     nguoi_lon_raw = raw.get("nguoi_lon")
     if isinstance(nguoi_lon_raw, int) and not isinstance(nguoi_lon_raw, bool):
@@ -437,7 +470,7 @@ def _chuan_hoa_truong_dict(
     for item in (raw.get("so_thich") or ()):
         if isinstance(item, str) and item in cho_phep and item not in so_thich:
             so_thich.append(item)
-            if len(so_thich) >= 2:
+            if len(so_thich) >= SO_THICH_TOI_DA:
                 break
 
     ngay_di = raw.get("ngay_di") if isinstance(raw.get("ngay_di"), str) and len(raw.get("ngay_di")) == 10 else None
@@ -479,7 +512,7 @@ def _can_bo_sung(raw: dict, query: str) -> bool:
     q = _chuan_hoa_chu_vao(query)
     if not q or not _DOAN_DAC_THU.search(q):
         return False
-    if raw.get("so_ngay") not in ("1", "2", "3", "4", "5"):
+    if raw.get("so_ngay") not in _SO_NGAY_HOP_LE:
         return False
     return raw.get("tre_em") is None and not raw.get("lon_tuoi")
 
@@ -493,12 +526,13 @@ def _tao_payload(
     rev_lich_cu: str | None = None,
     query: str = "",
 ) -> dict:
-    has_days = raw.get("so_ngay") in ("1", "2", "3", "4", "5")
+    has_days = raw.get("so_ngay") in _SO_NGAY_HOP_LE
     can_bo_sung = has_days and _can_bo_sung(raw, query)
     fill_defaults = has_days and not can_bo_sung
     truong = _chuan_hoa_truong_dict(
         raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=fill_defaults
     )
+    han_che = phat_hien_rang_buoc_chua_loc(query)
     if not has_days:
         trang_thai = "thieu_ngay"
         cau_hoi = CAU_HOI_VUOT_TRAN_NGAY if _NGAY_VUOT_TRAN.search(query or "") else CAU_HOI_THIEU_NGAY
@@ -507,7 +541,11 @@ def _tao_payload(
         cau_hoi = CAU_HOI_BO_SUNG
     else:
         trang_thai = "san_sang"
-        cau_hoi = ""
+        cau_hoi = (
+            "Lưu ý: hệ thống chưa tự lọc được " + "; ".join(han_che) + "."
+            if han_che
+            else ""
+        )
     payload = {
         "ma_nhap": secrets.token_hex(6),
         "trang_thai": trang_thai,
@@ -518,6 +556,7 @@ def _tao_payload(
         "truong": truong,
         "lua_chon_ngay": [dict(c) for c in LUA_CHON_NGAY] if trang_thai == "thieu_ngay" else [],
         "tinh_chinh": goi_y_tinh_chinh(truong) if trang_thai == "san_sang" else [],
+        **({"ghi_chu_han_che": han_che} if han_che else {}),
     }
     if trang_thai == "thieu_ngay":
         can_bs_sau = _can_bo_sung({**raw, "so_ngay": "2"}, query)
@@ -584,7 +623,7 @@ def gan_so_ngay_nhap(
     query: str = "",
 ) -> dict | None:
     """Gắn `so_ngay` từ câu trả lời lượt kế (vd \"3 ngày\") vào nháp `thieu_ngay`."""
-    if not isinstance(nhap, dict) or so_ngay not in ("1", "2", "3", "4", "5"):
+    if not isinstance(nhap, dict) or so_ngay not in _SO_NGAY_HOP_LE:
         return None
     goc = dict(nhap.get("truong") or {})
     goc["so_ngay"] = so_ngay

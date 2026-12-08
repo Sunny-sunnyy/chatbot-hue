@@ -168,17 +168,17 @@ def ket_qua_co_kieu(
     hang_sao: str = "tat_ca",
     ngay_nhan: str = "",
     ngay_tra: str = "",
-    so_khach: int = 2,
+    so_khach: int | None = None,
     toi_da: int = 5,
 ) -> tuple[str, dict]:
-    """Trả `(văn_bản_gợi_ý, dữ_liệu_có_kiểu)` có link Tìm giá / Booking.com / Bản đồ an toàn và đúng `NHAN`."""
+    """Trả `(văn_bản_gợi_ý, dữ_liệu_có_kiểu)` có link Tìm giá / Xem bản đồ an toàn và đúng `NHAN`."""
     from urllib.parse import quote
 
     d_nhan = _parse_date(ngay_nhan)
     d_tra = _parse_date(ngay_tra)
     if d_nhan is not None and d_tra is not None and d_tra <= d_nhan:
         d_tra = None
-    so_nguoi = max(int(so_khach or 2), 1)
+    so_nguoi = max(int(so_khach), 1) if (so_khach is not None and int(so_khach) > 0) else None
     hang_chuan = hang_sao if hang_sao in _HANG_TAP else "tat_ca"
     chon, mo_ta_loc, da_noi_hang = loc_co_so_chi_tiet(
         bang_luu_tru, bang_v2, khu=khu, gan_diem=gan_diem, hang_sao=hang_chuan, toi_da=toi_da
@@ -196,7 +196,7 @@ def ket_qua_co_kieu(
         "homestay": "homestay",
         "tat_ca": "tất cả các hạng",
     }
-    _TEN_NUT_LUU_TRU = {"tim_gia": "Tìm giá", "booking": "Booking.com", "ban_do": "Xem bản đồ"}
+    _TEN_NUT_LUU_TRU = {"tim_gia": "Tìm giá", "ban_do": "Xem bản đồ"}
     hang_nhan = _HANG_NHAN.get(hang_chuan, hang_chuan)
     ghi_chu_noi_hang = f"Đã nới hạng vì khu vực chưa có hạng {hang_nhan}." if da_noi_hang else None
     hang_mo_ta = (
@@ -206,7 +206,8 @@ def ket_qua_co_kieu(
     )
     dong = [
         NHAN,
-        f"Phạm vi lọc: {mo_ta_loc} | {hang_mo_ta} | Số khách tìm phòng: {so_nguoi}"
+        f"Phạm vi lọc: {mo_ta_loc} | {hang_mo_ta}"
+        + (f" | Số khách tìm phòng: {so_nguoi}" if so_nguoi is not None else "")
         + (f" | Nhận {d_nhan.strftime('%d/%m/%Y')}" if d_nhan else "")
         + (f" – Trả {d_tra.strftime('%d/%m/%Y')}" if d_tra else "")
         + ".",
@@ -243,7 +244,11 @@ def ket_qua_co_kieu(
         km_val = km_den(c, cum_ref)
         vi_tri_ngan = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
         vi_tri = f" · {vi_tri_ngan}" if vi_tri_ngan else ""
-        links_md = " · ".join(f"[{_TEN_NUT_LUU_TRU.get(san, san)}]({url})" for san, url in links.items())
+        links_md = " · ".join(
+            f"[{_TEN_NUT_LUU_TRU[san]}]({url})"
+            for san, url in links.items()
+            if san in _TEN_NUT_LUU_TRU
+        )
         dong.append(
             f"{idx}. **{c['ten']}** ({c.get('xep_hang', '')}) — {c.get('dia_chi', '')}{vi_tri} "
             f"[nguồn: {c.get('nguon', '')}] · Tìm phòng: {links_md}"
@@ -276,7 +281,7 @@ def ket_qua(
     hang_sao: str = "tat_ca",
     ngay_nhan: str = "",
     ngay_tra: str = "",
-    so_khach: int = 2,
+    so_khach: int | None = None,
     toi_da: int = 5,
 ) -> tuple[str, int]:
     """Trả `(văn_bản_gợi_ý, số_cơ_sở)` có link Tìm giá / Booking.com / Bản đồ an toàn và đúng `NHAN`."""
@@ -316,7 +321,7 @@ _MO_TA_CACH_DUNG = (
     "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), "
     "homestay (khi khách hỏi riêng homestay), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
-    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (mặc định 2); "
+    "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (chỉ truyền khi người dùng nêu rõ số người, không nêu thì để 0); "
     "gắn đúng [n] ngay cuối từng mục/câu gợi ý, không tự gán mức giá phòng cụ thể cho từng cơ sở "
     "và không khẳng định còn/hết phòng; nếu khách nêu tầm ngân sách, được phép nhắc lại đúng tầm ngân sách khách nêu "
     "để gợi ý hạng sao phù hợp và mời xem giá theo ngày trên trang đặt phòng; "

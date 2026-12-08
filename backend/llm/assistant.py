@@ -320,5 +320,5 @@ async def answer_turn(
         query, retrieval_service, context_builder, generator, trace, recorder, resolve_today(flags, trace), flags
     )
     set_notice(trace, flags)
-    if web_gate_open(trace, flags, tim_web):
+    if web_gate_open(trace, flags, tim_web, query=query):
         await cong_web(query, generator, trace, tim_web, flags)
