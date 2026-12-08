@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bus, Calendar, Check, Copy, Info, Landmark, Music, RotateCcw, Send, Sparkles, Square, Utensils } from "lucide-react";
+import { Check, Copy, Info, RotateCcw, Send, Sparkles, Square } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
 import { useHoiBangAnh } from "./HoiBangAnh.jsx";
@@ -391,48 +391,22 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
   return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, doiMua, chonNgayNhap, giuPhien };
 }
 
-const CHU_DE = [
-  { mau: ["rgba(242, 184, 75, 0.16)", "var(--accent)"], Icon: Utensils },
-  { mau: ["rgba(45, 212, 191, 0.16)", "var(--jade)"], Icon: Landmark },
-  { mau: ["rgba(251, 113, 133, 0.16)", "var(--coral)"], Icon: Calendar },
-  { mau: ["rgba(242, 184, 75, 0.16)", "var(--accent)"], Icon: Music },
-  { mau: ["rgba(45, 212, 191, 0.16)", "var(--jade)"], Icon: Bus },
-];
-
 export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) {
   const anh = !!tinhNang.anh;
   return (
     <div className="khung tro-ly-trang">
       <h1 className="sr-only">Trợ lý Huế</h1>
       <div className="tl-cot">
-        <aside className="tl-ben" aria-label="Gợi ý">
-          <section className="tl-hop">
-            <h2>Hỏi gì cũng được về Huế</h2>
-            <div className="tl-chu-de" aria-label="Câu gợi ý">
-              {GOI_Y.map((cau, i) => {
-                const { mau, Icon } = CHU_DE[i % CHU_DE.length];
-                return (
-                  <button key={cau} type="button" className="nhan-nut" disabled={chat.pending || chat.resetting} onClick={() => chat.ask(cau)}>
-                    <span className="bt" style={{ background: mau[0], color: mau[1] }}>
-                      <Icon size={17} aria-hidden="true" />
-                    </span>
-                    {cau}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+        <aside className="tl-ben" aria-label="Thông tin trợ lý">
           <section className="tl-hop">
             <h2>Trợ lý làm được gì</h2>
             <ul className="tl-lam">
               <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế kèm nguồn tham khảo.</li>
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
+              <li>Gợi ý khách sạn, homestay theo khu vực và ngân sách.</li>
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
-              {anh && <li>Gửi hoặc kéo-thả ảnh — nhận diện địa điểm / món ăn ở Huế và trả lời ngay.</li>}
-              {tinhNang.tra_web && <li>Khi tư liệu về Huế chưa có câu trả lời, trợ lý tìm thêm trên web kèm dẫn nguồn.</li>}
             </ul>
           </section>
-          <p className="tl-hop tl-luu-y">Đừng gõ thông tin cá nhân nhạy cảm (số điện thoại, địa chỉ nhà).</p>
         </aside>
 
         <section className="tl-chat" aria-label="Khung trò chuyện">
@@ -443,7 +417,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
               </span>
               <span>
                 <b>Trợ lý Huế</b>
-                <small>Hỏi đáp văn hoá, ẩm thực, lập lịch &amp; nhận diện ảnh Huế</small>
+                <small>Hỏi đáp văn hoá, ẩm thực &amp; lên lịch trình Huế</small>
               </span>
             </div>
             {chat.turns.length > 0 && (
@@ -552,7 +526,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
         {resetError && <p className="loi" role="alert">{resetError}</p>}
         {turns.length === 0 && !hoiAnh.the && (
           <div className="chat-chao">
-            <p>Hỏi về món ăn, di tích, lễ hội, lịch trình hay kéo-thả ảnh để nhận diện địa điểm ở Huế. Mỗi câu trả lời đều kèm nguồn tham khảo.</p>
+            <p>Hỏi về món ăn, di tích, lễ hội, chỗ ở hay lịch trình ở Huế. Mỗi câu trả lời đều kèm nguồn tham khảo.</p>
             {suggestions.length > 0 && (
               <div className="suggest" aria-label="Câu gợi ý">
                 {suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}
@@ -743,12 +717,6 @@ function Turn({
 
           {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (
             <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
-              <div className="bubble-top-bar">
-                <span />
-                {turn.phase === "done" && chuHien && (
-                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHien} />
-                )}
-              </div>
               <div className={`answer${pending ? " is-streaming" : ""}`} ref={answerRef} dangerouslySetInnerHTML={{ __html: html }} />
               <AnhTraLoi turn={turn} />
               <ChatKhachSan turn={turn} onZoom={onZoom} />
@@ -759,6 +727,11 @@ function Turn({
                   <Info size={15} aria-hidden="true" />
                   <span>{ghiChuCoLink(noticeHien)}</span>
                 </p>
+              )}
+              {turn.phase === "done" && chuHien && (
+                <div className="bubble-foot-bar">
+                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHien} />
+                </div>
               )}
               {followUps.length > 0 && (
                 <div className="followup-row" role="group" aria-label="Gợi ý hỏi tiếp">
