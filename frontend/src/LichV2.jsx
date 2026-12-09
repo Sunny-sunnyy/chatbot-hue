@@ -269,10 +269,10 @@ export function TinhChinhLich({ turn, onAsk, disabled = false }) {
   const soNgayRaw = raw.so_ngay ?? turn.lichV2?.ngay?.length;
   if (soNgayRaw != null) {
     const s = String(soNgayRaw);
-    if (["1", "2", "3", "4", "5", "4+"].includes(s)) baseTruong.so_ngay = s;
+    if (["1", "2", "3", "4", "5", "6", "7", "4+"].includes(s)) baseTruong.so_ngay = s;
   }
   if (["thong_tha", "day_lich", "nhe_nhang", "can_bang", "kham_pha"].includes(raw.kieu_di)) baseTruong.kieu_di = raw.kieu_di;
-  if (Array.isArray(raw.so_thich)) baseTruong.so_thich = raw.so_thich.slice(0, 2);
+  if (Array.isArray(raw.so_thich)) baseTruong.so_thich = [...raw.so_thich];
   else if (typeof raw.so_thich === "string" && raw.so_thich) baseTruong.so_thich = raw.so_thich;
   if (Number.isInteger(raw.nguoi_lon) && raw.nguoi_lon >= 1 && raw.nguoi_lon <= 10) baseTruong.nguoi_lon = raw.nguoi_lon;
   if (Number.isInteger(raw.tre_em) && raw.tre_em >= 0 && raw.tre_em <= 6) baseTruong.tre_em = raw.tre_em;

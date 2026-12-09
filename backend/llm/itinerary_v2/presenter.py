@@ -84,6 +84,11 @@ def dong_minh_hieu_v2(ts: dict, ngay_di: str | None) -> str:
     return "Mình hiểu: " + " · ".join(phan) + " — sai thì bấm **Sửa**."
 
 
+def _gio_toi_hien(d: dict, han_che: bool) -> str | None:
+    """Giờ buổi tối đồng nhất giữa thẻ lịch và nguồn lịch đang có."""
+    return gio_toi_nhe(d.get("gio_toi")) if han_che else d.get("gio_toi")
+
+
 def _build_day_items(
     bang: BangV2,
     khung: dict,
@@ -102,11 +107,7 @@ def _build_day_items(
             lap_lai = toi and id_ in [
                 x for ng0 in khung["ngay"] if ng0["ngay"] < ng["ngay"] for x in ng0["buoi"]["toi"]
             ]
-            gio = (
-                (gio_toi_nhe(d.get("gio_toi")) if han_che else d.get("gio_toi"))
-                if toi
-                else khung.get("gio", {}).get(id_)
-            )
+            gio = _gio_toi_hien(d, han_che) if toi else khung.get("gio", {}).get(id_)
             ghi_chu = (
                 "; ".join(x for x in (d.get("ghi_chu_toi"), GHI_CHU_TOI_NHE if han_che else None) if x) or None
                 if toi
@@ -285,6 +286,11 @@ def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
     """Trạng thái lịch đã lưu ⇒ các dòng của nguồn 'Lịch bạn đang có'."""
     khung = luu["khung"]
     gio_k = khung.get("gio", {})
+    han_che = _han_che_khung(khung)
+    an_theo_ngay: dict[int, list[dict]] = {}
+    for a in luu.get("an") or ():
+        if isinstance(a, dict) and isinstance(a.get("ngay"), int):
+            an_theo_ngay.setdefault(a["ngay"], []).append(a)
     tham_so = (
         dong_minh_hieu_v2(luu["tham_so"], luu.get("ngay_di"))
         .removeprefix("Mình hiểu: ")
@@ -303,8 +309,8 @@ def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
             for b, j in ban_ngay
         ]
         muc += [
-            f"Tối ({bang.theo_id[j]['gio_toi']}) {bang.theo_id[j]['ten']}"
-            if bang.theo_id[j].get("gio_toi")
+            f"Tối ({gio_t}) {bang.theo_id[j]['ten']}"
+            if (gio_t := _gio_toi_hien(bang.theo_id[j], han_che))
             else f"Tối {bang.theo_id[j]['ten']}"
             for j in toi
         ]
@@ -325,7 +331,7 @@ def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
         toi_txt = (
             ", ".join(
                 f"{bang.theo_id[j]['ten']}"
-                + (f" {bang.theo_id[j]['gio_toi']}" if bang.theo_id[j].get("gio_toi") else "")
+                + (f" {gio_t}" if (gio_t := _gio_toi_hien(bang.theo_id[j], han_che)) else "")
                 for j in toi
             )
             if toi
@@ -333,6 +339,8 @@ def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
         )
         so.append(f"buổi tối: {toi_txt}")
         dong.append(f"Ngày {n} — số do hệ thống tính: " + "; ".join(so) + ".")
+        if an_ngay := an_theo_ngay.get(n):
+            dong.append(f"Ngày {n} — ăn uống gợi ý: " + "; ".join(ql.tom_tat_bua(a) for a in an_ngay) + ".")
     ca = [f"{n_ngay_diem} điểm tham quan ban ngày", f"{n_toi} hoạt động buổi tối"]
     if khoang and len(khoang) == len(khung["ngay"]):
         dai = max(khoang.values())

@@ -157,7 +157,7 @@ function oGhim(d, onAsk) {
     link.href = gmapUrl;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    link.textContent = "Google Maps";
+    link.textContent = "Xem bản đồ";
     links.append(link);
   }
   div.append(ten, loai, links);

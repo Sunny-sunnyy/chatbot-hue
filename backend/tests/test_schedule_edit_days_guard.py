@@ -149,7 +149,8 @@ def test_unsupported_next_to_doable_action_applies_the_doable_one():
     f, k, kq, _ = _hieu_cht("Đi nhẹ nhàng thôi, và nghỉ trưa lâu hơn mỗi ngày",
                             [sl.HanhDongCHT(loai="doi_tham_so", kieu_di="nhe_nhang"), sl.HanhDongCHT(loai="chua_ho_tro")])
     cau = [d["cau"] for d in sl.thay_doi(f.bang_lich_v2, kq)]
-    assert any(c.startswith("Đã đổi kiểu đi") for c in cau) and cau[-1] == sl.CAU_CHUA_HO_TRO
+    assert any(c.startswith("Đã đổi kiểu đi") for c in cau)
+    assert cau[-1].startswith("Chưa làm:") and "lịch giữ nguyên" not in cau[-1] and "vẫn đã được áp dụng" in cau[-1]
 
 
 def test_plain_question_still_goes_normal_with_flag_on():

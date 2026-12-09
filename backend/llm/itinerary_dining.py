@@ -236,15 +236,24 @@ def an_uong(
     return ra
 
 
+def tom_tat_bua(a: dict) -> str:
+    """Dòng mô tả một bữa ăn gợi ý (dùng chung cho lịch chữ và nguồn lịch đang có)."""
+    ds = a.get("ghi_chu") or " · ".join(
+        q["ten"] + (f" ({q['nhan']})" if q.get("nhan") else "")
+        for q in (a.get("quan") or ())
+        if isinstance(q, dict) and q.get("ten")
+    )
+    bua = "trưa" if a.get("bua") == "trua" else "tối"
+    gan = a.get("gan")
+    return f"ăn {bua} gần {gan}: {ds}" if gan else f"ăn {bua}: {ds}"
+
+
 def dong_chu(an: list[dict]) -> list[str]:
     """Khối chữ thuần cho `ghep_chu` (nút chép / tải, lịch sử chat)."""
     if not an:
         return []
     dong = ["", "**Ăn uống gợi ý (gần điểm tham quan)**"]
     for a in an:
-        ds = a.get("ghi_chu") or " · ".join(
-            q["ten"] + (f" ({q['nhan']})" if q["nhan"] else "") for q in a["quan"]
-        )
-        dong.append(f"- Ngày {a['ngay']}, ăn {'trưa' if a['bua'] == 'trua' else 'tối'} gần {a['gan']}: {ds}")
+        dong.append(f"- Ngày {a['ngay']}, {tom_tat_bua(a)}")
     dong.append("Quán gợi ý theo vị trí. Hãy xem giờ mở cửa và giá trước khi đi.")
     return dong

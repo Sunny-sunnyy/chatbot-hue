@@ -53,8 +53,6 @@ CONG_CU_KHONG_NHO_DAP = frozenset({
     "ngay_lich",
     "lich_san",
     "su_kien_san",
-    "khoang_cach",
-    "khoang_cach_san",
     "lich_dang_co",
     "goi_y_luu_tru",
 })

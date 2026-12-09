@@ -1,15 +1,19 @@
 /* Giới thiệu — Mẫu 3 Sáng/Tối tokens */
-.gt-dau { position: relative; isolation: isolate; overflow: hidden; background: #0E1113; color: #F4F1EA; min-height: 360px; display: flex; align-items: flex-end; }
+.gt-dau { position: relative; isolation: isolate; overflow: hidden; background: var(--bg-page); color: var(--hero-h1-color); min-height: 460px; display: flex; align-items: flex-end; }
 .gt-nen { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
-.gt-nen img { width: 100%; height: 100%; object-fit: cover; opacity: 0.72; }
-.gt-dau::before { content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(14, 17, 19, 0.94) 0%, rgba(14, 17, 19, 0.78) 48%, rgba(14, 17, 19, 0.35) 100%); }
-.gt-dau-in { width: 100%; padding-top: 64px; padding-bottom: 44px; }
+.gt-nen img { width: 100%; height: 100%; object-fit: cover; opacity: var(--hero-photo-opacity); }
+.gt-dau::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--hero-scrim); }
+html[data-theme="light"] .gt-dau::before {
+  background:
+    radial-gradient(ellipse 78% 62% at 72% 28%, rgba(15, 23, 26, 0.14) 0%, rgba(15, 23, 26, 0.64) 72%),
+    linear-gradient(180deg, rgba(15, 23, 26, 0.45) 0%, rgba(15, 23, 26, 0.34) 45%, rgba(18, 24, 26, 0.78) 84%, rgba(18, 24, 26, 0.72) 91%, #FAF8F4 100%);
+}
+.gt-dau-in { width: 100%; padding-top: 86px; padding-bottom: 64px; }
 .gt-dau-in > * { max-width: 580px; }
-.gt-dau .vet { color: rgba(244, 241, 234, 0.78); }
-.gt-dau .vet a { color: #F2B84B; }
-.gt-h { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-h1); line-height: 1.06; margin-top: 10px; color: #F4F1EA; }
-.gt-dan { margin-top: 14px; font-size: var(--text-dan); color: #D7D1C7; }
+.gt-dau .vet { color: var(--hero-lead-color); }
+.gt-dau .vet a { color: var(--hero-em-color); }
+.gt-h { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-h1); line-height: 1.06; margin-top: 10px; color: var(--hero-h1-color); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.45); }
+.gt-dan { margin-top: 14px; font-size: var(--text-dan); color: var(--hero-lead-color); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.48); }
 
 .gt-than { padding-bottom: 48px; }
 .gt-cho { min-height: 100vh; }
@@ -28,8 +32,8 @@
 .gt-gioi-han li + li { margin-top: 8px; }
 
 @media (max-width: 760px) {
-  .gt-dau { min-height: 300px; }
-  .gt-dau::before { background: linear-gradient(0deg, rgba(14, 17, 19, 0.96) 0%, rgba(14, 17, 19, 0.84) 55%, rgba(14, 17, 19, 0.4) 100%); }
+  .gt-dau { min-height: 380px; }
+  .gt-dau-in { padding-bottom: 58px; }
   .gt-lam { grid-template-columns: 1fr; }
   .gt-khoi { padding-top: 40px; }
 }

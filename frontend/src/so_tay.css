@@ -2,8 +2,24 @@
 
 .st { background: var(--bg-page); color: var(--ink); }
 
-/* Đầu trang tối điện ảnh */
-.st-dau { position: relative; isolation: isolate; overflow: hidden; background: linear-gradient(135deg, #13181C 0%, #0E1113 100%); color: #F4F1EA; padding: 40px 0 36px; }
+/* Đầu trang: tối điện ảnh ở chế độ Tối, nền kem ấm ở chế độ Sáng */
+.st-dau { position: relative; isolation: isolate; overflow: hidden; background: linear-gradient(135deg, #13181C 0%, #0E1113 100%); color: #F4F1EA; padding: 92px 0 36px; }
+html[data-theme="light"] .st-dau { background: linear-gradient(180deg, var(--bg-alt) 0%, var(--bg-page) 100%); color: var(--ink); border-bottom: 1px solid var(--line); }
+html[data-theme="light"] .st-dau .vet,
+html[data-theme="light"] .st-dau .st-p,
+html[data-theme="light"] .st-dau .st-tien-chu { color: var(--muted); }
+html[data-theme="light"] .st-dau .vet a,
+html[data-theme="light"] .st-dau .st-tom b,
+html[data-theme="light"] .st-dau .st-docx-bao,
+html[data-theme="light"] .st-dau .st-tien-song b { color: var(--accent); }
+html[data-theme="light"] .st-dau .st-h { color: var(--ink); }
+html[data-theme="light"] .st-dau .st-tom li { background: var(--bg-surface); border-color: var(--line); color: var(--ink); }
+html[data-theme="light"] .st-dau .st-nut-sang { background: var(--accent); color: var(--accent-ink); }
+html[data-theme="light"] .st-dau .st-nut-sang:hover { background: var(--accent-hover); }
+html[data-theme="light"] .st-dau .st-nut-vien { color: var(--ink); border-color: var(--line-accent); }
+html[data-theme="light"] .st-dau .st-nut-vien:hover { background: var(--accent-soft); }
+html[data-theme="light"] .st-dau .st-tien-song { background: var(--line); }
+html[data-theme="light"] .st-dau .st-ben-anh { border-color: var(--accent); background: var(--bg-surface); }
 .st-song-dau { position: absolute; z-index: -1; right: 0; bottom: -24px; width: 720px; height: 260px; pointer-events: none; }
 .st-song-dau svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .st-ben-anh { display: none; position: absolute; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; object-fit: cover;
@@ -147,7 +163,7 @@
   .st-nhom, .st-muc { scroll-margin-top: 124px; }
 }
 @media (max-width: 640px) {
-  .st-dau { padding: 28px 0 28px; }
+  .st-dau { padding: 84px 0 28px; }
   .st-song-dau { width: 420px; height: 150px; right: -60px; bottom: -16px; }
   .st-p { font-size: var(--text-than); }
   .st-muc { padding: 18px; }

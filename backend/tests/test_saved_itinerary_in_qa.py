@@ -74,6 +74,24 @@ def test_nguon_khong_mang_cau_ta_cua_model_va_theo_lich_da_sua():
     assert "Đầm Chuồn" not in sau.split("Ngày 2:")[0] and "Đại Nội Huế" in sau
 
 
+def test_dong_lich_dang_co_khop_gio_toi_nhe_va_bua_an():
+    luu = lich_2_ngay()
+    luu["khung"]["tham_so"] = {**luu["khung"]["tham_so"], "tre_em": 1, "lon_tuoi": True}
+    luu["tham_so"] = luu["khung"]["tham_so"]
+    luu["an"] = [
+        {"ngay": 1, "bua": "trua", "gan": "Đại Nội Huế", "quan": [{"ten": "Bánh ép Huệ", "nhan": None}]},
+        {"ngay": 1, "bua": "toi", "gan": "AEON Mall Huế", "quan": [], "ghi_chu": "Ăn tại tầng 1 hoặc tầng 4 AEON Mall."},
+    ]
+    dong = v2.dong_lich_dang_co(B, luu)
+    noi = "\n".join(dong)
+    # Đoàn có trẻ nhỏ/người lớn tuổi: giờ tối phải rút về 75 phút (18:30 – 19:45), không để 22:00 lệch với thẻ lịch
+    assert "18:30 – 19:45" in dong[1] and "18:30 – 19:45" in dong[2] and "22:00" not in noi
+    assert any("Ngày 1 — ăn uống gợi ý:" in d and "Bánh ép Huệ" in d and "AEON Mall" in d for d in dong)
+    # Biên dữ liệu khuyết trường `gan` hoặc phần tử `quan` không phải dict không được văng lỗi
+    luu["an"] = [{"ngay": 2, "bua": "trua", "quan": ["chuỗi lạ", {"ten": "Bún bò Mệ Kéo"}]}]
+    assert any("Ngày 2 — ăn uống gợi ý: ăn trưa: Bún bò Mệ Kéo." == d for d in v2.dong_lich_dang_co(B, luu))
+
+
 def test_co_can_sua_lich_v2_va_tim_them():
     with pytest.raises(ValueError, match="lich_vao_hoi_thuong"):
         AssistantFlags(lich_vao_hoi_thuong=True)

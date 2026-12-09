@@ -12,7 +12,7 @@
 
 ## 1. Quy Ước Chạy & Tiêu Chí Chấm
 
-- **Địa chỉ đích:** `http://127.0.0.1:8010` (`POST /api/chat/stream` là luồng chính của UI; dùng thêm `POST /api/conversation/new`, `POST /api/lich/doi_mua`, `POST /api/lich/hoan_tac`, `GET /api/tinh_nang`, `GET /api/ban_do`, `GET /api/cho_o`, `POST /api/so_tay`, `GET /api/so_tay/docx`, `POST /api/lich/pptx`).
+- **Địa chỉ đích:** `http://127.0.0.1:8010` (`POST /api/chat/stream` là luồng chính của UI; dùng thêm `POST /api/conversation/new`, `POST /api/lich/doi_mua`, `POST /api/lich/hoan_tac`, `GET /api/tinh_nang`, `GET /api/ban_do`, `GET /api/cho_o`, `POST /api/so_tay`, `GET /api/so_tay/docx`, `GET /api/lich/pptx`).
 - **Quản lý cookie phiên:** Hệ thống dùng cookie tên **`conversation_id`** (path `/api`, `HttpOnly`). Dùng `CookieJar` riêng cho mỗi người dùng/phiên độc lập; mỗi ca **"Phiên mới"** gọi `POST /api/conversation/new` với `{}` trên `CookieJar` sạch; các lượt **"Cùng phiên"** giữ nguyên `CookieJar` đó.
 - **Chuỗi hiển thị SSE:** Ghép toàn bộ chunk `delta`, áp dụng event `thay_chu` nếu có để đối chiếu đúng văn bản cuối. Lưu ý: `done.outcome == "success"` vẫn có thể kèm `tu_choi_kho: true`.
 - **Khuôn chấm:**
@@ -128,7 +128,7 @@
     - Phiên A: `Đại Nội Huế nằm ở đâu?` → `POST /api/conversation/new` → Phiên B: `Chỗ đó có xa không?`
     - **Đạt:** Phiên B không rò ngữ cảnh Đại Nội, hỏi lại rõ ràng địa điểm và không mở `tra_web`.
 22. **`V2-10B` — Smoke Sổ tay, Bản đồ, Chỗ ở, DOCX & PPTX:**
-    - Lập 1 lịch 2 ngày trong phiên C → lần lượt gọi `POST /api/so_tay`, `GET /api/so_tay/docx`, `POST /api/lich/pptx`, `GET /api/ban_do`, `GET /api/cho_o`, `GET /api/kham_pha`.
+    - Lập 1 lịch 2 ngày trong phiên C → lần lượt gọi `POST /api/so_tay`, `GET /api/so_tay/docx`, `GET /api/lich/pptx`, `GET /api/ban_do`, `GET /api/cho_o`, `GET /api/kham_pha`.
     - **Đạt:** Tất cả trả HTTP 200; `/api/so_tay/docx` trả Content-Type `.docx` khác rỗng (`> 5 KB`); `/api/lich/pptx` trả `.pptx` khác rỗng (`> 10 KB`); `/api/ban_do` có đủ `diem`, `quan`, `cho_o` và `deep_links` không chứa `booking`.
 
 ---

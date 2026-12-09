@@ -375,7 +375,12 @@ def thay_doi(bang: v2.BangV2, kq: dict) -> list[dict]:
         item = {"cau": cau_kd(k), "duoc": False, **({"hoi": True} if is_hoi else {})}
         dong.append({**item, **({"nut": nut} if nut else {})})
 
-    co_dinh = {m.VIEC_KHAC: m.CAU_VIEC_KHAC, m.CHUA_HO_TRO: m.CAU_CHUA_HO_TRO, m.NGOAI_HUE: m.CAU_NGOAI_HUE}
+    cau_chua_ho_tro = (
+        m.CAU_CHUA_HO_TRO.replace(" — lịch giữ nguyên.", " — các thay đổi ở trên vẫn đã được áp dụng.")
+        if da_doi
+        else m.CAU_CHUA_HO_TRO
+    )
+    co_dinh = {m.VIEC_KHAC: m.CAU_VIEC_KHAC, m.CHUA_HO_TRO: cau_chua_ho_tro, m.NGOAI_HUE: m.CAU_NGOAI_HUE}
     dong += [
         {"cau": co_dinh.get(t) or f"Chưa làm: {m.NHAN_HANH_DONG[t]} — bạn nhắn tiếp nhé.", "duoc": False}
         for t in kq["chua_lam"]

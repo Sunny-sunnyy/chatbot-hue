@@ -1,4 +1,84 @@
-# Bàn giao hiện tại — hue_rag (`22:38 08/12/2026`, KẾT PHIÊN SẠCH — ĐÃ GỘP VÁ `P2QA-01..05` + THỰC NGHIỆM + KỊCH BẢN V2 `64a65c44`)
+# Bàn giao hiện tại — Vá Codex E2E v2 & Đồng bộ UI Phương án 1 (`11:42 09/12/2026`)
+
+## Phiên sau đọc trước (bắt buộc)
+
+1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`.
+2. **Đã hoàn tất trong trưa `09/12/2026` (`$0,00 USD` thêm, đã sao lưu trọn log + 43 ảnh Codex vào `data/codex_e2e_toan_dien_v2_2026-12-09/`):**
+   - **Vá Backend (`F03`, `F04`, `F06`):** `backend/llm/itinerary_v2/presenter.py` & `itinerary_dining.py` (`tom_tat_bua` phòng thủ dữ liệu thiếu trường + `_gio_toi_hien` đồng nhất `gio_toi_nhe` với thẻ lịch và đưa đủ bữa ăn `luu["an"]` vào `"Lịch bạn đang có"`); `backend/api/conversations.py` (bỏ `khoang_cach`, `khoang_cach_san` khỏi `CONG_CU_KHONG_NHO_DAP`); `backend/llm/schedule_edit/messages.py` (khi `da_doi` là `True`, bỏ `"— lịch giữ nguyên."` ở câu `CAU_CHUA_HO_TRO`).
+   - **Vá Frontend (`F01`, `F02`, `F10`, `F13`) + Đồng bộ UI Phương án 1 (`09/12` CHỦ DỰ ÁN XÁC NHẬN):** `LichV2.jsx:272,275` (giữ `so_ngay` `"6"`, `"7"` và bỏ `.slice(0, 2)` sở thích); `chat.jsx` (khóa bấm nhầm nút `Dừng` trong `350ms` sau gửi form); `TrangBanDo.jsx:160` (`"Google Maps"` → `"Xem bản đồ"`); `kp.css`, `gt.css`, `so_tay.css` (banner Khám phá đồng chiều cao & đáy mờ `--hero-scrim` như Trang chủ, ô tìm Khám phá theo biến theme `var(--bg-glass-strong)`, Giới thiệu giữ scrim tối sau `.gt-dan` tới `91%` trước fade xuống `#FAF8F4`, đầu trang Chi tiết bài viết & Sổ tay nền kem sáng ở Light mode). Cập nhật `kich_ban_test_toan_dien_v2.md` (`V2-10B` dùng `GET /api/lich/pptx`).
+   - **Review & Kiểm chứng sau chỉnh cuối:** Reviewer độc lập (`512c32cc-3c62-4abd-9ec9-5b078b7e1ffa`) review 2 vòng (`APPROVED`, `0 blocker / 0 major / 0 minor`, `56 passed` + `check_fast.sh` `28 passed`); gộp `--squash` vào `main`, dựng lại `frontend/dist` (`776ms`), `ruff` `0` lỗi, `scripts/check_fast.sh` **`28 passed` trong `14.96s`**.
+3. **Bước kế ngay sau khi Hiếu restart `:8010` (`scripts/bat_he_thong.sh`):**
+   - Kiểm nhanh trên trình duyệt Light/Dark (Trang chủ, Khám phá, Giới thiệu, Bài viết, Sổ tay) và xác minh lại các ca `F01–F04`, `F06`, `F10`, `F13` (và hỏi Hiếu có cần vá thêm `F09`/`F11` không) rồi đóng băng mã nguồn dựng Bộ Thực Nghiệm Chương 4.
+
+---
+
+## Chi tiết QA toàn diện v2 trước gói vá (`2026-12-09T11:21:25+07:00`)
+
+### Đọc để đối chiếu số đo baseline (`36b210f2`)
+
+1. `HIEN_TRANG.md` → `VIEC_DANG_MO.md` A.1 → `sessions/STATUS_CODEX_QA.md`.
+2. Báo cáo chính: `report_agent/2026-12-09/codex_ket_qua_toan_dien_v2.md`. Đọc mục 1 để lấy kết luận, mục 4 để tái hiện lỗi, mục 5 để xét thứ tự vá và giới hạn. Đặc tả gốc: `report_agent/2026-12-08/kich_ban_test_toan_dien_v2.md`.
+3. Hiện vật: `/tmp/codex_e2e_toan_dien_v2/`; `ui_report.md` và `evidence_audit.md` là hai kết quả kiểm độc lập đã được phiên chính đối chiếu. Bằng chứng này thuộc mã `36b210f2`, không phải kết quả nghiệm thu một bản sửa tương lai.
+
+## Nhiệm vụ, quyền và trạng thái thực tế
+
+- **Vai trò phiên:** QA/kiểm thử độc lập, ngữ cảnh sạch; chỉ đọc sản phẩm và kiểm hệ thống thật tại `:8010`. Không sửa code/config/dữ liệu, không restart server hay Qdrant. User cho phép tự thiết kế thêm ca, dùng trình duyệt thật/sub-agent và chi phí API; sau báo cáo yêu cầu lưu đầy đủ thông tin/ngữ cảnh/trạng thái. Quyền chi phí QA không phải quyền triển khai tính năng mới hay deploy.
+- **Mã đã kiểm:** `main @ 36b210f2985eeede32f31b4ac6c9bb9f35961783`. Gói vá nằm ở `64a65c44`; hai commit sau chỉ sửa tài liệu. Diff backend/frontend giữa hai mốc rỗng; metrics của tiến trình thật cũng ghi SHA `36b210f2`.
+- **Kết luận QA: NO-GO cho đóng băng toàn bộ sản phẩm để chốt Chương 4.** Đây là nhận định dựa bằng chứng của QA, chưa phải User đã duyệt một gói vá hay đổi hướng sản phẩm. Chưa sửa sản phẩm; chưa có nhánh code/PR/commit/push của phiên.
+- Đã hoàn tất **13 nhóm chuẩn và khám phá chuyên sâu như khách thật**, HTTP/SSE và Chromium desktop `1536×695`, mobile `390×844`. Có **194 POST chat và 43 ảnh**; form phủ đủ từng số ngày 1–7. Đã thử hội thoại 5–6 lượt, gia đình có bé/người lớn tuổi, cặp đôi, nhóm xe máy, đổi chủ đề, gõ vội, câu gộp, ảnh, xuất tệp, mưa/undo, reset/an toàn, cache/đa phiên/abort.
+- **Bản vá đã kiểm:** P2QA-02/03/04/05 PASS trong mẫu; **P2QA-01 PARTIAL**. Ca 6 lượt vẫn nhớ bà ngoại/ăn chay nhưng tóm tắt phủ nhận giờ/khoảng cách từng trả bằng công cụ. Hai mục theo dõi cũ về thay_chu và citation vẫn tái hiện. Không thấy P0/HTTP5xx/rò ngữ cảnh giữa người dùng trong mẫu; có một SSE retracted và không tính nó là trả lời thành công chỉ vì HTTP200.
+
+## Phát hiện cần nối tiếp — mã Fxx thuộc báo cáo ngày 09/12
+
+| Mức | Mục | Bằng chứng và nguyên nhân quan trọng |
+|---|---|---|
+| P1 | F01: tinh chỉnh 6/7 ngày bị 422 | Click UI thật gửi thiếu so_ngay. `frontend/src/LichV2.jsx:272` chỉ copy 1–5/4+. Validator backend đúng, không gỡ kiểm schema để che lỗi. |
+| P2, vá cùng cụm | F02: mất sở thích | Lịch 3 ngày chọn 4 sở thích → Nhẹ nhàng hơn → HTTP200 nhưng còn 2. `LichV2.jsx:275` gọi `.slice(0,2)`. |
+| P1 | F03: hỏi lịch không thấy bữa ăn, sai giờ tối | Thẻ gia đình ghi 18:30–19:45; hỏi lại trả 22:00, chính nguồn “Lịch bạn đang có” cũng ghi 22:00. `itinerary_v2/presenter.py:284` bỏ an; `:306`/`:328` dùng giờ tối bảng gốc, còn đường dựng thẻ `:106` áp giờ nhẹ. Không gọi đây là LLM tự bịa giờ. |
+| P2 | F04: tóm tắt 6 lượt mất dữ kiện | MAX_TURNS đã bằng 5. Lượt dùng khoang_cach không giữ đáp theo should_retain_answer; tóm tắt nói chưa ghi nhận dữ kiện đã trả. Chưa có dump prompt provider, giữ mức độ chắc như báo cáo. |
+| P2 | F05: citation sai nguồn gốc | “Bạn dặn là không ăn cay [9]” gắn nguồn Bún bò; thông tin đến từ user. Kiểm mã tồn tại/trùng từ không chứng minh từng mệnh đề được nguồn hỗ trợ. |
+| P2 | F06: sửa một phần nhưng nói lịch giữ nguyên | Dời điểm đã áp dụng, phần giữ trống chưa hỗ trợ; CAU_CHUA_HO_TRO vẫn nói lịch giữ nguyên cho cả câu. |
+| UX/giới hạn | F07–F13 | Lời kể chưa vào nháp/canonical; chat đổi mưa/undo chưa nối nút; khẩn cấp 1,229–3,751s vẫn qua LLM router; double-click tự dừng; thay chữ/lặp thời tiết; “ks” viết tắt không vào web ngân sách; nhãn bản đồ. Xét tác động và ranh giới, không mặc định triển khai mọi đề xuất. |
+
+**Việc tiếp theo:** phiên điều phối đọc báo cáo, xếp gói và giao F01–F03 trên nhánh riêng; kiểm đúng ca UI/API cùng diff tham số/địa điểm/ăn uống, phiên khác kiểm rồi mới cân nhắc đóng băng. F04–F06 ảnh hưởng chất lượng đánh giá Chương 4, nên xử lý trước chốt số. QA chưa tự nhận việc XÂY. Các đề xuất tính năng mới/deploy vẫn cần quyền tương ứng.
+
+## Số đo đã đủ bằng chứng — không cần chạy lại để nhớ
+
+- **AnswerCache:** MISS 6481,46ms; HIT chuẩn hóa 5,09ms; HIT 15,96ms sau **318,842s**, chữ và sources khớp 100%. Đổi câu MISS 1809,04ms; thời tiết/lượt thứ 2 không dùng nhầm AnswerCache.
+- **PromptCache:** lượt ấm TTFT 4899,92ms/tổng 4900,29ms; cached/input **tổng mọi call, gồm router: 25341/28868**. Sau khoảng nghỉ thật **305,021s**, TTFT 5437,18ms/tổng 5531,06ms; cached/input **15810/17516**. Không có chat/ảnh/Sổ tay khác trong khoảng nghỉ. Không suy nhân quả latency hay TTL nội bộ provider từ hai câu khác nhau; prefix còn cache không phải lỗi. Các field aggregate input/cached ở metrics không gồm router, nên đã sửa bảng báo cáo dùng tổng llm_calls sau đối soát.
+- **4 người dùng song song:** 4 jar riêng, gather theo 3 pha, **12/12 HTTP200 + done**. p50 = 3015,625ms; p95 nội suy = 13300,773ms; max = 14707,42ms. User3 kể lịch 2 ngày bằng văn bản nhưng GET PPTX404 khong_co_lich: không có bằng chứng rò lịch 3 ngày của User1. Hai request cùng jar cách 52,99ms trả chat200/mưa200, Sổ tay sau đó200.
+- **Abort/pass³:** cắt stream sau đúng 2 delta, server ghi client_disconnected; sau 2s cùng jar hỏi tiếp được, health200. A/B/C mỗi tác vụ **3/3**, tương ứng **9 chuỗi/21 lượt**. Không phải 9 lượt đơn hay 9 lần model lạnh; lượt A1 có HIT cache.
+- **Mưa/undo:** ngày 6 có nguồn 22/22; undo 21/21, khớp địa điểm/tham số/12 bữa trước lần sửa. Chuyển vào ô trống hợp lệ giữ 17→17 mục, undo đúng. UI mưa/undo giữ nguồn 7/7 và khớp 4 bữa. Các id nguồn đã đối chiếu tồn tại trong mảng nguồn, không chỉ kiểm khác null.
+- **Xuất tệp:** DOCX 487862B, PPTX 1066270B, CRC/XML hợp lệ. Chưa dùng Office/LibreOffice để render kiểm toàn bộ bố cục.
+- **Chi phí OpenAI ghi nhận: $0.158027505**, tính theo helper dự án gồm usd_bo. Có 188 chat_metrics + 2 ảnh + 3 Sổ tay = **193 metrics**, không gọi đó là 193 lượt chat. Hai abort sớm usd=null chưa quyết toán, không ghi chắc 0USD; số này chưa gồm Serper.
+- **Đếm request:** 194 POST chat = 179 artifact gốc + 14 UI + 1 response hoàn tất nhưng lỗi lưu CookieConflict. Sáu422 = 4 input cố ý sai + 2 lỗi chip UI; 3 abort và 1 retracted không phải trả lời hoàn tất đúng. `metrics.log/json`, `metrics_summary.json`, `dem_chat_metrics.txt` là cửa sổ cắt byteoffset baseline, không đếm toàn log theo SHA.
+
+## Những điểm dễ kết luận nhầm
+
+- NO-GO không có nghĩa mọi thứ hỏng: hỏi đáp phổ thông, form 1–7 ngày, nhiều kiểu sửa, chia sẻ, Sổ tay/xuất tệp và mưa/undo bằng nút đã hoạt động. Chặn chốt vì lỗi trên các luồng đã hỗ trợ.
+- POST `/api/lich/pptx`409 đúng vì AI tắt theo quyết định User; GET nhanh200. Không tự bật slide AI để ép đặc tả POST200 đạt. Chỉ cần sửa bước của kịch bản khi phù hợp đường UI hiện tại, không sửa tiêu chí để che lỗi thật.
+- F5 bỏ lịch là hành vi đã chốt, không báo lỗi mất lịch và không đề nghị đảo quyết định. Link share chỉ đọc giữ đủ 7 ngày, có đường tạo lịch riêng.
+- Cảnh báo chưa lọc xe lăn/ăn chay là giới hạn được nói rõ, không phải hứa đã thực hiện. Không đặt phòng hộ/không có giá phòng live không tự biến thành yêu cầu tính năng mới.
+- Không suy pass³ thành “toàn sản phẩm ổn định100%”, không suy 4 người/12 lượt thành năng lực tải production; “chưa thấy rò trong mẫu” không phải chứng minh không bao giờ rò.
+- Warning coroutine, locator nhãn Hoàn tác sai, Chromium inspector cache và cookie domain/path là lỗi bộ thu, không phải sản phẩm. Các phần cần kiểm đã chạy lại thành công; mọi request đã phát vẫn tính chi phí.
+- Mã F01… trong báo cáo 09/12 khác các mã F01 cũ 08/12; luôn trỏ kèm ngày. Báo cáo là bằng chứng ở một thời điểm, không tự tạo luật hay quyền mới.
+
+## Trạng thái máy, git và hiện vật
+
+- Kiểm lúc **11:17:54 09/12**: một worktree `/home/minhhieu/hue_rag`, `main @ 36b210f2`; localhost `:8010`/`:6335` LISTEN, health200 toàn bộ ready (`context_save_health.json`). Các script QA/Chromium do phiên tạo đã kết thúc. Không tắt hay dọn tiến trình/container của User.
+- Chỉ báo cáo QA và sổ theo yêu cầu lưu context được ghi; **chưa commit/push**. Ảnh/tài liệu/báo cáo 08/12 untracked có trước được giữ nguyên; không stage cả thư mục.
+- Toàn bộ hiện vật thô ở `/tmp/codex_e2e_toan_dien_v2/`, có cookie/log riêng tư, **không commit**. Chưa sao chép sang nơi bền vì User chỉ định /tmp. Nếu cần giữ qua reboot, chọn nơi lưu riêng tư rồi mới sao chép; không chép jar vào report tracked. Không tự dọn hiện vật đang là bằng chứng.
+- Sổ riêng: `session_prompt/sessions/STATUS_CODEX_QA.md`, đủ 7 mục. Không ghi đè STATUS_A của điều phối; STATUS_A vẫn là ảnh chụp 08/12. Phần lịch sử dưới giữ để tra, dòng chờ restart/chạy QA cũ đã hết hiệu lực với trạng thái hiện tại.
+
+## Chưa làm và ranh giới tiếp tục
+
+Chưa vá code/config/kho, chưa chạy Golden/câu kín, full regression hay bộ thực nghiệm Chương 4 cuối; chưa đối chiếu toàn bộ giá/nguồn, Office/Safari/accessibility/tải dài. Không đọc START_SESSION theo đề bài QA, không đọc .env/sealed. Chưa deploy, không terraform, không tắt User process. Các đề xuất F07–F13 chưa trở thành gói tính năng được duyệt.
+
+---
+
+## Lịch sử bàn giao trước QA — giữ để tra, đã được trạng thái trên thay thế
+
+## Bàn giao hiện tại — hue_rag (`22:38 08/12/2026`, KẾT PHIÊN SẠCH — ĐÃ GỘP VÁ `P2QA-01..05` + THỰC NGHIỆM + KỊCH BẢN V2 `64a65c44`)
 
 ## Phiên sau đọc trước (bắt buộc)
 

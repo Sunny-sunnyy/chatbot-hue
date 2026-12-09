@@ -448,6 +448,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
   const lastTurnRef = useRef(null);
   const queryRef = useRef(null);
   const hoiAnhRef = useRef(null);
+  const submittedAtRef = useRef(0);
   const [zoom, setZoom] = useState(null);
   const queryId = `${idPrefix}-query`;
 
@@ -474,6 +475,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
     if (pending || resetting) return;
     if (hoiAnhRef.current.gui()) return;
     if (!draft.trim()) return;
+    submittedAtRef.current = Date.now();
     ask(draft);
     setDraft("");
   }
@@ -580,7 +582,14 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
             placeholder={turns.length > 0 ? "Hỏi tiếp về Huế…" : "Bạn muốn hỏi gì về Huế?"}
           />
           {pending ? (
-            <button type="button" onClick={stop} className="send send-stop">
+            <button
+              type="button"
+              onClick={() => {
+                if (Date.now() - submittedAtRef.current < 350) return;
+                stop();
+              }}
+              className="send send-stop"
+            >
               <Square size={14} aria-hidden="true" />
               Dừng
             </button>

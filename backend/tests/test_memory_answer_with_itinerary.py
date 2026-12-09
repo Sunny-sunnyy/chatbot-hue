@@ -44,7 +44,7 @@ def test_switch_defaults_off_in_code_and_is_open_in_settings():
     ("khẩn cấp trong cuộc có lịch", AnswerTrace(sua={"n_hanh_dong": 0, "khan_cap": True}, cited=(KHO,), tools=[{"name": "tim_kho"}]), False, False),
     ("cuộc có lịch nhưng lượt dùng dự báo", AnswerTrace(sua=dict(THUONG_CO_LICH), cited=(KHO,), tools=[{"name": "thoi_tiet"}, {"name": "lich_dang_co"}]), False, False),
     ("cuộc KHÔNG có lịch, hỏi thường", AnswerTrace(cited=(KHO,), tools=[{"name": "tim_kho"}]), True, True),
-    ("cuộc KHÔNG có lịch, lượt dùng khoảng cách", AnswerTrace(cited=(KHO,), tools=[{"name": "khoang_cach"}]), False, False),
+    ("cuộc KHÔNG có lịch, lượt dùng khoảng cách", AnswerTrace(cited=(KHO,), tools=[{"name": "khoang_cach"}]), True, True),
 ])
 def test_which_turns_keep_their_answer(ten, trace, tat, mo):
     assert should_retain_answer(trace, "success") is tat, ten
