@@ -1,8 +1,8 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `11:42 09/12/2026` (giờ `date`) — **ĐÃ VÁ & GỘP `F01–F04`, `F06`, `F10`, `F13` + ĐỒNG BỘ UI PHƯƠNG ÁN 1 VÀO `main` (review Vòng 2 `APPROVED`, `npm run build` `776ms`, `check_fast` `28 passed`); CHỜ HIẾU RESTART `:8010` KIỂM LẠI TRƯỚC KHI ĐÓNG BĂNG CHƯƠNG 4.**
-- Báo cáo Codex E2E v2: `report_agent/2026-12-09/codex_ket_qua_toan_dien_v2.md` (13 nhóm + khám phá + Playwright 43 ảnh, 194 POST chat, `$0.158 USD`; hiện vật đã sao lưu ngoài git tại `data/codex_e2e_toan_dien_v2_2026-12-09/`).
-- Đã vá dứt điểm: `F01–F02` (`LichV2.jsx` giữ `so_ngay` `6/7` & đủ sở thích), `F03` (`dong_lich_dang_co` đồng bộ `gio_toi_nhe` & `an`), `F04` (`conversations.py` giữ đáp `khoang_cach`), `F06` (`messages.py` bỏ "lịch giữ nguyên" khi đổi một phần), `F10` (chống double-click Hỏi→Dừng 350ms), `F13` (`TrangBanDo.jsx` nhãn `"Xem bản đồ"`), và đồng bộ UI Phương án 1 (`kp.css`, `gt.css`, `so_tay.css`); cập nhật đặc tả `V2-10B` dùng `GET /api/lich/pptx`.
+Cập nhật: `12:22 09/12/2026` (giờ `date`) — **ĐÃ QUA KIỂM HỒI QUY THẬT TRÊN `:8010` (`GO`, `$0,0129 USD`, `20` lượt, bản `a27e1087`); SẴN SÀNG ĐÓNG BĂNG MÃ NGUỒN SANG BỘ THỰC NGHIỆM CHƯƠNG 4.**
+- Báo cáo kiểm hồi quy: `report_agent/2026-12-09/a_kiem_hoi_quy_p37.md` (hiện vật `data/kiem_hoi_quy_p37_2026-12-09/`): xác nhận đạt 100% cả 7 điểm vừa vá (`F01–F04`, `F06`, `F10`, `F13`), `GET /api/lich/pptx` (`685.677 B`), và UI Phương án 1 Light/Dark trên Chromium thật (Trang chủ & Khám phá cùng `695 px`, ô tìm Khám phá `rgba(255,255,255,0.94)`, `.gt-dan` đọc rõ, đầu Bài viết & Sổ tay nền sáng ở Light mode).
+- Nền đối chứng trước đó: Codex E2E v2 `report_agent/2026-12-09/codex_ket_qua_toan_dien_v2.md` (`data/codex_e2e_toan_dien_v2_2026-12-09/`).
 
 **Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
 
@@ -24,14 +24,14 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 | 1–21 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Nhịp `1A..4D`, Codex `07/12` & vá `c84c201d` | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **22** | **Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày (`cb069937`)** | **ĐÃ GỘP `main`** (review Vòng 2 `APPROVED`, `213 passed`) |
 | **23** | **2 báo cáo Codex `08/12` (Đề 1 QA + Đề 2 Khung đánh giá Ch.4)** | **ĐÃ XONG** (`report_agent/2026-12-08/codex_de1_*.md`, `codex_de2_*.md`) |
-| **24** | **Phần 2 (`8e793822`+`c0f07a29`), vá `P2QA-01..05` (`64a65c44`) & vá Codex E2E v2 + UI PA1 (`09/12`)** | **ĐÃ GỘP `main`** (review Vòng 2 `APPROVED`, `check_fast` `28 passed`); chờ Hiếu restart `:8010` kiểm lại các ca vá trước khi đóng băng Chương 4 |
+| **24** | **Phần 2 (`8e793822`+`c0f07a29`), vá `P2QA-01..05` (`64a65c44`) & vá Codex E2E v2 + UI PA1 (`a27e1087`)** | **ĐÃ XONG & QUA HỒI QUY `GO`** (`a_kiem_hoi_quy_p37.md`); sẵn sàng đóng băng mã nguồn dựng Bộ Thực Nghiệm Chương 4 |
 | song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Đã đồng bộ trọn Nhịp `1..4` (`07/12/2026`); cập nhật Chương 4 sau khi chạy bộ thực nghiệm |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4).
 
 ## 3. Đang chờ User & ranh giới
 
-- **Bước kế:** Hiếu restart `:8010` (`scripts/bat_he_thong.sh`) để nạp code + `frontend/dist` mới, kiểm nhanh UI Light/Dark (Trang chủ, Khám phá, Giới thiệu, Bài viết, Sổ tay) và các ca `F01–F04`, `F06`, `F10`, `F13` trước khi đóng băng dựng Bộ Thực Nghiệm Chương 4. Còn chờ 4 ảnh đại diện nhóm sạch nếu User cung cấp.
+- **Bước kế:** chốt đóng băng mã nguồn `a27e1087` và bắt đầu dựng + chạy **Bộ Thực Nghiệm Chương 4** theo `report_agent/2026-12-08/codex_de2_research_khung_danh_gia.md`. Chờ 4 ảnh đại diện nhóm sạch nếu User cung cấp.
 - **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.2`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 

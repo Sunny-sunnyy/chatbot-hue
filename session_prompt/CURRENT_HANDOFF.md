@@ -1,14 +1,11 @@
-# Bàn giao hiện tại — Vá Codex E2E v2 & Đồng bộ UI Phương án 1 (`11:42 09/12/2026`)
+# Bàn giao hiện tại — Đã qua kiểm hồi quy `GO` trên `:8010` (`12:22 09/12/2026`)
 
 ## Phiên sau đọc trước (bắt buộc)
 
 1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`.
-2. **Đã hoàn tất trong trưa `09/12/2026` (`$0,00 USD` thêm, đã sao lưu trọn log + 43 ảnh Codex vào `data/codex_e2e_toan_dien_v2_2026-12-09/`):**
-   - **Vá Backend (`F03`, `F04`, `F06`):** `backend/llm/itinerary_v2/presenter.py` & `itinerary_dining.py` (`tom_tat_bua` phòng thủ dữ liệu thiếu trường + `_gio_toi_hien` đồng nhất `gio_toi_nhe` với thẻ lịch và đưa đủ bữa ăn `luu["an"]` vào `"Lịch bạn đang có"`); `backend/api/conversations.py` (bỏ `khoang_cach`, `khoang_cach_san` khỏi `CONG_CU_KHONG_NHO_DAP`); `backend/llm/schedule_edit/messages.py` (khi `da_doi` là `True`, bỏ `"— lịch giữ nguyên."` ở câu `CAU_CHUA_HO_TRO`).
-   - **Vá Frontend (`F01`, `F02`, `F10`, `F13`) + Đồng bộ UI Phương án 1 (`09/12` CHỦ DỰ ÁN XÁC NHẬN):** `LichV2.jsx:272,275` (giữ `so_ngay` `"6"`, `"7"` và bỏ `.slice(0, 2)` sở thích); `chat.jsx` (khóa bấm nhầm nút `Dừng` trong `350ms` sau gửi form); `TrangBanDo.jsx:160` (`"Google Maps"` → `"Xem bản đồ"`); `kp.css`, `gt.css`, `so_tay.css` (banner Khám phá đồng chiều cao & đáy mờ `--hero-scrim` như Trang chủ, ô tìm Khám phá theo biến theme `var(--bg-glass-strong)`, Giới thiệu giữ scrim tối sau `.gt-dan` tới `91%` trước fade xuống `#FAF8F4`, đầu trang Chi tiết bài viết & Sổ tay nền kem sáng ở Light mode). Cập nhật `kich_ban_test_toan_dien_v2.md` (`V2-10B` dùng `GET /api/lich/pptx`).
-   - **Review & Kiểm chứng sau chỉnh cuối:** Reviewer độc lập (`512c32cc-3c62-4abd-9ec9-5b078b7e1ffa`) review 2 vòng (`APPROVED`, `0 blocker / 0 major / 0 minor`, `56 passed` + `check_fast.sh` `28 passed`); gộp `--squash` vào `main`, dựng lại `frontend/dist` (`776ms`), `ruff` `0` lỗi, `scripts/check_fast.sh` **`28 passed` trong `14.96s`**.
-3. **Bước kế ngay sau khi Hiếu restart `:8010` (`scripts/bat_he_thong.sh`):**
-   - Kiểm nhanh trên trình duyệt Light/Dark (Trang chủ, Khám phá, Giới thiệu, Bài viết, Sổ tay) và xác minh lại các ca `F01–F04`, `F06`, `F10`, `F13` (và hỏi Hiếu có cần vá thêm `F09`/`F11` không) rồi đóng băng mã nguồn dựng Bộ Thực Nghiệm Chương 4.
+2. **Đã qua kiểm hồi quy thật trên `:8010` (`a27e1087`, `$0,0129 USD`, `20` lượt, báo cáo `report_agent/2026-12-09/a_kiem_hoi_quy_p37.md`, hiện vật `data/kiem_hoi_quy_p37_2026-12-09/`):**
+   - Đạt 100% cả 7 điểm vá (`F01` 7 ngày HTTP 200, `F02` giữ đủ 4 sở thích HTTP 200, `F03` hỏi lại giờ tối `18:30–19:45` + bữa ăn `luu["an"]` ngày 2, `F04` tóm tắt 6 lượt giữ nguyên `4,8 km` lượt 2, `F06` sửa một phần bỏ *"lịch giữ nguyên"*, `F10` double-click 50ms không tự dừng, `F13` popup Bản đồ đúng nhãn `Xem bản đồ`), `GET /api/lich/pptx` (`200`, `685.677 B`), và giao diện Phương án 1 Light/Dark (đã đọc kiểm trực tiếp 8 ảnh chụp PNG).
+3. **Bước kế:** Đóng băng mã nguồn `a27e1087` và bắt đầu dựng + chạy **Bộ Thực Nghiệm Chương 4** bản tinh gọn theo `report_agent/2026-12-08/codex_de2_research_khung_danh_gia.md`.
 
 ---
 
