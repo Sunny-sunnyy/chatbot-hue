@@ -1,8 +1,8 @@
-# Bàn giao hiện tại — Đã Xong & Gộp `main` Gói Vá Phương Án 2 (`B01–B07`, `19:58 09/12/2026`, `@reviewer APPROVED`)
+# Bàn giao hiện tại — Kết Phiên Cuối Ngày `09/12/2026` (`20:51`, `main @ 4135afe`, Xong Chương 4 & Gói Vá PA2 `B01–B07`)
 
 ## Phiên sau đọc trước (bắt buộc)
 
-1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`.
+1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Tổng hợp cuối ngày `09/12/2026`: `report_agent/2026-12-09/TONG_HOP.md` (đã tắt sạch `8/8` worker `/swarm`, `0` worktree tạm, `0` cổng chạy ngầm).
 2. **Đã hoàn tất, kiểm chứng sống và gộp lên `main` toàn bộ Gói vá Phương án 2 hậu Chương 4 (`B01–B07`, `29` tệp `+983/-209`, rebuild `frontend/dist` `766ms`, `check_fast.sh` `28/28` + `441/441` unit test pass, `@reviewer APPROVED` `0` Giỏ 1, chi phí đối soát `$0,158478 USD`):**
    - **Báo cáo tổng hợp PA2 & kiểm toán độc lập:** `report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md` và `report_agent/2026-12-09/reviewer_goi_va_pa2_audit.md` (hiện vật tách riêng tại `data/kiem_chung_goi_va_pa2_2026-12-09/`, KHÔNG đụng `data/thuc_nghiem_chuong4_2026-12-09/` — `tables_4_1_to_4_8.json` giữ nguyên SHA-256 `d60e6d5ca64a...`).
    - **Tóm tắt cải thiện thực đo (`a27e1087` → PA2):**

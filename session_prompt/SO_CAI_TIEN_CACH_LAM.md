@@ -1,6 +1,6 @@
 # Sổ cải tiến cách làm — harness của các session
 
-Cập nhật lần cuối: `22:18 29/11/2026` (A — vòng kết phiên khuya 29/11 sau Deploy `01 → 05`, chấm Bộ A & soát 6.2 Sol: `0` luật chữ mới; ghi nhận `2` bài học + bẫy thực tế).
+Cập nhật lần cuối: `20:51 09/12/2026` (A — vòng kết phiên cuối ngày `09/12` sau Bộ Thực nghiệm Chương 4, đối chiếu Codex/Opus 5.5 & Gói vá PA2 `4135afe`: `0` luật chữ mới; đã lưu trữ khối `29/11` `15:23` sang `archive/` giữ tổng byte giảm, ghi `3` bẫy lần đầu).
 Lịch sử đầy đủ trước 28/11 (W1–W68, S1–S130b, các vòng 25/10–25/11): `session_prompt/archive/SO_CAI_TIEN_LICH_SU_2026-11-28.md`.
 
 **Kỷ luật vận hành từ tối 23/11/2026 (chủ dự án chọn để nhóm tự giữ):**
@@ -17,6 +17,21 @@ Lịch sử đầy đủ trước 28/11 (W1–W68, S1–S130b, các vòng 25/10�
 | Thời gian & máy | `W30`, `W31`, `W37`, `pkill -f` | `.githooks/pre-commit`, `AGENTS.md` | Giờ trong file luôn lấy từ `date`; 1 việc nặng/lúc; tắt server bằng `pkill -f "[u]vicorn ..."` |
 | Đọc hiểu & số liệu | `W6`, `W14`, `W18`, `W21`, `W28`, `W36`, `W40`, `W65–W67` | `AGENTS.md`, `WORKFLOW.md`, `propose-options` | Nhắc lại cách hiểu trước khi xây; probe thật trước khi khẳng định; nhãn `[máy kiểm]`/`[chưa kiểm]` |
 | Gọn hồ sơ | `I7`, `I9`, đợt gọt 23/11, 28/11 & 29/11 | `session_prompt/archive/`, `HIEN_TRANG.md` | Dời nhật ký/sự cố cũ sang `archive/`, giữ `HIEN_TRANG.md < 24 KB` để mở phiên nhanh |
+
+## VÒNG CẢI TIẾN 09/12/2026 (`20:51`, kết phiên sau Thực nghiệm Ch.4, Codex/Opus 5.5 & Gói vá PA2 `4135afe`, `0 USD`)
+
+- **Bốn con số ngày `09/12/2026` (nguồn: `TONG_HOP.md`, `reviewer_chuong4_audit.md`, `DOI_CHIEU_CODEX_VA_OPUS_55.md`, `reviewer_goi_va_pa2_audit.md`):**
+  - Báo "xong" bị lật lại trên `main`: **`0`** trên nhánh PA2 (`4135afe` qua `reviewer APPROVED 0 Giỏ 1`); đối chiếu 2 hãng trên bản đóng băng `a27e1087` bổ sung rõ phương pháp luận Ch.4 (`T_total`, `M=14` phân rã, chi phí 2 cơ sở) và lộ `B01–B07` đã được vá đo lại trong PA2.
+  - User phải nhắc lại: **`1`** — Hiếu nhắc tách rõ việc Báo cáo ĐATN & Slide cho Session B (không để A ôm sang phần viết báo cáo).
+  - User phải tự gợi hướng: **`1`** — giao quyền linh hoạt cho A tự phân bổ model worker `/swarm` theo vai trò & hạn mức quota (`hydrogen-high` / `neon-high`).
+  - User nhắc test quá đà / chi tiêu dư: **`0`** (Ch.4 `$0,494103` + PA2 `$0,158478` = `$0,652581 USD`, đối soát 100%).
+- **Đối chiếu hai chiều (`0` luật chữ mới; dời khối `29/11 15:23` sang `archive/` + gọt `MEMORY.md < 12 KB`):**
+  - *Làm thừa:* gán tạm worker sang model bên thứ 3 dính cửa sổ hạn mức 5 giờ (`429`); nhầm endpoint `/api/anh/nhan-dien` và dùng regex bắt `usd` trên `anh_metrics` dính ký hiệu khoa học `6.17e-05` trước khi tự kiểm và đổi sang `json.loads`.
+  - *Nhìn hẹp:* để `B06a` thử 4 biến thể chặt nhưng không đạt đồng thời sàn `Known >= 21/24` và `Unknown >= 10/12` — hướng căn cơ hơn là tầng vector ảnh cục bộ `CLIP`/`SigLIP` `0 USD` (đã ghi ý `#106` ở `Y_CHUA_THU.md`).
+- **3 bẫy mới ghi nhận (lần đầu, chưa biến thành luật chữ):**
+  1. *Hạn mức model theo hãng trong `/swarm`:* tránh ép worker sang model bên thứ 3 đang chạm cửa sổ 5 giờ (`429`); phân bổ linh hoạt `hydrogen-high` / `neon-high` theo vai trò (`reviewer` giữ `neon-high`).
+  2. *Đối soát log JSON (`anh_metrics`, `chat_metrics`):* luôn parse bằng `json.loads` thay vì regex số thực (regex dễ đọc nhầm ký hiệu khoa học như `6.17e-05` thành `6.17`).
+  3. *Đo A/A & kiểm endpoint thật:* luôn restart sạch server tạm trước từng trial A/A để tránh RAM `AnswerCache` làm đẹp giả độ ổn định; đọc đúng route/schema (`POST /api/anh/ung_vien` nhận raw bytes, `POST /api/lich/doi_mua` chỉ nhận `{"ngay": int}`) trước khi chạy script kiểm chứng.
 
 ## VÒNG CẢI TIẾN 29/11/2026 (Lượt khuya `22:18` — sau Deploy `01 → 05`, Bộ A & soát 6.2 Sol, `0 USD`)
 
@@ -50,25 +65,4 @@ Lịch sử đầy đủ trước 28/11 (W1–W68, S1–S130b, các vòng 25/10�
   3. *Đồng bộ async theo event loop:* trong API FastAPI/pytest, không tạo `asyncio.Semaphore` / `asyncio.Lock` làm biến module — luôn quản lý qua `WeakKeyDictionary[AbstractEventLoop, ...]` (`backend/api/concurrency.py`).
 - **Kích thước file bắt đọc lúc mở phiên (`wc -c` cuối ngày `29/11`, tổng `59.347` B; mọi file `< 20.000` B):**
   - `AGENTS.md`: `13.115` B · `START_SESSION.md`: `4.818` B · `HIEN_TRANG.md`: `19.377` B · `VIEC_DANG_MO.md`: `4.822` B · `CURRENT_HANDOFF.md`: `2.418` B · `STATUS_A.md`: `3.221` B · `MEMORY.md`: `11.576` B.
-
-## VÒNG CẢI TIẾN 29/11/2026 — chạy 15:23 29/11/2026 (`0 USD`, sau trọn Đợt 8)
-
-- **Bốn con số ngày 29/11 (nguồn: board `/swarm` #1–#98, `report_agent/2026-11-29/`, hội thoại 29/11):**
-  - Báo "xong" bị lật lại trên `main`: **`0`** (nhờ review chéo chặt: bắt kịp `B1 + M1–M6` ở giáo trình Đợt 7, `[M1]/[M2]` ở code Đợt 8, và `[B1–B3, M1–M5]` ở giáo trình Đợt 8 *trước* khi `--squash` lên `main`; tuy nhiên ở tầng nhánh, bản giao lần đầu phải sửa lại `2` lượt mới đạt `ready`).
-  - User phải nhắc lại: **`0`**.
-  - User phải tự gợi hướng: **`2`** — (1) góc nhìn UX bỏ hẳn chữ `"chưa kiểm"` khỏi giao diện sang `"Tham khảo thêm từ web"` giữ link web; (2) nhắc chạy vòng tự cải tiến cách làm trước khi kết phiên (~14:26, đồng thời nhắc nhóm đã chạy ~5 tiếng liên tục).
-  - User nhắc test quá đà / chi tiêu dư: **`0`** (tổng Đợt 8 hợp lệ `$1,456176` trong dự toán `$1,04–$1,46` và `~$1,492` nếu tính cả `~$0,036` lỗi harness ban đầu).
-  - Sản phẩm: `72 → 75 MỞ / 9 TẮT` (`a766a188`), giáo trình Đợt 7 (`bffc76e0`) & Đợt 8 (`c82f5b1c`) đồng bộ, Qdrant `9.540` điểm, `2,498` + `5` ca test (`112/116` file) xanh `0` lỗi.
-- **Đối chiếu hai chiều (làm thừa ↔ nhìn hẹp):**
-  - *Làm thừa:* (1) mất `~$0,036` do chạy live trước khi kiểm `--dry-run` `CallLog` / chữ ký generator ở harness `8.2/8.3`; (2) sửa prompt `LUAT_THIEU_DU_KIEN_CU_THE` khi xử lý `K19/K20` mà không chạy phép đếm `0 USD` `so_y(query)` trên `41 câu khó` trước, làm `case 160` trượt lại ở `341d7dd9` và kéo dài Mũi `8.4` qua 4 vòng kiểm; (3) worker lỡ gõ `@tên_worker` trong báo cáo gửi `@coordinator`, đánh thức nhầm đồng đội; (4) `@docs` nhớ nhầm số liệu/code khi cập nhật `31` file giáo trình một lượt nên phát sinh 3 vòng review.
-  - *Nhìn hẹp:* (1) bật công tắc mặc định ở `settings.yaml` mà chỉ chạy danh sách file test chạm thay vì quét toàn bộ file đọc `load_settings`/`create_app` trên Qdrant `:6335`, làm sót `[M1]` (4 test cũ) và `[M2]` (tương tác `nho_cau_tra_loi`); (2) nhìn hệ thống thuần kỹ thuật nên chưa nhận ra nhãn `"Từ web (chưa kiểm)"` tạo cảm giác thiếu tin cậy cho người dùng cuối cho tới khi Hiếu chỉ ra (nảy sinh nhu cầu cho GPT 6.2 Sol trải nghiệm Playwright UX ở Đợt 9).
-- **Thay đổi quy trình:** **`0` luật chữ tự thêm mới** (giữ kỷ luật tối đa, chỉ ghi bẫy bên dưới).
-- **Bẫy mới ghi nhận (29/11/2026):**
-  1. *Bật công tắc mặc định ở `settings.yaml` cuối đợt:* luôn chạy toàn bộ các file test có gọi `load_settings` / `create_app` / Qdrant `:6335` (chế độ `OPENAI_API_KEY=""`, `0 USD`) trước khi báo `ready` — bắt được cả regression ở test cũ (`[M1]`) lẫn lỗi tương tác tính năng bật mặc định khác (`[M2]`).
-  2. *Sửa prompt câu đơn để cứu câu nhiều ý (`Mũi 8.4`):* luôn chạy phép đếm `0 USD` trên `Golden 176 + 41 câu khó` trước khi đụng hằng prompt câu đơn; `so_y` phải giữ rạch ròi theo công tắc.
-  3. *Viết lại 31 file giáo trình một lượt dễ nhớ nhầm số (`[B1–B3]`):* ép đối chiếu từng số trực tiếp từ `KET_QUA_MUI*.md` + code `main` (với `docs` lẫn `verifier`) là rào sống còn giữ trung thực tài liệu.
-  4. *Gõ `@mention` trong báo cáo `/swarm`:* không gõ `@` trước tên worker khác trong nội dung báo gửi `@coordinator` để tránh đánh thức sớm ngoài lượt.
-- **Kích thước file mở phiên (`wc -c` đo lại sau Wave 4C ở bước chốt sổ):** mọi file bắt đọc (`AGENTS.md`, `START_SESSION.md`, `HIEN_TRANG.md`, `VIEC_DANG_MO.md`, `CURRENT_HANDOFF.md`, `SO_CAI_TIEN_CACH_LAM.md`, `MEMORY.md`) đều giữ **`< 24.000` byte**.
-
-## Tóm tắt vòng liền trước (28/11/2026)
-- Chạy `12:35 28/11/2026`: `0` luật chữ mới; cụ thể hoá `WORKFLOW.md` §9.6 (`git merge --squash` lên `main`); gọt `HIEN_TRANG.md` (`156 KB → 21,5 KB`) & `SO_CAI_TIEN_CACH_LAM.md` (`198 KB → 7,0 KB`); ghi bẫy đường dẫn text thuần `/home/minhhieu/hue_rag/...`.
+*(Các vòng `29/11 15:23` và `28/11` đã dời sang `session_prompt/archive/SO_CAI_TIEN_LICH_SU_2026-11-28.md` lúc `20:51 09/12/2026`.)*

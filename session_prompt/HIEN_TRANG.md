@@ -1,7 +1,7 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `19:58 09/12/2026` (`date`) — **ĐÃ XONG & GỘP `main` GÓI VÁ PHƯƠNG ÁN 2 HẬU CHƯƠNG 4 (`B01–B07`, 29 tệp, `@reviewer APPROVED 0 Giỏ 1`, build lại `frontend/dist`, `$0,158478 USD`).**
-- Báo cáo PA2: `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `reviewer_goi_va_pa2_audit.md` (`M=14` `3/14→8/14`, `0` bậc thang nhiều, `B03` `1/8→7/8`, `B04` `0` retraction, `B06a` giữ `mac_dinh`+trung tính `cauGhep`); gốc Ch.4 `a27e1087` (`d60e6d5ca64a`) bất biến. `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
+Cập nhật: `20:51 09/12/2026` (`date`) — **ĐÃ KẾT PHIÊN SẠCH (`main @ 4135afe`), XONG TRỌN CHƯƠNG 4 (`a27e1087`) & GÓI VÁ PHƯƠNG ÁN 2 (`B01–B07`, `@reviewer APPROVED`, `$0,158478 USD`).**
+- Tổng hợp ngày: `report_agent/2026-12-09/TONG_HOP.md` · PA2: `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `reviewer_goi_va_pa2_audit.md` (`M=14` `3/14→8/14`, `0` bậc thang nhiều, `B03` `1/8→7/8`, `B04` `0` retraction, `B06a` giữ `mac_dinh`+trung tính `cauGhep`); gốc Ch.4 `a27e1087` (`d60e6d5ca64a`) bất biến. `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
 
 **Trang này là gì.** Ảnh chụp hiện tại cho agent mới mở phiên (**viết lại tại chỗ**). Mở phiên: `START_SESSION.md`; bộ nhớ: `data/bo_nho_agent/MEMORY.md`; việc mở: `VIEC_DANG_MO.md`. `AGENTS.md` và code thắng trang này.
 
@@ -32,7 +32,7 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 ## 3. Đang chờ User & ranh giới
 
-- **Bước kế:** (1) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (nếu muốn điền thêm `Judge–Human` $\kappa$ ở Bảng 4.7); (2) đồng bộ `bai_hoc/giao_trinh/` (bổ sung Ch.4 + PA2); (3) tích hợp 4 ảnh nhóm sạch khi User cung cấp; (4) dọn 2 nợ nhỏ Giỏ 3/Giỏ 2 khi có đợt sau (`parser.py:428`, `freeform_planning.py:118`). *(Báo cáo ĐATN & Slide là việc riêng của Session B.)*
+- **Bước kế:** (1) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (nếu muốn điền thêm `Judge–Human` $\kappa$ ở Bảng 4.7); (2) đồng bộ `bai_hoc/giao_trinh/` (bổ sung Ch.4 + PA2); (3) tích hợp 4 ảnh nhóm sạch khi User cung cấp; (4) dọn 2 nợ nhỏ Giỏ 3/Giỏ 2 (`parser.py:428`, `freeform_planning.py:118`) hoặc đếm `0 USD` ý `#106` (`CLIP`/`SigLIP` trên `I=36`). *(Báo cáo ĐATN & Slide là việc riêng của Session B.)*
 - **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.3`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 
