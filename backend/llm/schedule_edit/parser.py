@@ -517,3 +517,42 @@ def dong_y_chen_cau(cau: str) -> bool:
     """Return True if the user consented to insert-before placement."""
     c = unicodedata.normalize("NFC", cau or "").casefold()
     return bool(_DAT_TRUOC.search(c)) and not _KHONG_DAT_TRUOC.search(c)
+
+
+_SO_NGAY_NGHI = {"một": 1, "nhất": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "sáu": 6, "bảy": 7}
+_BUOI_NGHI_MAP = {"sáng": "sang", "chiều": "chieu", "tối": "toi"}
+_NGHI_PHU_DINH = re.compile(
+    r"(?<!\w)(?:không\s+(?:muốn\s+|cần\s+)?nghỉ|đừng\s+nghỉ|nghỉ\s+trưa|được\s+(?:không|ko|k)|có\s+nên)(?!\w)",
+    re.I,
+)
+_NGHI_Y_DINH = re.compile(
+    r"(?<!\w)(?:nghỉ(?:\s+ngơi)?(?:\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng|nhà))?"
+    r"|(?:ở|về)\s+(?:khách\s*sạn|homestay|phòng)\s+nghỉ(?:\s+ngơi)?"
+    r"|không\s+đi\s+(?:đâu|tham\s+quan)"
+    r"|để\s+trống(?:\s+để\s+nghỉ)?)(?!\w)",
+    re.I,
+)
+_BUOI_NGAY_RE = re.compile(
+    r"(?<!\w)(?:buổi\s+)?(sáng|chiều|tối)\s+ngày\s+(?:thứ\s+)?(\d|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy)(?!\w)"
+    r"|(?<!\w)ngày\s+(?:thứ\s+)?(\d|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy)\s+(?:buổi\s+)?(sáng|chiều|tối)(?!\w)",
+    re.I,
+)
+
+
+def nghi_buoi_tu_cau(luu: dict, cau: str) -> tuple[int, str] | None:
+    """Nhận diện lệnh xin nghỉ / ở khách sạn một `(ngay, buoi)` cụ thể (vd 'chiều ngày 2 cho bà nghỉ ở khách sạn')."""
+    if not cau or "?" in cau or "？" in cau:
+        return None
+    t = " ".join(unicodedata.normalize("NFC", cau).casefold().split())
+    if _NGHI_PHU_DINH.search(t) or not _NGHI_Y_DINH.search(t):
+        return None
+    m_bn = _BUOI_NGAY_RE.search(t)
+    if m_bn is None:
+        return None
+    buoi_txt = m_bn.group(1) or m_bn.group(4)
+    ngay_txt = m_bn.group(2) or m_bn.group(3)
+    ngay = int(ngay_txt) if ngay_txt.isdigit() else _SO_NGAY_NGHI.get(ngay_txt)
+    so_ngay = luu["khung"]["tham_so"]["so_ngay"]
+    if ngay is None or not (1 <= ngay <= so_ngay):
+        return None
+    return ngay, _BUOI_NGHI_MAP[buoi_txt]

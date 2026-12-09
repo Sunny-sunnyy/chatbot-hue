@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, Sparkles, X } from "lucide-react";
+import { boDau } from "./timBai.js";
 
 const KIEU = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_QUERY = 500;
 const KHONG_NHAN_RA = "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé.";
-const TEN_CHUA_NHAN_RA = "ảnh vừa gửi chưa nhận ra được là nơi / món nào — không phải nơi hay món của các câu trước";
 
 export const ANH_MAU_HUYEN = [
   { id: "kinh_thanh", ten: "Ngọ Môn – Kinh thành Huế", src: `${import.meta.env.BASE_URL}anh/dau_trang_ngo_mon_nho.jpg`, hoi: "Đây là đâu và có gì đặc biệt?" },
@@ -20,10 +20,19 @@ const GOI_Y_ANH = [
   "Đường đi thế nào?",
 ];
 
+function laCauNghiVanAnh(chu) {
+  const s = boDau(chu);
+  return /\b(co phai|phai khong|phai ko|phai k|dung khong|dung ko|o hue ha|o hue a|o hue nhi|o hue khong|o hue ko|thuoc hue|phai o hue|co o hue)\b/.test(s)
+    || /(?:^|\s)(ha|nhi)\s*\?*$/.test(s);
+}
+
 export function cauGhep(chu, ten) {
-  const duoi = ` (Trong ảnh: ${ten})`;
   const goc = chu.trim();
-  return goc ? goc.slice(0, MAX_QUERY - duoi.length) + duoi : `Giới thiệu về ${ten}`;
+  if (!goc) return `Giới thiệu về ${ten}`;
+  const duoi = laCauNghiVanAnh(goc)
+    ? ` (Ảnh nhận diện gợi ý: ${ten}; hãy giới thiệu ngắn về ${ten} để người dùng tự đối chiếu, không khẳng định chắc chắn ảnh thuộc Huế)`
+    : ` (Ảnh nhận diện gợi ý: ${ten})`;
+  return goc.slice(0, MAX_QUERY - duoi.length) + duoi;
 }
 
 function laHeic(file) {
@@ -156,13 +165,10 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       return true;
     }
     if (state?.phase === "dang") return true;
-    if (state?.phase === "loi" && state.text === KHONG_NHAN_RA && moi.current.draft.trim()) {
-      setState(null);
-      const chu = moi.current.draft.trim();
-      moi.current.onAsk(cauGhep(chu, TEN_CHUA_NHAN_RA), { chu, anh: null });
+    if (state?.phase === "loi") {
+      setState(s => (s?.phase === "loi" ? { ...s, nhacDong: true } : s));
       return true;
     }
-    if (state) setState(null);
     return false;
   }
 
@@ -293,6 +299,14 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
         {state.phase === "loi" && (
           <div className="hoi-anh-trang-thai">
             <p>{state.text}</p>
+            <p
+              className={state.nhacDong ? "hoi-anh-nhac hoi-anh-nhac-dam" : "hoi-anh-nhac"}
+              role={state.nhacDong ? "alert" : undefined}
+            >
+              {state.nhacDong
+                ? 'Ảnh chưa được gửi — bấm "Gõ tên" hoặc "×" để đóng thẻ ảnh trước khi hỏi bằng chữ, hoặc chọn ảnh khác.'
+                : 'Bấm "Gõ tên" hoặc "×" để đóng thẻ ảnh nếu bạn muốn gửi câu hỏi bằng chữ.'}
+            </p>
             <div className="hoi-anh-nut-row">
               {state.file && state.canRetry && (
                 <button type="button" className="btn-gold" disabled={disabled}

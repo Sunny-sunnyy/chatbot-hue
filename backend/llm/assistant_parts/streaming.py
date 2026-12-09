@@ -46,7 +46,7 @@ from llm.assistant_parts.trace import (
     record_llm_calls,
     resolve_today,
 )
-from llm.assistant_parts.web_gate import con_la_y_thieu, web_stream
+from llm.assistant_parts.web_gate import con_la_y_thieu, web_gate_open, web_stream
 from llm.citations import SentenceStreamBuffer
 from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, la_cau_tom_tat_hoi_thoai
 
@@ -105,6 +105,7 @@ def _chu_phat(st: _StreamState, trace: AnswerTrace, flags: AssistantFlags, text:
             (flags.thoi_tiet and trace.thoi_tiet and trace.thoi_tiet["khoi"])
             or trace.lich is not None or trace.nhieu_y
             or can_dau_bao_lu(trace) or trace.lam_thay is not None
+            or not trace.bieu_mau
         )
         st.giu_chu = "" if should_hold else False
         st.dau_bao_lu = can_dau_bao_lu(trace)
@@ -112,7 +113,7 @@ def _chu_phat(st: _StreamState, trace: AnswerTrace, flags: AssistantFlags, text:
         st.giu_chu += text
         holding = (
             INSUFFICIENT_ANSWER.startswith(st.giu_chu.lstrip())
-            or (trace.nhieu_y and con_la_y_thieu(st.giu_chu))
+            or con_la_y_thieu(st.giu_chu)
             or (trace.lam_thay is not None and INSUFFICIENT_ANSWER.startswith(st.giu_chu.strip()))
         )
         if holding:
@@ -392,8 +393,10 @@ async def _emit_post_stream(
         out_text = _chu_phat(st, trace, flags, chu_cua_model(trace) if thay else st.cho_kiem)
         if out_text is not None:
             yield "delta", out_text
-    if st.giu_chu:
-        yield "delta", chu_giu_lai(trace, st.giu_chu, st.da_noi_dau)
+    held_delta = chu_giu_lai(trace, st.giu_chu, st.da_noi_dau) if st.giu_chu else None
+    if held_delta is not None and not web_gate_open(trace, flags, tim_web, query=query):
+        yield "delta", held_delta
+        held_delta = None
     if trace.lich is not None and trace.citation_error is None and trace.lich["ghi_chu"]:
         yield "delta", f"\n\n{trace.lich['ghi_chu']}"
     if trace.thoi_tiet_noi and trace.citation_error is None:
@@ -402,6 +405,8 @@ async def _emit_post_stream(
     async with contextlib.aclosing(web_stream(query, generator, trace, flags, tim_web)) as events:
         async for event in events:
             yield event
+    if held_delta is not None:
+        yield "delta", held_delta
 
 
 async def _drain_stream(st: _StreamState) -> None:

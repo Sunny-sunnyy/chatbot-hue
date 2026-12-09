@@ -1,20 +1,19 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `12:22 09/12/2026` (giờ `date`) — **ĐÃ QUA KIỂM HỒI QUY THẬT TRÊN `:8010` (`GO`, `$0,0129 USD`, `20` lượt, bản `a27e1087`); SẴN SÀNG ĐÓNG BĂNG MÃ NGUỒN SANG BỘ THỰC NGHIỆM CHƯƠNG 4.**
-- Báo cáo kiểm hồi quy: `report_agent/2026-12-09/a_kiem_hoi_quy_p37.md` (hiện vật `data/kiem_hoi_quy_p37_2026-12-09/`): xác nhận đạt 100% cả 7 điểm vừa vá (`F01–F04`, `F06`, `F10`, `F13`), `GET /api/lich/pptx` (`685.677 B`), và UI Phương án 1 Light/Dark trên Chromium thật (Trang chủ & Khám phá cùng `695 px`, ô tìm Khám phá `rgba(255,255,255,0.94)`, `.gt-dan` đọc rõ, đầu Bài viết & Sổ tay nền sáng ở Light mode).
-- Nền đối chứng trước đó: Codex E2E v2 `report_agent/2026-12-09/codex_ket_qua_toan_dien_v2.md` (`data/codex_e2e_toan_dien_v2_2026-12-09/`).
+Cập nhật: `19:58 09/12/2026` (`date`) — **ĐÃ XONG & GỘP `main` GÓI VÁ PHƯƠNG ÁN 2 HẬU CHƯƠNG 4 (`B01–B07`, 29 tệp, `@reviewer APPROVED 0 Giỏ 1`, build lại `frontend/dist`, `$0,158478 USD`).**
+- Báo cáo PA2: `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `reviewer_goi_va_pa2_audit.md` (`M=14` `3/14→8/14`, `0` bậc thang nhiều, `B03` `1/8→7/8`, `B04` `0` retraction, `B06a` giữ `mac_dinh`+trung tính `cauGhep`); gốc Ch.4 `a27e1087` (`d60e6d5ca64a`) bất biến. `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
 
-**Trang này là gì.** Ảnh chụp "bây giờ" của dự án cho mọi coding agent vừa mở phiên; **viết lại tại chỗ**, không nối thêm. Mở phiên: `session_prompt/START_SESSION.md`; bộ nhớ nhóm: `data/bo_nho_agent/MEMORY.md` (ngoài git). Việc đang mở & bước kế: `session_prompt/VIEC_DANG_MO.md`. `AGENTS.md`, code và cấu hình thắng trang này.
+**Trang này là gì.** Ảnh chụp hiện tại cho agent mới mở phiên (**viết lại tại chỗ**). Mở phiên: `START_SESSION.md`; bộ nhớ: `data/bo_nho_agent/MEMORY.md`; việc mở: `VIEC_DANG_MO.md`. `AGENTS.md` và code thắng trang này.
 
-Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực thi (E = đo) · **D** = giảng & viết giáo trình (`bai_hoc/giao_trinh/`) · **User** = chủ dự án (**Hiếu** khi nói trực tiếp) · **kho** = 269 bài Markdown · **cờ / công tắc** = `backend/config/settings.yaml` · **Golden** = 176 câu mẫu · **câu kín (`*sealed*`)** = bộ câu cấm mở · **model** = **`gpt-6-luna` (OpenAI)** · **bảng dữ liệu** = `data/phase_9/lich_trinh/diem_v17.json` (`65` = `43` điểm + `22` quán), `diem_toa_do_v12.json` (`63`), `bang_quan_lich_v5.json` (`467` dòng, `41` quán), `data/cao_huetripo_homestay_2026-11-30/bang_luu_tru_lich_v8_homestay.json` (`176` = `136` khách sạn + `40` homestay) · **`.reading-paper`** = nền giấy sáng `#FAF8F4` cho Bài viết/Sổ tay.
+Từ dùng: **A** = điều phối, kỹ thuật/tối ưu & kiểm chứng hệ thống · **B** = phiên riêng phụ trách Báo cáo ĐATN & Slide (`tài liệu viêt bao cao/`, tự do đọc code) · **C, E** = thực thi/đo · **D** = giáo trình (`bai_hoc/giao_trinh/`) · **User** = chủ dự án (**Hiếu**) · **kho** = 269 bài · **công tắc** = `settings.yaml` · **Golden** = 176 câu · **câu kín (`*sealed*`)** = cấm mở · **model** = **`gpt-6-luna` (OpenAI)** · **bảng** = `diem_v17` (`65`), `diem_toa_do_v12` (`63`), `bang_quan_lich_v5` (`467` dòng/`41` quán), `bang_luu_tru_lich_v8_homestay` (`176` = `136` KS + `40` homestay) · **`.reading-paper`** = `#FAF8F4`.
 
 ## 1. Hệ thống đang chạy
 
 - **Là gì:** trợ lý hỏi đáp + lập lịch `1–7` ngày (biểu mẫu & câu tự do nối `CanonicalItinerary`, đổi lịch mưa, hoàn tác giữ cả ăn uống) + bản đồ đa lớp Esri + xuất `.pptx`, `.docx` (`0 USD` cho dựng file), trả lời từ kho có nguồn; ngoài kho hoặc câu lưu trú có ngân sách chạy **tra web ngầm** (Serper `num=8`, tối đa 2 truy vấn song song xen kẽ `zip_longest`, `WebSectionOutput.du_thong_tin`, không lộ 2 tầng mâu thuẫn). Web: FastAPI (`backend/`) + React 19.3 dựng sẵn (`frontend/dist`, Mẫu 3 Tối ↔ Sáng). Chạy local; **chưa deploy**.
 - **Kho & chỉ mục:** **269 bài ⇒ 9.540 đoạn** (`hue_full_corpus_7a2_e5_small_384`), Qdrant cổng **6335**. Công cụ sửa kho: `ops.de_xuat_sua_kho` → `ops.duyet_sua_kho` → `ingestion.cap_nhat_rieng`.
-- **Tìm & Model:** `gpt-6-luna` (OpenAI), `dense_bm25_rrf` (e5-small Top30 + BM25 RRF k60 — lưu ý Đề 2: BM25 hiện chạy trên top-30 dense, sẽ tách ablation ở Chương 4), 10 đoạn/vòng, tối đa 6 vòng, không rerank. Server `:8010` do Hiếu quản lý; không tự tắt/restart tiến trình của Hiếu.
-- **Tính năng (`backend/config/settings.yaml`):** `slide_designer_cfg.use_llm: false` (Code thuần bản 2 `~0,25s`, `0 USD`), `cong_cong_cu: linh_hoat`, `ho_so_chu_de: false`, `lap_lich_tu_do: true`, `ban_do_lich: true`. Đang tắt ở `assistant:`: `lich_trinh`, `today_line`, `so_vet`, `vong_cuoi_chi_viet`, `khoang_cach_trang_thai`, `bo_toi_de_trong`, `siet_tro_chuyen`, `kiem_du_bang_chung`, `tinh_ve_tham_quan`. Nhánh giữ: `VIEC_DANG_MO.md` mục `A.2`.
-- **Mốc đã vào main:** Nhịp 1..4 (`435ded6`), CI (`3f1ca1a`), giáo trình (`8fe2f6c9`), UI Khám phá (`8dcaf1c8`), vá Codex 07/12 (`c84c201d`), **Phần 1 UI/Copy (`cb069937`)**, **Phần 2 Trợ lý + `F01–F12` (`8e793822` + `bffb7948`)**, **4 điểm gọn UI chat (`c0f07a29`)**, **vá `P2QA-01..05` + thực nghiệm + E2E v2 (`64a65c44`)**.
+- **Tìm & Model:** `gpt-6-luna` (OpenAI), `dense_bm25_rrf` (e5-small Top30 + BM25 RRF k60, đã đo ablation E1/E2 Ch.4), 10 đoạn/vòng, tối đa 6 vòng, không rerank. Server `:8010` do Hiếu quản lý; không tự tắt/restart.
+- **Tính năng (`backend/config/settings.yaml`):** `slide_designer_cfg.use_llm: false` (Code thuần `~0,25s`, `0 USD`), `cong_cong_cu: linh_hoat`, `ho_so_chu_de: false`, `lap_lich_tu_do: true`, `ban_do_lich: true`. Đang tắt ở `assistant:`: `lich_trinh`, `today_line`, `so_vet`, `vong_cuoi_chi_viet`, `khoang_cach_trang_thai`, `bo_toi_de_trong`, `siet_tro_chuyen`, `kiem_du_bang_chung`, `tinh_ve_tham_quan`. Nhánh giữ: `VIEC_DANG_MO.md` mục `A.3`.
+- **Mốc đã vào main:** Nhịp 1..4 (`435ded6`), CI (`3f1ca1a`), giáo trình (`8fe2f6c9`), UI Khám phá (`8dcaf1c8`), Phần 1 (`cb069937`), Phần 2 (`8e793822`+`c0f07a29`), `P2QA` (`64a65c44`), E2E v2 (`a27e1087`), **PA2 `B01–B07` (`09/12`)**.
 - **Mức kiểm & bẫy máy:** Demo `1536×695`; tab 2 không đè cookie tab 1; khoá sai `/health` vẫn xanh; **RAM:** `< 4 GB` không chạy nặng, tối đa `2` tiến trình lõi.
 
 ## 2. Mốc và hướng (bước kế ở `VIEC_DANG_MO.md`)
@@ -24,15 +23,17 @@ Từ dùng: **A** = điều phối & nói chuyện User · **B, C, E** = thực 
 | 1–21 | Phase 9–12, Đợt 1–9, AWS `01–05`, Master Spec, Nhịp `1A..4D`, Codex `07/12` & vá `c84c201d` | **ĐÃ XONG & VÀO `main`**; OAuth, Cloud Vision, GPU VLM, MCP ngoài **ĐÃ ĐÓNG HẲN** |
 | **22** | **Phần 1 làm mới UI/câu chữ + lịch `1–7` ngày (`cb069937`)** | **ĐÃ GỘP `main`** (review Vòng 2 `APPROVED`, `213 passed`) |
 | **23** | **2 báo cáo Codex `08/12` (Đề 1 QA + Đề 2 Khung đánh giá Ch.4)** | **ĐÃ XONG** (`report_agent/2026-12-08/codex_de1_*.md`, `codex_de2_*.md`) |
-| **24** | **Phần 2 (`8e793822`+`c0f07a29`), vá `P2QA-01..05` (`64a65c44`) & vá Codex E2E v2 + UI PA1 (`a27e1087`)** | **ĐÃ XONG & QUA HỒI QUY `GO`** (`a_kiem_hoi_quy_p37.md`); sẵn sàng đóng băng mã nguồn dựng Bộ Thực Nghiệm Chương 4 |
-| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc DUY NHẤT của User) | Đã đồng bộ trọn Nhịp `1..4` (`07/12/2026`); cập nhật Chương 4 sau khi chạy bộ thực nghiệm |
+| **24** | **Phần 2 (`8e793822`+`c0f07a29`), vá `P2QA-01..05` (`64a65c44`) & vá Codex E2E v2 + UI PA1 (`a27e1087`)** | **ĐÃ XONG & QUA HỒI QUY `GO`** (`a_kiem_hoi_quy_p37.md`) |
+| **25** | **Bộ Thực Nghiệm Chương 4 (`a27e1087`, 8 Bảng `4.1–4.8`) + UX Chromium 18 ca + 2 Kiểm toán Codex/Opus 5.5** | **ĐÃ XONG & CỔNG PHA 1–2–3 `APPROVED`** (`TONG_HOP_THUC_NGHIEM_CHUONG4.md`, `DOI_CHIEU_CODEX_VA_OPUS_55.md`, `$0,494103 USD`) |
+| **26** | **Gói vá Phương án 2 hậu Chương 4 (`B01–B07`, 29 tệp + thực nghiệm cặp `B03`/`B06a` + live `:8016`/Chromium)** | **ĐÃ GỘP `main` & `@reviewer APPROVED`** (`TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `441` unit + `28` fast pass, `$0,158478 USD`) |
+| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc duy nhất) | Đã đồng bộ Nhịp `1..4` (`07/12`); cập nhật Ch.4 sau khi chốt Bảng 4.7 |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4).
 
 ## 3. Đang chờ User & ranh giới
 
-- **Bước kế:** chốt đóng băng mã nguồn `a27e1087` và bắt đầu dựng + chạy **Bộ Thực Nghiệm Chương 4** theo `report_agent/2026-12-08/codex_de2_research_khung_danh_gia.md`. Chờ 4 ảnh đại diện nhóm sạch nếu User cung cấp.
-- **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.2`, hoặc một việc đo `> $1,00 USD`.
+- **Bước kế:** (1) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (nếu muốn điền thêm `Judge–Human` $\kappa$ ở Bảng 4.7); (2) đồng bộ `bai_hoc/giao_trinh/` (bổ sung Ch.4 + PA2); (3) tích hợp 4 ảnh nhóm sạch khi User cung cấp; (4) dọn 2 nợ nhỏ Giỏ 3/Giỏ 2 khi có đợt sau (`parser.py:428`, `freeform_planning.py:118`). *(Báo cáo ĐATN & Slide là việc riêng của Session B.)*
+- **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.3`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 
 ## 4. Quyết định còn hiệu lực — không hỏi lại, không trình lại như lỗi
@@ -50,7 +51,8 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 - **Bộ nhớ đa lượt & Ràng buộc tự do (`08/12/2026`, `64a65c44`):** `ConversationStore` giữ `MAX_TURNS = 5` và `giu_dap_rut_gon = 700` ký tự kèm `NHAN_LOI_TRUOC`; nhánh `tom_tat_hoi_thoai` chỉ chạy khi `trace.route in (None, ROUTE_TRO_LY_HUE)`, `trace.lich_luu is None` và không chứa yêu cầu dữ kiện/công cụ mới; `rang_buoc_chua_loc` trích chính từ LLM Structured Output (`LapLichTuDoOutput`), chỉ dùng regex mở rộng khi LLM trả rỗng.
 - **Đồng bộ UI Phương án 1 (`09/12/2026` CHỦ DỰ ÁN XÁC NHẬN):** banner Khám phá dùng chiều cao & căn đáy Trang chủ (`min(100vh, 760px)`), ô tìm Khám phá theo `var(--bg-glass-strong)`, Khám phá & Giới thiệu dùng đáy mờ `--hero-scrim` (Giới thiệu giữ tối sau `.gt-dan` tới `91%`), đầu trang Bài viết & Sổ tay nền sáng ở Light mode.
 - **QA 09/12 & giới hạn:** giữ `F05` (citation lời dặn cá nhân — đo Ch.4), `F07/F08/F12` làm giới hạn; theo dõi `F09`, `F11`.
-- **Nhóm & Công cụ:** `data/bo_nho_agent/`, Playwright MCP (`8011–8099`), **KHÔNG ghi `/mnt/c`**, không gọi `agy`; đường dẫn cho Hiếu dạng text thuần `/home/minhhieu/hue_rag/...` (không link markdown, không backtick); repo public giữ sạch `data/`/`*sealed*`/`.env`.
+- **Báo cáo ĐATN & Slide (`09/12/2026` CHỦ DỰ ÁN XÁC NHẬN):** Khoa KHMT (VKU), **Định hướng KN & ĐMST**; đề tài *"Xây dựng ứng dụng hỗ trợ trải nghiệm văn hóa và du lịch Huế dựa trên Retrieval-Augmented Generation"* (*"Developing a Retrieval-Augmented Generation-Based Application for Cultural and Tourism Experiences in Hue"*); mẫu tại `tài liệu viêt bao cao/` — phần này là việc riêng của **Session B** (tự do đọc/khám phá code), Session A tập trung kỹ thuật, kiểm toán & tối ưu sản phẩm.
+- **Nhóm & Công cụ (`09/12/2026` CHỦ DỰ ÁN XÁC NHẬN):** A được tự phân bổ model worker `/swarm` linh hoạt theo vai trò & quota (`hydrogen-high`/`neon-high` cho tác giả, `neon-high` cho `reviewer`); `data/bo_nho_agent/`, Playwright MCP (`8011–8099`), **KHÔNG ghi `/mnt/c`**, không gọi `agy`; đường dẫn cho Hiếu dạng text thuần `/home/minhhieu/hue_rag/...` (không link markdown, không backtick); repo public giữ sạch `data/`/`*sealed*`/`.env`/`tài liệu viêt bao cao/`.
 
 ## 5. Bật hệ thống và kiểm
 

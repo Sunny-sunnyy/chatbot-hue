@@ -743,3 +743,64 @@ def test_cluster2_web_negation_unconfirmed_suppressed():
         assert "khong_xac_nhan" in tw.kiem_muc_web(text, so, luu_tru=False)
     # Câu khẳng định bình thường không bị chặn oan
     assert tw.kiem_muc_web("Chùa Thiên Mụ nằm trên đồi Hà Khê, mở cửa cả ngày [w1].", so, luu_tru=False) == []
+
+
+def test_b03_web_gate_opens_on_missing_only_lines_even_single_part_and_hides_temp_bubble(deps):
+    from llm.full_corpus_prompt import CAU_Y_THIEU
+
+    flags_only = dataclasses.replace(WEB, web_chi_khi_tu_choi=True)
+    thieu_2 = f"{CAU_Y_THIEU} giá taxi.\n{CAU_Y_THIEU} thời gian di chuyển."
+    thieu_bullet = f"- {CAU_Y_THIEU} giá taxi.\n- {CAU_Y_THIEU} thời gian di chuyển."
+    assert web_gate_open(AnswerTrace(route="tro_ly_hue", answer=thieu_2, nhieu_y=False), flags_only, serper()) is True
+    assert web_gate_open(AnswerTrace(route="tro_ly_hue", answer=thieu_bullet, nhieu_y=False), flags_only, serper()) is True
+    assert web_gate_open(AnswerTrace(route="tro_ly_hue", answer="", nhieu_y=False), flags_only, serper()) is False
+    assert web_gate_open(AnswerTrace(route="tro_ly_hue", answer=f"{CAU_Y_THIEU} giá taxi [1].", nhieu_y=False), flags_only, serper()) is False
+    assert web_gate_open(
+        AnswerTrace(route="tro_ly_hue", answer=f"Đi taxi được [1].\n{CAU_Y_THIEU} giá taxi.", nhieu_y=False),
+        flags_only,
+        serper(),
+    ) is False
+
+    # Đường stream (cả parallel=False và True) khi nhieu_y=False nhưng model trả toàn dòng CAU_Y_THIEU:
+    # mở web, không lộ dòng "Tư liệu chưa có thông tin về:" ra delta, và không phát delta trước status tra_web.
+    def _stream_script(n, kw):
+        ins = kw.get("instructions") or ""
+        if ins == TU_WEB_LUAT:
+            return [answer("Taxi sân bay Phú Bài khoảng 200.000đ [w1].")]
+        if "tro_ly_hue" in ins and "ngoai_pham_vi" in ins:
+            return [{
+                "type": "message",
+                "id": f"r{n}",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": json.dumps({"route": "tro_ly_hue"}), "annotations": []}],
+            }]
+        return [answer(thieu_2)]
+
+    taxi_tim = serper(body={"organic": [{"title": "Taxi Phú Bài", "link": "https://a.example.vn/taxi", "snippet": "Giá khoảng 200.000đ, mất 20 phút."}]})
+    for parallel in (False, True):
+        f_stream = dataclasses.replace(flags_only, song_song_tra_loi=parallel)
+        tr = AnswerTrace()
+        path = answer_turn_stream_parallel if parallel else answer_turn_stream
+        evs = _events(path, "Taxi từ sân bay Phú Bài về Huế bao nhiêu tiền?", *deps, generator(_stream_script), tr, f_stream, None, taxi_tim)
+        deltas = "".join(d for k, d in evs if k == "delta")
+        assert CAU_Y_THIEU not in deltas
+        assert tr.web is not None and tr.web["outcome"] == "co_muc"
+        # Nếu delta là câu từ chối chuẩn trong stream trực tiếp, không được lộ trước tra_web
+        if not parallel:
+            kinds = [k for k, _ in evs]
+            assert ("status", {"stage": "tra_web"}) in evs
+            assert kinds.index("delta") > evs.index(("status", {"stage": "tra_web"}))
+
+
+def test_b03_web_price_check_supports_title_mixed_range_and_ungrouped_vnd():
+    so_title = [{"id": 1, "title": "Homestay nhà Rường giá từ 400k cho 2 người", "link": "https://a.vn/1", "snippet": "Nằm gần sông Hương."}]
+    assert tw.kiem_muc_web("Mandarin Villas có giá tham khảo từ 400k [w1].", so_title, luu_tru=True) == []
+
+    # Khoảng "800.000 đến 1,2 triệu" không biến 800.000 thành "800.000 triệu"
+    assert tw._so_tien_chuan("tầm 800.000 đến 1,2 triệu") == {("gia_tri", 800_000), ("gia_tri", 1_200_000)}
+
+    # Tiền viết liền không dấu chấm trong nguồn ("390000₫", "130480 ₫") khớp khi model viết chuẩn 390.000₫
+    so_lien = [{"id": 1, "title": "Khách sạn Huế giá từ 390000₫", "link": "https://a.vn/2", "snippet": "Giá từ 130480 ₫ mỗi đêm."}]
+    assert tw.kiem_muc_web("Giá tham khảo từ 390.000₫ hoặc 130.480₫ [w1].", so_lien, luu_tru=True) == []
+    assert tw.kiem_muc_web("Giá tham khảo từ 450.000₫ [w1].", so_lien, luu_tru=True) == ["tien_ngoai_trich"]

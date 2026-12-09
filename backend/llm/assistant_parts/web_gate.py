@@ -99,6 +99,7 @@ def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web, query: str
     """Luật mở cổng web dùng chung cho cả non-stream, stream và parallel."""
     if query and tw.la_cau_cam_tra_web(query):
         return False
+    ans = (trace.answer or "").strip()
     luu_tru_co_gia = bool(trace.goi_y_luu_tru and query and _co_ngan_sach_luu_tru(query))
     return (
         flags.tra_web and tim_web is not None and trace.web is None
@@ -109,7 +110,8 @@ def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web, query: str
         and (not trace.goi_y_luu_tru or luu_tru_co_gia)
         and (
             luu_tru_co_gia
-            or (trace.answer or "").strip() == INSUFFICIENT_ANSWER
+            or ans == INSUFFICIENT_ANSWER
+            or (CAU_Y_THIEU in ans and not CO_TRICH.search(ans) and con_la_y_thieu(ans))
             or (trace.nhieu_y and not flags.web_chi_khi_tu_choi and co_y_thieu(trace.answer or ""))
         )
     )

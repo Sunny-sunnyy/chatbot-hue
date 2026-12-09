@@ -284,19 +284,20 @@ def test_pair_extra_point_does_not_block_priority_of_afternoon(tmp_path):
 
 
 def test_pair_stairs_vs_priority_and_cluster(tmp_path):
-    """Bậc 1 (nhóm hạn chế tránh bậc thang) thắng bậc 4 (ưu tiên): điểm ưu tiên nhiều bậc thang bị thay bằng điểm cùng cụm ⇒ ghi chú do code.
-    Điểm thay phải cùng cụm (không kéo ngày sang cụm khác); không có điểm thay cùng cụm ⇒ giữ điểm ưu tiên."""
+    """Bậc 1 (nhóm hạn chế tránh bậc thang) thắng bậc 4 (ưu tiên): ưu tiên thay điểm cùng cụm, hết cùng cụm thì mở rộng toàn bảng;
+    không còn điểm thay phù hợp thì bỏ trống thay vì xếp điểm nhiều bậc thang."""
     b = _bang(tmp_path, [_diem("p", "kinh_thanh", bac_thang="nhieu"), _diem("q", "kinh_thanh"), _diem("q2", "kinh_thanh"), _diem("r", "bo_nam"),
                          _diem("s", "an_cuu", bac_thang="nhieu")], {"chung": ["p", "s"], "di_tich": ["p", "s"]})
     k = v2.xep_v2(b, ts(1, lon_tuoi=True, so_thich=("di_tich",)))
     assert v2.diem_v2(k) == ["q", "q2"] and k["thay_bac_thang"] == [{"diem": "p", "thay": "q"}]
     b2 = _bang(tmp_path, [_diem("p", "kinh_thanh", bac_thang="nhieu"), _diem("q", "kinh_thanh")], {"chung": ["p"], "di_tich": ["p"]})
-    k = v2.xep_v2(b2, ts(1, lon_tuoi=True, so_thich=("di_tich",)))  # hết điểm thay cùng cụm ở buổi chiều ⇒ giữ điểm ưu tiên, không ghi chú
-    assert v2.diem_v2(k) == ["q", "p"] and k["thay_bac_thang"] == []
+    k = v2.xep_v2(b2, ts(1, lon_tuoi=True, so_thich=("di_tich",)))  # hết điểm thay ở buổi chiều ⇒ không xếp điểm nhiều bậc thang
+    assert v2.diem_v2(k) == ["q"] and k["thay_bac_thang"] == [{"diem": "p", "thay": "q"}]
     k0 = v2.xep_v2(b, ts(1, so_thich=("di_tich",)))
     assert "p" in v2.diem_v2(k0) and k0["thay_bac_thang"] == []
     b = _bang(tmp_path, [_diem("p", "kinh_thanh", bac_thang="nhieu"), _diem("r", "bo_nam")], {"chung": ["p"], "di_tich": ["p"]})
-    assert v2.diem_v2(v2.xep_v2(b, ts(1, tre_em=2, so_thich=("di_tich",))))[0] == "p"
+    k_cross = v2.xep_v2(b, ts(1, tre_em=2, so_thich=("di_tich",)))
+    assert v2.diem_v2(k_cross) == ["r"] and k_cross["thay_bac_thang"] == [{"diem": "p", "thay": "r"}]
 
 
 def test_kiem_khung_v2_catches_violations(tmp_path):
@@ -348,11 +349,15 @@ def test_simulation_always_rules(mo_phong):
     assert loi == {}  # 0 lỗi khung · 0 điểm lặp · 0 ngày rỗng · ≤ 2 cụm kề · đúng n ngày
     for (n, te, lt_, kieu, st), k in kq.items():
         ids = v2.diem_v2(k)
-        for s in st or ("chung",):  # điểm ưu tiên số 1 có mặt (trừ cụm xa khi < 3 ngày)
-            dau = next(i for i in b.uu_tien[s] if T[i]["cum"] != v2.CUM_XA or n >= 3)
+        for s in st or ("chung",):  # điểm ưu tiên số 1 phù hợp nhóm có mặt (trừ cụm xa khi < 3 ngày)
+            dau = next(
+                i for i in b.uu_tien[s]
+                if (T[i]["cum"] != v2.CUM_XA or n >= 3)
+                and not ((te or lt_) and T[i]["bac_thang"] == "nhieu")
+            )
             assert dau in ids, (n, te, lt_, kieu, st, s)
         assert not any(T[i]["cum"] == v2.CUM_XA for b_ in v2.BUOI_NGAY for i in k["ngay"][0]["buoi"][b_])
-        if n >= 3:
+        if n >= 3 and not (te or lt_):
             for s in st:
                 for u in b.uu_tien[s]:
                     if T[u]["cum"] == v2.CUM_XA:
@@ -360,6 +365,7 @@ def test_simulation_always_rules(mo_phong):
             assert len(v2.diem_v2(v2.xep_v2(b, v2.ThamSoV2(n, te, lt_, kieu, st), ngay_1_khong_xa=False))) <= len(ids)
         if te or lt_:
             assert all(len(v2.diem_v2({"ngay": [ng]})) <= 2 and not ng["buoi"]["toi"] for ng in k["ngay"])
+            assert all(T[i]["bac_thang"] != "nhieu" for i in ids)
         if len(st) == 2 and n >= 2:
             assert all(any(s in T[i]["loai"] for i in ids) for s in st)
         for ng in k["ngay"]:  # sáng có điểm thêm ⇒ còn ≥ NGHI_TRUA phút ăn trưa + đi trước giờ đầu chiều (tự thử 16/11: 15 phút ra phá)
@@ -760,9 +766,15 @@ def test_simulation_dates_always_rules(mo_phong_ngay):
         assert k["mua_mua"] == bool(thang & {9, 10, 11, 12})  # đúng một dòng nhắc khi có ngày tháng 9–12 (dòng dựng ở `dung_lich`)
         lich = v2.dung_lich(b, k, dict.fromkeys(v2.diem_v2(k), 1))
         assert sum(g["ma"] == "mua_mua" for g in lich["ghi_chu"]) == (1 if k["mua_mua"] else 0)
-        for s in key[4] or ("chung",):  # ưu tiên số 1 có mặt — trừ cụm xa < 3 ngày và điểm đang tạm dừng (có ghi chú)
-            dau = next(i for i in b.uu_tien[s] if T[i]["cum"] != v2.CUM_XA or key[0] >= 3)
+        for s in key[4] or ("chung",):  # ưu tiên số 1 phù hợp nhóm có mặt — trừ cụm xa < 3 ngày và điểm đang tạm dừng
+            dau = next(
+                i for i in b.uu_tien[s]
+                if (T[i]["cum"] != v2.CUM_XA or key[0] >= 3)
+                and not ((key[1] or key[2]) and T[i]["bac_thang"] == "nhieu")
+            )
             assert dau in v2.diem_v2(k) or dau in k["tam_dung_mua"], (key, s)
+        if key[1] or key[2]:
+            assert all(T[i]["bac_thang"] != "nhieu" for i in v2.diem_v2(k))
 
 
 def test_simulation_dates_floor(mo_phong_ngay):
@@ -1303,3 +1315,77 @@ def test_stream_v2_and_stream_sua_aclose_cancel_underlying_stream(tmp_path, monk
         await run_once(lambda: lkh.stream_sua("đổi", None, None, FakeGen(), trace2, flags, kq))
 
     asyncio.run(exercise())
+
+
+def test_b01_han_che_never_auto_schedules_many_stairs(tmp_path):
+    """B01: nhóm hạn chế (`tre_em >= 1` hoặc `lon_tuoi`) tuyệt đối không tự động xếp điểm `bac_thang == 'nhieu'`."""
+    from llm.itinerary_v2 import planner as pl_v2
+
+    # 1. Mở rộng sang cụm khác khi cùng cụm hết điểm không nhiều bậc thang
+    b_cross = _bang(
+        tmp_path,
+        [_diem("p", "kinh_thanh", bac_thang="nhieu"), _diem("r", "bo_nam")],
+        {"chung": ["p"], "di_tich": ["p"]},
+        ten="b_cross.json",
+    )
+    k_cross = v2.xep_v2(b_cross, ts(1, tre_em=1, so_thich=("di_tich",)))
+    assert "p" not in v2.diem_v2(k_cross)
+    assert k_cross["thay_bac_thang"] == [{"diem": "p", "thay": "r"}]
+
+    # 2. Nếu không còn điểm nào khác ngoài `bac_thang == 'nhieu'` thì `_avoid_many_stairs` trả None
+    b_only_heavy = _bang(
+        tmp_path,
+        [_diem("p1", "kinh_thanh", bac_thang="nhieu"), _diem("p2", "bo_nam", bac_thang="nhieu")],
+        {"chung": ["p1"], "di_tich": ["p1"]},
+        ten="b_only_heavy.json",
+    )
+    bi_thay: dict[str, str] = {}
+    assert (
+        pl_v2._avoid_many_stairs(
+            b_only_heavy.theo_id, True, {"p1"}, bi_thay, ["p1", "p2"], "p1", lambda _j: True
+        )
+        is None
+    )
+
+    # 3. _fill_extra_in_session & _xep_toi cũng không tự xếp điểm `bac_thang == 'nhieu'` khi `han_che=True`
+    b_extra = _bang(
+        tmp_path,
+        [
+            _diem("q", "kinh_thanh", thoi_luong="ngan"),
+            _diem("p", "kinh_thanh", bac_thang="nhieu", thoi_luong="ngan"),
+            dict(_diem("t_toi", "kinh_thanh", bac_thang="nhieu", buoi=("toi",)), loai=("le_hoi_nghe_thuat",)),
+        ],
+        {"chung": ["q"], "di_tich": ["q"]},
+        ten="b_extra.json",
+    )
+    b_extra = dataclasses.replace(b_extra, toi_nhe=("t_toi",), thu_tu_toi=("t_toi",))
+    slots = {"sang": ["q"], "chieu": [], "toi": []}
+    gio = {"q": (480, 555)}
+    pl_v2._fill_extra_in_session(
+        buoi="sang",
+        slots=slots,
+        quy=210,
+        bat_dau={"sang": 480, "chieu": 810},
+        by_id=b_extra.theo_id,
+        gio=gio,
+        pool_all=["p"],
+        cums=["kinh_thanh"],
+        used={"q"},
+        can_use_at=lambda j, t: pl_v2._can_use_daytime(
+            b_extra.theo_id, {"q"}, j, 1, "sang", ["kinh_thanh"], t, None, 1, True, han_che=True
+        ),
+    )
+    assert slots["sang"] == ["q"]
+    k_toi = v2.xep_v2(b_extra, ts(1, lon_tuoi=True))
+    assert all(not ng["buoi"]["toi"] for ng in k_toi["ngay"])
+
+    # 4. Nhưng điểm người dùng ghim đích danh trong `giu` vẫn được giữ
+    k_giu = v2.xep_v2(b_cross, ts(1, lon_tuoi=True), giu={"p": (1, "sang")})
+    assert "p" in k_giu["ngay"][0]["buoi"]["sang"]
+
+    # 5. Trên bảng thật V2: cả 3 ngày thiên nhiên (`bach_ma`) với đoàn hạn chế không chứa điểm `bac_thang == 'nhieu'`
+    b_real = V2.bang_lich_v2
+    for kw in ({"tre_em": 1}, {"lon_tuoi": True}):
+        k_real = v2.xep_v2(b_real, v2.ThamSoV2(5, **kw, so_thich=("di_tich", "thien_nhien")))
+        heavy = [j for j in v2.diem_v2(k_real) if b_real.theo_id[j]["bac_thang"] == "nhieu"]
+        assert heavy == [], (kw, heavy)

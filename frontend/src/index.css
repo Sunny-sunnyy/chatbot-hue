@@ -308,7 +308,7 @@ body {
   font-size: var(--text-than);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color 220ms var(--ease-mau3), color 220ms var(--ease-mau3);
 }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -1073,8 +1073,8 @@ dialog.lightbox-dialog::backdrop {
   .chat .chat-dau { padding-top: max(10px, env(safe-area-inset-top)); }
   .chat .chat-form { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
   .chat-phong { display: none; }
-  .tro-ly-trang { padding-bottom: 78px; }
-  .tro-ly-trang .chat-form { bottom: 64px; }
+  .tro-ly-trang { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .tro-ly-trang .chat-form { bottom: calc(64px + env(safe-area-inset-bottom)); }
   html, .chat .chat-turns { scroll-padding-bottom: 140px; }
   html { scroll-padding-top: 72px; }
   .lich button, .lich a, .lich-v2 button, .lich-v2 a, .sua-the button, .lap-lich-nhap button, .clarify button, .suggest button { scroll-margin-bottom: 140px; }

@@ -1,11 +1,21 @@
-# Bàn giao hiện tại — Đã qua kiểm hồi quy `GO` trên `:8010` (`12:22 09/12/2026`)
+# Bàn giao hiện tại — Đã Xong & Gộp `main` Gói Vá Phương Án 2 (`B01–B07`, `19:58 09/12/2026`, `@reviewer APPROVED`)
 
 ## Phiên sau đọc trước (bắt buộc)
 
 1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`.
-2. **Đã qua kiểm hồi quy thật trên `:8010` (`a27e1087`, `$0,0129 USD`, `20` lượt, báo cáo `report_agent/2026-12-09/a_kiem_hoi_quy_p37.md`, hiện vật `data/kiem_hoi_quy_p37_2026-12-09/`):**
-   - Đạt 100% cả 7 điểm vá (`F01` 7 ngày HTTP 200, `F02` giữ đủ 4 sở thích HTTP 200, `F03` hỏi lại giờ tối `18:30–19:45` + bữa ăn `luu["an"]` ngày 2, `F04` tóm tắt 6 lượt giữ nguyên `4,8 km` lượt 2, `F06` sửa một phần bỏ *"lịch giữ nguyên"*, `F10` double-click 50ms không tự dừng, `F13` popup Bản đồ đúng nhãn `Xem bản đồ`), `GET /api/lich/pptx` (`200`, `685.677 B`), và giao diện Phương án 1 Light/Dark (đã đọc kiểm trực tiếp 8 ảnh chụp PNG).
-3. **Bước kế:** Đóng băng mã nguồn `a27e1087` và bắt đầu dựng + chạy **Bộ Thực Nghiệm Chương 4** bản tinh gọn theo `report_agent/2026-12-08/codex_de2_research_khung_danh_gia.md`.
+2. **Đã hoàn tất, kiểm chứng sống và gộp lên `main` toàn bộ Gói vá Phương án 2 hậu Chương 4 (`B01–B07`, `29` tệp `+983/-209`, rebuild `frontend/dist` `766ms`, `check_fast.sh` `28/28` + `441/441` unit test pass, `@reviewer APPROVED` `0` Giỏ 1, chi phí đối soát `$0,158478 USD`):**
+   - **Báo cáo tổng hợp PA2 & kiểm toán độc lập:** `report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md` và `report_agent/2026-12-09/reviewer_goi_va_pa2_audit.md` (hiện vật tách riêng tại `data/kiem_chung_goi_va_pa2_2026-12-09/`, KHÔNG đụng `data/thuc_nghiem_chuong4_2026-12-09/` — `tables_4_1_to_4_8.json` giữ nguyên SHA-256 `d60e6d5ca64a...`).
+   - **Tóm tắt cải thiện thực đo (`a27e1087` → PA2):**
+     - `B01` + `B02`: `M=14` trên `:8016` tăng **`3/14 → 8/14`** strict PASS (`59/66` lượt sạch, `16/16` export), **`0` vi phạm `bac_thang="nhieu"`** (và `0/315` tổ hợp vét cạn của `@reviewer`), `M_06 t3` thoát chặn `ngoai_hue`, `M_09 t2` `lam_thay` PASS, `M_09 t3` & `M_13 t4` dời điểm PASS, `B02_nghi_buoi` bỏ chiều ngày 2 giữ nguyên ngày 1.
+     - `B03`: Paired probe (`web_probe_b03.json`, `$0,042329`) tăng web hữu ích `co_muc` **`1/8 → 7/8`**, `khong_tin_cay` `6/8 → 0/8`, giữ sàn **`0/6` bịa** trên `Q_UNANS_01..06`; Live `:8016` SSE **`4/4`** web động `co_muc` + **`2/2`** `Q_UNANS` `khong_tin_cay`, `0` `transient_exposure`.
+     - `B04`: `3/3` chuỗi tuần tự + `5/5` phiên đồng thời cô lập nhớ đúng lời dặn cá nhân (`0` retraction, `0` leak); `10/10` ca đối kháng không nới lỏng kiểm trích dẫn câu kiến thức Huế.
+     - `B05`: `POST /api/lich/doi_mua` trên Đại Nội đổi thống nhất sang Bảo tàng Cổ vật Cung đình Huế (`gio` + `cau_muc` đầy đủ); `.docx` xuất từ `M=14` có **`0` raw slug** `loi_do_thi_hai_bo_song_huong`.
+     - `B06a`: Thực nghiệm 4 biến thể `I=36` (`vision_ablation_I36.json`, `$0,049208`) không biến thể nào đồng thời đạt sàn `Known >= 21/24` & `Unknown >= 10/12` ⇒ giữ `che_do_tu_choi: mac_dinh` đúng luật `run-experiment`, trung tính hóa `cauGhep` trong `HoiBangAnh.jsx` (`I30` + *"Chùa này ở Huế hả?"* trên Chromium đáp cẩn trọng *"Nếu ảnh là Chùa Từ Hiếu thì đúng…"*).
+     - `B06b` & `B07`: Chromium thật (`1536×695` & `390×844`) xác nhận `0` chat request khi thẻ lỗi ảnh đang mở (`role="alert"` + nút `"Gõ tên"`), Khám phá *"bánh bèo"* ra `3` bài, ẩn nút `×` trùng, icon mưa `>= 60%`, `0/5` route mobile tràn ngang, sticky composer, `0 pageerror`.
+3. **Bộ Thực Nghiệm Chương 4 trên mã đóng băng `a27e1087` & đối chiếu Codex / Opus 5.5 (`$0,494103 USD`):**
+   - Báo cáo tổng hợp 8 Bảng `4.1–4.8` & Bảng 4.0: `report_agent/2026-12-09/TONG_HOP_THUC_NGHIEM_CHUONG4.md` + `tables_4_1_to_4_8_reconciled_v2.json` (`9e19263f70eb`), `DOI_CHIEU_CODEX_VA_OPUS_55.md`, `reviewer_chuong4_audit.md`.
+   - **Ranh giới A ↔ B (Hiếu nhắc `18:51 09/12/2026`):** phần Báo cáo ĐATN & Slide trong `tài liệu viêt bao cao/` (và `STATUS_B.md`, `b_nghien_cuu_va_de_cuong_datn.md`, `b_bao_cao_datn_vi_v1.md`) là việc riêng của **Session B**; Session A không chạm hay stage tệp của B.
+4. **Bước kế của A:** (a) chờ Hiếu nếu muốn chấm tay mù `phieu_cham_tay_20_ca.md` để bổ sung dòng `Judge–Human` ở Bảng 4.7; (b) đồng bộ `bai_hoc/giao_trinh/`; (c) dọn 2 điểm nhỏ Giỏ 3/Giỏ 2 khi có đợt sau (`parser.py:428`, `freeform_planning.py:118`); (d) tích hợp 4 ảnh nhóm sạch hoặc deploy AWS `$100` khi Hiếu yêu cầu.
 
 ---
 

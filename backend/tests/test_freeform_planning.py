@@ -795,3 +795,22 @@ def test_contract_two_turn_thieu_ngay_to_can_bo_sung_and_tinh_chinh_after_edit()
         r_chip = client.post("/api/chat/stream", json={"query": chip["nhan"], "bieu_mau": True, "truong": {**base_truong, **chip["truong_sua"]}})
         assert r_chip.status_code == 200
         assert "lich_khung" in dict(_parse_sse(r_chip.text))
+
+
+def test_b02a_ho_chi_minh_hue_not_outside_hue():
+    """B02(a): di tích/bảo tàng Bác Hồ tại Huế không bị `co_dia_danh_ngoai_hue` chặn nhầm ngoài Huế."""
+    from llm.freeform_planning import co_dia_danh_ngoai_hue
+
+    for q in (
+        "Đổi buổi chiều ngày 3 sang Bảo tàng Hồ Chí Minh thành phố Huế",
+        "Thêm Bảo tàng Hồ Chí Minh vào buổi sáng ngày 2",
+        "Đổi sang di tích Chủ tịch Hồ Chí Minh ở Huế",
+        "Ghé nhà lưu niệm Bác Hồ và nhà lưu niệm Hồ Chí Minh ở làng Dương Nỗ",
+    ):
+        assert co_dia_danh_ngoai_hue(q) is False, q
+    for q_out in (
+        "Đổi sang Đà Nẵng 2 ngày",
+        "Từ Hồ Chí Minh... thêm điểm ở Hồ Chí Minh",
+        "Lên lịch đi TP.HCM và Bảo tàng Hồ Chí Minh",
+    ):
+        assert co_dia_danh_ngoai_hue(q_out) is True, q_out

@@ -22,6 +22,8 @@ htmlcov/
 data/
 logs/
 tai_lieu/
+tài liệu viêt bao cao/
+tài liệu viết báo cáo/
 qdrant_storage/
 # Kho + bộ câu mẫu vào git từ 20/11 (User chọn); câu kín và symlink tự trỏ thì không
 knowledge-base-hue/**/*sealed*

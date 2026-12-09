@@ -324,6 +324,36 @@ def test_p2qa01_window5_compact_history_and_recap_detector():
     assert fp.phat_hien_rang_buoc_chua_loc("Lên lịch Huế 2 ngày, bỏ lăng")
 
 
+def test_b04_personal_constraint_recall_detector_and_instructions():
+    from llm.full_corpus_prompt import TOM_TAT_HOI_THOAI_INSTRUCTIONS, la_cau_tom_tat_hoi_thoai
+
+    hist = (("Đi Huế cùng mẹ 68 tuổi và không ăn cay nhé.", "Mình đã ghi nhận lịch đi cùng mẹ và tránh đồ cay."),)
+    # Trường hợp dương: nhắc lại thông tin/ràng buộc cá nhân đã dặn
+    for q in (
+        "Tôi đã nói đi cùng ai và kiêng gì?",
+        "Mình vừa dặn bạn ăn chay hay kiêng gì nhỉ?",
+        "Trong chuyến Huế tôi đã nói đi cùng ai?",
+        "Bạn còn nhớ mình kiêng gì không?",
+        "Bạn còn nhớ đoàn mình có ai / mấy người không?",
+    ):
+        assert la_cau_tom_tat_hoi_thoai(q, hist) is True, q
+        assert la_cau_tom_tat_hoi_thoai(q, ()) is False, q
+
+    # Ca đối chứng âm: câu hỏi sự kiện mới / xin gợi ý mới KHÔNG được bắt nhầm thành tóm tắt
+    for neg in (
+        "Tôi đã nói đi Huế cùng mẹ 68 tuổi, chùa Thiên Mụ có nhiều bậc thang không?",
+        "Kiêng gì khi đi lễ chùa ở Huế?",
+        "Đại Nội Huế mở cửa mấy giờ và giá vé bao nhiêu?",
+        "Mình đi Huế cùng gia đình có trẻ nhỏ thì nên ăn gì và đi đâu?",
+        "Tôi đã nói đi cùng mẹ và không ăn cay, vậy gợi ý quán nào phù hợp?",
+    ):
+        assert la_cau_tom_tat_hoi_thoai(neg, hist) is False, neg
+
+    assert "ràng buộc" in TOM_TAT_HOI_THOAI_INSTRUCTIONS.lower()
+    assert "đi cùng" in TOM_TAT_HOI_THOAI_INSTRUCTIONS.lower()
+    assert "[1], [2]" in TOM_TAT_HOI_THOAI_INSTRUCTIONS
+
+
 def test_p2qa01_recap_respects_route_and_schedule_state_in_sync_and_stream():
     from types import SimpleNamespace
 
@@ -459,3 +489,54 @@ def test_p2qa01_recap_respects_route_and_schedule_state_in_sync_and_stream():
     )
     assert t_compound.fixed_outcome == "refusal_no_sources"
     assert gen_bypass.calls == []
+
+
+def test_b02b_hieu_va_ap_delegated_booking_returns_none():
+    """B02(b): câu nhờ đặt hộ homestay/phòng/vé khi đang có `lich_luu` phải trả None trước khi gọi `hieu_sua`."""
+    from llm import planning_service as ps
+
+    flags = flags_from(len_ke_hoach_v2=True, sua_lich_v2=True, noi_that_lam_thay=True)
+    bang = flags.bang_lich_v2
+    khung = lt2.xep_v2(bang, lt2.ThamSoV2(2, ngan_sach="homestay"))
+    luu = sl.luu_tu_lich(khung, "2026-12-20", None)
+
+    class _FailIfCalledGen:
+        async def hieu_sua(self, *a, **kw):
+            raise AssertionError("Không được gọi hieu_sua cho yêu cầu nhờ đặt hộ")
+
+    for q in (
+        "Đặt giúp mình homestay đó cho 4 người từ ngày đi nhé",
+        "Đặt giúp mình phòng khách sạn gần sông Hương",
+        "Book vé máy bay giúp mình nhé",
+    ):
+        tr = AnswerTrace(lich_luu=luu)
+        kq = asyncio.run(ps.hieu_va_ap(q, _FailIfCalledGen(), tr, flags))
+        assert kq is None, q
+        assert tr.lich_luu == luu
+
+
+def test_b05_dong_neu_mua_dai_noi_chooses_bao_tang_co_vat():
+    """B05: `dong_neu_mua` thay `dai_noi` phải chọn `bao_tang_co_vat` và loại `duyet_thi_duong` (nằm trong Đại Nội)."""
+    from llm import planning_service as ps
+
+    flags = flags_from(len_ke_hoach_v2=True)
+    bang = flags.bang_lich_v2
+    ng = {"ngay": 1, "buoi": {"sang": ["dai_noi"], "chieu": [], "toi": []}}
+    khung = {
+        "tham_so": {"lon_tuoi": False, "tre_em": 0},
+        "ngay_thang": ["2026-12-20"],
+        "ngay": [ng],
+    }
+    cau = ps.dong_neu_mua(bang, khung, ng)
+    assert "Duyệt Thị Đường" not in cau
+    assert "Bảo tàng Cổ vật Cung đình Huế" in cau
+
+    # Khi `bao_tang_co_vat` và `cho_dong_ba` đã có trong lịch, thay `dai_noi` vẫn không được chọn `duyet_thi_duong`
+    ng2 = {"ngay": 1, "buoi": {"sang": ["dai_noi", "cho_dong_ba"], "chieu": ["bao_tang_co_vat"], "toi": []}}
+    khung2 = {
+        "tham_so": {"lon_tuoi": False, "tre_em": 0},
+        "ngay_thang": ["2026-12-20"],
+        "ngay": [ng2],
+    }
+    cau2 = ps.dong_neu_mua(bang, khung2, ng2)
+    assert "Duyệt Thị Đường" not in cau2

@@ -121,3 +121,61 @@ def test_frontend_lichv2_has_f5_rain_chip_and_keeps_map_invariants():
     assert "đều trong nhà" in lich_jsx
     bando_jsx = (REPO_ROOT / "frontend" / "src" / "BanDoLich.jsx").read_text(encoding="utf-8")
     assert "attributionControl: false" in bando_jsx
+
+
+def test_b05_doi_mua_dai_noi_picks_bao_tang_co_vat_and_updates_gio_and_cau_muc():
+    """B05: `doi_buoi_mua_khung` thay `dai_noi` bằng `bao_tang_co_vat`, cập nhật `gio`, trả đủ `cau_muc`."""
+    bang = _load_bang()
+    khung = {
+        "tham_so": {"so_ngay": 1, "nguoi_lon": 2, "tre_em": 0, "lon_tuoi": False, "kieu_di": "can_bang"},
+        "ngay_thang": ["2026-12-20"],
+        "ngay": [{"ngay": 1, "buoi": {"sang": ["dai_noi"], "chieu": [], "toi": []}}],
+        "gio": {"dai_noi": "8:00 – 10:30"},
+    }
+    new_khung, thay_doi = doi_buoi_mua_khung(bang, khung, ngay=1)
+    assert thay_doi
+    new_id = new_khung["ngay"][0]["buoi"]["sang"][0]
+    assert new_id == "bao_tang_co_vat"
+    assert "bao_tang_co_vat" in (new_khung.get("gio") or {})
+    assert "dai_noi" not in (new_khung.get("gio") or {})
+
+    app = FastAPI()
+    app.include_router(undo_router)
+    app.state.assistant_flags = SimpleNamespace(
+        len_ke_hoach_v2=True,
+        sua_lich_v2=True,
+        sua_lich_hoan_tac=True,
+        bang_lich_v2=bang,
+        ban_do_lich=False,
+        toa_do_lich=None,
+        anh_lich=False,
+        anh_lich_bang=None,
+        luu_tru_lich=False,
+        luu_tru_bang=None,
+        quan_lich=False,
+        quan_bang=None,
+        quan_toa_do=None,
+        quan_trua_kho_truoc=False,
+        muc_luc=None,
+    )
+    khung_full = lt2.xep_v2(bang, lt2.ThamSoV2(so_ngay=1, nguoi_lon=2, kieu_di="can_bang"))
+    khung_full["ngay"][0]["buoi"]["sang"] = ["dai_noi"]
+    khung_full["gio"]["dai_noi"] = "8:00 – 10:30"
+    store = ConversationStore(len)
+    cid = store.ensure(None)
+    store.save_itinerary(
+        cid,
+        {"khung": khung_full, "ngay_di": "2026-12-20", "cau": {"dai_noi": "Đại Nội cổ kính."}, "loai": "moi"},
+    )
+    app.state.conversations = store
+
+    client = TestClient(app)
+    client.cookies.set(CONVERSATION_COOKIE, cid)
+    r = client.post("/api/lich/doi_mua", json={"ngay": 1})
+    assert r.status_code == 200
+    data = r.json()
+    muc = data["lich"]["ngay"][0]["muc"][0]
+    assert muc["id_diem"] == "bao_tang_co_vat"
+    assert muc["gio"] is not None
+    assert muc["id_muc"] in data["cau_muc"]
+    assert "Bảo tàng Cổ vật Cung đình Huế" in data["cau_muc"][muc["id_muc"]]

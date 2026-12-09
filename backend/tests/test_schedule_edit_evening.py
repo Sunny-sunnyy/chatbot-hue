@@ -124,8 +124,9 @@ def test_adding_a_daytime_place_already_in_the_plan_to_an_evening_is_answered_ab
         kq = s.ap(B, luu, [s.HanhDongToi(loai="them_diem", ten=ten, ngay=ngay, buoi="toi")])
         assert kq["khung"] == k and kq["khong_doi"] == [{"diem": ten, "ma_luat": "ban_ngay_khong_toi"}], ngay
         assert s.thay_doi(B, kq)[0]["cau"] == f"{ten} không xếp được vào buổi tối vì đây là điểm tham quan ban ngày, còn buổi tối lịch chỉ xếp hoạt động buổi tối."
-    for buoi in (None, "sang"):  # đối chứng: không xin buổi tối ⇒ vẫn "đã có trong lịch"
-        kq = s.ap(B, luu, [s.HanhDongToi(loai="them_diem", ten=ten, ngay=1, buoi=buoi)])
+    ngay_x, buoi_x = se_models.vi_tri(k)[x]
+    for ngay_t, buoi in ((1, None), (ngay_x, buoi_x)):  # đối chứng: không xin buổi tối / trùng slot đang đứng ⇒ vẫn "đã có trong lịch"
+        kq = s.ap(B, luu, [s.HanhDongToi(loai="them_diem", ten=ten, ngay=ngay_t, buoi=buoi)])
         assert kq["khung"] == k and kq["khong_doi"][0]["ma_luat"] == "da_co_trong_lich", buoi
 
 

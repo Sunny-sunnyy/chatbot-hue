@@ -146,8 +146,13 @@ def muc_luu_tru(o_dau: dict) -> tuple[list[dict], list[dict]]:
     """Mục 'Nơi ở gợi ý trong lịch' (0 USD, chép trực tiếp từ `lich['o_dau']`, không gọi LLM, không nêu giá phòng)."""
     if not isinstance(o_dau, dict):
         return [], []
+    from llm.itinerary_lodging import TEN_KHU
+
     blocks: list[dict] = []
-    khu = (o_dau.get("khu") or "").strip()
+    khu_raw = (o_dau.get("ten_khu") or o_dau.get("khu") or "").strip()
+    khu = TEN_KHU.get(khu_raw, khu_raw)
+    if khu:
+        khu = khu[:1].upper() + khu[1:]
     ly_do = (o_dau.get("ly_do") or "").strip()
     if khu:
         mo_ta = f"{khu} — {ly_do}" if ly_do else khu

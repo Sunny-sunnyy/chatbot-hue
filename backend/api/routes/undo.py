@@ -5,6 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, Request
 from llm import itinerary_v2 as lt2
+from llm import planning_service as ps
 from llm import schedule_edit as sl
 from llm.citations import CITATION_PATTERN
 from llm.full_corpus_prompt import MAY_HAVE_CHANGED_NOTICE
@@ -55,50 +56,36 @@ def doi_buoi_mua_khung(bang: lt2.BangV2, khung: dict, ngay: int) -> tuple[dict, 
         with contextlib.suppress(ValueError):
             ngay_thuc = date.fromisoformat(ngay_thang[ngay - 1])
     thay_doi: list[dict] = []
+    gio = new_khung.setdefault("gio", {})
+    swapped_old: list[str] = []
     for buoi in ("sang", "chieu"):
         ds = list(target_day["buoi"].get(buoi) or ())
         for idx, pid in enumerate(ds):
             old = bang.theo_id.get(pid)
             if not old or old.get("trong_nha") != "ngoai_troi":
                 continue
-            ung_vien = [
-                d
-                for d in bang.diem
-                if d["id"] not in da_dung
-                and not d.get("la_quan")
-                and not d.get("chi_muc_toi")
-                and d.get("trong_nha") in ("trong_nha", "ca_hai")
-                and buoi in (d.get("buoi") or ())
-                and not (han_che and d.get("bac_thang") == "nhieu")
-                and (ngay_thuc is None or (lt2.dung_thu(d, ngay_thuc) and not lt2.tam_dung(d, ngay_thuc)))
-            ]
-            if not ung_vien:
+            cand = ps.chon_diem_thay_mua(bang, old, buoi, da_dung, han_che, ngay_thuc, chi_cung_cum=False)
+            if cand is None:
                 continue
-            def _prio(d: dict) -> int:
-                v = d.get("uu_tien")
-                if isinstance(v, int):
-                    return v
-                if isinstance(v, dict) and v:
-                    nums = [x for x in v.values() if isinstance(x, int)]
-                    return min(nums) if nums else 99
-                return 99
-
-            ung_vien.sort(
-                key=lambda d: (
-                    d.get("trong_nha") != "trong_nha",
-                    d.get("cum") != old.get("cum"),
-                    _prio(d),
-                    d["id"],
-                )
-            )
-            cand = ung_vien[0]
             ds[idx] = cand["id"]
             da_dung.add(cand["id"])
+            swapped_old.append(pid)
+            parsed_old = lt2.doc_gio(gio.get(pid))
+            kieu_gio = "kham_pha" if ts.get("kieu_di") == "kham_pha" and not han_che else "khac"
+            t_start = parsed_old[0] if parsed_old is not None else lt2.GIO_BAT_DAU[kieu_gio][buoi]
+            slot_gio = lt2.dat_gio(cand, t_start) or lt2.dat_gio(cand, lt2.GIO_BAT_DAU[kieu_gio][buoi])
+            if slot_gio is not None:
+                gio[cand["id"]] = lt2.in_gio(*slot_gio)
             thay_doi.append({
                 "cau": f"Đã đổi {old['ten']} sang {cand['ten']} (có mái che) ở ngày {ngay}.",
                 "duoc": True,
             })
         target_day["buoi"][buoi] = ds
+    if swapped_old:
+        remaining = set(lt2.diem_v2(new_khung))
+        for pid in swapped_old:
+            if pid not in remaining:
+                gio.pop(pid, None)
     return new_khung, thay_doi
 
 
@@ -294,8 +281,9 @@ async def rain_swap_schedule(body: RainSwapRequest, request: Request):
     sources, rel_to_id = _undo_sources_with_map(itinerary, flags, state)
     _sync_item_source_ids(itinerary, flags, rel_to_id)
     item_descriptions = _sync_item_citations(item_descriptions, itinerary, flags, rel_to_id)
+    full_descriptions = _undo_item_descriptions(itinerary, item_descriptions, flags)
     summary = " ".join(lines)
-    van_ban = f"{summary}\n\n{lt2.ghep_chu(itinerary, _undo_item_descriptions(itinerary, item_descriptions, flags))}"
+    van_ban = f"{summary}\n\n{lt2.ghep_chu(itinerary, full_descriptions)}"
     return {
         "trang_thai": "da_doi",
         "cau": summary,
@@ -305,7 +293,7 @@ async def rain_swap_schedule(body: RainSwapRequest, request: Request):
         "lich": itinerary,
         "thay_doi": thay_doi,
         "hoan_tac": hoan_tac,
-        "cau_muc": item_descriptions,
+        "cau_muc": full_descriptions,
         "an_toan": saved_new.get("an_toan"),
         **({"lich_rev": rev} if rev else {}),
     }

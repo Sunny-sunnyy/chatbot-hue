@@ -178,6 +178,13 @@ _NGOAI_HUE = (
     "singapore", "trung quốc", "đài loan",
 )
 _DIA_DANH_NGOAI_HUE = re.compile(rf"(?<!\w)(?:{'|'.join(_NGOAI_HUE)})(?!\w)", re.I)
+_DI_TICH_BAC_TAI_HUE = re.compile(
+    r"(?<!\w)(?:bảo\s+tàng\s+(?:chủ\s+tịch\s+)?hồ\s+chí\s+minh"
+    r"|di\s+tích[^,;.?!]{0,30}?hồ\s+chí\s+minh"
+    r"|nhà\s+lưu\s+niệm[^,;.?!]{0,30}?hồ\s+chí\s+minh"
+    r"|làng\s+dương\s+nỗ)(?!\w)",
+    re.I,
+)
 _TU_XUA_PHAT = re.compile(r"(?<!\w)từ\s+$", re.I)
 _TOI_HUE = re.compile(
     r"^\s+(?:(?:đi|vào|đến|tới|ra|bay|chạy|về)\s+){1,2}(?:thành\s+phố\s+|tp\.?\s*)?huế(?:\b|$)",
@@ -341,9 +348,10 @@ def co_dia_danh_ngoai_hue(query: str) -> bool:
     q = _chuan_hoa_chu_vao(query)
     if not q:
         return False
-    for m in _DIA_DANH_NGOAI_HUE.finditer(q):
-        truoc = q[:m.start()]
-        sau = q[m.end():]
+    q_loc = _DI_TICH_BAC_TAI_HUE.sub(" ", q)
+    for m in _DIA_DANH_NGOAI_HUE.finditer(q_loc):
+        truoc = q_loc[:m.start()]
+        sau = q_loc[m.end():]
         if _TU_XUA_PHAT.search(truoc) and _TOI_HUE.search(sau):
             continue
         return True

@@ -1,6 +1,6 @@
 """Modular schedule editing package (`sua_lich_v2` replacement)."""
 
-from llm.schedule_edit.apply import ap
+from llm.schedule_edit.apply import ap, bo_buoi_nghi
 from llm.schedule_edit.buttons import (
     dau_khung,
     nut_bo_trong,
@@ -62,6 +62,7 @@ from llm.schedule_edit.parser import (
     la_viec_ngay_chua_lam,
     loc_bo_thay,
     loc_hanh_dong,
+    nghi_buoi_tu_cau,
     so_ngay_co_trong_cau,
     tim_diem,
     ung_vien_ten,
@@ -107,6 +108,7 @@ __all__ = [
     "THU",
     "VIEC_KHAC",
     "ap",
+    "bo_buoi_nghi",
     "cap_ngay_doi_cho",
     "cap_ngay_doi_cho_kem_hoi",
     "cau_goi_y",
@@ -124,6 +126,7 @@ __all__ = [
     "luu_tu_lich",
     "ly_do_giu_hang",
     "ngay_di_moi",
+    "nghi_buoi_tu_cau",
     "nut_bo_trong",
     "nut_hoan_tac",
     "nut_khong_doi",

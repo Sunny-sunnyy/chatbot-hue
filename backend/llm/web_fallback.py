@@ -319,6 +319,9 @@ _KHOANG_TIEN = re.compile(
     r"|(?i:nghìn|ngàn)(?:\s+(?i:rưỡi))?(?!\s+(?:năm|người|lượt|bậc))(?![\w])|(?:đ|k|(?<=\d\d)K)(?![\w])))"
 )
 _RUOI_CUOI = re.compile(r"\s+(?i:rưỡi)$")
+_SO_CHAM_NGHIN = re.compile(r"^\d{1,3}(?:[.,]\d{3})+$")
+_DV_HE_SO = re.compile(r"^\s*(?:triệu|nghìn|ngàn|k)\b", re.IGNORECASE)
+_TIEN_LIEN = re.compile(r"(?<![\d.,])\d{5,9}\s*(?:(?i:đồng|vnđ|vnd)(?!\w)|₫|đ(?!\w))")
 
 
 def _chuan_hoa_khoang_tien(text: str) -> str:
@@ -326,9 +329,12 @@ def _chuan_hoa_khoang_tien(text: str) -> str:
 
     def _doi(m: re.Match) -> str:
         so1, so2, dv2 = m.group(1), m.group(2), m.group(3)
-        dv1 = _RUOI_CUOI.sub("", dv2)
-        if dv1 == "K" and len(re.sub(r"\D", "", so1)) < 2:
-            dv1 = "k"
+        if _SO_CHAM_NGHIN.fullmatch(so1) and _DV_HE_SO.match(dv2):
+            dv1 = " đồng"
+        else:
+            dv1 = _RUOI_CUOI.sub("", dv2)
+            if dv1 == "K" and len(re.sub(r"\D", "", so1)) < 2:
+                dv1 = "k"
         return f"{so1}{dv1} {so2}{dv2}"
 
     return _KHOANG_TIEN.sub(_doi, unicodedata.normalize("NFC", text))
@@ -336,10 +342,15 @@ def _chuan_hoa_khoang_tien(text: str) -> str:
 
 def _so_tien_chuan(text: str) -> set:
     """Khoá so của mọi số tiền trong `text`: ('gia_tri', đồng) hoặc ('chuoi', chuẩn hoá)."""
+    norm = _chuan_hoa_khoang_tien(text)
     out = set()
-    for m in tim_so_tien(_chuan_hoa_khoang_tien(text)):
+    for m in tim_so_tien(norm):
         v = gia_tri_tien(m)
         out.add(("gia_tri", v) if v is not None else ("chuoi", "".join(m.split()).casefold()))
+    for m in _TIEN_LIEN.finditer(norm):
+        so = re.match(r"\d+", m.group(0))
+        if so is not None:
+            out.add(("gia_tri", int(so.group(0))))
     return out
 
 
@@ -404,7 +415,7 @@ def _check_web_prices(doan: list[str], so_theo_id: dict[int, dict], text: str, l
         ids_p = [int(m) for m in _WEB_CODE.findall(p) if int(m) in so_theo_id]
         if not ids_p:
             continue
-        nguon_tien_p = set().union(*(_so_tien_chuan(so_theo_id[i]["snippet"]) for i in ids_p))
+        nguon_tien_p = set().union(*(_so_tien_chuan(so_theo_id[i][k]) for i in ids_p for k in ("title", "snippet")))
         if tien_p - nguon_tien_p:
             loi.append("tien_ngoai_trich")
             return

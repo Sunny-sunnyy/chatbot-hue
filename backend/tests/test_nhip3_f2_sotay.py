@@ -164,3 +164,16 @@ def test_frontend_share_route_stateless_and_f5_clean():
     assert 'page: "chia-se"' in route_js
     lich_jsx = (REPO_ROOT / "frontend" / "src" / "LichV2.jsx").read_text(encoding="utf-8")
     assert "NutChepLink" in lich_jsx and "Chép link" in lich_jsx
+
+
+def test_b05_muc_luu_tru_maps_khu_code_to_ten_khu_capitalized():
+    """B05: `muc_luu_tru` ánh xạ mã `khu` qua `TEN_KHU` (viết hoa chữ cái đầu), không lộ mã nội bộ trong `.docx`."""
+    o_dau = {
+        "khu": "loi_do_thi_hai_bo_song_huong",
+        "ly_do": "Gần nhiều điểm trung tâm.",
+        "co_so": [{"ten": "Khách sạn Test", "sao": 3, "dia_chi": "1 Lê Lợi, Huế"}],
+    }
+    blocks, _ = st.muc_luu_tru(o_dau)
+    chu = blocks[0]["chu"]
+    assert "loi_do_thi_hai_bo_song_huong" not in chu
+    assert chu.startswith("Trung tâm, hai bờ sông Hương")

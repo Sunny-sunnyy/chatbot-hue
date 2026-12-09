@@ -3,6 +3,7 @@ import {
   BedDouble,
   CalendarRange,
   Camera,
+  CloudRain,
   Compass,
   ImageOff,
   Map,
@@ -359,8 +360,11 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
   );
 }
 
+const NGUONG_MUA = 60;
+
 function ThoiTiet({ tt }) {
   const { tmin, tmax, xs_mua } = tt.hom_nay;
+  const coMua = xs_mua != null && xs_mua >= NGUONG_MUA;
   return (
     <aside className="weather-glass" aria-label="Thời tiết Huế hôm nay">
       <div className="weather-top">
@@ -368,7 +372,9 @@ function ThoiTiet({ tt }) {
           <p className="weather-kicker">Huế hôm nay</p>
           <div className="weather-temp">{tmin}–{tmax} °C</div>
         </div>
-        <Sun size={30} className="weather-sun" aria-hidden="true" />
+        {coMua
+          ? <CloudRain size={30} className="weather-rain" aria-hidden="true" />
+          : <Sun size={30} className="weather-sun" aria-hidden="true" />}
       </div>
       <p className="weather-meta">
         {xs_mua != null ? `Khả năng mưa cao nhất ${xs_mua}% · ` : ""}Cập nhật lúc {tt.cap_nhat}

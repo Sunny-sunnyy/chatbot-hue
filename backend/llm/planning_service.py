@@ -30,7 +30,8 @@ from llm.assistant_parts.trace import (
     resolve_today,
 )
 from llm.citations import CITATION_PATTERN
-from llm.freeform_planning import co_dia_danh_ngoai_hue, goi_y_tinh_chinh
+from llm.delegated_action_guard import nho_lam_thay
+from llm.freeform_planning import co_dau_hieu_chan_tu_do, co_dia_danh_ngoai_hue, goi_y_tinh_chinh
 from llm.generator_openai_full_corpus import CallLog
 from llm.schedule_edit.models import ngay_toi, vi_tri
 from llm.schedule_edit.parser import chon_goi_y_them
@@ -94,6 +95,46 @@ def ngay_mua_xep(db: dict | None) -> dict | None:
     return {k: v["xs"] for k, v in db["ngay"].items() if v["xs"] is not None and v["mua"] >= lt2.MM_MUA_XEP}
 
 
+_LOAI_THAY_MUA_THEO_DIEM = {"dai_noi": frozenset({"duyet_thi_duong"})}
+
+
+def chon_diem_thay_mua(
+    bang,
+    old: dict,
+    buoi: str,
+    da_dung: set[str],
+    han_che: bool,
+    ngay_thuc: dt.date | None,
+    *,
+    chi_cung_cum: bool = False,
+) -> dict | None:
+    """Chọn 1 điểm trong nhà / có mái che thay cho `old` khi trời mưa (dùng chung cho gợi ý & F5)."""
+    loai_tru = _LOAI_THAY_MUA_THEO_DIEM.get(old["id"], ())
+    ung_vien = [
+        d
+        for d in bang.diem
+        if d["id"] not in da_dung
+        and d["id"] not in loai_tru
+        and not d.get("la_quan")
+        and not d.get("chi_muc_toi")
+        and d.get("trong_nha") in ("trong_nha", "ca_hai")
+        and (not chi_cung_cum or d.get("cum") == old.get("cum"))
+        and buoi in (d.get("buoi") or ())
+        and not (han_che and d.get("bac_thang") == "nhieu")
+        and (ngay_thuc is None or (lt2.dung_thu(d, ngay_thuc) and not lt2.tam_dung(d, ngay_thuc)))
+    ]
+    if not ung_vien:
+        return None
+    ung_vien.sort(
+        key=lambda d: (
+            d.get("trong_nha") != "trong_nha",
+            d.get("cum") != old.get("cum"),
+            d["id"],
+        )
+    )
+    return ung_vien[0]
+
+
 def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
     """Ngày dự báo mưa ≥ ngưỡng ⇒ luôn đúng 1 dòng 'Nếu mưa', đồng bộ bộ lọc đoàn & ngày mở cửa với F5."""
     by_id = bang.theo_id
@@ -106,25 +147,16 @@ def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
         with contextlib.suppress(ValueError):
             ngay_thuc = dt.date.fromisoformat(ngay_thang[idx_ngay - 1])
     da_dung = set(lt2.diem_v2(khung))
-    ngoai = [j for b in lt2.BUOI_NGAY for j in ng["buoi"][b] if by_id[j]["trong_nha"] == "ngoai_troi"]
-    for j in ngoai:
-        ung_vien = [
-            x
-            for x in bang.diem
-            if x["trong_nha"] in ("trong_nha", "ca_hai")
-            and not x.get("la_quan")
-            and not x.get("chi_muc_toi")
-            and x["cum"] == by_id[j]["cum"]
-            and x["id"] not in da_dung
-            and set(x["buoi"]) & set(lt2.BUOI_NGAY)
-            and not (han_che and x.get("bac_thang") == "nhieu")
-            and (ngay_thuc is None or (lt2.dung_thu(x, ngay_thuc) and not lt2.tam_dung(x, ngay_thuc)))
-        ]
-        ung_vien.sort(key=lambda x: (x["trong_nha"] != "trong_nha", x["id"]))
-        if ung_vien:
-            cand = ung_vien[0]
-            nhan = "trong nhà" if cand["trong_nha"] == "trong_nha" else "có phần trong nhà"
-            return f"Nếu mưa ngày {ng['ngay']}: có thể thay {by_id[j]['ten']} bằng {cand['ten']} ({nhan})."
+    ngoai: list[str] = []
+    for b in lt2.BUOI_NGAY:
+        for j in ng["buoi"][b]:
+            if by_id[j]["trong_nha"] != "ngoai_troi":
+                continue
+            ngoai.append(j)
+            cand = chon_diem_thay_mua(bang, by_id[j], b, da_dung, han_che, ngay_thuc, chi_cung_cum=True)
+            if cand is not None:
+                nhan = "trong nhà" if cand["trong_nha"] == "trong_nha" else "có phần trong nhà"
+                return f"Nếu mưa ngày {ng['ngay']}: có thể thay {by_id[j]['ten']} bằng {cand['ten']} ({nhan})."
     if ngoai:
         return (
             f"Nếu mưa ngày {ng['ngay']}: {by_id[ngoai[0]]['ten']} ở ngoài trời và gần đó "
@@ -543,11 +575,31 @@ def _apply_edit_fallback_outcomes(
     return kq
 
 
+def _finalize_edit_trace(bang, trace: AnswerTrace, flags: AssistantFlags, kq: dict, **vet_extra) -> None:
+    if flags.sua_lich_them_khong_the:
+        trace.goi_y_moi = sl.cau_goi_y(bang, kq)
+    thay_doi = sl.thay_doi(bang, kq)
+    if kq["the"] is None or kq["da_ap"]:
+        # các dòng của lượt sửa ⇒ ô lịch sử (`api.conversations.format_schedule_edit_note`)
+        trace.sua_dong = tuple(d["cau"] for d in thay_doi)
+    trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi, **vet_extra)
+    trace.sua = {
+        "n_hanh_dong": len(kq["da_ap"]) + len(kq["khong_doi"]) + len(kq["chua_lam"]),
+        "n_ap": len(kq["da_ap"]) + len(kq["doi_truong"]),
+        "n_khong": len(kq["khong_doi"]),
+        "the": kq["the"] is not None,
+        **({"hoi_them": True} if kq.get("hoi_them") else {}),
+    }
+
+
 async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> dict | None:
     """Câu người dùng ⇒ hiểu ý ⇒ áp trên lịch đã lưu; trả None khi không phải lệnh sửa."""
     bang, luu = flags.bang_lich_v2, trace.lich_luu
     luu_tru = flags.luu_tru_bang if flags.luu_tru_lich else None
     chon = trace.sua_chon
+    if chon is None and (co_dau_hieu_chan_tu_do(query) or nho_lam_thay(query) is not None):
+        trace.sua = {"n_hanh_dong": 0}
+        return None
     if chon is None and flags.sua_lich_hoi_truoc and flags.toi_goi_ten:
         chon = sl.chon_doi_toi(bang, query, trace.goi_y_sua)
     if chon is not None:
@@ -557,101 +609,97 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
             else {}
         )
         kq = sl.ap(bang, luu, [], sua_chon=chon, luu_tru=luu_tru, **extra)
+        _finalize_edit_trace(bang, trace, flags, kq)
+        return kq
+    goi_y_them = chon_goi_y_them(bang, query, trace.goi_y_sua) if flags.sua_lich_hoi_truoc else None
+    if goi_y_them is not None:
+        hanh_dong, tu_xep_goi_y = goi_y_them
+        ra, bi_chan, cht, hoi_them, khong_neo, doc_cau = hanh_dong, 0, 0, False, [], []
     else:
-        goi_y_them = chon_goi_y_them(bang, query, trace.goi_y_sua) if flags.sua_lich_hoi_truoc else None
-        if goi_y_them is not None:
-            hanh_dong, tu_xep_goi_y = goi_y_them
-            ra, bi_chan, cht, hoi_them, khong_neo, doc_cau = hanh_dong, 0, 0, False, [], []
-        else:
-            tu_xep_goi_y = False
-            ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = await _parse_edit_actions(
-                query, generator, trace, flags, bang, luu
-            )
-            doc_cau = (
-                sl.doi_buoi_tu_cau(bang, luu, query)
-                if flags.sua_lich_doi_cho_code and cht and not hanh_dong and not bi_chan
-                else []
-            )
-            if doc_cau:
-                hanh_dong = doc_cau
-        trace.vet["sua"] = {
-            "hanh_dong": [h.model_dump(exclude_none=True) for h in hanh_dong],
-            "bi_chan": bi_chan,
-            "chua_ho_tro": cht,
-            "doc_cau": bool(doc_cau),
-            "model_ra": [h.model_dump(exclude_none=True) for h in ra],
-            **({"hoi_them": True} if hoi_them else {}),
-            **({"khong_neo": len(khong_neo)} if khong_neo else {}),
-        }
-        if not hanh_dong and not bi_chan and not cht:
-            if co_dia_danh_ngoai_hue(query):
-                kq = {
-                    "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
-                    "the": None, "ngay_di": None, "xep_lai": None,
-                    "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
-                }
-                thay_doi = sl.thay_doi(bang, kq)
-                trace.sua_dong = tuple(d["cau"] for d in thay_doi)
-                trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
-                trace.sua = {"n_hanh_dong": 1, "n_ap": 0, "n_khong": 0, "the": False}
-                return kq
-            trace.sua = {"n_hanh_dong": 0}
-            return None
-        ngay_moi = None
-        if any(h.loai == "doi_ngay_di" for h in hanh_dong):
-            hom = tt.hom_nay_vn()
-            ngay_moi = sl.ngay_di_moi(query, hom)
-            if "ngay" in ngay_moi:
-                db = await du_bao_lich(flags, ngay_moi["ngay"], lt2.SO_NGAY_TOI_DA, trace, hom)
-                mua_iso = {k.isoformat(): v for k, v in (ngay_mua_xep(db) or {}).items()}
-                ngay_moi.update(mua=mua_iso, co_du_bao=db is not None)
-        hoi_truoc_kw = (
-            {
-                "them_hoi_truoc": True,
-                "tu_xep": sl.cho_tu_xep(query) or tu_xep_goi_y,
-                "dong_y_chen": sl.dong_y_chen_cau(query),
-                "chen_da_hoi": tuple(trace.goi_y_sua or ()),
-                "dong_y_doi_cho": sl.diem_dong_y_doi_cho(
-                    bang, query, {*vi_tri(luu["khung"]), *ngay_toi(luu["khung"])}
-                ),
-            }
-            if flags.sua_lich_hoi_truoc
-            else {}
+        tu_xep_goi_y = False
+        ra, hanh_dong, bi_chan, cht, hoi_them, khong_neo = await _parse_edit_actions(
+            query, generator, trace, flags, bang, luu
         )
-        kq = sl.ap(
-            bang,
-            luu,
-            hanh_dong,
-            luu_tru=luu_tru,
-            ngay_moi=ngay_moi,
-            cau=query,
-            **({"them_khong_the": True} if flags.sua_lich_them_khong_the else {}),
-            **({"them_day": True} if flags.sua_lich_them_day else {}),
-            **({"them_khu": True} if flags.sua_lich_them_khu else {}),
-            **({"them_han_che": True} if flags.sua_lich_them_han_che else {}),
-            **hoi_truoc_kw,
-            **({"bo_toi_de_trong": True} if flags.bo_toi_de_trong else {}),
-            **({"bo_toi_hoi_lai": True} if flags.bo_toi_hoi_lai else {}),
-            **({"toi_goi_ten": True} if flags.toi_goi_ten else {}),
+        doc_cau = (
+            sl.doi_buoi_tu_cau(bang, luu, query)
+            if flags.sua_lich_doi_cho_code and cht and not hanh_dong and not bi_chan
+            else []
         )
-        kq["chua_lam"] += [h.loai for h in khong_neo]
-        kq = _apply_edit_fallback_outcomes(
-            kq, bang, luu, query, flags, bi_chan=bi_chan, cht=cht, doc_cau=doc_cau, hoi_them=hoi_them
-        )
-    if flags.sua_lich_them_khong_the:
-        trace.goi_y_moi = sl.cau_goi_y(bang, kq)
-    thay_doi = sl.thay_doi(bang, kq)
-    if kq["the"] is None or kq["da_ap"]:
-        # các dòng của lượt sửa ⇒ ô lịch sử (`api.conversations.format_schedule_edit_note`)
-        trace.sua_dong = tuple(d["cau"] for d in thay_doi)
-    trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
-    trace.sua = {
-        "n_hanh_dong": len(kq["da_ap"]) + len(kq["khong_doi"]) + len(kq["chua_lam"]),
-        "n_ap": len(kq["da_ap"]) + len(kq["doi_truong"]),
-        "n_khong": len(kq["khong_doi"]),
-        "the": kq["the"] is not None,
-        **({"hoi_them": True} if kq.get("hoi_them") else {}),
+        if doc_cau:
+            hanh_dong = doc_cau
+    trace.vet["sua"] = {
+        "hanh_dong": [h.model_dump(exclude_none=True) for h in hanh_dong],
+        "bi_chan": bi_chan,
+        "chua_ho_tro": cht,
+        "doc_cau": bool(doc_cau),
+        "model_ra": [h.model_dump(exclude_none=True) for h in ra],
+        **({"hoi_them": True} if hoi_them else {}),
+        **({"khong_neo": len(khong_neo)} if khong_neo else {}),
     }
+    if not hanh_dong and not bi_chan and not doc_cau:
+        nghi_slot = sl.nghi_buoi_tu_cau(luu, query)
+        if nghi_slot is not None:
+            kq = sl.bo_buoi_nghi(bang, luu, *nghi_slot)
+            if hoi_them:
+                kq["hoi_them"] = True
+            _finalize_edit_trace(bang, trace, flags, kq, nghi_buoi=list(nghi_slot))
+            return kq
+    if not hanh_dong and not bi_chan and not cht:
+        if co_dia_danh_ngoai_hue(query):
+            kq = {
+                "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
+                "the": None, "ngay_di": None, "xep_lai": None,
+                "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
+            }
+            thay_doi = sl.thay_doi(bang, kq)
+            trace.sua_dong = tuple(d["cau"] for d in thay_doi)
+            trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
+            trace.sua = {"n_hanh_dong": 1, "n_ap": 0, "n_khong": 0, "the": False}
+            return kq
+        trace.sua = {"n_hanh_dong": 0}
+        return None
+    ngay_moi = None
+    if any(h.loai == "doi_ngay_di" for h in hanh_dong):
+        hom = tt.hom_nay_vn()
+        ngay_moi = sl.ngay_di_moi(query, hom)
+        if "ngay" in ngay_moi:
+            db = await du_bao_lich(flags, ngay_moi["ngay"], lt2.SO_NGAY_TOI_DA, trace, hom)
+            mua_iso = {k.isoformat(): v for k, v in (ngay_mua_xep(db) or {}).items()}
+            ngay_moi.update(mua=mua_iso, co_du_bao=db is not None)
+    hoi_truoc_kw = (
+        {
+            "them_hoi_truoc": True,
+            "tu_xep": sl.cho_tu_xep(query) or tu_xep_goi_y,
+            "dong_y_chen": sl.dong_y_chen_cau(query),
+            "chen_da_hoi": tuple(trace.goi_y_sua or ()),
+            "dong_y_doi_cho": sl.diem_dong_y_doi_cho(
+                bang, query, {*vi_tri(luu["khung"]), *ngay_toi(luu["khung"])}
+            ),
+        }
+        if flags.sua_lich_hoi_truoc
+        else {}
+    )
+    kq = sl.ap(
+        bang,
+        luu,
+        hanh_dong,
+        luu_tru=luu_tru,
+        ngay_moi=ngay_moi,
+        cau=query,
+        **({"them_khong_the": True} if flags.sua_lich_them_khong_the else {}),
+        **({"them_day": True} if flags.sua_lich_them_day else {}),
+        **({"them_khu": True} if flags.sua_lich_them_khu else {}),
+        **({"them_han_che": True} if flags.sua_lich_them_han_che else {}),
+        **hoi_truoc_kw,
+        **({"bo_toi_de_trong": True} if flags.bo_toi_de_trong else {}),
+        **({"bo_toi_hoi_lai": True} if flags.bo_toi_hoi_lai else {}),
+        **({"toi_goi_ten": True} if flags.toi_goi_ten else {}),
+    )
+    kq["chua_lam"] += [h.loai for h in khong_neo]
+    kq = _apply_edit_fallback_outcomes(
+        kq, bang, luu, query, flags, bi_chan=bi_chan, cht=cht, doc_cau=doc_cau, hoi_them=hoi_them
+    )
+    _finalize_edit_trace(bang, trace, flags, kq)
     return kq
 
 

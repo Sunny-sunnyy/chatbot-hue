@@ -684,3 +684,68 @@ def test_sua_song_song_and_answer_turn_emergency_returns_fixed_without_editing(m
 
 async def _collect_async(gen):
     return [ev async for ev in gen]
+
+
+def test_b02c_replace_and_add_with_in_schedule_place():
+    """B02(c): `thay_diem`/`them_diem` vào slot đích cụ thể với điểm đã có ở vị trí khác."""
+    # 1. B02(c) `thay_diem`: lịch 7 ngày có `bao_vinh` ở (7, sang) và `cho_ben_ngu` ở (7, chieu) — đổi (7, sang) sang `cho_ben_ngu`
+    k7, luu7 = _lich(n=7, kieu="kham_pha", so_thich=("di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat"))
+    vt7 = se_models.vi_tri(k7)
+    cho_ben_ngu_slot = vt7.get("cho_ben_ngu")
+    khac_slot_id = next(
+        j for j, v in vt7.items()
+        if j != "cho_ben_ngu" and v != cho_ben_ngu_slot and v[0] == cho_ben_ngu_slot[0] and v[1] in B.theo_id["cho_ben_ngu"]["buoi"]
+    )
+    kq_thay = s.ap(B, luu7, [s.HanhDong(loai="thay_diem", ten=khac_slot_id, ten_moi="cho_ben_ngu")], them_khong_the=True)
+    assert kq_thay["da_ap"] and se_models.vi_tri(kq_thay["khung"])["cho_ben_ngu"] == vt7[khac_slot_id]
+    assert khac_slot_id not in se_models.vi_tri(kq_thay["khung"])
+
+    # 2. B02(c) `them_diem` có `(ngay, buoi)` đích khác chỗ hiện tại của điểm ⇒ dời/hoán vị thay vì `da_co_trong_lich`
+    k3, luu3 = _lich(n=3)
+    vt3 = se_models.vi_tri(k3)
+    a, b = next(
+        (x, y) for x in sorted(vt3) for y in sorted(vt3)
+        if x != y and vt3[x] != vt3[y] and vt3[y][1] in B.theo_id[x]["buoi"]
+        and s.ap(B, luu3, [s.HanhDong(loai="doi_buoi", ten=x, ngay=vt3[y][0], buoi=vt3[y][1])])["da_ap"]
+    )
+    kq_them_doi = s.ap(B, luu3, [s.HanhDong(loai="them_diem", ten=a, ngay=vt3[b][0], buoi=vt3[b][1])])
+    assert kq_them_doi["da_ap"] and se_models.vi_tri(kq_them_doi["khung"])[a] == vt3[b]
+    # Ràng buộc buổi không hợp lệ vẫn bị từ chối `khong_buoi_hop_le`
+    chi_sang = next((j for j in vt3 if B.theo_id[j]["buoi"] == ["sang"]), None)
+    if chi_sang:
+        kq_sai_buoi = s.ap(B, luu3, [s.HanhDong(loai="them_diem", ten=chi_sang, ngay=vt3[chi_sang][0], buoi="chieu")])
+        assert kq_sai_buoi["khong_doi"][0]["ma_luat"] == "khong_buoi_hop_le"
+
+
+def test_b02d_rest_session_leaves_session_empty():
+    """B02(d): lệnh đời thường xin nghỉ buổi ở khách sạn ⇒ bỏ điểm tham quan buổi đó và giữ trống (`buoi_trong`)."""
+    import asyncio
+    from llm import planning_service as lkh
+    from llm.assistant import AnswerTrace
+
+    _, luu3 = _lich(n=3)
+
+    class _GenCht:
+        async def hieu_sua(self, prompt, call_log, **kw):
+            return [s.HanhDongToiHoiBo(loai="chua_ho_tro")]
+
+    fl = dataclasses.replace(
+        V2,
+        sua_lich_v2=True,
+        sua_lich_chua_ho_tro=True,
+        sua_lich_doi_cho_code=True,
+        sua_lich_buoi_toi=True,
+        sua_lich_kem_hoi=True,
+        sua_lich_them_khong_the=True,
+        sua_lich_hoi_truoc=True,
+        bo_toi_hoi_lai=True,
+    )
+    for cau in ("chiều ngày 2 cho bà nghỉ ở khách sạn", "buổi chiều ngày 2 nghỉ ngơi"):
+        tr = AnswerTrace(history=(("Lên kế hoạch", "(lịch)"),))
+        tr.lich_luu = luu3
+        kq_nghi = asyncio.run(lkh.hieu_va_ap(cau, _GenCht(), tr, fl))
+        assert kq_nghi is not None and kq_nghi["da_ap"] and not kq_nghi["chua_lam"], cau
+        ng2 = next(ng for ng in kq_nghi["khung"]["ngay"] if ng["ngay"] == 2)
+        assert ng2["buoi"]["chieu"] == []
+        assert [2, "chieu"] in (kq_nghi["khung"].get("buoi_trong") or [])
+        assert v2.kiem_khung_v2(B, kq_nghi["khung"]) == []

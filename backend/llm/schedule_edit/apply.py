@@ -484,6 +484,18 @@ def _replace_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> N
     s.reject(s.name(i), "toi_chua_thay_trong" if s.opts.bo_toi_de_trong else "toi_chua_thay")
 
 
+def _check_replace_target_allowed(s: m.EditState, vt: dict, i: str, j: str) -> bool:
+    if j not in vt:
+        return True
+    if j == i or vt[j] == vt[i]:
+        s.reject(s.name(j), "da_co_trong_lich")
+        return False
+    if vt[i][1] not in s.bang.theo_id[j]["buoi"]:
+        s.reject(s.name(j), "khong_buoi_hop_le")
+        return False
+    return True
+
+
 def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) -> dict | None:
     if i is not None and i not in vt and i in m.ngay_toi(s.khung):
         _replace_evening_place(s, h, vt, i)
@@ -511,8 +523,7 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     if j is None:
         _reject_missing(s, h.ten_moi)
         return
-    if j in vt:
-        s.reject(s.name(j), "da_co_trong_lich")
+    if not _check_replace_target_allowed(s, vt, i, j):
         return None
     giu_thay, loai_thay = {**{x: v for x, v in vt.items() if x != i}, j: vt[i]}, [x for x in s.loai if x != j] + [i]
     k = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j)
@@ -554,8 +565,11 @@ def _dispatch_add_or_move(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None
         _reject_missing(s, h.ten)
         return
     if h.loai == "them_diem" and i in vt and h.buoi != "toi":
-        s.reject(s.name(i), "da_co_trong_lich")
-        return
+        if h.ngay is not None and h.buoi is not None and vt[i] != (h.ngay, h.buoi):
+            h = h.model_copy(update={"loai": "doi_buoi"})
+        else:
+            s.reject(s.name(i), "da_co_trong_lich")
+            return
     if h.loai == "doi_buoi" and h.buoi is None:
         s.reject(s.name(i), "thieu_cho")
         return
@@ -653,3 +667,99 @@ def ap(
     s.luu.pop("buoi_trong", None)
     s.luu.update(tham_so=copy.deepcopy(s.khung["tham_so"]), khung=copy.deepcopy(s.khung), loai=s.loai)
     return {**s.kq, "khung": s.khung, "luu": s.luu}
+
+
+def bo_buoi_nghi(bang: v2.BangV2, luu: dict, ngay: int, buoi: str) -> dict:
+    """Bỏ toàn bộ điểm tham quan trong `(ngay, buoi)` và giữ trống buổi nghỉ (`buoi_trong`/`toi_trong`)."""
+    luu_moi = copy.deepcopy(luu)
+    khung = luu_moi["khung"]
+    loai = list(luu_moi["loai"])
+    ts = m.ts_from_dict(khung["tham_so"])
+    ng_obj = next((ng for ng in khung["ngay"] if ng["ngay"] == ngay), None)
+    ds = list(ng_obj["buoi"][buoi]) if ng_obj is not None else []
+    if buoi == "toi":
+        if ds:
+            return ap(
+                bang,
+                luu_moi,
+                [m.HanhDongToiHoiBo(loai="bo_diem", ten=ds[0], ngay=ngay, cach_toi="de_trong")],
+                bo_toi_hoi_lai=True,
+                bo_toi_de_trong=True,
+            )
+        return {
+            "da_ap": [],
+            "khong_doi": [{"diem": f"buổi tối ngày {ngay} trống", "ma_luat": "tham_so_dang_dung"}],
+            "chua_lam": [],
+            "doi_truong": [],
+            "the": None,
+            "ngay_di": None,
+            "xep_lai": None,
+            "khung": khung,
+            "luu": luu_moi,
+        }
+    if not ds:
+        return {
+            "da_ap": [],
+            "khong_doi": [{"diem": f"buổi {m.NHAN_BUOI[buoi]} ngày {ngay} trống", "ma_luat": "tham_so_dang_dung"}],
+            "chua_lam": [],
+            "doi_truong": [],
+            "the": None,
+            "ngay_di": None,
+            "xep_lai": None,
+            "khung": khung,
+            "luu": luu_moi,
+        }
+    vt = m.vi_tri(khung)
+    giu_con = {j: v for j, v in vt.items() if j not in ds}
+    cuoi = not any(v[0] == ngay and v[1] != buoi for v in giu_con.values())
+    da_co = [list(x) for x in (*(luu_moi.get("buoi_trong") or ()), *(khung.get("buoi_trong") or ()))]
+    extra = [[ngay, b] for b in v2.BUOI_NGAY if b != buoi] if cuoi else []
+    dau = [x for x in ([[ngay, buoi]] + extra) if x not in da_co]
+    luu_moi["buoi_trong"] = [*(luu_moi.get("buoi_trong") or ()), *dau]
+    nghi = khung.get("toi_nghi") or {}
+    is_xa = cuoi and nghi.get(ngay, nghi.get(str(ngay))) == "xa"
+    ts_bo = v2.ThamSoV2(**{**ts.__dict__, "toi_trong": tuple(sorted({*ts.toi_trong, ngay}))}) if is_xa else ts
+    loai_moi = loai + [j for j in ds if j not in loai]
+    k2 = pl.thu_giu(bang, luu_moi, ts_bo, giu_con, loai_moi)
+    luu_moi.pop("buoi_trong", None)
+    if k2 is None:
+        return {
+            "da_ap": [],
+            "khong_doi": [{"diem": m.ten_cua_diem(bang, ds[0]), "ma_luat": "khong_hop_luat"}],
+            "chua_lam": [],
+            "doi_truong": [],
+            "the": None,
+            "ngay_di": None,
+            "xep_lai": None,
+            "khung": copy.deepcopy(luu["khung"]),
+            "luu": copy.deepcopy(luu),
+        }
+    xep_toi = pl.toi_xep_lai(khung, k2)
+    da_ap = [
+        {
+            "loai": "bo_diem",
+            "diem": j,
+            **(
+                {
+                    "trong": [ngay, buoi],
+                    **({"ngay_trong": ngay} if cuoi else {}),
+                    **({"toi_xep_lai": xep_toi} if xep_toi else {}),
+                }
+                if idx == len(ds) - 1
+                else {}
+            ),
+        }
+        for idx, j in enumerate(ds)
+    ]
+    luu_moi.update(tham_so=copy.deepcopy(k2["tham_so"]), khung=copy.deepcopy(k2), loai=loai_moi)
+    return {
+        "da_ap": da_ap,
+        "khong_doi": [],
+        "chua_lam": [],
+        "doi_truong": [],
+        "the": None,
+        "ngay_di": None,
+        "xep_lai": None,
+        "khung": k2,
+        "luu": luu_moi,
+    }

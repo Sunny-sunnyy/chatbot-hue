@@ -74,6 +74,7 @@ def _xep_toi(
             if "toi" in d["buoi"]
             and (d["cum"] in CUM_TOI or (d.get("la_quan") and d["id"] in ghim_ids))
             and d["id"] not in da_dung
+            and not (ts.han_che and d.get("bac_thang") == "nhieu" and d["id"] not in ghim_ids)
             and (not nhe or d["id"] in bang.toi_nhe or (d.get("la_quan") and d["id"] in ghim_ids))
         ),
         key=lambda d: (
@@ -123,8 +124,12 @@ def _can_use_daytime(
     ngay_that: dt.date | None,
     n: int,
     ngay_1_khong_xa: bool,
+    *,
+    han_che: bool = False,
 ) -> bool:
     d = by_id[id_]
+    if han_che and d["bac_thang"] == "nhieu":
+        return False
     if id_ in used or buoi not in d["buoi"] or not cum_hop(d["cum"], cums):
         return False
     if dat_gio(d, t_start) is None:
@@ -142,7 +147,7 @@ def _avoid_many_stairs(
     pool_all: list[str],
     id_: str,
     can_use,
-) -> str:
+) -> str | None:
     if not han_che or by_id[id_]["bac_thang"] != "nhieu":
         return id_
     thay = next(
@@ -157,7 +162,18 @@ def _avoid_many_stairs(
         None,
     )
     if thay is None:
-        return id_
+        thay = next(
+            (
+                j
+                for j in pool_all
+                if j != id_
+                and by_id[j]["bac_thang"] != "nhieu"
+                and can_use(j)
+            ),
+            None,
+        )
+    if thay is None:
+        return None
     if id_ in uu:
         bi_thay.setdefault(id_, thay)
     return thay
@@ -182,9 +198,16 @@ def _pick_first_place(
 ) -> str | None:
     pool_all = pool + lap
     if buoi == "chieu" and not ts.so_thich and not tn_hom_nay and not rainy:
-        id_ = next((j for j in thien_nhien if can_use(j)), None)
+        id_ = next(
+            (
+                j
+                for j in thien_nhien
+                if can_use(j) and not (ts.han_che and by_id[j]["bac_thang"] == "nhieu")
+            ),
+            None,
+        )
         if id_ is not None:
-            return _avoid_many_stairs(by_id, ts.han_che, uu, bi_thay, pool_all, id_, can_use)
+            return id_
     if buoi == "sang":
         id_ = next(
             (
@@ -202,7 +225,9 @@ def _pick_first_place(
             None,
         )
         if id_ is not None:
-            return _avoid_many_stairs(by_id, ts.han_che, uu, bi_thay, pool_all, id_, can_use)
+            picked = _avoid_many_stairs(by_id, ts.han_che, uu, bi_thay, pool_all, id_, can_use)
+            if picked is not None:
+                return picked
     id_ = next((j for j in pool_all if can_use(j)), None)
     return None if id_ is None else _avoid_many_stairs(by_id, ts.han_che, uu, bi_thay, pool_all, id_, can_use)
 
@@ -367,7 +392,7 @@ def xep_v2(
                 cums=cums,
                 used=used,
                 can_use_at=lambda j, t, b=buoi: _can_use_daytime(
-                    by_id, used, j, i, b, cums, t, ngay_that, n, ngay_1_khong_xa
+                    by_id, used, j, i, b, cums, t, ngay_that, n, ngay_1_khong_xa, han_che=ts.han_che
                 ),
             )
         ngay.append({"ngay": i, "buoi": slots})
