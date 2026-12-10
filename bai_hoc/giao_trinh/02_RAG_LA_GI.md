@@ -9,7 +9,7 @@
 
 - **RAG** là ba việc nối nhau: **tìm** các đoạn tài liệu hợp câu hỏi, **đưa** các đoạn đó cho model đọc, rồi model **viết** câu trả lời kèm số nguồn.
 - Model được dặn không trả lời theo trí nhớ của nó, chỉ dùng những đoạn vừa được đưa, và ghi số nguồn sau mỗi ý. Chương trình kiểm lại rằng mọi số nguồn đều có thật.
-- Trước khi có câu hỏi đầu tiên, có một **giai đoạn chuẩn bị** làm một lần: cắt 269 bài của kho thành 9.536 đoạn (từ 07:49 24/11) và lập chỉ mục để tìm cho nhanh.
+- Trước khi có câu hỏi đầu tiên, có một **giai đoạn chuẩn bị** làm một lần: cắt 269 bài của kho thành **9.540 đoạn** và lập chỉ mục để tìm cho nhanh.
 - Tài liệu không có điều được hỏi thì hệ thống **từ chối bằng một câu cố định**, không đoán; sau đó nó tra web ngầm một lần và hiện khối kết quả web kèm đường dẫn nguồn công khai để người dùng tự kiểm (bài 25). Riêng câu hỏi nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần (bài 23). RAG không bảo đảm đúng tuyệt đối: bước tìm bỏ sót đoạn đúng thì hệ thống có thể từ chối dù kho có.
 - Muốn sửa điều hệ thống "biết" thì sửa bài trong kho. Không phải dạy lại model; đổi model viết cũng không làm mất kiến thức.
 
@@ -172,7 +172,7 @@ Thường ở bước tìm: đoạn có đáp án không nằm trong các đoạ
 - Quyết định 2: ngày 01/11, chủ dự án tự chấm mù 20 cặp câu trả lời (5 đoạn ↔ 10 đoạn): 3 cặp bản 5 đoạn từ chối nhầm, còn lại như nhau; chủ dự án chọn giữ 10.
 - Quyết định 5, model trả chữ dần (gpt-6-luna, đường cũ): chữ hiện trước, kiểm sau, kiểm hỏng thì rút lại; hiện trước để người dùng đọc sớm, đã đo ngày 01/11; cái giá là có lượt người dùng thấy chữ rồi mất (bài 16). Chi tiết hai đường: bài 6, quyết định 4.
 - Ví dụ chính là lượt hỏi ngày 21/11/2026, model viết là Claude Sonnet 5.5. Cả lượt: 3,7 giây, 2 lần gọi model (một lần xếp loại câu 0,74 giây, một lần viết 3,63 giây), tốn 0,0178 USD (khoảng 445 đồng). Lần viết nhận 5.085 token, viết ra 425 token.
-- Trên màn hình, các số [n] không hiện trong chữ; dưới câu trả lời có hai dòng tách riêng: **Nguồn tham khảo (n bài)** (mỗi bài được trích là một nút, bấm vào là xem được đoạn gốc — bài 5, bài 16) và, khi lượt hỏi dùng công cụ tra cứu, thêm dòng **Công cụ đã dùng**.
+- Trên màn hình, các số [n] không hiện trong chữ; dưới câu trả lời có hai dòng tách riêng (không kèm số đếm thừa): **Nguồn tham khảo** (mỗi bài được trích là một nút, bấm vào là xem được đoạn gốc — bài 5, bài 16) và, khi lượt hỏi dùng công cụ tra cứu, thêm dòng **Công cụ đã dùng**.
 - Ở lượt này chữ hiện ra một lần sau khi model viết xong, vì bộ khoá đang dùng với Claude không có quyền nhận chữ dần (bài 33).
 - Ví dụ "chỗ đậu ô tô" là lượt hỏi ngày 20/11/2026, model viết là gpt-6-luna. Trước khi từ chối, trợ lý đã tự tìm thêm một lần (bài 21) và không ra đoạn mới nào. Cả lượt 8,3 giây, 0,0017 USD (khoảng 41 đồng), gồm cả lần tra web. Mục web của lượt đó viết: chưa xác minh được chùa có chỗ đậu ô tô trong khuôn viên hay không; một nguồn nhắc chỗ gửi xe ở các bến xe, một nguồn nói ô tô bị cấm trên một đoạn đường qua khu vực chùa.
 - "Kho không nói về chỗ đậu xe ở chùa Thiên Mụ" được dò bằng cách tìm các chữ đậu xe, đỗ xe, bãi đỗ, bãi xe, gửi xe, giữ xe, chỗ để xe, dừng xe trong kho (người viết dò, rồi một agent kiểm dò lại rộng hơn): không câu nào nói chỗ đậu xe của chùa. Phép dò theo chữ này không loại trừ được một câu diễn đạt bằng chữ khác.

@@ -1,6 +1,6 @@
 # Bài 43 — Sổ tay cho chuyến đi: chương trình dựng khung và chép dữ kiện, model chỉ viết các ý ngắn
 
-*Cập nhật 12:07, ngày 04/12/2026 · khớp hệ thống hiện hành (`76` tính năng mở, `9` tắt, kho `269` bài / `9.540` đoạn, bảng điểm `65` mục; OpenAI `gpt-6-luna`; bộ nhớ JSON `0 USD` trên máy chủ khi phát lại cùng phiên bản lịch, xuất Word `.docx` miễn phí, giao diện tờ giấy đọc sáng).*
+*Cập nhật 10:34, ngày 10/12/2026 · khớp hệ thống hiện hành (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, **bảng điểm `65` mục (bản 17)**; OpenAI `gpt-6-luna`; bộ nhớ JSON `0 USD` trên máy chủ khi phát lại cùng phiên bản lịch, xuất Word `.docx` miễn phí hiển thị **tên khu vực lưu trú tiếng Việt sạch mã thô (`0` mã thô trên `16/16` tệp xuất sau bản vá `09/12`)**, giao diện tờ giấy đọc sáng; Sổ tay giữ mở khi Hồ sơ theo chủ đề đã tắt từ `08/12/2026`).*
 
 **Bài trước đã biết:** xếp lịch, quán, ảnh (bài 27–30); sửa lịch (bài 31); thẻ nơi (bài 23); việc phải đúng do chương trình làm (bài 24); kiểm nguồn (bài 16).
 **Bài này thêm:** trang "Sổ tay cho chuyến đi" trên **tờ giấy đọc sáng**: người dùng thấy gì, việc của chương trình, việc của model, **bộ nhớ JSON trên máy chủ (`0 USD`, không trừ lượt khi phát lại)**, xuất **Word `.docx` (`0 USD`)**, và cách xử lý khi thiếu dữ kiện hoặc mục lỗi.
@@ -8,7 +8,7 @@
 ## Ý chính
 
 - Dưới thẻ lịch có nút **"Sổ tay cho chuyến đi"**. Bấm là mở trang dựng từ **lịch đang lưu** của cuộc trò chuyện trên nền **tờ giấy đọc sáng**: mỗi điểm một mục có ảnh, mỗi ngày một mục ăn uống, cuối cùng là "Trước khi đi". Sổ tay xong thì có nút **Tải Word (`.docx`)** miễn phí (`0 USD`) và nút **Về lịch** (đã bỏ `In / Lưu PDF` và bỏ nút `Dựng lại` khi xong).
-- **Chương trình làm gần hết:** dàn ý lấy từ lịch đang lưu; dòng địa chỉ, giờ mở cửa, giá vé chép nguyên từ bài kho có nhãn và bảng vé lẻ; quán ăn lấy y nguyên từ thẻ lịch; chọn đoạn kho đưa cho model; và tự đặt ô thiếu với nhãn **"Mục chưa ghi được:"**. **Model chỉ viết danh sách ngắn** (`< 26` từ mỗi ý): "Nên xem" (tối đa 4 ý) và "Lưu ý" (tối đa 3 ý, trừ ý dẫn đoạn cảnh báo) cho mỗi điểm, cùng phần "Đi lại" (tối đa 4 ý). Lịch *n* điểm gọi model *n* + 1 lần, chạy tối đa 4 mục cùng lúc.
+- **Chương trình làm gần hết:** dàn ý lấy từ lịch đang lưu; dòng địa chỉ, giờ mở cửa, giá vé chép nguyên từ bài kho có nhãn và bảng vé lẻ; quán ăn lấy y nguyên từ thẻ lịch; phần **Nơi ở gợi ý trong lịch** khi xuất Word (`.docx`) ánh xạ **tên khu vực lưu trú sang tiếng Việt sạch mã thô** (`0` mã thô trên `16/16` tệp xuất sau bản vá `09/12`); chọn đoạn kho đưa cho model; và tự đặt ô thiếu với nhãn **"Mục chưa ghi được:"**. **Model chỉ viết danh sách ngắn** (`< 26` từ mỗi ý): "Nên xem" (tối đa 4 ý) và "Lưu ý" (tối đa 3 ý, trừ ý dẫn đoạn cảnh báo) cho mỗi điểm, cùng phần "Đi lại" (tối đa 4 ý). Lịch *n* điểm gọi model *n* + 1 lần, chạy tối đa 4 mục cùng lúc.
 - **Model nhận bằng chứng hẹp của đúng bài:** mỗi điểm lấy tối đa 8 đoạn của bài về điểm đó (tối đa 4 theo lần tìm, 2 đoạn lời dặn, còn lại theo từ khoá), cộng thêm tối đa 1 đoạn cảnh báo an toàn nếu bài có. Bộ lọc sau khi model viết chỉ kiểm hình thức (số nguồn hợp lệ, độ dài `< 200` ký tự, gỡ vế giờ – giá); bài có đoạn cảnh báo mà mục không có ý cảnh báo thì chương trình tự chèn một dòng trỏ.
 - **Bộ nhớ JSON trên máy chủ (`0 USD`, không trừ lượt):** khi sổ tay dựng trọn vẹn không có mục lỗi, máy chủ lưu kết quả JSON theo cuộc trò chuyện và mã phiên bản lịch (`rev`). Tải lại trang (F5) trong cùng phiên còn giữ lịch hoặc mở lại đúng phiên bản lịch đó sẽ **phát lại ngay ở mức `0 USD` và không trừ lượt dùng**. Khi lịch thay đổi sang phiên bản mới, trang báo nút **"Cập nhật theo lịch mới"**.
 - **Mở sẵn ở cả máy phát triển lẫn gói đóng gói triển khai:** nhờ đã có bộ nhớ máy chủ phát lại `0 USD`, trọng số giới hạn lượt (`10`), khoá `2` lượt xuất file song song và giới hạn lượt tải file trong ngày.
@@ -110,5 +110,6 @@ Bộ lọc bỏ ý không có số nguồn hợp lệ, bỏ ý quá `200` ký t�
 - Giao diện tờ giấy đọc sáng, nhãn `"Mục chưa ghi được:"`, nút `Tải Word (.docx)`, `Thử lại`, `Cập nhật theo lịch mới`: `frontend/src/SoTay.jsx` (`reading-paper`, `taiWord`, `NoiDungMuc`, `Muc`), `frontend/src/LichV2.jsx`.
 - Cấu hình đóng gói Docker mặc định mở: `deploy/02_dong_goi_va_day_len/docker/dong_goi.sh` & `thu_o_may.sh` (`HUE_MO_SO_TAY_HO_SO=1`).
 - Kiểm thử: `backend/tests/test_trip_handbook.py`.
+- Đồng bộ `10/12/2026` (`main @ eb0122b1`, `0 USD`): cập nhật `75` mở / `10` tắt (`backend/core/settings_loader.py` + `backend/config/settings.yaml`, `ho_so_chu_de: false`), `diem_v17.json` (`65` mục), và bản vá ánh xạ tên khu vực lưu trú tiếng Việt sạch mã thô trong `.docx` (`0` mã thô trên `16/16` tệp xuất theo `report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`).
 
 </details>

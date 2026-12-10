@@ -1,6 +1,6 @@
 # Bài 4 — Bài toán: ai dùng, hỏi gì, nhận gì, và những thứ cố ý không làm
 
-*Cập nhật 10:05, ngày 10/12/2026 · khớp hệ thống **`75` tính năng mở, `10` tắt**, kho **269 bài / 9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`: mục web chạy ngầm (không còn nhãn **"Tham khảo thêm từ web"** hay chữ **"chưa kiểm"**), giữ luật nhiều ý trả phần kho có kèm phần thiếu; các mốc cũ giữ trong khối Nguồn.*
+*Cập nhật 10:34, ngày 10/12/2026 · khớp hệ thống **`75` tính năng mở, `10` tắt**, kho **269 bài / 9.540 đoạn**, **bảng điểm 65 mục (bản 17)**; `gpt-6-luna`: mục web chạy ngầm (không còn nhãn **"Tham khảo thêm từ web"** hay chữ **"chưa kiểm"**), giữ luật nhiều ý trả phần kho có kèm phần thiếu; các mốc cũ giữ trong khối Nguồn.*
 
 **Bài trước đã biết:** ba ý nền: model ngôn ngữ viết trôi chảy mà vẫn sai; RAG cho model đọc tài liệu trước khi viết; công cụ cho model nhờ chương trình làm việc phải đúng.
 **Bài này thêm:** chính sản phẩm. hue_rag làm gì, cho ai, theo luật nào, và ranh giới của nó ở đâu.

@@ -344,7 +344,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 - Khi mục web có nội dung, máy chủ vẫn giữ nguyên câu từ chối trong kết quả của nó (các phép đo đọc câu này); chỉ giao diện thay bằng câu dẫn sang mục web.
 - Câu hỏi nhiều ý: ý nào kho không có thì model ghi một dòng mở đầu bằng "Tư liệu chưa có thông tin về:"; dòng này không có số nguồn và không bị coi là lỗi (bài 23).
 - Lần chạy lại hẹp: lời gọi model của cả hai lần đều vào sổ tiền; sổ số đo ghi tên lần chạy lại kèm đầu lời lỗi của lần đầu, không ghi chữ.
-- Trên màn hình: dòng **Nguồn tham khảo (n bài)** có một nút cho mỗi bài đã được trích (còn tên công cụ tra cứu tách sang dòng **Công cụ đã dùng (m)** từ 30/11); bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
+- Trên màn hình: dòng **Nguồn tham khảo** có một nút cho mỗi bài đã được trích (còn tên công cụ tra cứu tách sang dòng **Công cụ đã dùng**, không kèm số đếm thừa); bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
 - Bốn câu cố định khác được tính là từ chối khi đo: câu cho câu hỏi ngoài phạm vi (bài 22) và ba câu "chưa làm thay được" (đặt chỗ, gửi tin, xem tình trạng phòng; bài 4).
 - Lần chạy lại trong cuộc đã lập lịch (từ 16:08 22/11): lần hai đi thẳng đường trả lời thường, không gọi lại bước hiểu ý sửa lịch (lần đầu đã kết luận đây không phải câu sửa; gọi lại là có thể áp một lệnh sửa lần hai). Lần chạy lại này mới có ca test, chưa có lượt thật.
 - Bước viết lại ("Quyết định nhỏ hơn"), bản "đã tìm hết lượt": lọt một tin hỏi phòng gym (model tìm 2 lần rồi tự dừng). Chữ không số nguồn ở ca viết lại thường là chữ giữ chỗ, hoặc dòng "chưa có" kèm lời không nguồn.

@@ -32,7 +32,7 @@
 | Nghệ thuật biểu diễn | 15 | ca Huế, các chương trình biểu diễn |
 | Du lịch | 64 | 47 bài địa điểm (biển, đầm phá, chợ, phố đi bộ, công viên…), 12 bài dịch vụ (đi lại, lưu trú…), 5 bài vé |
 
-Cả kho cắt ra thành 9.536 đoạn (bài 8).
+Cả kho cắt ra thành **9.540 đoạn** (bài 8).
 
 Phần hỏi đáp không biết gì ngoài 269 bài này. Có bốn thứ không lấy từ kho, và đều được ghi rõ hoặc tách nguồn khi hiện ra: ngày tháng và ngày âm lịch (chương trình tính), dự báo thời tiết (lấy từ một dịch vụ thời tiết), khoảng cách và "gần một điểm có gì" (chương trình tính từ một bảng vị trí riêng), và kết quả tra web ngầm (chỉ chạy khi kho từ chối). Trang Lên kế hoạch dùng thêm vài bảng dữ liệu riêng: bảng điểm tham quan, bảng chỗ ở, bảng quán ăn (chặng 6).
 
@@ -212,7 +212,7 @@ Chủ dự án đã quyết: giá trong kho chỉ cần tương đối. Nhóm ch
 
 ## Giới hạn đã biết
 
-- **Kho thiếu, có chủ ý ở hai mảng.** Lượt đo trợ lý ngày 21/11 chỉ ra bốn thứ kho không có: mức phải leo bậc ở các điểm tham quan, đường từ Huế đi Hội An, chỗ đậu ô tô khu trung tâm, quy định chụp ảnh ở chùa / lăng / bảo tàng. Bài về leo bậc vào kho sáng 22/11, bài về đường đi Hội An vào kho chiều 22/11. Hai thứ còn lại chủ dự án chọn KHÔNG bổ sung (12:22 23/11, quyết định 6): câu hỏi chung thường nhận câu từ chối; khi mục web có nội dung thì giao diện ẩn câu từ chối phía trên và hiện thẳng khối **"Tra cứu thêm trên mạng"** (kèm lời nhắc phân biệt với kho chính thức, bài 16, 25). Khoảng 45 bài kho có dòng lẻ về chỗ gửi xe, đỗ xe, và vài bài có lưu ý biển cấm chụp, đèn flash (bài hướng dẫn di sản, lễ hội, biểu diễn; chùa Thiên Mụ; nhà thờ Phủ Cam), nên câu hỏi về đúng những nơi đó có thể được trả lời một phần từ kho. Ví dụ "kho không có" của cả bộ (chỗ đậu ô tô ở chùa Thiên Mụ) thuộc nhóm này.
+- **Kho thiếu, có chủ ý ở hai mảng.** Lượt đo trợ lý ngày 21/11 chỉ ra bốn thứ kho không có: mức phải leo bậc ở các điểm tham quan, đường từ Huế đi Hội An, chỗ đậu ô tô khu trung tâm, quy định chụp ảnh ở chùa / lăng / bảo tàng. Bài về leo bậc vào kho sáng 22/11, bài về đường đi Hội An vào kho chiều 22/11. Hai thứ còn lại chủ dự án chọn KHÔNG bổ sung (12:22 23/11, quyết định 6): câu hỏi chung thường nhận câu từ chối; khi mục web có nội dung tin cậy thì giao diện ẩn câu từ chối phía trên và hiện thẳng khối kết quả web có cấu trúc rõ nguồn (không còn nhãn tiêu đề cũ, bài 16, 25). Khoảng 45 bài kho có dòng lẻ về chỗ gửi xe, đỗ xe, và vài bài có lưu ý biển cấm chụp, đèn flash (bài hướng dẫn di sản, lễ hội, biểu diễn; chùa Thiên Mụ; nhà thờ Phủ Cam), nên câu hỏi về đúng những nơi đó có thể được trả lời một phần từ kho. Ví dụ "kho không có" của cả bộ (chỗ đậu ô tô ở chùa Thiên Mụ) thuộc nhóm này.
 - **Kho cũ dần.** Giá và giờ đổi theo thời gian. Câu trả lời trích bài vé, địa điểm, lễ hội hoặc bài "Lưu trú ở Huế" luôn kèm dòng "Giờ mở cửa, giá vé, lịch lễ hội có thể đã thay đổi…". Giá trong kho được coi là tương đối. Phần lớn mức giá không ghi ngày; vài bảng ghi tháng khảo sát, và bài sửa từ 22/11 ghi ngày đối chiếu ở mục nguồn.
 - **Kho còn chỗ chưa phân xử được.** Vài con số mà các nguồn nói khác nhau được giữ nguyên và ghi vào một danh sách riêng.
 - **Kho có mà tìm không ra.** Đây là lỗi của bước tìm, và là lỗi hay gặp hơn cả (bài 13).

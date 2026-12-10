@@ -203,7 +203,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | số đoạn đưa cho model | top-k; ở đây k = 10 | số đoạn đứng đầu được giữ lại sau khi trộn | 13 |
 | số lần tìm | — | số lần model được tự xin công cụ tìm kho trong một lượt hỏi; tối đa 3 (trước 14:47 ngày 22/11: 2) | 21 |
 | số nguồn | citation | dấu [1], [2]… đặt sau mỗi ý, chỉ ý đó lấy từ đoạn nào | 2 |
-| sổ nguồn web | — | danh sách tối đa 5 kết quả chương trình giữ, đánh mã w1…w5; link nằm trong sổ, model chỉ thấy mã | 25 |
+| sổ nguồn web | — | danh sách tối đa `8` kết quả gắn vùng Huế chương trình giữ, đánh mã `w1…w8`; link nằm trong sổ, model chỉ thấy mã | 25 |
 | sổ số đo | log, metrics | file ghi mỗi lượt hỏi một dòng số: thời gian từng bước, tiền, kết cục | 6 |
 | sổ tay | trip handbook | trang dựng từ một lịch, để đọc hoặc in trước chuyến đi | 43 |
 | tab | browser tab | mỗi trang đang mở trong một cửa sổ trình duyệt; các tab dùng chung cookie | 35 |
