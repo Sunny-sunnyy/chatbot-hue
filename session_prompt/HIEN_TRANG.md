@@ -1,7 +1,7 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `20:51 09/12/2026` (`date`) — **ĐÃ KẾT PHIÊN SẠCH (`main @ 4135afe`), XONG TRỌN CHƯƠNG 4 (`a27e1087`) & GÓI VÁ PHƯƠNG ÁN 2 (`B01–B07`, `@reviewer APPROVED`, `$0,158478 USD`).**
-- Tổng hợp ngày: `report_agent/2026-12-09/TONG_HOP.md` · PA2: `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `reviewer_goi_va_pa2_audit.md` (`M=14` `3/14→8/14`, `0` bậc thang nhiều, `B03` `1/8→7/8`, `B04` `0` retraction, `B06a` giữ `mac_dinh`+trung tính `cauGhep`); gốc Ch.4 `a27e1087` (`d60e6d5ca64a`) bất biến. `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
+Cập nhật: `10:40 10/12/2026` (`date`) — **ĐÃ ĐỒNG BỘ GIÁO TRÌNH `10/12` VÀO `main` (`c6ffc02a`) & XONG KIỂM TOÁN ĐỘC LẬP BÁO CÁO ĐATN CỦA B (`$0 USD`, `0` lỗi sót).**
+- Tổng hợp `09/12`: `report_agent/2026-12-09/TONG_HOP.md` · Kiểm toán `10/12`: `a_kiem_toan_bao_cao_datn_vi_cua_b.md` (`16` Giỏ 1, `20` Giỏ 2, `14` Giỏ 3) · Giáo trình: `reviewer_giao_trinh_10_12.md` (`APPROVED`, `43` tệp). `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
 
 **Trang này là gì.** Ảnh chụp hiện tại cho agent mới mở phiên (**viết lại tại chỗ**). Mở phiên: `START_SESSION.md`; bộ nhớ: `data/bo_nho_agent/MEMORY.md`; việc mở: `VIEC_DANG_MO.md`. `AGENTS.md` và code thắng trang này.
 
@@ -26,13 +26,13 @@ Từ dùng: **A** = điều phối, kỹ thuật/tối ưu & kiểm chứng hệ
 | **24** | **Phần 2 (`8e793822`+`c0f07a29`), vá `P2QA-01..05` (`64a65c44`) & vá Codex E2E v2 + UI PA1 (`a27e1087`)** | **ĐÃ XONG & QUA HỒI QUY `GO`** (`a_kiem_hoi_quy_p37.md`) |
 | **25** | **Bộ Thực Nghiệm Chương 4 (`a27e1087`, 8 Bảng `4.1–4.8`) + UX Chromium 18 ca + 2 Kiểm toán Codex/Opus 5.5** | **ĐÃ XONG & CỔNG PHA 1–2–3 `APPROVED`** (`TONG_HOP_THUC_NGHIEM_CHUONG4.md`, `DOI_CHIEU_CODEX_VA_OPUS_55.md`, `$0,494103 USD`) |
 | **26** | **Gói vá Phương án 2 hậu Chương 4 (`B01–B07`, 29 tệp + thực nghiệm cặp `B03`/`B06a` + live `:8016`/Chromium)** | **ĐÃ GỘP `main` & `@reviewer APPROVED`** (`TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `441` unit + `28` fast pass, `$0,158478 USD`) |
-| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc duy nhất) | Đã đồng bộ Nhịp `1..4` (`07/12`); cập nhật Ch.4 sau khi chốt Bảng 4.7 |
+| song song | Giáo trình `bai_hoc/giao_trinh/` (đường đọc duy nhất) | **ĐÃ ĐỒNG BỘ `10/12` VÀO `main @ c6ffc02a`** (`43` tệp, `@reviewer APPROVED`) |
 
 Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS`); 41 câu khó lệch `≤ 3` mục / `≤ 3s` (`run-experiment` §4).
 
 ## 3. Đang chờ User & ranh giới
 
-- **Bước kế:** (1) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (nếu muốn điền thêm `Judge–Human` $\kappa$ ở Bảng 4.7); (2) đồng bộ `bai_hoc/giao_trinh/` (bổ sung Ch.4 + PA2); (3) tích hợp 4 ảnh nhóm sạch khi User cung cấp; (4) dọn 2 nợ nhỏ Giỏ 3/Giỏ 2 (`parser.py:428`, `freeform_planning.py:118`) hoặc đếm `0 USD` ý `#106` (`CLIP`/`SigLIP` trên `I=36`). *(Báo cáo ĐATN & Slide là việc riêng của Session B.)*
+- **Bước kế:** (1) Hiếu gửi khối Tin cho B (`a_kiem_toan_bao_cao_datn_vi_cua_b.md`) + hỏi GVHD 2 điểm quy chuẩn (`40–70` vs `87` tr., `APA` vs `[1]`); (2) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (nếu muốn điền thêm `Judge–Human` $\kappa$ ở Bảng 4.7); (3) tích hợp 4 ảnh nhóm sạch khi User cung cấp; (4) dọn 2 nợ nhỏ Giỏ 3/Giỏ 2 (`parser.py:428`, `freeform_planning.py:118`) hoặc đếm `0 USD` ý `#106` (`CLIP`/`SigLIP` trên `I=36`). *(Báo cáo ĐATN & Slide là việc riêng của Session B.)*
 - **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.3`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 
