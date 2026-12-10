@@ -1,6 +1,6 @@
 # Phụ lục E — Thuật ngữ Việt – Anh
 
-*Cập nhật 17:56, ngày 29/11/2026 · khớp hệ thống Đợt 9 (`e192cb78`; **`76` tính năng mở, `9` tắt**, bật thêm `lap_lich_tu_do: true`, giữ `anh.che_do_tu_choi: mac_dinh` `A0`; kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · đồng bộ mốc tính năng `76/9`, sửa nghĩa `mục web` sang `"Tham khảo thêm từ web"`, và bổ sung `3` thuật ngữ Đợt 9 (`kiểm sẵn sàng trước vận hành`, `lập lịch tự do`, `mã phiên bản lịch` — tổng `246` dòng dữ liệu thực tế ở bảng mục 1; chi tiết trong Nguồn).*
+*Cập nhật 10:05, ngày 10/12/2026 · khớp hệ thống (**`75` tính năng mở, `10` tắt**, bật thêm `lap_lich_tu_do: true`, giữ `anh.che_do_tu_choi: mac_dinh` `A0`, tắt mặc định `ho_so_chu_de: false` và `slide_designer_cfg.use_llm: false`; kho 269 bài / **9.540 đoạn**, bảng điểm `65` mục; `gpt-6-luna`; `cong_cong_cu: linh_hoat`) · cập nhật nghĩa `mục web` bỏ nhãn cũ `"Tham khảo thêm từ web"`, giữ `246` dòng dữ liệu thực tế ở bảng mục 1 (đánh dấu nhóm thuật ngữ Hồ sơ theo chủ đề đã gỡ khỏi ứng dụng từ `08/12/2026`) · các mốc trước giữ trong khối Nguồn.*
 
 **Cách dùng trang này.** Mỗi dòng là một từ lấy từ bảng "Từ dùng trong bài" của bài 1–44, xếp theo thứ tự chữ cái tiếng Việt. Cột "Nghĩa" chép câu giải nghĩa của bài gốc; khi hai bài giảng cùng một từ với hai câu khác nhau, câu chính lấy từ một bài và phần ngoặc ghi điều bài kia nói thêm. Cột cuối ghi bài giảng từ đó lần đầu, trong ngoặc là các bài giảng lại. Từ có dấu "—" ở cột tên gốc là tên do giáo trình đặt, không có tên tiếng Anh quen dùng. Cuối trang là bảng tra ngược, từ tên tiếng Anh ra tên trong giáo trình.
 
@@ -168,7 +168,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | mô phỏng | simulation | cho bộ xếp chạy trên mọi tổ hợp biểu mẫu mà không gọi model, rồi đếm lỗi | 29 |
 | mốc | baseline | kết quả của bản đang chạy, đo lại ngay trước khi thử, để so vào | 20 |
 | mốc kiến thức | knowledge cutoff | thời điểm dữ liệu huấn luyện dừng lại; model không biết gì xảy ra sau đó | 1 |
-| mục web | — | khối "Tham khảo thêm từ web" dưới câu từ chối của kho (tới Đợt 8 gọi là "Từ web (chưa kiểm)") | 25 |
+| mục web | — | khối kết quả tra web ngầm hiện trực tiếp dưới câu trả lời (ẩn câu từ chối kho lặp phía trên khi có nội dung; tới cuối tháng 11 gọi là "Tham khảo thêm từ web") | 25 |
 | mức suy luận | reasoning effort | model "nghĩ" nhiều hay ít trước khi viết; nghĩ nhiều thì chậm và tốn hơn (bài 33 thêm: bốn nấc không, thấp, vừa, cao; phần nghĩ thầm tính tiền như chữ viết ra) | 15 (cũng ở 33) |
 | nDCG | nDCG (normalized discounted cumulative gain) | giống điểm thứ hạng nhưng tính cả việc nhiều đoạn đúng cùng đứng cao; từ 0 tới 1 | 18 |
 | nền tảng cho thuê model | Amazon Bedrock | dịch vụ của Amazon cho gọi model của nhiều hãng, trong đó có Claude của Anthropic; trả tiền cho Amazon | 33 |
@@ -203,7 +203,7 @@ Có 241 từ tính tới Đợt 7 (235 từ gom từ 255 dòng bảng "Từ dùn
 | số đoạn đưa cho model | top-k; ở đây k = 10 | số đoạn đứng đầu được giữ lại sau khi trộn | 13 |
 | số lần tìm | — | số lần model được tự xin công cụ tìm kho trong một lượt hỏi; tối đa 3 (trước 14:47 ngày 22/11: 2) | 21 |
 | số nguồn | citation | dấu [1], [2]… đặt sau mỗi ý, chỉ ý đó lấy từ đoạn nào | 2 |
-| sổ nguồn web | — | danh sách tối đa 5 kết quả chương trình giữ, đánh mã w1…w5; link nằm trong sổ, model chỉ thấy mã | 25 |
+| sổ nguồn web | — | danh sách tối đa `8` kết quả gắn vùng Huế chương trình giữ, đánh mã `w1…w8`; link nằm trong sổ, model chỉ thấy mã | 25 |
 | sổ số đo | log, metrics | file ghi mỗi lượt hỏi một dòng số: thời gian từng bước, tiền, kết cục | 6 |
 | sổ tay | trip handbook | trang dựng từ một lịch, để đọc hoặc in trước chuyến đi | 43 |
 | tab | browser tab | mỗi trang đang mở trong một cửa sổ trình duyệt; các tab dùng chung cookie | 35 |
@@ -505,4 +505,5 @@ Gom từ mục "Từ dùng trong bài" của các bài 1–40 trong cùng thư m
 - **Đợt 7 (28/11/2026):** đồng bộ dòng Cập nhật về mốc **72 mở / 9 tắt** (`1e79ea0a` Nhịp 1 + `314d3533` Nhịp 2), giữ `240` dòng dữ liệu thực tế ở bảng mục 1.
 - **Đợt 8 (29/11/2026):** đồng bộ dòng Cập nhật về mốc **75 mở / 9 tắt** (`a766a188`) và bổ sung `3` thuật ngữ Đợt 8 (`bộ nhãn đủ ý` / `required facts`, `cầu nối thực thể` / `entity bridging`, `chống suy vượt` / `closed-world anti-inference` — tổng `243` dòng dữ liệu thực tế ở bảng mục 1).
 - **Đợt 9 (29/11/2026):** đồng bộ dòng Cập nhật về mốc **76 mở / 9 tắt** (`e192cb78`), sửa nghĩa `mục web` sang `"Tham khảo thêm từ web"`, và bổ sung `3` thuật ngữ Đợt 9 (`kiểm sẵn sàng trước vận hành` / `pre-flight check`, `lập lịch tự do` / `free-text scheduling`, `mã phiên bản lịch` / `itinerary revision` — tổng `246` dòng dữ liệu thực tế ở bảng mục 1).
+- **Đợt `10/12/2026` (`main @ eb0122b1`):** đồng bộ **`75` mở / `10` tắt** (`ho_so_chu_de: false`, `slide_designer_cfg.use_llm: false`), cập nhật nghĩa `mục web` sang luồng tra web chạy ngầm bỏ nhãn `"Tham khảo thêm từ web"`, giữ các thuật ngữ hồ sơ theo chủ đề làm hồ sơ đã gỡ từ `08/12/2026`.
 </details>

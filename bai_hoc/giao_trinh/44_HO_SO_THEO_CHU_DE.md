@@ -1,17 +1,19 @@
-# Bài 44 — Hồ sơ theo chủ đề: chương trình chọn bài, model gom mục, nhớ bản JSON và xuất Word
+# Bài 44 — Hồ sơ theo chủ đề (đã gỡ khỏi ứng dụng từ 08/12/2026)
 
-*Cập nhật 12:07, ngày 04/12/2026 · khớp hệ thống hiện hành (`76` tính năng mở, `9` tắt, kho `269` bài / `9.540` đoạn, bảng điểm `65` mục; OpenAI `gpt-6-luna` với mức suy luận thấp `low`; bộ nhớ JSON + khoá chống gọi trùng theo từng chủ đề, không trừ lượt khi trúng bộ nhớ, nút `Thử lại` khi có mục lỗi, xuất Word `.docx` `0 USD` và giao diện tờ giấy đọc sáng).*
+> **Lưu ý hiện trạng (`10:05, ngày 10/12/2026`):** Tính năng **Hồ sơ theo chủ đề đã được gỡ khỏi sản phẩm** từ đợt dọn giao diện ngày `08/12/2026` (`ho_so_chu_de: false` trong cấu hình, bỏ hẳn dải trên Trang chủ, bỏ lối vào ở Khám phá và bỏ thẻ trên Giới thiệu). Bài này được giữ gọn lại làm **hồ sơ đã thử và rút lại** để anh nắm rõ thiết kế từng chạy, lý do bỏ và giữ đồng bộ tài liệu.
 
-**Bài trước đã biết:** lõi viết một mục, bộ lọc hình thức, cảnh báo an toàn và xuất `.docx` của Sổ tay (bài 43); trang Khám phá (bài 5); thẻ nơi (bài 23); bộ giới hạn lượt (bài 37).
-**Bài này thêm:** cách chọn `20` chủ đề và tập bài từ mục lục kho; cách model gom bài thành mục và viết tổng hợp nhiều bài; **khoá 1 lượt theo từng chủ đề** chống gọi trùng; **bộ nhớ JSON (`0 USD`, không trừ lượt)** và điều kiện hiện nút **"Thử lại"** khi có mục lỗi; cùng nút **Tải Word (`.docx`)** trên nền **tờ giấy đọc sáng**.
+*Cập nhật 10:05, ngày 10/12/2026 · hồ sơ tính năng đã tắt (`ho_so_chu_de: false` từ `08/12/2026` trong cấu hình hiện hành `75` tính năng mở / `10` tắt; giữ lại mô tả cơ chế `20` chủ đề, khoá chống gọi trùng, bộ nhớ JSON + xuất Word `.docx` `0 USD` đã thử và rút lại).*
 
-## Ý chính
+**Bài trước đã biết:** lõi viết một mục, bộ lọc hình thức, cảnh báo an toàn và xuất `.docx` của Sổ tay vẫn đang chạy (bài 43).
+**Bài này ghi lại:** thiết kế từng chạy của **Hồ sơ theo chủ đề** (`20` chủ đề cố định, gom bài thành mục, khoá `1` lượt theo chủ đề, bộ nhớ JSON `0 USD` và tải Word `.docx`) — cùng lý do tính năng này được chủ dự án cho rút khỏi sản phẩm từ `08/12/2026`.
 
-- Trên Trang chủ và trang Khám phá có dải **"Hồ sơ theo chủ đề"** / **"Đọc theo chủ đề"** dẫn vào lưới **`20` chủ đề** (phủ `220 / 269` bài kho; chủ đề dưới `5` bài tự ẩn, tối đa `40` bài). Người dùng chọn thẻ chủ đề chứ **không gõ tự do** chủ đề lạ.
-- **Chương trình chọn tập bài và kiểm dàn ý:** tập bài do luật thư mục + mẫu tên quyết định; một lời gọi model **gom** tập bài theo số thứ tự thành `2–8` mục (mỗi mục `1–6` bài); chương trình kiểm lại (gỡ số lạ, khử trùng, dồn bài sót vào mục cuối, tách mục quá `6` bài; nếu dàn ý hỏng hẳn thì tự chia đều `6` bài một mục). Sau đó mỗi mục gọi model một lần viết ý từ đoạn của các bài trong mục (tổng *n* + 1 lời gọi, chạy tối đa `4` mục song song, mức suy luận `low`).
-- **Khoá 1 lượt theo từng chủ đề và bộ nhớ JSON `0 USD` (không trừ lượt):** nếu hai người dùng cùng mở một chủ đề chưa dựng cùng lúc, **khoá theo chủ đề** giữ yêu cầu thứ hai chờ xong rồi nhận bản phát lại từ bộ nhớ, không gọi model hai lần. Khi dựng hoàn chỉnh (không có mục lỗi và lời gọi gom mục không lỗi), kết quả được lưu vào bộ nhớ máy chủ; mọi lần mở lại sau đó phát lại ngay ở mức **`0 USD` và không trừ điểm giới hạn lượt**.
-- **Giao diện tờ giấy đọc sáng, tải Word `.docx` (`0 USD`) và nút `Thử lại` thông minh:** hồ sơ hiển thị trên **tờ giấy đọc sáng** kèm khối cảnh báo **"Lưu ý an toàn"**, khối **"Giờ mở cửa và giá vé"**, nhãn phụ **"Theo bài …"** khi ý không nhắc tên bài, và ô thiếu **"Mục chưa ghi được:"**. Khi xong chỉ còn nút **Tải Word (`.docx`)** (`0 USD`) và **Chủ đề khác** (đã bỏ `In / Lưu PDF` và bỏ `Dựng lại` khi hoàn hảo); nút **"Thử lại"** chỉ hiện khi luồng lỗi hoặc khi xong nhưng vẫn còn ít nhất một mục lỗi.
-- **Mở sẵn ở cả máy phát triển lẫn gói đóng gói triển khai**, vẫn giữ công tắc tắt về `0` khi cần.
+## Ý chính (phần đã thử và lý do rút lại)
+
+- **Vì sao từng làm rồi lại gỡ khỏi sản phẩm (`08/12/2026`):** trên sản phẩm thực tế, Hồ sơ theo chủ đề bị trùng vai trò đọc sâu với trang **Khám phá** (vốn đã có tìm kiếm, phân loại và đọc bài dài trên tờ giấy sáng), đồng thời chiếm diện tích Trang chủ và kéo người dùng ra khỏi luồng hỏi đáp – lập lịch chính. Chủ dự án quyết định tắt cờ tính năng và gỡ toàn bộ lối vào khỏi Trang chủ, Khám phá và Giới thiệu.
+- **Cách tính năng này từng chạy:** thay vì cho gõ tự do (thử nghiệm đầu chỉ đạt `3/6` chủ đề đúng phạm vi vì model độn bài lạc đề), hệ thống khoá cứng **`20` chủ đề** (phủ `220/269` bài kho, mỗi chủ đề `5–40` bài) bằng luật thư mục và mẫu tên.
+- **Quy trình từng dùng:** một lời gọi model **gom** danh sách bài đánh số thành `2–8` mục (`1–6` bài/mục), chương trình kiểm lại và chia dự phòng `6` bài/mục nếu dàn ý hỏng; sau đó tối đa `4` mục chạy song song để viết `6–12` ý, tách riêng khối **"Lưu ý an toàn"** và **"Giờ mở cửa và giá vé"**.
+- **Khoá chống gọi trùng & bộ nhớ JSON:** từng đặt khoá riêng theo từng mã chủ đề để hai người mở cùng lúc không gọi model hai lần, kèm bộ nhớ phát lại và xuất **Word (`.docx`, `0 USD`)** không trừ điểm lượt dùng khi trúng bộ nhớ.
+- **Trạng thái hiện tại:** cờ mặc định là **tắt**; đường API phía máy chủ vẫn còn trong mã nguồn dưới cờ khoá nhưng người dùng trên trang web không còn thấy hay mở tính năng này nữa.
 
 ## Từ dùng trong bài
 
@@ -22,9 +24,9 @@
 | khoá theo chủ đề | **per-topic lock** | cơ chế giữ hai người bấm cùng một chủ đề cùng lúc không kích hoạt hai lượt gọi model song song |
 | bộ nhớ hồ sơ | **profile cache & JSON cache** | vùng nhớ trong RAM của máy chủ lưu cả luồng SSE phát lại lẫn dữ liệu JSON để dựng file `.docx` (`0 USD`) |
 
-## Người dùng chọn chủ đề, các mục hiện dần trên tờ giấy đọc sáng
+## Người dùng từng thấy gì (trước khi gỡ ngày 08/12/2026)
 
-Dải chủ đề trên Trang chủ và Khám phá hiển thị `4` thẻ nổi bật kèm nút **"Xem cả 20 chủ đề"** (nếu lỗi tải danh sách có nút **"Tải lại danh sách"**). Khi bấm mở một chủ đề, trang gửi mã chủ đề lên máy chủ:
+Trước ngày `08/12/2026`, dải chủ đề trên Trang chủ và Khám phá hiển thị `4` thẻ nổi bật kèm nút **"Xem cả 20 chủ đề"** (nếu lỗi tải danh sách có nút **"Tải lại danh sách"**). Khi bấm mở một chủ đề, trang gửi mã chủ đề lên máy chủ:
 - Nếu chủ đề đã nằm trong bộ nhớ, toàn bộ dàn ý và các mục hiện ra gần như tức thì (`0 USD`, **không trừ lượt** của người dùng).
 - Nếu chưa có trong bộ nhớ, trang phát luồng từng mục trên **tờ giấy đọc sáng** với tiến độ `"Đang viết — xong x / y mục"`.
 - Khi hoàn thành không có mục lỗi, thanh nút phía trên hiện **"Tải Word (`.docx`)"** (`0 USD`, dùng chung khoá `2` lượt xuất đồng thời) và **"Chủ đề khác"** — đã bỏ hoàn toàn nút `In / Lưu PDF` và nút `Dựng lại`.
@@ -103,9 +105,9 @@ Phần phát lại luồng SSE giúp mở lại trang Hồ sơ trên trình duy�
 
 - Chọn `20` chủ đề, luật tập bài, kiểm dàn ý, chọn đoạn, tách khối an toàn, dữ kiện giờ – giá: `backend/llm/topic_profiles.py` (`CHU_DE`, `NGUONG_BAI = 5`, `TRAN_BAI = 40`, `bai_cua`, `kiem_dan_y`, `chia_muc_du_phong`, `dong_du_kien`, `chon_y_phu_bai`).
 - Đường API `/api/ho_so/chu_de`, `/api/ho_so`, `/api/ho_so/docx`, khoá theo chủ đề & hai lớp bộ nhớ: `backend/api/routes/profiles.py` (`_get_topic_lock`, `profile_cache` / `ho_so_dem`, `profile_json_cache` / `ho_so_dem_json`, `export_profile_docx`), `backend/api/route_deps.py` (`SECTION_CONCURRENCY = 4`, `DOCX_SEMAPHORE`), `backend/api/rate_limit.py` (`ROUTE_WEIGHTS["/api/ho_so"] = 8`, `_is_zero_cost_cache_hit` miễn trừ lượt khi trúng bộ nhớ).
-- Lời dặn `GPT-6` & cấu hình suy luận thấp `low`: `backend/llm/full_corpus_prompt.py` (`HO_SO_DAN_Y_LOI_DAN_GPT6`, `HO_SO_MUC_LOI_DAN_GPT6`), `backend/config/settings.yaml` (`ho_so_chu_de: true`, `chu_de_trang_chu: true`, `ho_so_muc_reasoning: low`).
-- Giao diện lưới `20` chủ đề, dải Trang chủ/Khám phá, tờ giấy đọc sáng, nút `Tải Word (.docx)`, `Thử lại` khi có mục lỗi, nhãn `"Mục chưa ghi được:"`: `frontend/src/HoSo.jsx` (`DaiChuDe`, `LuoiChuDe`, `HoSoChuDe`, `reading-paper`, `taiWord`, `duoiY`, `oThieu`), `frontend/src/SoTay.jsx` (`NoiDungMuc`).
-- Cấu hình đóng gói Docker mặc định mở: `deploy/02_dong_goi_va_day_len/docker/dong_goi.sh` & `thu_o_may.sh` (`HUE_MO_SO_TAY_HO_SO=1`).
+- Lời dặn `GPT-6` & cấu hình suy luận thấp `low` / công tắc tắt từ `08/12/2026`: `backend/llm/full_corpus_prompt.py` (`HO_SO_DAN_Y_LOI_DAN_GPT6`, `HO_SO_MUC_LOI_DAN_GPT6`), `backend/config/settings.yaml` (`ho_so_chu_de: false`, `ho_so_muc_reasoning: low`).
+- Giao diện lưới `20` chủ đề cũ (không còn liên kết từ Trang chủ / Khám phá / Giới thiệu từ `08/12/2026`): `frontend/src/HoSo.jsx`, `frontend/src/TrangChu.jsx`, `frontend/src/KhamPha.jsx`, `frontend/src/GioiThieu.jsx`.
+- Tham chiếu gỡ tính năng: `session_prompt/HIEN_TRANG.md`, `report_agent/2026-12-08/` (Phần 1).
 - Kiểm thử: `backend/tests/test_topic_profiles.py`.
 
 </details>

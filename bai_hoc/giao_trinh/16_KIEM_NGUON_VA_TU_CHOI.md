@@ -1,6 +1,6 @@
 # Bài 16 — Kiểm nguồn bằng chương trình, và câu từ chối cố định
 
-*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt** — kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · làm rõ quy tắc **tin nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần**; đồng bộ nhãn **"Tham khảo thêm từ web"**; và ghi nhận kết quả đo `0 USD` **Đợt 9 (Nhịp 2c, 29/11)** kiểm `I1` (siết miễn kiểm câu trả lời ngắn `<= 3` từ) & `I2` (ghép câu làm thay + tin nhiều ý): tìm thấy `0/86` lỗi `"Miễn phí."` và `0/1.077` ca ghép nên **quyết định BỎ cả hai** để tránh ép viết lại vô ích · các mốc trước (Đợt 7 `kiem_trich_dan_cau: true`, Đợt 8 `dinh_tuyen_gpt6` + `tro_ly_cau_noi_gpt6`): Nguồn.*
+*Cập nhật 10:05, ngày 10/12/2026 · khớp hệ thống **`75` tính năng mở, `10` tắt** — kho 269 bài / **9.540 đoạn**, `gpt-6-luna` · làm rõ quy tắc **tin nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần**; đồng bộ khối web chạy ngầm (bỏ nhãn **"Tham khảo thêm từ web"** cũ) · các mốc đo trước giữ trong khối Nguồn.*
 
 **Bài trước đã biết:** model viết nhận lời dặn, câu hỏi, 10 đoạn, và trả về một ô chữ có các số nguồn [n].
 **Bài này thêm:** chương trình làm gì với ô chữ đó trước khi coi lượt hỏi là xong. Hai việc: kiểm số nguồn, và nhận ra câu từ chối.
@@ -60,9 +60,9 @@ Khi các đoạn được đưa không đủ để trả lời, model phải tr�
 
 - Chương trình **nhận ra chắc chắn** lượt này là từ chối, bằng cách so chữ. Từ đó nó mở đường tra web (bài 25).
 - Khi đo, **đếm được chính xác** bao nhiêu câu bị từ chối, bao nhiêu câu từ chối nhầm, bao nhiêu câu ngoài kho lọt qua (chặng 4).
-- Người dùng gặp cùng một thông báo mỗi khi kho không đủ (khi mục web có nội dung thì giao diện ẩn câu từ chối lặp phía trên và hiện thẳng khối **"Tham khảo thêm từ web"**, ví dụ ngay dưới).
+- Người dùng gặp cùng một thông báo gốc từ máy chủ mỗi khi kho không đủ (nhưng nếu tra web ngầm có nội dung thì giao diện ẩn câu từ chối lặp phía trên và hiện thẳng câu trả lời kèm đường dẫn nguồn web, ví dụ ngay dưới).
 
-Ở ví dụ "kho không có" (chỗ đậu ô tô ở chùa Thiên Mụ), model trả đúng câu này. Chương trình nhận ra, tra web một lần, và vì mục web có nội dung nên giao diện ẩn câu từ chối phía trên, hiện thẳng mục **"Tham khảo thêm từ web"** kèm đường dẫn công khai (bài 25; từ Đợt 9 bỏ hẳn chữ `"chưa kiểm"` khỏi giao diện).
+Ở ví dụ "kho không có" (chỗ đậu ô tô ở chùa Thiên Mụ), model trả đúng câu từ chối này. Chương trình nhận ra, tra web ngầm một lần, và vì khối web có nội dung nên giao diện ẩn câu từ chối phía trên, hiện thẳng phần kết quả web kèm đường dẫn nguồn công khai (bài 25; bỏ hẳn chữ `"chưa kiểm"` và dòng tiêu đề cứng kiểu cũ khỏi giao diện).
 
 ## Điều bước kiểm này chưa làm được
 
@@ -271,8 +271,8 @@ Chưa: chương trình chỉ biết đoạn 11 tồn tại (một dòng trong b�
 **Đã chọn: giữ và bật mặc định (`kiem_trich_dan_cau: true`).**
 
 **Bổ sung ở Đợt 8 (29/11, `dinh_tuyen_gpt6` + `tro_ly_cau_noi_gpt6`):**
-- Lớp nhận diện dòng meta không phải nhận định (`_is_non_factual_meta` trong `citations.py`) thêm `10` tiền tố nói về năng lực trợ lý (`"mình không thể đặt"`, `"mình không đặt"`, `"mình chưa đặt"`, `"mình không thể gọi"`, `"mình không gọi"`, `"mình chưa gọi"`, `"mình không làm thay"`, `"tôi không thể đặt"`, `"tôi không thể gọi"`, `"trợ lý không thể"`) để không bị kiểm trích dẫn cấp câu bắt viết lại nhầm.
-- Siết điều kiện viết lại khi lỗi kiểm và khóa an toàn `[M2]`: `du_dieu_kien_viet_lai_loi_kiem` trong `backend/llm/assistant_parts/rewrite.py` (re-export `_du_dieu_kien_viet_lai_loi_kiem` ở `assistant.py`) loại trừ hẳn (`return not msg.startswith(_LOI_KHONG_VIET_LAI)`) các lỗi `itinerary check failed`, `weather numbers without source`, `distance numbers without source` (không cho viết lại với 3 loại lỗi kiểm này), đồng thời chặn luôn khi `trace.model_searches == 0 and trace.goi_y_luu_tru is None and bool(trace.history)` (`[M2]`) để không cướp lượt của cơ chế chạy lại `nho_cau_tra_loi` (khi model trả lời từ lịch sử mà chưa tìm kho).
+- Lớp nhận diện dòng meta không phải nhận định thêm `10` tiền tố nói về năng lực trợ lý (*"mình không thể đặt"*, *"mình chưa gọi"*, *"mình không làm thay"*, *"trợ lý không thể"*…) để không bị kiểm trích dẫn cấp câu bắt viết lại nhầm.
+- Siết điều kiện viết lại khi lỗi kiểm và khoá an toàn chống cướp lượt: loại trừ hẳn các lỗi `itinerary check failed`, `weather numbers without source`, `distance numbers without source` khỏi nhánh viết lại, đồng thời chặn viết lại khi mô hình trả lời từ lịch sử mà chưa từng tự tìm kho để nhường chỗ cho cơ chế chạy lại an toàn.
 - Giải cứu `K19/K25` qua `lam_thay_hop_le` (`_lam_thay_hop_le`) / `thay_chu` (`assistant_parts/postprocess.py`): câu hỏi rõ ràng nhưng model tự viết câu từ chối thay vì nhận diện câu cố định được thay bằng `CAU_LAM_THAY[trace.lam_thay]` đúng ngữ cảnh (và bỏ qua gọi `goi_y_luu_tru_fn` nếu `not trace.nhieu_y`).
 - Kết hợp `LUAT_THIEU_DU_KIEN_CU_THE` + `CHONG_SUY_VUOT_NOTE`: giảm `bo_e 4/10 → 0/10` (`OOS 12/12`), đưa từ chối nhầm (`false_refusal`) trên `test=56` từ **`2/50 → 0/50`** (`[33, 87] → []`) và bám nguồn hiệu chỉnh từ **`83,0% → 85,4%`** (vẫn còn `9` mệnh đề bịa chi tiết và `2` câu `FAIL` `[110, 144]`).
 
@@ -344,7 +344,7 @@ Ba cột đầu là một lượt (57 câu, 4,46 USD); cột cuối là lượt 
 - Khi mục web có nội dung, máy chủ vẫn giữ nguyên câu từ chối trong kết quả của nó (các phép đo đọc câu này); chỉ giao diện thay bằng câu dẫn sang mục web.
 - Câu hỏi nhiều ý: ý nào kho không có thì model ghi một dòng mở đầu bằng "Tư liệu chưa có thông tin về:"; dòng này không có số nguồn và không bị coi là lỗi (bài 23).
 - Lần chạy lại hẹp: lời gọi model của cả hai lần đều vào sổ tiền; sổ số đo ghi tên lần chạy lại kèm đầu lời lỗi của lần đầu, không ghi chữ.
-- Trên màn hình: dòng **Nguồn tham khảo (n bài)** có một nút cho mỗi bài đã được trích (còn tên công cụ tra cứu tách sang dòng **Công cụ đã dùng (m)** từ 30/11); bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
+- Trên màn hình: dòng **Nguồn tham khảo** có một nút cho mỗi bài đã được trích (còn tên công cụ tra cứu tách sang dòng **Công cụ đã dùng**, không kèm số đếm thừa); bấm một nút là đọc được mảnh chữ gốc trong bài, kèm đường "Đọc cả bài". Lượt bị rút được ghi trong sổ là "bị rút lại".
 - Bốn câu cố định khác được tính là từ chối khi đo: câu cho câu hỏi ngoài phạm vi (bài 22) và ba câu "chưa làm thay được" (đặt chỗ, gửi tin, xem tình trạng phòng; bài 4).
 - Lần chạy lại trong cuộc đã lập lịch (từ 16:08 22/11): lần hai đi thẳng đường trả lời thường, không gọi lại bước hiểu ý sửa lịch (lần đầu đã kết luận đây không phải câu sửa; gọi lại là có thể áp một lệnh sửa lần hai). Lần chạy lại này mới có ca test, chưa có lượt thật.
 - Bước viết lại ("Quyết định nhỏ hơn"), bản "đã tìm hết lượt": lọt một tin hỏi phòng gym (model tìm 2 lần rồi tự dừng). Chữ không số nguồn ở ca viết lại thường là chữ giữ chỗ, hoặc dòng "chưa có" kèm lời không nguồn.

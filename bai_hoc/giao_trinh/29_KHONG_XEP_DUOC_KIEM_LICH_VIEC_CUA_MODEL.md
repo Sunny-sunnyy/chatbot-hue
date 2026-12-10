@@ -1,6 +1,6 @@
 # Bài 29 — Khi không xếp được, bước kiểm lịch, và phần việc của model
 
-*Cập nhật 08:46, ngày 24/11/2026 · khớp hệ thống 08:40 24/11 (59 tính năng mở, 6 tắt, kho 269 bài / 9.536 đoạn, bảng điểm bản 16) · từ 08:19 24/11 luật "ngày không có điểm" miễn cho ngày người dùng bỏ hết điểm (bài 31, quyết định 3) · mức kiểm: bài 31 "Giới hạn đã biết"; bộ test: bài 38 · dòng cũ: Nguồn. · 09:07 24/11: áp biên bản kiểm độc lập của đợt này.*
+*Cập nhật 10:34, ngày 10/12/2026 · khớp hệ thống hiện tại (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, **bảng điểm `65` mục (bản 17)**, **`1–7` ngày**) · luật "ngày không có điểm" miễn cho ngày người dùng bỏ hết điểm ban ngày hoặc xin nghỉ buổi; từ gói vá hậu Chương 4 (`09/12/2026`), điểm nhiều bậc thang cho nhóm hạn chế được **tìm thay xuyên cụm và chặn xếp tự động (`0/315` tổ hợp vi phạm)** · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** chương trình xếp lịch theo bảy luật có thứ tự, tính giờ bằng phút cố định (bài 28).
 **Bài này thêm:** ba việc xảy ra sau bộ xếp. Một: khi yêu cầu không xếp được trọn, chương trình làm gì và người dùng đọc thấy gì. Hai: một bước kiểm viết riêng, đối chiếu khung lịch với luật. Ba: lần gọi model duy nhất của lượt, nó nhận gì, viết gì, và câu nó viết được kiểm ra sao.
@@ -145,7 +145,7 @@ Chỉ câu đó bị thay bằng câu dự phòng "tên — điểm … [n]"; c�
 | lời dặn | bản gốc "đúng một câu (tối đa 30 từ)"; bản cho Claude: "một hoặc hai câu (cả mục tối đa khoảng 50 từ)" + đoạn giữ đúng vật | bản Claude có từ 21/11, chủ dự án cho chỉnh lời dặn hợp model | — |
 | câu quá 30 từ | chỉ đếm, không cắt | chương trình ghi: cắt chữ model là sửa chữ người khác viết | — |
 | số đoạn kho mỗi điểm | 1 | quyết định 5 | — |
-| trần số đoạn của lượt | 35 (từ 17:22 23/11) | (3 điểm × 2 buổi + 1 tối) × 5 ngày = lịch dày nhất bước kiểm khung cho phép, kể cả ngày người dùng xin thêm điểm | 25 (tới 17:22): lịch 5 ngày mất ngày cuối sau lệnh thêm thứ tư |
+| trần số đoạn của lượt | 35 (từ 17:22 23/11; biểu mẫu nay mở rộng tới **`1–7` ngày**) | (3 điểm × 2 buổi + 1 tối) × 5 ngày là mốc gốc ban đầu; lịch `6–7` ngày dài có bước cắt gọn tương ứng nếu chạm trần | 25 (tới 17:22): lịch 5 ngày mất ngày cuối sau lệnh thêm thứ tư |
 | câu tìm đoạn tả | "tổng quan kiến trúc cảnh quan" | vòng chỉnh nghiệm thu 13/11 | luật cũ "đoạn bằng chứng dài nhất": vẫn là bậc cuối |
 | sàn nghiệm thu câu dự phòng | ≥ 18 / 20 lịch có ≤ 1 câu dự phòng; không lịch nào > 30 % | ghi trước trong thiết kế | — |
 | luật "câu nói về tài liệu" | một khuôn chữ bắt kiểu "tài liệu không cung cấp…", "đoạn trích…", "không đề cập…" | thêm 14/11 sau lỗi người chấm mù thấy | thử trên 1.068 câu đã lưu: bắt 1 câu lỗi, chặn nhầm 0 |
@@ -205,8 +205,8 @@ Thời gian tới lúc đủ câu ở lần sửa 14/11: 4,06 giây (bản đang
 |---|---|---|
 | điểm tiêu biểu nhất của một sở thích không vào được lịch (lịch ngắn, nhóm hạn chế…) | lấp bằng điểm khác | "Lịch này chưa xếp được điểm tiêu biểu nhất cho sở thích {sở thích} — thêm ngày thì mình xếp được nhiều điểm hơn." |
 | điểm ưu tiên đang tạm dừng đón khách theo mùa | không xếp | "{điểm} đang tạm dừng đón khách vào thời gian này trong năm (theo kho) nên mình chưa xếp." |
-| nhóm hạn chế, điểm ưu tiên nhiều bậc thang, cùng khu có điểm thay | xếp điểm thay | "{điểm} có nhiều bậc thang (theo kho) nên mình xếp {điểm thay} cùng khu thay vào." |
-| nhóm hạn chế, điểm nhiều bậc thang vẫn phải ở lại | giữ điểm, nhắc | "{điểm} có nhiều bậc thang (theo kho) — cân nhắc khi đi cùng trẻ nhỏ hoặc người lớn tuổi." |
+| nhóm hạn chế, điểm ưu tiên nhiều bậc thang, có điểm thay hợp luật (cùng khu hoặc **tìm thay xuyên cụm** sau bản vá `09/12/2026`) | xếp điểm thay (`0/315` tổ hợp vi phạm sau gói vá `09/12`) | "{điểm} có nhiều bậc thang (theo kho) nên mình xếp {điểm thay} thay vào." |
+| nhóm hạn chế, trường hợp bất khả kháng không còn điểm thay hợp luật | giữ điểm (chỉ xảy ra nếu cạn điểm thay; sau gói vá `09/12` đã chặn xếp tự động `0/315` ca), nhắc | "{điểm} có nhiều bậc thang (theo kho) — cân nhắc khi đi cùng trẻ nhỏ hoặc người lớn tuổi." |
 | không tìm được đoạn kho nào đúng bài của một điểm | bỏ điểm khỏi lịch | "{điểm} chưa xếp vì mình chưa lấy được tài liệu của điểm này trong kho." |
 | các đoạn kho không vừa trần số đoạn của lượt | bớt từ ngày cuối | "Ngày {n} chưa xếp vì lịch dài quá mức một lần trả lời — bạn chọn ít ngày hơn thì mình xếp đủ." |
 | có ngày đi nhưng quá 7 ngày tới (chưa có dự báo) | xếp như ngày khô | "Ngày này chưa có dự báo thời tiết nên lịch chưa xét mưa." |
@@ -305,4 +305,5 @@ Hai trường hợp bỏ điểm vì thiếu tài liệu và bớt ngày cuối 
   - Một dòng cho cả ngày: `dung_lich` mã `ngay_trong` [code]. Người viết chạy hàm 08:45 24/11/2026 (`/tmp/d_s28b/ngay_trong.py`, đầu ra `ngay_trong_ra.txt`): lịch ví dụ 3 ngày bỏ hết ngày 2 ⇒ `kiem_khung_v2` rỗng; gỡ dấu buổi sáng ⇒ `['ngay_rong']` [đã chạy, người viết].
   - Độ dài nửa để hiểu 13.830 ⇒ 13.827 (dòng Cập nhật ngắn lại bù hai câu mới ở mục bước kiểm và mục im lặng).
 - **Đợt đồng bộ tên file sau Refactor Mức 2A + PA2 (`02/12/2026`, `0 USD`):** tách `lich_trinh_v2.py` sang gói `backend/llm/itinerary_v2/`; cập nhật tên module tiếng Anh mới cho phần trỏ code hiện hành (`itinerary_v2/*`, `itinerary_v1.py`, `planning_service.py`, `assistant_parts/planning_flow.py`, `schedule_edit/*`, `generation/agent_factory.py`, `core/debug_trace.py`, `api/route_deps.py`, `tests/test_schedule_edit_clarify.py`).
+- **Đợt đồng bộ `10/12/2026` (`main @ eb0122b1`, `0 USD`):** cập nhật `75` mở / `10` tắt (`backend/core/settings_loader.py` + `backend/config/settings.yaml`), `diem_v17.json` (`65` mục), `1–7` ngày (`clarify_form.py`, `freeform_planning.py`), và `_avoid_many_stairs` trong `backend/llm/itinerary_v2/planner.py` chuyển sang tìm thay xuyên cụm & chặn xếp tự động điểm nhiều bậc thang (`0/315` vi phạm theo `report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`).
 </details>

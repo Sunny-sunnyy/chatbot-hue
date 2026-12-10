@@ -1,6 +1,6 @@
 # Bài 28 — Chương trình xếp lịch theo luật nào: một lịch thật được xếp từng bước
 
-*Cập nhật 08:45, ngày 24/11/2026 · khớp hệ thống 08:40 24/11 (59 tính năng mở, 6 tắt, kho 269 bài / 9.536 đoạn, bảng điểm bản 16) · bộ xếp nhận các buổi người dùng để trống khi sửa lịch (từ 00:17 24/11); từ 08:19 24/11 người dùng bỏ được cả điểm cuối cùng của một ngày: ban ngày của ngày đó để trống, bước kiểm khung miễn luật "ngày không có điểm" cho đúng ngày đó (bài 29; bài 31, quyết định 3) · mức kiểm: bài 31 "Giới hạn đã biết"; bộ test: bài 38 · dòng cũ: Nguồn. · 09:07 24/11: áp biên bản kiểm độc lập của đợt này.*
+*Cập nhật 10:34, ngày 10/12/2026 · khớp hệ thống hiện tại (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, **bảng điểm `65` mục (bản 17)**, **`1–7` ngày**) · bộ xếp nhận các buổi người dùng để trống hoặc xin nghỉ khi sửa lịch, miễn luật "ngày không có điểm" cho ngày bỏ hết điểm ban ngày; từ gói vá hậu Chương 4 (`09/12/2026`), luật tránh điểm nhiều bậc thang cho đoàn nhẹ **tìm thay xuyên cụm và chặn xếp tự động (`0/315` tổ hợp vi phạm)** · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** người dùng bấm tám ô; chương trình xếp lịch từ bảng 41 điểm và 6 mục chỉ dùng buổi tối; model chỉ viết câu mô tả (bài 27).
 **Bài này thêm:** chương trình chọn điểm và tính giờ theo những luật nào, luật nào thắng khi hai luật kéo ngược nhau, và vì sao các con số là 75, 150, 210, 240 phút. Bài đi từng bước trên chính lịch ví dụ: 3 ngày, 2 người lớn, cân bằng, thích di tích.
@@ -31,7 +31,7 @@ Khi hai luật kéo ngược nhau, luật đứng trên thắng.
 
 | Bậc | Luật | Ở lịch ví dụ |
 |---|---|---|
-| 1 | **Nhóm hạn chế**: mỗi buổi một điểm, buổi tối chỉ trong danh sách hoạt động nhẹ, tránh điểm nhiều bậc thang khi cùng cụm có điểm thay | không áp |
+| 1 | **Nhóm hạn chế**: mỗi buổi một điểm, buổi tối chỉ trong danh sách hoạt động nhẹ, tránh điểm nhiều bậc thang bằng cách **tìm điểm thay xuyên cụm và chặn xếp tự động** (`0/315` tổ hợp vi phạm sau bản vá `09/12`; trước đó chỉ tìm thay cùng cụm) | không áp |
 | 2 | **Giờ mở cửa, thứ, mùa:** điểm phải xong trước giờ đóng; đóng cửa vào thứ đó hay tạm dừng theo mùa thì không xếp | chỉ xét giờ mở cửa (không có ngày đi) |
 | 3 | **Gom gần:** một ngày nhiều nhất 2 cụm và hai cụm phải kề nhau; cụm "phía nam xa" chiếm cả ngày, chỉ xếp khi lịch từ 3 ngày và không ở ngày 1 | mỗi ngày 2 cụm |
 | 4 | **Điểm ưu tiên** của sở thích đứng đầu thứ tự xét | 4 điểm ưu tiên của "di tích": Đại Nội, chùa Thiên Mụ, lăng Tự Đức, lăng Khải Định |
@@ -82,7 +82,7 @@ Cả lịch: 8 điểm ban ngày, 3 hoạt động tối. Không thiếu điểm
 
 ### 3. Vì sao có trẻ em hay người lớn tuổi thì lịch bị giới hạn chặt như vậy?
 
-- **Đã chọn:** mỗi buổi một điểm, giờ như "nhẹ nhàng" dù người dùng chọn kiểu đi khác; điểm nhiều bậc thang được thay bằng điểm cùng cụm khi có. Buổi tối: mỗi tối một hoạt động trong danh sách nhẹ của bảng, theo thứ tự của chính danh sách (AEON Mall, công viên ven sông đứng sớm), không lặp, giờ in là 75 phút ghé, kèm một dòng khuyên về sớm; ngày đi xa thì tối nghỉ.
+- **Đã chọn:** mỗi buổi một điểm, giờ như "nhẹ nhàng" dù người dùng chọn kiểu đi khác; điểm nhiều bậc thang được **tìm thay xuyên cụm và chặn xếp tự động** (`0/315` tổ hợp vi phạm sau bản vá `09/12`, khắc phục cách cũ vốn chỉ tìm điểm thay trong cùng cụm). Buổi tối: mỗi tối một hoạt động trong danh sách nhẹ của bảng, theo thứ tự của chính danh sách (AEON Mall, công viên ven sông đứng sớm), không lặp, giờ in là 75 phút ghé, kèm một dòng khuyên về sớm; ngày đi xa thì tối nghỉ.
 - **Vì sao:** lúc làm lịch bản đầu, nhóm đọc một hệ thống lập lịch khác và thấy nó xếp 5–6 điểm một ngày khi có người lớn tuổi, xếp cả điểm sau giờ đóng cửa; luật an toàn đặt lên đầu để tránh đúng hai lỗi đó. Buổi tối: chủ dự án tự nêu trưa 23/11 ("tôi thấy các bạn đang bỏ trống buổi tối thì phải… vì vấn đề có trẻ em hay gì đó") và chọn "Mở" lúc 15:42 (giờ ghi).
 - **Cách khác:** giữ tối trống: chủ dự án không chọn. Đếm trên 720 cách điền biểu mẫu của nhóm này: 2.160 tối trống ⇒ 1.890 tối có hoạt động; 270 tối còn lại là ngày đi xa.
 - **Cái giá:** lịch xếp ban đầu giữ gia đình khoẻ mạnh ở mức nhẹ. Danh sách nhẹ là nhận định của nhóm; 63 / 720 cách điền có hai tối cà phê liền nhau.
@@ -155,12 +155,12 @@ Bộ xếp chọn điểm đầu của sáng và chiều trước, rồi thêm �
 | số điểm tối đa | 2 một buổi, 4 một ngày; ngày người dùng tự xin thêm sau khi xếp: đoàn thường, 3 một buổi, không tính quỹ (từ 15:38 23/11); đoàn có trẻ nhỏ / người lớn tuổi, 3 một ngày, 2 một buổi, sáng kết ≤ 13:00, chiều ≤ 17:00 (từ 18:00 23/11, bài 31) | ba điểm ngắn đã vượt quỹ 240 | — |
 | giờ bắt đầu | sáng 8:00, chiều 13:30; khám phá nhiều 7:30, 13:00; nhóm hạn chế như nhẹ nhàng | quyết định nhỏ hơn | bản nháp thiết kế: sáng 8:00 – 11:00, chiều 14:00 – 17:00 |
 | chừa giờ ăn trưa | 60 phút | quyết định nhỏ hơn | không chừa: 26 ngày sát giờ trên 960 cách điền |
-| số ngày tối đa | 5 | chủ dự án chốt | — |
+| số ngày tối đa | **`7`** (mở rộng lên `1–7` ngày; trước đây giới hạn `5` ngày) | chủ dự án chốt | — |
 | cụm | 8 cụm; 8 cặp kề: Kinh thành – bờ nam, Kinh thành – Kim Long, Kinh thành – đầm phá biển, bờ nam – An Cựu, An Cựu – Thủy Xuân, Thủy Xuân – Kim Long, Thủy Xuân – lăng xa, Kim Long – lăng xa | quyết định 2; "phía nam xa" không kề cụm nào | — |
 | cụm phía nam xa | chỉ khi lịch từ 3 ngày, không ở ngày 1; ngày đó tối nghỉ | quyết định nhỏ hơn | đã mô phỏng có / không luật ngày 1 |
 | ngày mưa | khả năng mưa ≥ 60 % và lượng mưa ≥ 6 mm | quyết định nhỏ hơn | chỉ 60 %: bỏ |
 | hoạt động buổi tối | chỉ khu trung tâm: cụm Kinh thành, bờ nam, và từ 18:43 23/11 cụm An Cựu (để có AEON Mall, cách trung tâm khoảng 5 phút đi xe theo bài kho; bảng chỗ ở vốn tính An Cựu là khu trung tâm); một hoạt động một tối; không lặp tới khi hết; hợp sở thích trước, rồi thứ tự chọn buổi tối của bảng (từ 16:38 23/11) | khách đã về khu trung tâm | trước 16:38: thứ tự dòng của bảng, có Chợ Đông Ba |
-| `lich_trinh_bang_v2` | bảng điểm bản 16 (từ 21:46 23/11) = bản 15 từng dòng + tên gọi tắt một chữ cho ba quán cà phê tối (HANOK, MoKa, TIME; AEON đã có) — để lệnh sửa lịch gọi được bằng tên đó (bài 31); bản 15 (từ 18:43 23/11): 41 điểm + 6 mục chỉ dùng buổi tối (4 quán cà phê, AEON Mall Huế, công viên ven sông Hương) = 47 dòng, thứ tự chọn buổi tối, danh sách 8 mục tối nhẹ (bản 14 từ 17:14: 45 dòng, 6 mục nhẹ; bản 13 từ 16:38: cùng các mục tối như bản 14, khác giờ ghé, thứ tự Ca Huế / phố Tây và chữ ghi chú phố Tây; bản 12 từ 14:56) | quyết định 4; thiếu file hay cột ⇒ máy chủ không bật; không có công tắc riêng: đổi bảng là đổi | lùi buổi tối có chợ: trỏ lại bảng điểm bản 12, bảng toạ độ bản 9 và bảng ảnh bản 7 (bảng ảnh mới có ảnh ba quán; nạp với bảng điểm cũ thì máy chủ không bật) |
+| `lich_trinh_bang_v2` | **bảng điểm bản `17` (`65` mục**: `41` điểm tham quan lập lịch + `22` mục chỉ dùng gợi ý quán + `2` mục thêm hoặc dùng buổi tối; trước đó dùng các bản 12–16: bản 16 thêm tên gọi tắt HANOK, MoKa, TIME cho 3 quán cà phê tối; bản 15 có `47` dòng với AEON Mall Huế, công viên ven sông Hương) | quyết định 4; thiếu file hay cột ⇒ máy chủ không bật; không có công tắc riêng: đổi bảng là đổi | lùi buổi tối cũ: dùng các bản cũ hơn (`12–16`) |
 | `toi_nhe` | đang mở (từ 17:29 23/11) | đoàn có trẻ nhỏ / người lớn tuổi: một hoạt động tối nhẹ mỗi tối, 75 phút ghé, theo thứ tự của chính danh sách nhẹ (từ 18:43; trước đó theo thứ tự chọn chung); quyết định 3 | tắt (tới 17:29): mọi tối của đoàn này để trống |
 | ngưỡng hiện một loại sở thích | ≥ 4 điểm | bài 27 | — |
 
@@ -331,4 +331,5 @@ Lịch đã lưu giữ lựa chọn của người dùng: lệnh sửa bỏ tr�
   - Ví dụ: script `/tmp/d_s28b/ngay_trong.py`, đầu ra `/tmp/d_s28b/ngay_trong_ra.txt` (chạy 08:45 24/11/2026, `xep_v2` + `sua_lich_v2.ap` + `kiem_khung_v2` + `dung_lich`, đủ các tính năng sửa lịch đang mở như mẫu `/tmp/d_s31/demo13.py`) [đã chạy, người viết; một lịch ví dụ + một lịch có ngày đi xa (3 ngày, nhẹ nhàng, thiên nhiên: ngày 2 Bạch Mã + Thác Nhị Hồ ⇒ tối ngày 2 thành "để trống")].
   - Đếm tính năng: lệnh ở `guides/RUNBOOK_BAN_GIAO.md` mục 0, cây chính, 08:45 24/11 ⇒ 59 mở, 6 tắt [tự đếm]; kho 269 bài / 9.536 đoạn chép `session_prompt/HIEN_TRANG.md` mục 1 (máy kiểm 07:49 24/11) [chép]. Độ dài nửa để hiểu 13.879 ⇒ 13.739 (chỉ dòng Cập nhật đổi; phần mới nằm ở "Chi tiết để tra").
 - **Đợt đồng bộ tên file sau Refactor Mức 2A + PA2 (`02/12/2026`, `0 USD`):** tách `lich_trinh_v2.py` sang gói `backend/llm/itinerary_v2/` (`__init__.py`, `catalog.py`, `planner.py`, `presenter.py`, `validator.py`); cập nhật tên module tiếng Anh mới cho `itinerary_v1.py`, `itinerary_dining.py`, `schedule_edit/*`, `api/pptx_export.py`, `clarify_form.py`, `tests/test_itinerary_v2.py`, `tests/test_pace_notes.py`, `tests/test_schedule_edit_clarify.py`.
+- **Đợt đồng bộ `10/12/2026` (`main @ eb0122b1`, `0 USD`):** cập nhật `75` mở / `10` tắt (`backend/core/settings_loader.py` + `backend/config/settings.yaml`), `diem_v17.json` (`65` mục), `1–7` ngày (`backend/llm/clarify_form.py`, `freeform_planning.py`), và gói vá hậu Chương 4 (`B01`: `_avoid_many_stairs` trong `backend/llm/itinerary_v2/planner.py` tìm thay xuyên cụm & chặn xếp tự động điểm nhiều bậc thang, `0/315` tổ hợp vi phạm theo `report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`).
 </details>

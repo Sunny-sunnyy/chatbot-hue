@@ -1,6 +1,6 @@
 # Bài 33 — Model viết, mức suy luận, và đổi model bằng một dòng cấu hình
 
-*Cập nhật 22:23, ngày 28/11/2026 · khớp hệ thống Đợt 7 (**`72` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna` qua OpenAI, giữ nguyên lớp nối Bedrock trong code) · cập nhật kết quả tinh chỉnh mức suy luận & tiền tố cache trên `gpt-6-luna` ở **Đợt 7 (28/11)**: (1) giữ mức suy luận mặc định `vừa` cho trả lời kho sau khi thử `cao` (`+46,5%` USD, `+58,5%` token suy luận mà hòa điểm `46/54` vs `46/53`); (2) giữ mức `thấp` (`low`) cho sửa lịch mức 1 (`14/14` vs `13/14`, bỏ `medium` chậm/đắt hơn); (3) nâng Slide Designer AI từ `none` lên `low` (`timeout 30s`) kèm tách tin lỗi để giữ tiền tố `>= 1.024` token (`96–98%` cache, `10/10` dùng AI; bỏ `medium` và bản rút `214t` tụt dưới ngưỡng cache) · các mốc trước: Nguồn.*
+*Cập nhật 10:34, ngày 10/12/2026 · khớp hệ thống hiện hành (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, **bảng điểm `65` mục (bản 17)**; `gpt-6-luna` qua OpenAI, giữ nguyên lớp nối dự phòng trong code; tắt mặc định gọi mô hình cho thiết kế slide `use_llm: false`) · cập nhật kết quả tinh chỉnh mức suy luận & tiền tố cache trên `gpt-6-luna`: (1) giữ mức suy luận mặc định `vừa` cho trả lời kho sau khi thử `cao` (`+46,5%` USD, `+58,5%` token suy luận mà hòa điểm `46/54` vs `46/53`); (2) giữ mức `thấp` (`low`) cho sửa lịch mức 1 (`14/14` vs `13/14`, bỏ `medium` chậm/đắt hơn); (3) dù bản thiết kế slide bằng AI khi bật từng được nâng lên `low` (`timeout 30s`, `96–98%` cache, `10/10` dùng AI), cấu hình mặc định hiện hành vẫn giữ tắt nhánh AI cho Slide Designer để dùng bản thuần code `0 USD` · các mốc trước: Nguồn.*
 *Mốc trước (23–25/11): 21:06 23/11 (57 tính năng mở, 6 tắt, kho 269 bài / 9.533 đoạn, lượt đo bù model cũ, gọi lại một lần trên OpenAI, bộ test 20:09 23/11; đã áp biên bản kiểm độc lập tối 23/11) · 16:08 25/11 (đổi về `gpt-6-luna`, 63 mở / 6 tắt).*
 
 **Bài trước đã biết:** một câu hỏi đi qua sáu bước, gần như toàn bộ thời gian chờ là model viết (bài 6); model viết được gọi nhiều lần trong một lượt: xếp loại câu, tìm thêm, viết (bài 21, 22).
@@ -160,7 +160,7 @@ Một lượt đo bù tối 23/11, mỗi ô một lượt: 41 câu khó đạt 3
 | trả lời | viết câu trả lời có số nguồn từ 10 đoạn | 15 |
 | trợ lý có công cụ | như trên, được xin tìm thêm và gọi công cụ | 21, 24 |
 | trò chuyện | đáp câu chào, câu cảm ơn | 22 |
-| mục web | viết mục **"Tham khảo thêm từ web"** | 25 |
+| mục web | viết khối kết quả tra web ngầm kèm nguồn công khai | 25 |
 | lượt biểu mẫu lập lịch (kiểu cũ) | viết phần chữ của lượt lập lịch từ biểu mẫu, theo luật lịch trong lời dặn | 27 |
 | câu cho thẻ lịch | một hai câu mô tả từng điểm | 29 |
 | hiểu lệnh sửa lịch | đổi câu người dùng gõ thành một hành động có tên | 31 |
@@ -348,5 +348,6 @@ Một lượt đo bù tối 23/11, mỗi ô một lượt: 41 câu khó đạt 3
 - Đợt 20:30, ngày 25/11/2026: bổ sung kết quả chạy bộ câu kín mốc cuối trên `gpt-6-luna` (`main` `ea96e47c`, 62 mở / 6 tắt — sau khi gỡ `vi_sao`) từ `report_agent/2026-11-25/E_BO_CAU_KIN_LUNA_2511.md` và `data/phase_9/b7_cuoi_user/TONG_HOP_SO.json` [đã duyệt].
 - **Đợt 7 (28/11/2026):** đồng bộ **`72` mở / `9` tắt** (`314d3533`, `gpt-6-luna`); tổng kết thử nghiệm mức suy luận & tiền tố cache (`>= 1.024` token): giữ `vừa` cho trả lời kho (bỏ `H2.1c high`: `+58,5%` reasoning tokens, `+46,5%` USD), giữ `low` cho sửa lịch mức 1 (`H2.2a`, bỏ `H2.2b medium`), nâng Slide Designer AI từ `none` lên `low` + `timeout 30s` + tách tin sửa lỗi giữ cache `96–98%` (`H2.3b`, bỏ `medium` & `H2.3a 214t`) theo `data/thu_dot7_2026-11-28/KET_QUA_NHIP2A.md`, `KET_QUA_NHIP2B.md`, `report_agent/2026-11-28/b_dot7_nhip2.md` và `e_review_dot7_nhip2.md`.
 - **Đợt đồng bộ tên file sau Refactor Mức 2A + PA2 (`02/12/2026`, `0 USD`):** các thành phần sinh lời gọi nay tách gọn dưới `backend/llm/generation/` (`agent_factory.py`, `schemas.py`, `telemetry.py`) kèm mặt tiền `generator_openai_full_corpus.py`; gọi lại OpenAI ở `backend/llm/openai_retry_model.py`, nhận ảnh ở `backend/api/routes/images.py`, trạng thái sinh ở `backend/llm/assistant_parts/streaming.py` & `streaming_parallel.py`, và lời báo lỗi chung ở `backend/api/route_deps.py`.
+- **Đợt đồng bộ `10/12/2026` (`main @ eb0122b1`, `0 USD`):** cập nhật `75` mở / `10` tắt (`backend/core/settings_loader.py` + `backend/config/settings.yaml` với `ho_so_chu_de: false`, `slide_designer_cfg.use_llm: false`), `diem_v17.json` (`65` mục), và `gpt-6-luna` (`84,77%` cache input trên Formal `serving_ledger` Chương 4 trong `report_agent/2026-12-09/TONG_HOP_THUC_NGHIEM_CHUONG4.md`).
 
 </details>

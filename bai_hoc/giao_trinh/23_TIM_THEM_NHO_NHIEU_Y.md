@@ -1,6 +1,6 @@
 # Bài 23 — Tìm thêm, nhớ câu hỏi trước, và câu hỏi nhiều ý
 
-*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, `gpt-6-luna`) · đồng bộ nhãn **"Tham khảo thêm từ web"** (khi không vế nào kho có), khẳng định quy tắc **câu nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần**, và ghi nhận đo 0 đồng Đợt 9 Nhịp 2c `I2` (`0/1.077` ghép `lam_thay + nhieu_y` ⇒ bỏ; bài 16) · các mốc trước (Đợt 8 `dinh_tuyen_gpt6`, `tro_ly_cau_noi_gpt6`): Nguồn.*
+*Cập nhật 10:05, ngày 10/12/2026 · khớp hệ thống hiện hành (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, `gpt-6-luna`) · nâng bộ nhớ hội thoại từ `3` lên **`5` lượt** kèm bản rút gọn `700` ký tự cho các lượt cũ hơn, thêm nhánh **tóm tắt hội thoại ngắn** khi trò chuyện thông thường, giữ lại mạch hỏi nối tiếp cho công cụ đo khoảng cách, bổ sung bước **hỏi lại và nhắc đúng ràng buộc cá nhân** trước khi chốt lịch tự do, và đồng bộ bỏ tiêu đề *"Tham khảo thêm từ web"* sang luồng tra web ngầm (bài 25) · các mốc trước: Nguồn.*
 
 **Bài trước đã biết:** harness (bài 21): model được tự tìm kho thêm tối đa 3 lần (trước 14:47 ngày 22/11: 2); bước xếp loại câu (bài 22) chọn tuyến cho từng tin.
 **Bài này thêm:** hai loại tin mà tìm một lần bằng chính tin đó là không đủ: tin nối tiếp ("còn chỗ đó thì sao?") và tin hỏi nhiều điều một lúc. Hệ thống nhớ gì, ai dùng phần nhớ đó, và tin nhiều ý được xử lý ra sao.
@@ -8,7 +8,7 @@
 ## Ý chính
 
 - 10 đoạn ở lần tìm đầu; trợ lý được tìm thêm tối đa 3 lần bằng câu tìm model tự viết (bài 21); tin nhiều ý được nối thêm 2 đoạn mỗi ý.
-- **Máy chủ nhớ 3 lượt gần nhất** của một cuộc trò chuyện, trong 30 phút. Lượt cũ được gửi lại dưới dạng câu hỏi; riêng lượt liền trước kèm câu trả lời (bỏ số nguồn, cắt 4.000 ký tự, có nhãn "không phải nguồn"); từ 16:08 22/11 cả trong cuộc đã lập lịch, trừ lượt sửa lịch (lượt này để lại các dòng kết quả do chương trình viết, từ 20:14 23/11; bài 31).
+- **Máy chủ nhớ `5` lượt gần nhất** của một cuộc trò chuyện, trong `30` phút (`MAX_TURNS = 5`, nâng từ `3` lượt từ ngày `08/12/2026`). Lượt **liền trước** giữ câu trả lời tới `4.000` ký tự (bỏ số nguồn, có nhãn "không phải nguồn"); các lượt cũ hơn giữ thêm phần rút gọn **`700` ký tự** cùng tên nơi đã trích; ở luồng trò chuyện thông thường chưa có lịch lưu và không mở thêm dữ kiện mới, hệ thống gắn thêm một **tóm tắt hội thoại ngắn** để giữ ràng buộc từ lượt đầu qua chuỗi dài, đồng thời giữ mạch hỏi tiếp cho công cụ khoảng cách và có bước **hỏi lại ràng buộc cá nhân** trước khi chốt lịch tự do. Trừ lượt sửa lịch để lại các dòng kết quả do chương trình viết (bài 31).
 - **Lịch sử chỉ để hiểu câu hỏi nói về cái gì**, không làm nguồn. Lần tìm đầu vẫn dùng đúng câu gõ; model đọc lịch sử rồi tự viết câu tìm có tên đối tượng.
 - Lượt mà lịch sử gửi kèm có câu trả lời liền trước, nếu bị rút ở bước kiểm sau khi viết, thì **chạy lại đúng một lần** không kèm câu trả lời đó (chỉ ở ô chat, không ở lượt sửa lịch; bài 16).
 - **Tin nhiều ý** (chương trình đếm được từ hai vế hỏi): trả lời ý kho có, ghi "Tư liệu chưa có thông tin về: …" cho ý thiếu; từ 22/11 mỗi vế được nối thêm 2 đoạn, nhiều nhất 6 vế. Từ 17:15 22/11, ở tin nhiều ý có chữ hỏi giờ, mở cửa, địa chỉ hay "ở đâu", nơi chỉ được nhắc tên được chương trình gắn **thẻ nơi**: dòng giờ, địa chỉ chép từ bài riêng, giá vé lẻ chép từ bài vé.
@@ -33,18 +33,19 @@ Ví dụ "phải tìm thêm" ở bài 21 cho ba điều dùng lại ở dưới:
 2. **Câu tìm thêm do model viết**, và model có đọc lịch sử: đó là đường tên của lượt trước đi vào câu tìm.
 3. **Tìm một lần bằng cả tin thì các đoạn dồn về vế chính** của tin nhiều ý.
 
-## Máy chủ nhớ ba lượt gần nhất, và chỉ một câu trả lời
+## Máy chủ nhớ năm lượt gần nhất, thêm tóm tắt ngắn ở luồng hỏi đáp
 
 Tin đầu tiên làm máy chủ tạo một mã cuộc trò chuyện; các tin sau mang mã đó. Phần nhớ nằm trong bộ nhớ của máy chủ (bài 6). Mỗi lượt xong được cất thành cặp: câu hỏi và một ô đi kèm:
 
 | Ô đi kèm | Khi nào |
 |---|---|
-| câu trả lời, đã bỏ số nguồn, cắt 4.000 ký tự, sau dòng nhãn do chương trình viết: "[Lời trợ lý ở lượt trước — chỉ để hiểu câu hỏi tiếp; KHÔNG phải nguồn, không được trích hay coi là bằng chứng]" | chỉ lượt **liền trước**, và chỉ khi đó là câu trả lời thường từ kho |
-| dòng ghi chú tên nơi do chương trình dựng từ tên các bài riêng đã trích (nhiều nhất 5): "[Ghi chú hệ thống — câu trả lời lượt này có trích bài kho của các nơi: …]" | các lượt cũ hơn |
-| dòng do chương trình viết: "[Ghi chú hệ thống — lệnh sửa lịch ở lượt này đã được xử lý xong, …]" kèm các dòng đầu thẻ lịch ("Đã bỏ X.", "Chưa làm: …", câu lý do khi không đổi được) | lượt sửa lịch, trừ lượt chỉ ra thẻ chọn (từ 20:14 23/11; bài 31) |
-| để trống | lượt không trích bài riêng của nơi nào |
+| câu trả lời, đã bỏ số nguồn, cắt `4.000` ký tự, sau dòng nhãn do chương trình viết: "[Lời trợ lý ở lượt trước — chỉ để hiểu câu hỏi tiếp; KHÔNG phải nguồn, không được trích hay coi là bằng chứng]" | chỉ lượt **liền trước**, khi đủ điều kiện nhớ |
+| bản rút gọn câu trả lời (tối đa **`700` ký tự**) kèm dòng ghi chú tên nơi do chương trình dựng từ tên các bài riêng đã trích (nhiều nhất `5`): "[Ghi chú hệ thống — câu trả lời lượt này có trích bài kho của các nơi: …]" | các lượt cũ hơn trong **`5` lượt** |
+| một **tóm tắt hội thoại ngắn** ghép mạch các điều kiện người dùng đã nêu | chỉ bật ở luồng trò chuyện bình thường của Trợ lý Huế khi chưa có lịch lưu và không kích hoạt dữ kiện/công cụ mới |
+| dòng do chương trình viết: "[Ghi chú hệ thống — lệnh sửa lịch ở lượt này đã được xử lý xong, …]" kèm các dòng đầu thẻ lịch ("Đã bỏ X.", "Chưa làm: …", câu lý do khi không đổi được) | lượt sửa lịch, trừ lượt chỉ ra thẻ chọn (bài 31) |
+| để trống | lượt không đủ điều kiện nhớ |
 
-Cuộc giữ 3 lượt; 30 phút không hỏi thì bị xoá. **Không giữ câu trả lời** của câu cố định (từ chối, ngoài phạm vi, hỏi lại), lượt lịch và sửa lịch, và lượt dùng nguồn đổi theo giờ: thời tiết, ngày và âm lịch, sự kiện theo ngày, khoảng cách.
+Cuộc giữ **`5` lượt**; `30` phút không hỏi thì bị xoá. **Không giữ câu trả lời** của câu cố định (từ chối, ngoài phạm vi, hỏi lại), lượt lịch và sửa lịch, và lượt dùng nguồn đổi theo giờ: thời tiết, ngày và âm lịch, sự kiện theo ngày (riêng câu trả lời có công cụ khoảng cách nay được giữ mạch để hỏi nối tiếp tự nhiên, và trước khi chốt lịch tự do có bước **hỏi lại và nhắc lại đúng ràng buộc cá nhân** như ngân sách, nhóm đi để tránh quên ràng buộc từ lượt trước).
 
 **Cuộc đã lập lịch** (cuộc mà người dùng đã lập một lịch ở trang Lên kế hoạch rồi hỏi tiếp trong đó): mọi lượt hỏi thường của cuộc này đều mang thêm nguồn "lịch bạn đang có". Từ 16:08 22/11 câu hỏi thường trong cuộc đó cũng được nhớ; chỉ không nhớ lượt thật sự sửa lịch và câu trả lời có trích nguồn của lịch.
 
@@ -119,11 +120,11 @@ Tình huống kể trọn: hỏi về một ngôi chùa, 40 phút sau gõ *"ch�
 | lượt mang câu trả lời cũ bị rút, lần chạy lại cũng bị rút | "Câu trả lời không đáp ứng yêu cầu trích dẫn." và nút "Thử lại" | người dùng bấm "Thử lại" hoặc hỏi lại bằng tên nơi |
 | tin dài nhiều ý, model đã tự tìm ít nhất một lần (thường là đã hết lượt) mà chữ nộp không có số nguồn | thẻ chờ đứng lâu hơn, rồi câu viết lại từ các đoạn đã gom (bài 21); cả lượt tới 25–37 giây | có từ 14:47 22/11; mới đo trên một tin; ca viết lại chưa nhìn trên trình duyệt ("Chi tiết để tra") |
 | tin nhiều ý nhắc một nơi mà bài riêng không ghi giờ, vé (Đàn Xã Tắc) | không có thẻ; trợ lý nói kho chưa có giờ, vé của nơi đó | đúng ý; đo 22/11: 0 trên 12 lượt bịa giờ hay vé |
-| tin nhiều ý mà không vế nào kho có | khung riêng **"Tham khảo thêm từ web"** (từ 25/11 ẩn bong bóng dẫn lặp phía trên); mục web không có gì thì câu từ chối chuẩn (bài 25). Nếu đã trả lời được một phần từ kho thì **không mở web** | đã có |
+| tin nhiều ý mà không vế nào kho có | chuyển sang **tra web ngầm** hiện `3` chấm chờ rồi trình bày mục web có cấu trúc rõ nguồn (không hiện câu từ chối kho tạm); nếu web không đủ tin mới hiện câu từ chối chuẩn (bài 25). Nếu đã trả lời được một phần từ kho thì **không mở web** | đã có |
 
 ## Dễ nhầm
 
-- **"Trợ lý nhớ cả cuộc trò chuyện."** Không. 3 lượt gần nhất, trong 30 phút; chỉ lượt liền trước có câu trả lời.
+- **"Trợ lý nhớ cả cuộc trò chuyện."** Không. Nhớ tối đa **`5` lượt gần nhất**, trong `30` phút; lượt liền trước giữ tới `4.000` ký tự câu trả lời, các lượt cũ hơn giữ bản rút gọn `700` ký tự (và một tóm tắt ngắn ở luồng trò chuyện thông thường).
 - **"Câu trả lời trước được dùng làm nguồn."** Không. Nó mất số nguồn và mang nhãn "không phải nguồn"; dữ kiện phải trích đoạn tìm ở lượt này.
 - **"Model tự chia ý."** Chương trình đếm vế và chọn lời dặn; model chỉ viết từng ý.
 
@@ -133,43 +134,40 @@ Tình huống kể trọn: hỏi về một ngôi chùa, 40 phút sau gõ *"ch�
 <summary>1. Tin "còn chỗ đó thì sao?": lần tìm đầu bằng câu nào, tên nơi vào câu tìm bằng đường nào?</summary>
 
 Lần tìm đầu bằng đúng câu gõ. Model đọc lịch sử rồi xin tìm thêm bằng câu có tên nơi của lượt trước.
-
 </details>
 
 <details>
 <summary>2. Vì sao câu trả lời của một lượt xem thời tiết không được giữ?</summary>
 
 Số dự báo phải đến từ công cụ của lượt mới. Có câu trả lời cũ thì model tự từ chối 8 trên 10 lần thay vì gọi lại công cụ.
-
 </details>
 
 <details>
 <summary>3. Tin hai ý, kho có ý đầu. Câu trả lời trông thế nào, có mục web không?</summary>
 
 Ý đầu có số nguồn; ý sau là dòng "Tư liệu chưa có thông tin về: …". Không có mục web: web chỉ mở khi cả câu bị từ chối.
-
 </details>
 
 <details>
 <summary>4. Model viết câu tìm "giá vé Đại Nội và Lăng Tự Đức". Chương trình tìm những gì?</summary>
 
 Tìm cả câu như cũ, rồi tìm riêng "giá vé Đại Nội" và "Lăng Tự Đức", nối 2 đoạn đầu mỗi phần: câu gộp hay không kéo được đoạn giá của từng nơi.
-
 </details>
 
 ## Cấu hình đang chạy
 
-*Theo chương trình và cấu hình 22/11/2026 (sau 16:08); hàng ô lịch sử của lượt sửa lịch theo nhánh chính lúc code đứng yên tối 23/11 (20:14).*
+*Theo chương trình và cấu hình cập nhật `10/12/2026`: nâng lên **`5` lượt**, cắt rút gọn `700` ký tự cho lượt cũ hơn và có tóm tắt hội thoại ngắn ở luồng trò chuyện thông thường.*
 
 | Mục | Giá trị | Dùng để làm gì, vì sao là giá trị này | Đã thử giá trị khác chưa |
 |---|---|---|---|
 | Tự tìm thêm (`tim_them`), số lần (`so_lan_tim_kho`) | bật; 3 (từ 14:47 22/11; trước là 2) | bài 21 | bài 21 |
 | Nhớ cuộc trò chuyện (`nho_hoi_thoai`) | bật (từ 03/11) | hiểu tin nối tiếp | đã so bật / tắt (mục "Đã so", dòng 1) |
-| Số lượt giữ mỗi cuộc | 3 | kế hoạch ghi "6 tin", theo lộ trình đặt 4–6 tin | chưa so |
+| Số lượt giữ mỗi cuộc | **`5` lượt** (nâng từ `3` lượt ngày `08/12/2026`) | giữ được cả chuỗi dài `4–5` lượt không rơi ràng buộc ở lượt đầu ("Đã so" dòng 18) | trước là `3` lượt |
 | Hết hạn | 30 phút từ lượt cuối | theo bản thiết kế phần nhớ | chưa so |
 | Số cuộc giữ cùng lúc | 500; quá thì bỏ cuộc cũ nhất | để bộ nhớ của máy chủ có giới hạn | chưa so |
 | Trần token của lịch sử | không còn (gỡ 19/11, theo lời chủ dự án "chất lượng trước") | — | trước 19/11 là 1.500 token; chưa lượt nào từng chạm (lớn nhất 105) |
-| Giữ câu trả lời liền trước (`nho_cau_tra_loi`) | bật 09:40 22/11 | hiểu "quán thứ hai bạn vừa kể" | dòng 3 |
+| Giữ câu trả lời liền trước & bản rút gọn lượt cũ (`nho_cau_tra_loi`, `giu_dap_rut_gon`) | bật; **`4.000` ký tự** cho lượt liền trước và **`700` ký tự** cho các lượt cũ hơn trong `5` lượt; giữ thêm mạch công cụ khoảng cách | hiểu cả "quán thứ hai bạn vừa kể" lẫn ràng buộc nêu cách đó `3–4` lượt; không chặn nhớ câu có công cụ khoảng cách | trước chỉ giữ câu trả lời lượt liền trước (`1.200 → 4.000`), lượt cũ hơn không giữ chữ trả lời |
+| Nhánh tóm tắt hội thoại ngắn (`tom_tat_hoi_thoai`) | bật có điều kiện (chỉ ở luồng hỏi đáp thông thường của Trợ lý Huế khi chưa có lịch lưu và không mở thêm dữ kiện/công cụ mới) | giữ mạch ràng buộc xuyên `5` lượt và giảm độ trễ chuỗi dài, không làm nặng luồng lập lịch hay tra cứu ngoài | đã so `3` phương án `M0` / `M1` / `M2` trên `6` chuỗi / `24` lượt (`08/12`, "Đã so" dòng 18) ⇒ chọn `M1` có điều kiện |
 | Nhớ câu trả lời liền trước cả trong cuộc đã lập lịch (`nho_dap_cuoc_co_lich`) | bật 16:08 22/11 | câu hỏi thường trong cuộc đã lập lịch cũng được nhớ câu trả lời liền trước, và lượt bị rút được chạy lại một lần; không nhớ / không chạy lại: lượt thật sự sửa lịch, câu trả lời có trích nguồn của lịch | dòng 12; tắt (trước 16:08): cả cuộc không nhớ |
 | Ô lịch sử của lượt sửa lịch (không có công tắc riêng) | từ 20:14 23/11: một câu nói lệnh đã được xử lý xong, lịch hiện có là lịch sau lệnh, kèm đúng các dòng đầu thẻ lịch do chương trình viết; lượt chỉ ra thẻ chọn (chưa áp gì): để trống | lượt kế không áp lại lệnh vừa làm; không chữ model, không phần thân thẻ lịch (giờ, câu tả, quán ăn), không tên quán — chỉ các dòng báo thay đổi ở đầu thẻ; câu lý do không có tiền tố "Không đổi được: " — từ 00:13 24/11 "Mình chưa đổi được: " — (giao diện gắn lúc hiện) (bài 31) | để trống (tới 20:14): dòng 16 |
 | Cắt câu trả lời liền trước | 4.000 ký tự | 20/11 đặt 1.200 (gpt-6-luna trả lời ngắn); 21/11 với Claude, 2 trên 7 câu trả lời của một lượt tự kiểm dài hơn 1.200 (dài nhất 2.229) ⇒ nâng lên để mục cuối danh sách không mất | 1.200, bỏ |
@@ -206,6 +204,8 @@ Tìm cả câu như cũ, rồi tìm riêng "giá vé Đại Nội" và "Lăng T�
 | 15 | phủ các lần model tự tìm thêm bằng chương trình (đếm 0 đồng, không dựng) | sổ vết 22–23/11: 218 lượt, 259 lần model tự tìm; Claude Sonnet 5.5; 23/11 | 193 / 259 lần tìm thứ đã có trong câu vừa gõ; 75–100 % mỗi nhóm mang về đoạn mới được trích; một vòng khoảng 2 giây (dưới bảng) | không dựng |
 | 16 | lượt kế ngay sau một lệnh sửa lịch: ô lịch sử của lượt sửa mang các dòng kết quả, so với để trống (bài 31 kể đủ) | chuỗi "…bỏ giúp mình điểm đầu tiên của ngày 2" ⇒ "Vậy ngày 2 giờ còn những điểm nào?" × 3 qua máy chủ thật (không trình duyệt); Claude Sonnet 5.5 và gpt-6-luna; 23/11; tiêu chí ghi trước | sai (kể khác lịch sau lệnh): Claude 2 / 3 ⇒ 0 / 3; gpt-6-luna 1 / 1 (trình duyệt) ⇒ 0 / 3, 1 / 3 kèm một câu rối | **giữ** (vào nhánh chính 20:14 23/11) |
 | 17 | thêm công cụ đọc tiếp tới 6 đoạn khớp nhất chưa đọc của chính bài đã có (chung trần 3 lần tìm thêm; thử cho cả hỏi đáp lẫn lập hồ sơ), và đường buộc model viết đúng 2 câu tìm sau lần tìm đầu rồi bỏ công cụ tìm, so với trợ lý hiện tại tự quyết có tìm thêm hay không (cùng 10 đoạn đầu) | hỏi đáp đọc tiếp: 7 câu mẫu từng thiếu một chi tiết nằm ở đoạn khác của bài đã tìm ra × 3 lượt xen kẽ (21 lượt mỗi bên; đếm trước trên 54 câu mẫu cho thấy trần lợi tối đa chỉ 5–6 câu, ngang nhiễu 5 câu nên đo trúng chỗ); hồ sơ: 4 mục từng ghi thiếu × 2 lượt mỗi bên (16 lượt); buộc 2 câu tìm: 54 câu mẫu nhiều nguồn và so sánh + 17 câu khó từ các vai người dùng mô phỏng (142 lượt, 71 mỗi bên); Claude Sonnet 5.5 trên máy demo; tối 24/11; một phiên tự đo theo ngưỡng ghi trước, chưa có người thứ hai đọc chéo sáu câu đổi kết quả và 17 câu khó | đọc tiếp hỏi đáp: đủ chi tiết thiếu theo khớp chữ 2 / 21 ⇒ 3 / 21 (chênh +1 lượt, dưới ngưỡng vượt nhiễu ≥ 4 (từ 4 trở lên mới thử tiếp ở hồ sơ, từ 8 trở lên mới chạy rộng cho hỏi đáp); đọc tay tính thêm một câu viết đổi dạng số vẫn chỉ chênh +2: 3 / 21 ⇒ 4 / 21), đoạn đúng vào ngữ cảnh 5 / 21 ⇒ 7 / 21, trợ lý chỉ gọi công cụ mới 6 / 21 lượt ở 2 / 7 câu (gọi 6 / 6 lần mang đúng đoạn về và dùng được theo nội dung, nhưng ở 5 câu còn lại trợ lý không biết mình thiếu), lỗi / từ chối 0 / 21 cả hai bên, token vào trung bình 15.123 ⇒ 17.168; đọc tiếp hồ sơ: gọi 0 / 8 lượt, ô lấp được ở cả hai lần 0 / 4 cả hai bên (một ô tự lấp ở 1 / 2 lần phía có công cụ là dao động tự nhiên, không do công cụ). Buộc viết 2 câu tìm (71 / 71 lượt ra đúng 2 câu, 0 lỗi): trên 54 câu mẫu, thước máy (không lỗi, không từ chối, trích đủ bài nguồn có nhãn và đủ từ khoá) đạt 34 / 54 (hiện tại) ⇒ 38 / 54 (trích đủ bài nguồn 48 ⇒ 52, đủ từ khoá 37 ⇒ 39, không lỗi / không từ chối 53 ⇒ 54); theo cặp từng câu: hiện tại thắng 1, buộc 2 câu thắng 5 ⇒ hiệu −4, nằm trong ngưỡng nhiễu (−5 tới +5); chậm hơn 1,9 giây theo cặp (số giữa 4,3 ⇒ 5,7 giây) và tốn thêm khoảng 5.000 token đầu vào mỗi câu (số giữa theo cặp +4.990; trung bình 12.036 ⇒ 15.744, tăng 31 %; số lần tìm trung bình 0,30 ⇒ 2,00); theo loại: nhiều nguồn 20 ⇒ 23 / 29, so sánh 14 ⇒ 15 / 25; trên 17 câu khó: cả hai bên ra câu trả lời 17 / 17, 0 màn hình lỗi, 0 từ chối cả lượt, trích 91 ⇒ 81 bài, số lần tìm 1,65 ⇒ 2,00, token vào trung bình 42.510 ⇒ 30.588, số giữa 18,6 ⇒ 20,5 giây. Ghép thô với phép thử sáng 24/11 trên cùng 54 câu (khác buổi đo cho hai đường đầu): tìm một lần 29 · đọc sâu cố định 31 · buộc viết 2 câu 38 · trợ lý tự quyết 34. Chưa đo: thêm lời dặn ép đọc tiếp trước khi viết "không nêu"; câu hỏi thật của du khách; model cũ của bản deploy | **bỏ** cả hai: dừng công cụ đọc tiếp cho cả hỏi đáp lẫn hồ sơ (hồ sơ chuyển sang đưa sẵn đoạn của bài); giữ trợ lý tự quyết (phần giá trị nằm ở tiết kiệm trên câu dễ, không tìm khi không cần) |
+| 18 | nâng trần nhớ lên **`5` lượt** + bản rút gọn **`700` ký tự** cho lượt cũ hơn + so sánh `3` kiểu tóm tắt hội thoại (không tóm tắt / tóm tắt có điều kiện ở luồng hỏi đáp thường / tóm tắt mọi lúc) | `6` chuỗi hội thoại nhiều lượt (`24` lượt) gồm giữ ràng buộc tới lượt `5` và `3` sàn an toàn ngoài kho/trích dẫn; `gpt-6-luna`; `08/12/2026`; chi phí đo `$0,047796 USD` | nhánh tóm tắt có điều kiện giữ nguyên ràng buộc từ lượt `1` ở lượt `5` (`S02 T5` giữ đủ điều kiện), rút thời gian phản hồi lượt `5` chuỗi thử đầu từ `37,01` giây xuống **`3,49` giây**, đạt **`3/3` sàn an toàn** (`0` câu ngoài kho lọt trả lời, `0` lỗi trích dẫn) | **giữ và bật** phương án tóm tắt có điều kiện cùng `MAX_TURNS = 5`, rút gọn `700` ký tự |
+| 19 | hỏi lại & nhắc đúng ràng buộc cá nhân trước khi chốt lịch tự do, kèm kiểm tách phiên và chống gài bẫy | `3` chuỗi nối tiếp + `5` phiên chạy đồng thời tách biệt + `10` câu hỏi kho có tính gài bẫy; `gpt-6-luna`; gói vá hậu Chương 4 (`09/12/2026`) | **`3/3`** chuỗi nối tiếp giữ đúng ràng buộc (`0` lần nuốt ràng buộc cũ), **`5/5`** phiên đồng thời tách biệt (`0` lần rò giữa phiên), **`10/10`** câu gài bẫy kho giữ nguyên kỷ luật chặt | **giữ và bật** |
 
 **Đọc bảng thế nào.** Dòng 1–3 là ba bước nới dần phần nhớ: câu hỏi, rồi tên nơi, rồi một câu trả lời. Mỗi bước chỉ thêm đúng thứ đã thấy thiếu. Dòng 5 và 7 cho cùng một bài học: muốn sửa tin nhiều ý thì sửa ở chỗ chương trình quyết (đếm vế, tìm theo vế), không nới lời dặn cho mọi tin.
 
@@ -249,10 +249,10 @@ Tìm cả câu như cũ, rồi tìm riêng "giá vé Đại Nội" và "Lăng T�
 
 ## Giới hạn đã biết
 
-- **Chỉ nhớ câu trả lời LIỀN TRƯỚC.** Tin trỏ theo thứ tự vào câu trả lời của hai lượt trước không hiểu được; dòng ghi chú tên nơi tự khai "không theo thứ tự trong câu trả lời". Chuỗi "kể quán ⇒ quán thứ hai ở đâu ⇒ viết gọn lại ⇒ còn quán thứ ba?" thì tin cuối trả lời đúng chỗ một phần nhờ may. Ngoại lệ có một chỗ (từ 20:14 23/11): lượt sửa lịch để lại các dòng kết quả do chương trình viết, ở lại như dòng ghi chú tên nơi trong 3 lượt; tới 20:14 ô đó trống nên "Vậy ngày 2 giờ còn những điểm nào?" ngay sau một lệnh bỏ có thể nhận câu kể sai, cãi thẻ lịch. Mới đo lệnh bỏ rồi hỏi tiếp; lệnh thêm / thay / dời, và lượt qua trình duyệt sau bản sửa: chưa thử (bài 31).
+- **Chỉ giữ nguyên văn câu trả lời ở lượt LIỀN TRƯỚC (`4.000` ký tự), các lượt cũ hơn trong `5` lượt giữ bản rút gọn (`700` ký tự).** Chuỗi "kể quán ⇒ quán thứ hai ở đâu ⇒ viết gọn lại ⇒ còn quán thứ ba?" thì tin cuối trả lời đúng chỗ một phần nhờ may, dù nay việc có thêm `700` ký tự rút gọn và nhánh tóm tắt hội thoại ngắn đã giúp giữ ràng buộc xuyên `5` lượt tốt hơn nhiều. Ngoại lệ với lượt sửa lịch: để lại các dòng kết quả do chương trình viết trong `5` lượt để lượt hỏi sau hiểu đúng lịch vừa đổi (bài 31).
 - **Từ chỉ ngày ở câu hỏi trước làm lượt sau không được nhớ.** Câu hỏi liền trước có từ chỉ ngày ("Hôm nay Đại Nội mở mấy giờ?") thì lượt kế ("Kể 5 quán bún bò") cũng được tính sẵn nguồn "Lịch hệ thống" (từ chỉ ngày xét cả câu hỏi liền trước, bài 24), nên lượt kế bị coi là lượt dùng nguồn đổi theo giờ và câu trả lời của nó không được nhớ; tin sau nữa "quán thứ hai ở đường nào?" không còn gì để trỏ. Đếm trên sổ ghi lượt thật tới tối 22/11 (0 đồng): nhiều nhất 12 trên 506 lượt thành công có lịch sử; đọc tay 8 dòng thì khoảng một nửa là ca đúng thiết kế (hỏi nối về thời tiết) hoặc vết của lỗi "quán thứ hai" bị đọc là thứ Hai đã sửa chiều 22/11. Chưa sửa (hiếm); chỗ sửa hẹp đã ghi — chỉ chặn nhớ khi câu trả lời thật sự trích nguồn lịch tính sẵn — và trước khi sửa phải có một lượt thật chuỗi ba tin.
 - **Câu trả lời viết thành MỘT dòng mở đầu bằng "Tư liệu chưa có thông tin về:" rồi nối luôn phần có nguồn trên chính dòng đó** ("Tư liệu chưa có thông tin về: giờ mở cửa…; vé vào cửa 50.000 đồng [1]."): ở tin nhiều ý, bước cuối xét câu trả lời (xem mọi dòng có phải dòng "chưa có" không) coi mọi dòng đều là dòng ý thiếu nên đổi cả câu về câu từ chối chuẩn, phần có nguồn mất. Đếm trên sổ ghi lượt thật tới tối 22/11 (0 đồng): dạng dòng đó có ở 9 trên 1.232 lượt có chữ, lượt nào cũng có dòng khác đi kèm nên 0 lượt bị đổi nhầm (2 lượt bị đổi cả câu ngày 19/11, model cũ, không còn chữ gốc để biết có phải dạng này không). Nhóm đã chốt giữ giới hạn. Chỗ sửa nếu gặp thật: bước chốt bỏ qua dòng có số nguồn, như bước mở mục web đang làm; nó nằm trên đường quyết từ chối nên sửa phải kèm một lượt đo sàn từ chối.
-- **Nhờ "viết lại danh sách" thì trợ lý tra kho lại và viết lại từng mục**, không chỉ xoá một dòng: lượt đó mất khoảng 17–24 giây (trên trình duyệt 22/11: 17,3 và 24,1 giây; lượt thật: 19–20 giây, khoảng 0,13–0,17 USD; bên không nhớ: 10–12 giây cho một câu "không xác định được"). Danh sách DÀI có thể thiếu mục: một lượt thử 8 điểm, bỏ 1, chỉ còn 4 — trợ lý nói rõ nó chỉ giữ điểm tìm lại được nguồn, câu đó có thể bị đọc nhầm thành "ba điểm kia chưa chắc miễn phí"; lần nhìn trên trình duyệt thì còn đủ 7.
+- **Nhờ "viết lại danh sách" thì trợ lý tra kho lại và viết lại từng mục**, không chỉ xoá một dòng: lượt đó mất khoảng 17–24 giây (trên trình duyệt 22/11: 17,3 và 24,1 giây; lượt thật: 19–20 giây; bên không nhớ: 10–12 giây cho một câu "không xác định được"). Danh sách DÀI có thể thiếu mục: một lượt thử 8 điểm, bỏ 1, chỉ còn 4 — trợ lý nói rõ nó chỉ giữ điểm tìm lại được nguồn, câu đó có thể bị đọc nhầm thành "ba điểm kia chưa chắc miễn phí"; lần nhìn trên trình duyệt thì còn đủ 7.
 - **Lệnh sửa lịch mơ hồ nay thành câu hỏi thường** (rào của bài 31): "Bỏ điểm này", "Bớt lăng đi", "Bỏ điểm đầu tiên đi" không sửa lịch; muốn sửa thì nhắn kèm tên điểm hoặc "của ngày 2" / "khỏi lịch".
 - **Ở tin dài, phần chữ trống 20–30 giây** (giá của việc giữ chữ tới khi kiểm, bài 16; thẻ chờ: bài 5). Tên các bài đã tìm thấy được thêm vào thẻ sau mỗi lần tìm, kể cả các lần model tự tìm thêm; lúc model viết câu cuối, chữ trên thẻ không đổi.
 - **Lần chạy lại trong cuộc đã lập lịch mới có ca test**, chưa có lượt thật nào trúng.
@@ -340,4 +340,5 @@ Tìm cả câu như cũ, rồi tìm riêng "giá vé Đại Nội" và "Lăng T�
 - **Thử rồi bỏ công cụ mở đọc tiếp (`doc_tiep`) và đường `2m` ("Đã so" hàng 17, 15:13 25/11/2026, phiên D chép).** `data/x15_phan_ai_2026-11-23/b_mo_doc_tiep/KET_QUA.md`, `KE_HOACH.md`, `bang_a_ra.txt`, `bang_b_ra.txt`, `thu_ho_so_ra.txt` [riêng tư; đã mở đủ, 0 đồng; nhánh thử không gộp `origin/thu-b-mo-doc-tiep` `b073aab`; lượt thật tối 24/11 trên Claude Sonnet 5.5 do một phiên B đo và đếm]. Ghép thô sáng 24/11 (29 · 31 · 38 · 34): `data/x15_phan_ai_2026-11-23/b_ba_duong_tim/KET_QUA.md` [riêng tư; đã mở].
 - **Đợt 8 (29/11/2026):** đồng bộ **`75` mở / `9` tắt**, kho 269 bài / **9.540 đoạn** (`a766a188`); `dinh_tuyen_gpt6: true` mở `so_y_gpt6` (`_CUOI_HOI_GPT6`, `>= 2` đoạn kết `?`) trong `backend/llm/freeform_planning.py` (tách từ `assistant.py` sau PA2) và `LUAT_THIEU_DU_KIEN_CU_THE_NHIEU_Y` trong `backend/llm/full_corpus_prompt.py`; `tro_ly_cau_noi_gpt6: true` bật `ASSISTANT_TOOL_NOTE_GPT6` giúp `case 87` tự gọi `3` lượt `tim_kho` nối Festival Huế năm `2000` → `8–19/4/2000` (`test=56`: `0/50` từ chối nhầm, `85,4%` bám nguồn, `0` gán nhầm nguồn; `0 USD` giáo trình) theo `data/thu_dot8_2026-11-29/KET_QUA_MUI8_1A.md`, `KET_QUA_MUI8_1B.md` và `KET_QUA_MUI8_1_TEST56.md`.
 - **Đợt đồng bộ tên file sau Refactor Mức 2A + PA2 (`02/12/2026`, `0 USD`):** cập nhật tên module tiếng Anh mới cho phần trỏ code hiện hành (`assistant_parts/*`, `freeform_planning.py`, `suggested_places_memory.py`, `place_cards.py`, `corpus_catalog.py`, `generation/telemetry.py`, `api/route_deps.py`, `tests/test_place_cards.py`, `tests/test_memory_answer_with_itinerary.py`).
+- **Đợt đồng bộ `08/12–10/12/2026`:** nâng `MAX_TURNS = 5` và `giu_dap_rut_gon = 700` trong `backend/api/conversations.py`, giữ câu hỏi khoảng cách không bị chặn nhớ vô lý; bổ sung nhánh tóm tắt hội thoại ngắn có điều kiện (`tom_tat_hoi_thoai` trong `assistant_parts/streaming_parallel.py`, `route in (None, ROUTE_TRO_LY_HUE)` & `lich_luu is None`), theo `report_agent/2026-12-08/a_thu_nghiem_p2qa01_p2qa02.md` (`$0,047796 USD`); và bổ sung nhắc lại ràng buộc cá nhân trước khi chốt lịch tự do (`_HOI_LAI_LOI_DAN`) trong gói vá hậu Chương 4 (`report_agent/2026-12-09/TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`, `3/3` nối tiếp, `5/5` đồng thời, `10/10` câu gài kho).
 </details>
