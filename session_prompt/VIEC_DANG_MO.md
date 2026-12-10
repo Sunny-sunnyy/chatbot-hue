@@ -1,4 +1,4 @@
-# Việc đang mở — cập nhật `10:40 10/12/2026`: ĐỒNG BỘ GIÁO TRÌNH `10/12` (`main @ c6ffc02a`) & XONG KIỂM TOÁN BÁO CÁO B (`$0 USD`)
+# Việc đang mở — cập nhật `10:56 10/12/2026`: KẾT PHIÊN SẠCH A (`main`), XONG ĐỒNG BỘ GIÁO TRÌNH & BÀN GIAO KIỂM TOÁN + GÓP Ý HIẾU CHO B (`$0 USD`)
 
 > Sổ điều phối; luật `Session_Prompt.md`, cách làm `WORKFLOW.md`. Hạn 60 dòng.
 
@@ -6,7 +6,7 @@
 
 - **Đã hoàn tất sáng `10/12/2026` (`$0 USD` API):**
   - **Đồng bộ Giáo trình `bai_hoc/giao_trinh/` lên mốc `10/12` & gộp `main @ c6ffc02a`:** `43` tệp cập nhật đầy đủ Phần 1–2 (`08/12`), Chương 4 (`a27e1087`) & Gói vá PA2 (`4135afeb`); kiểm toán độc lập 2 vòng `@reviewer` chốt **`APPROVED`** (`0` Giỏ 1, `0` Giỏ 2) tại `report_agent/2026-12-10/reviewer_giao_trinh_10_12.md`.
-  - **Kiểm toán độc lập Báo cáo ĐATN Tiếng Việt 106 trang của Session B:** tổng hợp tại `report_agent/2026-12-10/a_kiem_toan_bao_cao_datn_vi_cua_b.md` (từ 3 biên bản `audit_b_ch123.md`, `audit_b_ch45.md`, `audit_b_quy_chuan_vku.md` — đối chiếu code `main`, số liệu Ch.4/PA2, tài liệu gốc `tài liệu viêt bao cao/` & ảnh bìa `ảnh của hiêu/1.png`), kèm khối **Tin cho B** (`16` Giỏ 1, `20` Giỏ 2, `14` Giỏ 3).
+  - **Kiểm toán độc lập Báo cáo ĐATN Tiếng Việt 106 trang của Session B & Góp ý Hiếu (`ảnh của hiêu/1–3.png`):** tổng hợp tại `report_agent/2026-12-10/a_kiem_toan_bao_cao_datn_vi_cua_b.md` (`16` Giỏ 1, `20` Giỏ 2, `14` Giỏ 3, `8` câu hội đồng) và `report_agent/2026-12-10/a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md` (chốt sửa bìa/phụ bìa, bỏ Header, lời cảm ơn xưng `"em"`, cấp 4 `a., b., c.`, xóa sạch dấu vết code/SHA/`HueRAG` so với mẫu Trà My, kèm 4 câu thảo luận cùng B).
 - **Mốc trước (`09/12`, `4135afe`):** Gói vá PA2 (`B01–B07`, `$0,158478 USD`, `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md`) và gốc Chương 4 (`a27e1087`, `d60e6d5ca64a` bất biến). `tài liệu viêt bao cao/` đã khóa `.gitignore` & `.githooks/pre-commit`.
 
 ### A.1. Khối Session A — Điều phối, Kỹ thuật, Cải thiện/Tối ưu hệ thống
@@ -17,7 +17,7 @@
 
 ### A.2. Khối Session B — Báo cáo ĐATN & Slide bảo vệ (việc riêng của B, A không can thiệp)
 
-- Session B phụ trách nghiên cứu, soạn Báo cáo ĐATN (`.docx` Việt + Anh) & Slide bảo vệ (Khoa KHMT VKU — Định hướng KN & ĐMST) tại `/home/minhhieu/hue_rag/tài liệu viêt bao cao/`, tự do đọc/khám phá code & báo cáo, theo dõi riêng ở `session_prompt/sessions/STATUS_B.md`. **Biên bản kiểm toán độc lập của A cho bản Tiếng Việt (`10/12`) nằm tại `report_agent/2026-12-10/a_kiem_toan_bao_cao_datn_vi_cua_b.md`** (chờ Hiếu chuyển cho B + hỏi GVHD 2 điểm quy chuẩn).
+- Session B phụ trách nghiên cứu, soạn Báo cáo ĐATN (`.docx` Việt + Anh) & Slide bảo vệ (Khoa KHMT VKU — Định hướng KN & ĐMST) tại `/home/minhhieu/hue_rag/tài liệu viêt bao cao/`, tự do đọc/khám phá code & báo cáo, theo dõi riêng ở `session_prompt/sessions/STATUS_B.md`. **Hồ sơ bàn giao đầy đủ ngày `10/12` cho B:** `report_agent/2026-12-10/a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md` và `a_kiem_toan_bao_cao_datn_vi_cua_b.md` (Hiếu mở Session B để trao đổi và sửa trực tiếp).
 
 ### A.3. Giới hạn theo dõi, vận hành & nhánh Git đang giữ
 

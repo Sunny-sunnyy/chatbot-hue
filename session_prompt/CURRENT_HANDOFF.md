@@ -1,6 +1,17 @@
-# Bàn giao hiện tại — Kết Phiên Cuối Ngày `09/12/2026` (`20:51`, `main @ 4135afe`, Xong Chương 4 & Gói Vá PA2 `B01–B07`)
+# Bàn giao hiện tại — Kết Phiên Sạch Session A `10/12/2026` (`10:56`, Đồng Bộ Giáo Trình `10/12` & Kiểm Toán + Góp Ý Báo Cáo B)
 
 ## Phiên sau đọc trước (bắt buộc)
+
+1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Máy sạch lúc `10:56 10/12/2026` (`0` worker `/swarm`, `0` worktree phụ, `0` cổng chạy ngầm, `$0,00 USD` chi phí API).
+2. **Đã hoàn tất & gộp `main` đồng bộ Giáo trình `bai_hoc/giao_trinh/` lên mốc `10/12` (`c6ffc02a`, `43` tệp, `@reviewer APPROVED` Vòng 2):** cập nhật trọn vẹn Phần 1–2 (`08/12`), Chương 4 (`a27e1087`) & Gói vá PA2 (`4135afeb`), giữ mục đối chiếu `20` ca `Judge–Human` chờ Hiếu; biên bản 2 vòng tại `report_agent/2026-12-10/reviewer_giao_trinh_10_12.md`.
+3. **Đã hoàn tất kiểm toán độc lập Báo cáo ĐATN Tiếng Việt 106 trang của Session B & đóng gói góp ý trực tiếp của Hiếu (`$0,00 USD`, không chạm tệp của B):**
+   - `report_agent/2026-12-10/a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md`: lưu đủ chỉ thị từ 3 ảnh chụp của Hiếu (`1.png`–`3.png`: sửa bìa/phụ bìa, đổi Ngành `Công nghệ thông tin` / Chuyên ngành giữ nguyên, bỏ Header giống Trà My, Lời cảm ơn xưng `"em"`, cấp 4 `a., b., c.`, xóa sạch thuật ngữ nội bộ `24` SHA / `10` `HueRAG` / `450` `snake_case` / `22` `ALL_CAPS` / `20` file code / `76` mã test nội bộ để giảng viên đọc dễ hiểu) cùng `4` câu hỏi mở để Hiếu và Session B thảo luận trực tiếp.
+   - `report_agent/2026-12-10/a_kiem_toan_bao_cao_datn_vi_cua_b.md` + 3 biên bản chi tiết `audit_b_ch123.md`, `audit_b_ch45.md`, `audit_b_quy_chuan_vku.md`: `16` Giỏ 1, `20` Giỏ 2, `14` Giỏ 3 và `8` câu hỏi hội đồng.
+4. **Bước kế khi mở lại A:** hỗ trợ sau khi Hiếu chốt/sửa xong bản Việt cùng Session B, tính `Judge–Human` $\kappa$ nếu Hiếu chấm `phieu_cham_tay_20_ca.md`, tích hợp 4 ảnh nhóm sạch, dọn 2 nợ nhỏ (`parser.py:428`, `freeform_planning.py:118`), thử `0 USD` `#106` (`CLIP`/`SigLIP`), hoặc deploy AWS Phương án B khi Hiếu duyệt.
+
+---
+
+## Nhật ký trước (`09/12/2026`, `20:51`, `main @ 4135afe`, Xong Chương 4 & Gói Vá PA2 `B01–B07`)
 
 1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Tổng hợp cuối ngày `09/12/2026`: `report_agent/2026-12-09/TONG_HOP.md` (đã tắt sạch `8/8` worker `/swarm`, `0` worktree tạm, `0` cổng chạy ngầm).
 2. **Đã hoàn tất, kiểm chứng sống và gộp lên `main` toàn bộ Gói vá Phương án 2 hậu Chương 4 (`B01–B07`, `29` tệp `+983/-209`, rebuild `frontend/dist` `766ms`, `check_fast.sh` `28/28` + `441/441` unit test pass, `@reviewer APPROVED` `0` Giỏ 1, chi phí đối soát `$0,158478 USD`):**
