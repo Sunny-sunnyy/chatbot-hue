@@ -1,6 +1,6 @@
 # Bài 2 — RAG là gì: cho model đọc tài liệu trước khi trả lời
 
-*Cập nhật 17:42, ngày 29/11/2026 · đồng bộ hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho **269 bài / 9.540 đoạn**): đổi nhãn mục web sang **"Tham khảo thêm từ web"** (bỏ `"chưa kiểm"` khỏi giao diện và câu dẫn, giữ câu từ chối cố định ở máy chủ) và làm rõ quy tắc tin nhiều ý trả phần kho có, ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần · các mốc cũ (23–24/11: 9.533 ⇒ 9.536 đoạn) giữ trong khối Nguồn.*
+*Cập nhật 10:05, ngày 10/12/2026 · đồng bộ hệ thống **`75` tính năng mở, `10` tắt**, kho **269 bài / 9.540 đoạn**: mục web chạy ngầm không còn nhãn **"Tham khảo thêm từ web"** hay chữ **"chưa kiểm"**, giao diện ẩn câu từ chối kho lặp phía trên khi có kết quả web; giữ quy tắc tin nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần · các mốc cũ giữ trong khối Nguồn.*
 
 **Bài trước đã biết:** model ngôn ngữ viết ra chữ tiếp theo có khả năng cao nhất. Nó viết trôi chảy cả khi không biết, và không tự nói được nó lấy thông tin từ đâu.
 **Bài này thêm:** cách hue_rag xử lý chuyện đó. Cách này có tên là RAG, và nó là tên của chính đề tài. Bài này cũng nói vì sao chọn cách này thay cho các cách khác.
@@ -10,7 +10,7 @@
 - **RAG** là ba việc nối nhau: **tìm** các đoạn tài liệu hợp câu hỏi, **đưa** các đoạn đó cho model đọc, rồi model **viết** câu trả lời kèm số nguồn.
 - Model được dặn không trả lời theo trí nhớ của nó, chỉ dùng những đoạn vừa được đưa, và ghi số nguồn sau mỗi ý. Chương trình kiểm lại rằng mọi số nguồn đều có thật.
 - Trước khi có câu hỏi đầu tiên, có một **giai đoạn chuẩn bị** làm một lần: cắt 269 bài của kho thành 9.536 đoạn (từ 07:49 24/11) và lập chỉ mục để tìm cho nhanh.
-- Tài liệu không có điều được hỏi thì hệ thống **từ chối bằng một câu cố định**, không đoán; sau đó nó tra web một lần và để kết quả ở một mục riêng (**"Tham khảo thêm từ web"**). Riêng câu hỏi nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần (bài 23). RAG không bảo đảm đúng tuyệt đối: bước tìm bỏ sót đoạn đúng thì hệ thống có thể từ chối dù kho có.
+- Tài liệu không có điều được hỏi thì hệ thống **từ chối bằng một câu cố định**, không đoán; sau đó nó tra web ngầm một lần và hiện khối kết quả web kèm đường dẫn nguồn công khai để người dùng tự kiểm (bài 25). Riêng câu hỏi nhiều ý trả phần kho có và ghi rõ phần kho thiếu, không mở web ở lượt đã trả lời được một phần (bài 23). RAG không bảo đảm đúng tuyệt đối: bước tìm bỏ sót đoạn đúng thì hệ thống có thể từ chối dù kho có.
 - Muốn sửa điều hệ thống "biết" thì sửa bài trong kho. Không phải dạy lại model; đổi model viết cũng không làm mất kiến thức.
 
 ## Từ dùng trong bài
@@ -78,7 +78,7 @@ Lời dặn gửi model có một câu bắt buộc: nếu các đoạn được
 
 Ví dụ thật: một người gõ *"Chùa Thiên Mụ có chỗ đậu ô tô không?"*. Kho có một bài dài về chùa Thiên Mụ nhưng không chỗ nào nói về chỗ đậu xe. Bước tìm vẫn trả về 10 đoạn, cả 10 đều của bài chùa Thiên Mụ (bước tìm luôn trả về các đoạn gần nhất, dù gần tới đâu), nhưng không đoạn nào trả lời được. Model đọc xong và trả đúng câu từ chối.
 
-Sau câu từ chối, hue_rag làm thêm một việc: tra web một lần và để kết quả ở một mục riêng có tên **"Tham khảo thêm từ web"** kèm các đường link nguồn công khai để người dùng tự kiểm (bài 25). Khi mục đó có nội dung, từ tối 25/11 giao diện ẩn câu từ chối lặp phía trên và hiện thẳng khung **"Tham khảo thêm từ web"** (máy chủ vẫn giữ câu từ chối cố định).
+Sau câu từ chối, hue_rag làm thêm một việc: tra web ngầm một lần và đặt kết quả ở một khối web riêng kèm các đường dẫn nguồn công khai để người dùng tự kiểm (bài 25). Khi khối web có nội dung, giao diện ẩn câu từ chối lặp phía trên và hiện thẳng kết quả web (máy chủ vẫn giữ câu từ chối cố định làm gốc kiểm).
 
 ## Sửa kho là sửa được điều hệ thống biết
 
@@ -109,10 +109,10 @@ Vì mọi thông tin nằm trong kho chứ không nằm trong model, cập nhậ
 
 ### 4. Vì sao kho không có thì trả một câu từ chối cố định, rồi mới tra web để riêng?
 
-- **Đã chọn:** model trả đúng một câu từ chối đặt sẵn; sau đó chương trình tra web một lần và để kết quả ở mục riêng **"Tham khảo thêm từ web"**.
+- **Đã chọn:** model trả đúng một câu từ chối đặt sẵn; sau đó chương trình tra web ngầm một lần và trả về khối kết quả web tách biệt kèm nguồn công khai.
 - **Vì sao từ chối:** luật đã ghi của sản phẩm: chỉ trả lời từ kho, câu ngoài kho phải bị từ chối. **Vì sao là một câu cố định:** lý do ghi trong chương trình là bộ chấm và các sàn đo dựa vào đúng câu này. Ngoài ra chương trình so đúng từng chữ của nó: câu đó được miễn bước kiểm số nguồn, và chỉ khi câu trả lời đúng bằng nó thì bước tra web mới chạy.
 - **Cách khác:** để model trả lời theo hiểu biết chung, hoặc tự tìm trên Internet: không làm; quyết định đã ghi là web chỉ là đường phụ, luôn để riêng (bài 25).
-- **Cái giá:** người hỏi một câu kho có mà tìm không ra (lượt "cởi giày") cũng không được trả lời từ kho: chỉ nhận mục **"Tham khảo thêm từ web"** (mục web trắng thì trang giữ câu từ chối).
+- **Cái giá:** người hỏi một câu kho có mà tìm không ra (lượt "cởi giày") cũng không được trả lời từ kho: chỉ nhận phần kết quả tra web (nếu web cũng không ra thì giao diện giữ câu từ chối).
 
 ### 5. Vì sao chương trình còn kiểm số nguồn, khi model đã được dặn chỉ dùng các đoạn được đưa?
 

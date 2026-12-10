@@ -271,7 +271,7 @@ Hai lần thử: phép cộng đúng, nhưng model bỏ điều kiện miễn v�
 - Màn đầu Trang chủ có một dòng thời tiết "Huế hôm nay" (nhiệt độ thấp nhất – cao nhất, khả năng mưa cao nhất, giờ lấy số), đọc cùng dịch vụ, không gọi model; lỗi thì dòng đó ẩn (bài 5).
 - Lượt đo thời tiết sau khi sửa nhãn mưa (14 câu): 0 số sai, gọi công cụ 9 / 9 (gpt-6-luna).
 
-**Bài sau (bài 25):** khi kho không có: tra web một lần, để riêng mục **"Tham khảo thêm từ web"**.
+**Bài sau (bài 25):** khi kho không có: tra web ngầm một lần, đặt kết quả ở khối web tách biệt kèm nguồn công khai.
 
 <details>
 <summary>Nguồn (để giữ bài đúng — anh không cần đọc)</summary>

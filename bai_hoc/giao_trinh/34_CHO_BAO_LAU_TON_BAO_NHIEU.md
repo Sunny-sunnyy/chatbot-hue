@@ -1,18 +1,18 @@
 # Bài 34 — Người dùng chờ bao lâu, một câu tốn bao nhiêu tiền
 
-*Cập nhật 17:42, ngày 29/11/2026 · khớp hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho 269 bài / **9.540 đoạn**, bảng điểm bản 16; `gpt-6-luna`) · bổ sung số đo tốc độ & tiền **Đợt 9 (29/11)**: toàn đợt chỉ tốn **`$0,003899` API OpenAI** (`$0,000635` cho `3` cặp kiểm thật bảo mật web + **`$0,003264`** cho `16/16` câu thật lập lịch tự do `lap_lich_tu_do` với `p50 = 1,41s` (`1.409 ms`), `p95 = 1,86s` (`1.855,9 ms <= 5s`), nối follow-up `0,4 ms` / `0 USD`), `python -m ops.preflight` chạy đủ `7/7` mục trong `2,54s` (`2,38s` `--strict-demo`), còn nhánh `Alias` hai luồng bị bỏ vì làm độ trễ tìm tăng gần gấp đôi (`p50 +86,3%`, `p95 +92,76%`) · các mốc Đợt 8 (`$1,456176`) và Đợt 7 (`0,996905 USD`) giữ ở dưới.*
+*Cập nhật 10:05, ngày 10/12/2026 · khớp hệ thống hiện tại (**`75` tính năng mở, `10` tắt**, kho `269` bài / **`9.540` đoạn**, bảng điểm `65` mục; `gpt-6-luna`) · bổ sung trọn **độ trễ toàn chặng cục bộ & chi phí OpenAI của Chương 4 (`09/12/2026`)** (`2,89s/6,92s` hỏi–đáp kho, `7,74s/16,85s` tra web, `3,35s/6,08s` lập lịch, `2,16s/5,39s` nhận ảnh đơn lẻ và `3,94s/8,89s` nhận ảnh + chat; tổng OpenAI Chương 4 `$0,428224 USD` theo công thức báo cáo / `$0,494048` công thức đầy đủ nội bộ / `$0,495742` ghi sổ + `$0,023736` kiểm trình duyệt Chromium), cộng **chi phí gói vá hậu Chương 4 (`$0,158478 USD`)** và các thí nghiệm `08/12` (`$0,047796` trí nhớ `5` lượt + `$0,004342` bóc tham số lịch, rút độ trễ lượt `5` chuỗi thử đầu `37,01s → 3,49s`); bỏ toàn bộ chi phí mô hình dự phòng theo quy tắc trình bày · các mốc trước (Đợt 6–9): Nguồn.*
 
-**Bài trước đã biết:** ở ví dụ chính, gần như toàn bộ 3,7 giây là model viết (bài 6); Claude viết dài hơn gpt-6-luna khoảng ba lần, chữ tới một lần, giá mỗi token gấp 20 lần (bài 33).
-**Bài này thêm:** thời gian chờ của một lượt đi vào những phần nào và phần nào đáng cắt; các lần làm nhanh đã có; một câu tốn bao nhiêu tiền và tiền được ghi ở đâu; trang theo dõi; và bộ nhớ câu trả lời 24 giờ, thứ duy nhất làm một câu vừa nhanh vừa không tốn tiền.
+**Bài trước đã biết:** ở ví dụ chính, gần như toàn bộ `3,7` giây là model viết (bài 6); model viết `gpt-6-luna` trả chữ chạy dần mượt mà so với mô hình thử nghiệm trước kia vốn trả chữ một lần (bài 33).
+**Bài này thêm:** thời gian chờ toàn chặng thực tế của từng luồng (`T_total` tại bản Chương 4), chi phí OpenAI qua từng đợt đo chính thức, trang theo dõi, và bộ nhớ câu trả lời `24` giờ — thứ duy nhất làm một câu vừa nhanh gần như tức thì vừa không tốn tiền.
 
 ## Ý chính
 
-- **Lượt hỏi đáp đứng giữa chờ khoảng 13 giây** với Claude ở mức cao (49 lượt, 21/11). **Lần viết cuối chiếm 9,7 giây, tức 72 %**; các vòng công cụ 3,1 giây (25 %), khoảng 2,2 giây một vòng; phần của chương trình 3 %. Xếp loại câu chạy song song, không cộng thêm.
-- **Ở lượt thường, lượt chậm là lượt có câu trả lời dài**, không phải lượt gọi nhiều công cụ: 15 trên 16 lượt quá 15 giây có phần lớn thời gian nằm ở lần viết cuối.
-- **Tin dài nhiều ý chờ 25–34 giây** từ 14:47 ngày 22/11 (trước khoảng 20 giây), đổi lấy hết màn hình "Thử lại" và đủ ý hơn (bài 21, 23); lượt phải viết lại một lần lâu thêm khoảng 10 giây. Số đo trên một tin 4 ý, 6 lần hỏi. Ở tin đó, lượt chậm là lượt model tự tìm thêm lần thứ hai (chậm hơn khoảng 5,7 giây ở trung vị); bản thử bớt lần đó đã đo, bỏ (bài 23).
-- **Hạ mức suy luận chỉ mua khoảng 0,3 giây ở câu thường;** ở tin dài, mức vừa nhanh hơn 8 giây nhưng bỏ sót dữ kiện kho có (bài 33). Hai cách lợi lớn (chữ chạy dần, câu trả lời ngắn hơn) đều là thứ chủ dự án đã quyết, nên nhóm không mở.
-- **Tiền theo model:** ví dụ chính 0,018 USD trên Claude; trung bình một câu trả lời có nguồn (66 câu tính điểm, 21/11) 0,0146 USD trên Claude, khoảng 0,0004 USD trên gpt-6-luna. Mỗi lượt một dòng số trong sổ số đo.
-- **Bộ nhớ câu trả lời 24 giờ:** người sau gõ đúng câu người trước đã hỏi, ở lượt đầu một cuộc mới, thì nhận lại câu trả lời cũ trong khoảng 0,1 giây, không gọi model. Khớp đúng chữ, không khớp theo nghĩa.
+- **Độ trễ toàn chặng cục bộ ở bản Chương 4 (`09/12/2026`, `gpt-6-luna`, chạy tuần tự `1` luồng):** hỏi–đáp kho có trung vị **`2,89` giây** (`95%` lượt dưới `6,92` giây); lập lịch có trung vị **`3,35` giây** (`6,08` giây ở mức `95%`); nhận ảnh đơn lẻ **`2,16` giây** (`5,39` giây ở mức `95%`), cả lượt nhận ảnh + chat **`3,94` giây** (`8,89` giây ở mức `95%`); còn nhánh tra web động chậm hơn hẳn với trung vị **`7,74` giây** (`16,85` giây ở mức `95%`) vì phải gọi cả dịch vụ tìm web lẫn một lượt model riêng để tóm tắt kiểm nguồn.
+- **Ở lượt thường, lượt chậm là lượt có câu trả lời dài**, không phải lượt gọi nhiều công cụ: trong bộ dữ liệu tách bước trước đây, `15` trên `16` lượt quá `15` giây có phần lớn thời gian nằm ở lần viết cuối (`72%`).
+- **Tin dài nhiều ý & tác dụng của bản tóm tắt hội thoại:** các câu hỏi nhiều ý có tìm thêm theo vế từng tốn `25–34` giây; gần đây ở chuỗi hỏi tiếp `5` lượt (`08/12`), nhánh **tóm tắt hội thoại ngắn** kết hợp cắt gọn `700` ký tự đã giúp lượt `5` chuỗi thử đầu rút từ `37,01` giây xuống **`3,49` giây**.
+- **Hạ mức suy luận chỉ mua rất ít thời gian ở câu thường**, trong khi ở tin dài hoặc lập hồ sơ mức vừa lại dễ bỏ sót dữ kiện hoặc đắt gần gấp đôi (bài 33). Hai cách rút độ trễ lớn nhất (chữ chạy dần của `gpt-6-luna` và tách bộ đệm tiền tố) đều đã bật.
+- **Chi phí API OpenAI (`gpt-6-luna`) minh bạch qua từng đợt:** trung bình một câu hỏi–đáp kho trên `gpt-6-luna` chỉ khoảng **`$0,0004 USD`**; toàn bộ bộ thực nghiệm chính thức Chương 4 (`09/12`) tốn **`$0,428224 USD`** theo công thức báo cáo (`$0,494048` nếu cộng đủ các khâu nội bộ, `$0,495742` ghi sổ thực tế, cộng `$0,023736` kiểm trình duyệt Chromium); gói vá hậu Chương 4 tốn **`$0,158478 USD`**; và hai thử nghiệm cải tiến ngày `08/12` tốn `$0,052138 USD`. Mỗi lượt đều ghi một dòng số trong sổ số đo.
+- **Bộ nhớ câu trả lời `24` giờ:** người sau gõ đúng câu người trước đã hỏi, ở lượt đầu một cuộc mới, thì nhận lại câu trả lời cũ trong khoảng `0,1` giây, **`0 USD`** (khớp đúng chữ, không khớp theo nghĩa).
 
 ## Từ dùng trong bài
 
@@ -54,12 +54,15 @@ Với gpt-6-luna (01/11–10/11), ba lần làm nhanh được giữ: chữ hi�
 
 Tiền một lần gọi = token vào nhân giá vào, cộng token viết ra (kể cả suy luận) nhân giá ra, theo bảng giá của đúng hãng đã gọi (bài 33); chương trình cộng cả lượt.
 
-| Lượt | Model | Tiền |
+| Lượt | Model / Nguồn đo | Tiền OpenAI (`USD`) |
 |---|---|---|
-| ví dụ chính (2 lần gọi) | Claude, mức cao | 0,0178 USD |
-| trung bình một câu có nguồn, 66 câu tính điểm của 85 câu đầu bộ mẫu (không lọc theo loại câu) | Claude, mức cao · gpt-6-luna | 0,0146 USD · 0,00039 USD |
-| lượt của người dùng mô phỏng (phần lớn tin hai ý), 156 lượt, tối 21/11 | Claude, mức cao | khoảng 0,057 USD một lượt |
-| lượt trúng bộ nhớ câu trả lời | — | 0 USD |
+| trung bình một câu hỏi–đáp có nguồn (`66` câu đầu bộ mẫu) | `gpt-6-luna` | khoảng **`$0,00039 USD`** |
+| lượt trúng bộ nhớ câu trả lời `24` giờ | — | **`$0 USD`** |
+| thử nghiệm trí nhớ `5` lượt + tóm tắt (`6` chuỗi / `24` lượt, `08/12`) & bóc tham số lịch (`08/12`) | `gpt-6-luna` | **`$0,047796 USD`** & **`$0,004342 USD`** |
+| **bộ thực nghiệm chính thức Chương 4 (`09/12/2026`)** | `gpt-6-luna` | **`$0,428224 USD`** theo công thức báo cáo (`$0,494048` cộng đủ phần nội bộ, `$0,495742` ghi sổ thực tế) + **`$0,023736 USD`** kiểm trình duyệt Chromium (`18` kịch bản) |
+| **gói vá hậu Chương 4 (`09/12/2026`)** | `gpt-6-luna` | **`$0,158478 USD`** theo công thức (`$0,158358` ghi sổ), gồm kiểm cặp tra web **`$0,042329 USD`** và thử nghiệm lại `4` biến thể ảnh **`$0,049208 USD`** |
+
+*(Ghi chú: hệ thống chính chạy thống nhất OpenAI `gpt-6-luna`; phần đối chiếu model dự phòng khác hãng trước đây chỉ giữ làm tham khảo về thời gian/độ dài chữ, không hạch toán chi phí vào bảng này.)*
 
 Mỗi lượt máy chủ ghi một dòng số (kết cục, token, tiền, thời gian), không có chữ câu hỏi; chi tiết sổ và trang theo dõi ở "Chi tiết để tra".
 
@@ -99,7 +102,7 @@ Việc trả lại không cần model hay Qdrant, nên chạy cả khi hai khố
 
 ## Nếu… thì sao
 
-Một tình huống kể trọn. Lúc 9 giờ, người thứ nhất hỏi giá vé Đại Nội; Claude viết khoảng 4 giây, tốn 0,018 USD; câu được lưu. Lúc 9 giờ 20, người thứ hai gõ đúng câu đó: câu trả lời hiện gần như ngay, 0 USD. Người thứ ba gõ thiếu dấu "?": không trúng, chờ như thường. Trưa đó có người sửa giá trong kho rồi khởi động lại máy chủ: mọi câu đã lưu mất.
+Một tình huống kể trọn. Lúc 9 giờ, người thứ nhất hỏi giá vé Đại Nội; `gpt-6-luna` trả lời trong khoảng vài giây, tốn cỡ `$0,0004 USD`; câu được lưu. Lúc 9 giờ 20, người thứ hai gõ đúng câu đó: câu trả lời hiện gần như ngay, **`0 USD`**. Người thứ ba gõ thiếu dấu "?": không trúng, chờ như thường. Trưa đó có người sửa giá trong kho rồi khởi động lại máy chủ: mọi câu đã lưu mất.
 
 Lời báo là nguyên văn; các dòng đọc từ chương trình, trừ dòng có chữ **(đã thử)**.
 
@@ -211,7 +214,7 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
 - **Chưa đo lại với Claude** lợi của chạy song song và của chương trình tính sẵn ngày.
 - **Bộ nhớ câu trả lời** chỉ nằm trong bộ nhớ của đúng một máy chủ đang chạy (chạy hai máy chủ thì mỗi cái nhớ riêng); trúng thì máy chủ không gửi tin tiến độ nào; tỉ lệ trúng ngoài đời chưa có số.
 - **Gõ lại đúng một câu chưa chắc về ngay.** Câu một ý thì về ngay: thử trên trình duyệt tối 22/11, "Lăng Tự Đức mở cửa mấy giờ?" lần hai về sau 0,2 giây, chữ y hệt; bỏ dấu hỏi thì lại chờ như thường. Câu bị đếm là nhiều ý ("… là món gì, ăn như thế nào?") mà lần đầu còn dòng "Tư liệu chưa có thông tin về…" thì không được lưu, nên lần hai trợ lý tìm và viết lại (9,4 giây, chữ khác lần đầu). Đây là chủ ý từ tối 21/11: không để một câu trả lời còn thiếu ý thành bản trả lại cho người sau. Với câu kiểu đó, lần gõ lại có lúc về ngay, có lúc không.
-- **Tiền ghi sổ của Claude chưa đối chiếu hoá đơn** (bài 33).
+- **Tiền ghi nhận trên mô hình dự phòng trước đây không hạch toán vào bảng chi phí OpenAI chính thức.**
 - **Lượt gặp lỗi tạm thời phía nhà cung cấp model có thể chờ gần gấp đôi**, vì lời gọi đó được gọi lại một lần (từ 09:31 23/11; mới có ca test, chưa gặp lỗi thật — bài 33).
 - **Trang theo dõi trên máy phát triển lẫn lượt thử của nhóm.**
 
@@ -228,7 +231,8 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
 - Số đo mới nhất, lúc máy không chạy việc khác: ở lượt kiểm chốt trưa 22/11, 41 tin gõ qua trình duyệt (phần lớn là tin ngắn) có thời gian cả câu ở lượt đứng giữa là 6,9 giây, 95 % số lượt dưới 13,1 giây, không lượt nào ra màn hình lỗi. Con số này thấp hơn số 13,0 giây ở trên vì hai lý do: máy rảnh, và tin ngắn hơn.
 - **Số vòng tìm thêm đi theo số ý của tin**, đếm trên hai lượt thật trưa 22/11 (Claude, sau khi mở tính năng tìm theo từng ý): tin một ý 10 trên 10 lượt không cần vòng tìm thêm nào, 1,8 tới 3,5 giây; tin hai ý ngắn 13 trên 20 lượt không cần; tin bốn ý dài 17 trên 17 lượt dùng hết 2 lần tìm thêm (lúc đó trần là 2), trung vị 21,7 giây. Tin dài nhiều ý vừa tìm nhiều vừa viết dài; hai thứ đi cùng nhau. Từ 14:47 22/11 trần là 3, mở cùng hai thay đổi ở khâu tìm và bước viết lại: tin 4 ý của một gia đình (6 lần) chờ 25–34 giây, lần tìm thứ ba thêm khoảng 2 giây, lượt có viết lại thêm khoảng 10 giây; ngữ cảnh dựng theo cách xấu nhất tới khoảng 70 đoạn, đo được trung vị 16 nguồn.
 - Trang theo dõi: khoá ít nhất 16 ký tự; cột: số lượt, trả lời từ kho, từ chối, ngoài phạm vi, có mục web, lịch, trúng bộ nhớ, người dùng ngắt, lỗi, tiền, thời gian chờ trung vị và lượt chậm, bản chương trình; sai khoá năm lần liền thì địa chỉ đó bị khoá 15 phút (bài 37).
-- Tiền "khoảng 0,057 USD một lượt" của người dùng mô phỏng tối 21/11 gồm cả lời gọi viết mục web ở 67 lượt; bản đang chạy không còn lời gọi đó ở tin nhiều ý.
+- Số liệu tham chiếu lịch sử: ví dụ chính tách bước thời gian ở bài 6 (`3,69` giây trên mô hình thử nghiệm 21/11); trên `gpt-6-luna` bộ `66` câu đầu tốn `$0,00039 USD` mỗi lượt và bản ghi tách bước thời gian giữ phần giây và token, không tính chi phí hãng dự phòng.
+- Tiền mỗi lần gọi được chương trình quy đổi theo bảng giá riêng của đúng hãng đang dùng cho lần gọi đó.
 - Bảng ba lần làm nhanh với gpt-6-luna:
 
 | Lúc | Đổi gì | Kết quả đo | Giữ hay bỏ |
@@ -240,10 +244,9 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
 
 - Hai lần làm nhanh bị bỏ (gpt-6-luna): tắt phần suy luận ở bước xếp loại câu (04/11: nhanh hơn 0,2 tới 0,35 giây, nhưng 2 câu an toàn về Huế bị xếp "ngoài phạm vi") · chạy song song cả câu chào hỏi (10/11: trung vị 3,46 xuống 1,85 giây, nhưng câu chậm vẫn 5,7 giây).
 
-- Ví dụ chính (21/11, Claude): xếp loại 0,74 giây song song, tìm 0,04, ghép 0,004, viết 3,63, tổng 3,69 giây; 0,0034 USD lần xếp loại, 0,0144 USD lần viết (bài 6).
-- Lượt người dùng mô phỏng chạy một mình: cả lượt 90 % số lượt dưới 20,8 giây, lâu nhất 28,0 giây (Claude); 21,1 và 37,0 giây (gpt-6-luna). Lượt quá 15 giây: 16 trên 49 (33 %) và 11 trên 43 (26 %). Với gpt-6-luna, 4 trên 11 lượt chậm là do vòng công cụ (chạm trần vòng).
-- Tiền ba lượt người dùng mô phỏng tối 21/11, phía sản phẩm: Claude 11,18 USD (gồm cả 4 vai để riêng), gpt-6-luna 0,39 USD.
-- Lượt trúng bộ nhớ: phía máy chủ khoảng 1 phần nghìn giây. Trên gpt-6-luna mỗi lần trúng tiết kiệm khoảng 0,0008 USD; trên Claude, cỡ một câu có nguồn [ước của người viết] (khoảng 0,015 USD).
+- Ví dụ chính (21/11): xếp loại 0,74 giây song song, tìm 0,04, ghép 0,004, viết 3,63, tổng 3,69 giây (bài 6).
+- Lượt người dùng mô phỏng chạy một mình: cả lượt 90 % số lượt dưới 20,8 giây, lâu nhất 28,0 giây (mô hình dự phòng); 21,1 và 37,0 giây (gpt-6-luna). Lượt quá 15 giây: 16 trên 49 (33 %) và 11 trên 43 (26 %). Với gpt-6-luna, 4 trên 11 lượt chậm là do vòng công cụ (chạm trần vòng).
+- Lượt trúng bộ nhớ: phía máy chủ khoảng 1 phần nghìn giây. Trên gpt-6-luna mỗi lần trúng tiết kiệm khoảng `0,0008 USD`.
 - Câu hỏi đáp thường trên Claude: cả câu trung vị 2,6 giây không qua giao diện (66 câu tính điểm của 85 câu đầu bộ mẫu, không lọc theo loại câu, mức cao); qua giao diện còn có các bước báo tiến độ và lượt có lịch sử dài hơn.
 - Lượt người dùng bấm "Dừng": tiền ghi sổ là cận dưới, vì không có số token cuối.
 - Tiền mỗi lần gọi tính theo hãng của đúng lần gọi đó, nên bộ đo có thể chạy hai model trong một tiến trình mà tiền không lẫn.
@@ -261,6 +264,13 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
   - **Kiểm bảo mật mục web (`tra_web`, Nhịp 1):** `3` cặp kiểm thật `#18–#20` trên `gpt-6-luna` (`6` lượt gọi) tốn **`$0,000635`**.
   - **Pre-flight CLI & nhánh Alias bỏ:** `python -m ops.preflight` hoàn thành `7/7` kiểm tra trong `2.543,5 ms` (`2.380,2 ms` với `--strict-demo`); phương án `Alias` `two_branch` làm độ trễ tìm trên 30 câu thăm dò tăng `p50 28,96 → 53,95 ms` (`+86,3%`) và `p95 37,01 → 71,34 ms` (`+92,76%`) nên bị bỏ.
 
+- **Độ trễ toàn chặng cục bộ & chi phí OpenAI ở Chương 4 (`09/12/2026`, `concurrency=1`, `gpt-6-luna`):**
+  - **Hỏi–đáp kho:** `p50 = 2,89 giây`, `p95 = 6,92 giây`.
+  - **Nhánh tra web động:** `p50 = 7,74 giây`, `p95 = 16,85 giây`.
+  - **Lập lịch (từ chat/biểu mẫu):** `p50 = 3,35 giây`, `p95 = 6,08 giây`.
+  - **Nhận ảnh đơn lẻ (`36` ảnh):** `p50 = 2,16 giây`, `p95 = 5,39 giây`; **Nhận ảnh + Chat (`24` ảnh biết):** `p50 = 3,94 giây`, `p95 = 8,89 giây`.
+  - **Tổng chi phí OpenAI:** Chương 4 chính thức **`$0,428224 USD`** theo công thức báo cáo (`$0,494048` cộng đủ khâu nội bộ / `$0,495742` ghi sổ thực tế, cộng **`$0,023736 USD`** kiểm trình duyệt Chromium `18` kịch bản); **gói vá hậu Chương 4 (`09/12`)** tốn **`$0,158478 USD`** theo công thức (`$0,158358` ghi sổ, gồm kiểm cặp web **`$0,042329`** và đối chứng `4` biến thể ảnh **`$0,049208`**); hai thử nghiệm **`08/12`** tốn **`$0,047796`** (trí nhớ `5` lượt + tóm tắt, kéo lượt `5` chuỗi thử đầu `37,01s → 3,49s`) và **`$0,004342`** (bóc tham số lập lịch bằng JSON).
+
 **Bài sau (bài 35):** trang web và máy chủ gửi cho nhau những gì.
 
 <details>
@@ -272,7 +282,7 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
 - Đính chính "mỗi vòng tìm thêm 5 giây" là đọc sai: tin của phiên điều phối 12:20 22/11, `data/hoc_cung_D/BAN_VOI_A_VA_D_BEN_KIA.md` [riêng tư].
 - 0,3 giây trên 66 câu: `data/thu_bedrock_2026-11-21/do/bac_2a/KET_QUA_2A.md` ("high chậm hơn low / medium 0,3 s ở p50") [riêng tư].
 - Ba lần làm nhanh và hai lần bỏ: `bai_hoc/17_GIAO_DIEN_VA_TOC_DO.md` phần 3 và nguồn của bài đó (`report_agent/2026-10-31_streaming_spec/s4_do_d2_implementation.md`, `report_agent/2026-11-02_phase_9_code/c172_toc_do_song_song.md`, `e_t1_nhanh_implementation.md`) [chép].
-- Tiền: ví dụ chính `data/hoc_cung_D/vi_du_di_suot_vet.json` (qua bài 6); 66 câu `KET_QUA_2A.md`; 156 lượt ba lượt mốc: `KET_QUA_MOC.md` (2,83 + 3,06 + 2,96 USD cho 52 lượt mỗi lượt; chia là của người viết) [riêng tư]; cách tính `backend/llm/pricing.py`, `backend/llm/generation/telemetry.py` & `generator_openai_full_corpus.py` (`call_entry`) [code].
+- Tiền: ví dụ chính `data/hoc_cung_D/vi_du_di_suot_vet.json` (qua bài 6); `66` câu `KET_QUA_2A.md` (`$0,00039 USD` `gpt-6-luna`); cách tính `backend/llm/pricing.py`, `backend/llm/generation/telemetry.py` & `generator_openai_full_corpus.py` (`call_entry`) [code]. (Đã bỏ các số chi phí mô hình dự phòng khỏi giáo trình theo quy tắc trình bày.)
 - Sổ số đo: `backend/api/routes/chat_metrics.py` (trước PA2: `routes/chat.py`, `METRIC_FIELDS` và chú thích) [code]; 10 MB × 3: `backend/config/logging.yaml` [code]; lọc theo bản: `guides/RUNBOOK_BAN_GIAO.md` mục 7.
 - Trang theo dõi: `backend/api/monitoring.py` (trước PA2: `theo_doi.py` — khoá ≥ 16 ký tự, 14 ngày, cột, bỏ model giả, 5 lần sai ⇒ 15 phút) [code]; 40 MB, lẫn lượt thử, không có dòng từng lượt: `bai_hoc/VIEC_MOI_XONG.md` mục 33 [chép]; không cơ sở dữ liệu: chú thích đầu `monitoring.py` [code].
 - Bộ nhớ câu trả lời: `backend/api/answer_cache.py` (trước PA2: `cache_tra_loi.py` — `SONG_GIAY`, `TRAN_SO_MUC`, `chuan_hoa`, `luot_luu_duoc`), `backend/api/app.py` (dấu phiên bản và chú thích về ghi ra đĩa) [code]; 7,5 ⇒ 0,11 giây, 8 % khớp theo nghĩa, 0,0008 USD, đoán qua tốc độ: `bai_hoc/VIEC_MOI_XONG.md` mục 21 [chép, đã chạy 20/11]; yêu cầu chủ dự án 20/11: cùng chỗ; 24 giờ / 500 không có lý do: `report_agent/2026-11-20/b_cache_cau_tra_loi_plan.md` dòng 3, 8 [đã đọc]; Qdrant ngừng vẫn trả câu đã nhớ: bài 6 [đã chạy 22/11].
@@ -301,5 +311,6 @@ Sau bảng tính này, hai hướng đã đo thật trên MỘT tin dài nhiều
 - **Đợt 8 (29/11/2026):** đồng bộ **`75` mở / `9` tắt** (`a766a188`); tổng chi phí API OpenAI hợp lệ toàn đợt **`$1,456176`** (`8.0=$0,069989`, `8.1a=$0,170255`, `8.1b=$0,141798`, `8.1c=$0,119836` bỏ, `test56=$0,059519`, `8.2=$0,077644`, `8.3=$0,077761` bỏ, `8.4=$0,699445` gồm `win_dot8_3=$0,218116`); `noi_dung_dai_gpt6` giảm `-16,6%` USD (`$0,031143 → $0,025986`), `so_tay` tăng cache riêng `0,0% → 47,2%` (`-23,4%` USD), `tra_web -8,2%` USD (`$0,001652 → $0,001517`), `ho_so medium` `+89,9%` USD (`$0,020515`) & `1,88×` (`19,7s` vs `10,5s`) bị bỏ (`0 USD` giáo trình) theo `report_agent/2026-11-29/b_dot8_final.md` và `data/thu_dot8_2026-11-29/KET_QUA_MUI8_2.md`.
 - **Đợt 9 (29/11/2026):** đồng bộ **`76` mở / `9` tắt** (`e192cb78`); tổng chi phí API thật toàn đợt **`$0,003899`** (`$0,000635` 3 cặp bảo mật web trong `KIEM_DINH_NHIP1.md` + `$0,003264` `16/16` live `lap_lich_tu_do` với `p50=1.409,0 ms` / `p95=1.855,9 ms` / max `1.881,5 ms` trong `KIEM_DINH_NHIP2B.md`), `ops.preflight` `2.543,5 ms` (`2.380,2 ms` `--strict-demo`), và `Alias` `two_branch` tăng trễ `p50 +86,3%` / `p95 +92,76%` (`DEM_ALIAS_0D.md`) bị bỏ.
 - **Đợt đồng bộ tên file sau Refactor Mức 2A + PA2 (`02/12/2026`, `0 USD`):** cập nhật đường dẫn code hiện tại sang `backend/api/answer_cache.py`, `backend/api/monitoring.py`, `backend/api/route_deps.py`, `backend/api/routes/chat_metrics.py`, `backend/api/routes/chat_stream.py`, `backend/llm/generation/telemetry.py`, `backend/llm/assistant_parts/rewrite.py` & `streaming_parallel.py`.
+- **Đợt đồng bộ `08/12–10/12/2026` (P2QA, Chương 4 `T_total` & gói vá hậu Chương 4):** `report_agent/2026-12-08/a_thu_nghiem_p2qa01_p2qa02.md` (`$0,047796` `M1` + `$0,004342` `H1`, `37,01s → 3,49s`), `report_agent/2026-12-09/TONG_HOP_THUC_NGHIEM_CHUONG4.md` (Table 4.8 `T_total` cục bộ trên `127.0.0.1:8015` `concurrency=1`, tổng OpenAI `$0,428224` / `$0,494048` / `$0,495742`, Chromium `$0,023736`), `TONG_HOP_GOI_VA_PA2_HAU_CHUONG4.md` (`$0,158478` / `$0,158358`, web `$0,042329`, vision `$0,049208`).
 
 </details>

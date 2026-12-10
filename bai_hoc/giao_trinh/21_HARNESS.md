@@ -57,7 +57,7 @@ Harness chặn bằng ba cái trần:
 2. **Tối đa 5 vòng** cho một lượt hỏi, cộng thêm 1 vòng cho mỗi công cụ khác được đưa ở lượt đó (trừ thời tiết). Hết vòng mà model chưa viết thì chương trình trả **câu từ chối cố định** thay cho model.
 3. **Tối đa 45 giây** cho cả các vòng của trợ lý cộng lại. Quá hạn thì lượt hỏi báo lỗi.
 
-Ở lượt "cởi giày", sau hai lần tìm thêm, model trả câu từ chối ở vòng 3; chương trình tra web một lần, để riêng ở mục **"Tham khảo thêm từ web"** (bài 25; từ Đợt 9 bỏ hẳn chữ `"chưa kiểm"` khỏi giao diện). Kho thật ra có một câu về bỏ giày dép khi vào điện thờ (bài chùa Thiên Mụ), nhưng cả ba lần tìm đều không lấy ra: tìm thêm làm giảm chứ không xoá được chuyện "kho có mà tìm không ra".
+Ở lượt "cởi giày", sau hai lần tìm thêm, model trả câu từ chối ở vòng 3; chương trình tra web ngầm một lần và đặt kết quả ở khối web tách biệt kèm nguồn công khai (bài 25; bỏ hẳn chữ `"chưa kiểm"` và nhãn tiêu đề cũ khỏi giao diện). Kho thật ra có một câu về bỏ giày dép khi vào điện thờ (bài chùa Thiên Mụ), nhưng cả ba lần tìm đều không lấy ra: tìm thêm làm giảm chứ không xoá được chuyện "kho có mà tìm không ra".
 
 ## Trước khi gọi model và sau khi model viết đều là việc của chương trình
 
@@ -108,7 +108,7 @@ Hai công tắc viết ngày 21/11 cho model cũ, vốn hay gọi công cụ t�
 | Nếu | Hệ thống làm gì | Người dùng thấy gì | Đã có chưa |
 |---|---|---|---|
 | lần tìm đầu không lấy ra đoạn có đáp án | model xin tìm thêm, nhiều nhất 3 lần | câu trả lời có nguồn, chậm hơn vài giây | đã có |
-| tìm hết các lần vẫn không ra, hoặc kho không có | model trả câu từ chối; sau đó chương trình tra web một lần | khung **"Tham khảo thêm từ web"** ngay dưới (từ 25/11 ẩn câu từ chối lặp phía trên khi web có nội dung; bài 25) | đã có; "kho có mà tìm không ra" vẫn xảy ra (lượt "cởi giày") |
+| tìm hết các lần vẫn không ra, hoặc kho không có | model trả câu từ chối; sau đó chương trình tra web ngầm một lần | hiện khối kết quả web kèm nguồn công khai (ẩn câu từ chối lặp phía trên khi web có nội dung; bài 25) | đã có; "kho có mà tìm không ra" vẫn xảy ra (lượt "cởi giày") |
 | model cứ xin công cụ, hết số vòng vẫn chưa viết | chương trình trả câu từ chối cố định | "Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả lời câu hỏi này." | đã có; hai công tắc "hết vòng" để tắt sau khi đo trên model cũ (quyết định 4) |
 | model đã tự tìm mà chữ nộp không có số nguồn nào | viết lại một lần, không công cụ; vẫn không có ⇒ câu từ chối cố định | dòng "Đang viết câu trả lời…" đứng lâu hơn, rồi câu trả lời có nguồn (chậm hơn khoảng 10 giây) hoặc câu từ chối | có từ 14:47 22/11; giữ chữ từ 15:42; ca viết lại: theo test và một lượt thật, chưa nhìn trên trình duyệt |
 | model viết một số nguồn không có thật (hoặc không có số nguồn mà chưa tự tìm lần nào) | rút lại (model đang chạy: chữ chưa hề hiện; model trả chữ dần: xoá chữ đã hiện). Riêng lượt đang kèm câu trả lời liền trước, ở ô chat: tự chạy lại cả lượt một lần | "Câu trả lời không đáp ứng yêu cầu trích dẫn." và nút "Thử lại" | đã có (bài 16) |

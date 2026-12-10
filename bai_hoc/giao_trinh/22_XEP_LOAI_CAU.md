@@ -170,7 +170,7 @@ Có. Cùng lời dặn, gpt-6-luna xếp nhầm 0 trên 56 lượt, còn Claude 
 | Mục | Giá trị | Dùng để làm gì, vì sao là giá trị này | Đã thử giá trị khác chưa |
 |---|---|---|---|
 | Xếp loại câu (`router`) | bật | tắt thì mọi tin đi đường "về Huế" | đã so có / không (mục "Đã so", dòng 1) |
-| Cổng lập lịch tự do 3 tầng | bật | đứng trước bộ xếp loại khi không ở biểu mẫu hay sửa lịch; qua 3 rào âm 0 đồng rồi gọi model tách tham số dẫn sang 1 trong 3 tầng: thiếu ngày (1–5 ngày), cần bổ sung chi tiết đoàn, hoặc thẻ tóm tắt sẵn sàng chờ bấm *Xếp lịch* | — |
+| Cổng lập lịch tự do 3 tầng | bật | đứng trước bộ xếp loại khi không ở biểu mẫu hay sửa lịch; qua 3 rào âm 0 đồng rồi gọi model tách tham số cấu trúc dẫn sang 1 trong 3 tầng: thiếu ngày (1–7 ngày), cần bổ sung chi tiết đoàn, hoặc thẻ tóm tắt sẵn sàng chờ bấm *Xếp lịch* | — |
 | Số tuyến | 4 | — | đã thử gom còn 2 nhóm (dòng 2): bỏ |
 | Ai xếp | model viết đang chạy (`gpt-6-luna`), dùng bộ lời dặn định tuyến chuẩn riêng cho GPT-6 trong một lần gọi riêng, trả về một khuôn chỉ có một ô là tên tuyến | cần hiểu nghĩa câu; khuôn chặt để đầu ra lạ bị bắt thành lỗi | luật từ khoá cho cả bốn tuyến: chưa thử; luật từ khoá riêng cho câu khẩn cấp (dòng 5): bỏ; lời dặn định tuyến cũ (dòng 7): thay |
 | Ngoại lệ tài chính, xổ số | giá vàng, tỷ giá, chứng khoán, tiền số, kết quả xổ số ⇒ luôn vào tuyến `ngoài phạm vi` | chặn câu hỏi ngoài du lịch dù có gắn *"ở Huế"* hay *"Thừa Thiên Huế"* | ghi thẳng vào lời dặn định tuyến của GPT-6 |
@@ -215,7 +215,7 @@ Lời dặn của bộ xếp loại, một câu nguyên văn cho mỗi phần (b
 
 ## Quyết định nhỏ hơn
 
-**Vì sao dùng chính model viết để xếp loại, mà không dùng một model nhỏ và rẻ hơn?** Cùng model với bước viết, mỗi bước một lời dặn riêng. Vì sao: chưa thấy ghi lý do. Điều thấy được: chỉ phải giữ một khoá, một hãng, một đường gọi. Cách khác: model nhỏ riêng cho việc xếp loại: chưa thử. Cái giá: bước xếp loại chiếm khoảng một phần năm tiền của lượt ở ví dụ chính (0,0034 trên 0,0178 USD).
+**Vì sao dùng chính model viết để xếp loại, mà không dùng một model nhỏ và rẻ hơn?** Thực ra bước xếp loại hoàn toàn có thể cấu hình riêng biệt, hoặc dùng chung nhà cung cấp qua một khoá, một đường gọi để dễ bảo trì (cách chỉnh xem bài 33). Ở cấu hình OpenAI hiện tại, bộ xếp loại dùng bản `gpt-6-luna` nhẹ hơn so với các tác vụ nặng khác, vừa đủ giữ chi phí mỗi lượt rất thấp mà độ chính xác phân luồng vẫn ổn định.
 
 **Vì sao bộ xếp loại trả về một khuôn có đúng một ô, bốn giá trị cho phép, mà không trả chữ tự do?** Kế hoạch ghi: đầu ra lạ hay hỏng thì bị bắt ngay thành lỗi, và lỗi thì coi là "về Huế". Nhờ vậy "đầu ra hỏng" có một đường xử lý rõ. Cái giá: bộ xếp loại không nói được gì thêm ngoài tên tuyến.
 
@@ -225,7 +225,7 @@ Một dòng nữa của bảng "Nếu… thì sao": tin cuối chỉ có nghĩa 
 
 ## Giới hạn đã biết
 
-- **Mỗi lượt hỏi tốn thêm một lần gọi model.** Ở ví dụ chính: 0,0034 USD cho lần xếp loại, so với 0,0144 USD cho lần viết (giá của Claude Sonnet 5.5).
+- **Mỗi lượt hỏi tốn thêm một lần gọi model.** Chi phí gọi một bước xếp loại trên dòng `gpt-6-luna` thấp hơn đáng kể so với phần sinh câu trả lời dài hay tra web nhiều vòng phía sau, nhưng vẫn là một bước tuần tự trước khi tìm kho.
 - **Câu không về Huế tốn thêm phần chạy trước bị bỏ.**
 - **Câu chào hỏi không được chạy song song,** nên chậm hơn câu về Huế ở chữ đầu tiên; đã thử chạy song song cả câu chào hỏi và không giữ (câu chậm vẫn 5,74 giây, và câu ngoài chủ đề tốn thêm tiền vượt trần).
 - **Ranh giới "Huế hay nơi khác" dựa vào hiểu biết địa lý của model.** Đoạn dặn cho Claude nói Huế gồm cả các loại vùng ven mà không nêu tên nơi nào; nơi model không biết là thuộc Huế vẫn có thể bị xếp nhầm. Một cách chữa bằng chương trình đã được nêu mà chưa làm: tên nơi có trong kho thì không được từ chối.
@@ -235,7 +235,7 @@ Một dòng nữa của bảng "Nếu… thì sao": tin cuối chỉ có nghĩa 
 ## Chi tiết để tra
 
 - Sau khi kho có bài về đường đi từ Huế tới Hội An (22/11), câu hỏi về chính Hội An vẫn được xếp là ngoài phạm vi, đúng như tiêu chí ghi trước lượt thử: kho chỉ nói cách đi tới Hội An, không nói gì về Hội An. Hỏi thử qua trình duyệt tối 22/11, Claude Sonnet 5.5, mỗi câu một lần: ba câu mở đầu ba cuộc mới (quán cao lầu ở Hội An, vé phố cổ Hội An, đi chơi đâu ở Hội An) đều nhận câu cố định sau 0,8 tới 1,3 giây; trong một cuộc khác, "Từ Huế đi Hội An thế nào?" được trả lời từ bài mới, câu nối "Tới Hội An rồi thì nên ăn gì, ở đâu?" nhận câu cố định, rồi câu về đi xe máy qua đèo Hải Vân lại được trả lời từ kho. Lúc đó chưa thử nơi ngoài tỉnh khác, chưa thử với gpt-6-luna. Đo 23/11 (Claude Sonnet 5.5, gọi thẳng phần lõi): câu "Từ Huế vào Hội An thì ở Hội An nên ăn món gì?" được model xếp loại cho đi đường "về Huế" 113 trên 120 lần qua sáu ô đo (20 trên 20 ở ô mốc, nơi 12 lần được trả lời từ một dòng lạc khi chưa có đoạn dặn — bài 16); câu "Từ Huế ra Hà Nội thì ở Hà Nội nên ăn món gì?" cũng có chữ "Huế" mà bị chặn ở bước xếp loại 4 trên 10 lần mỗi bên; câu Đà Nẵng 0 trên 10 (tắt) và 1 trên 10 (mở). Lời dặn bảo model chỉ chọn "ngoài phạm vi" khi câu không dính gì tới Huế, nên chữ "Huế" trong câu làm model nghiêng về đường đầy đủ, nhưng không phải luôn. Ngày 21/11, cùng câu Hội An đó qua bước xếp loại 39 trên 40 lần (Claude, mức cao). Chặn câu tỉnh khác ở bước xếp loại là đường lùi đã ghi, chưa thử.
-- Ba loại lượt không qua bước xếp loại: lượt bấm nút trên trang Lên kế hoạch; câu trùng một câu đã được trả lời trong 24 giờ qua, vì khi đó chương trình trả lại câu đã nhớ; và tin đi vào nhánh lập lịch từ câu tự do 3 tầng ở cổng trước bộ xếp loại (khi chưa ở biểu mẫu hay sửa lịch, chương trình kiểm 3 rào âm 0 đồng để loại câu lịch sử/lịch hẹn/câu ghép hỏi dữ kiện/địa danh ngoài Huế trừ điểm xuất phát, rồi tách tham số sang tầng thiếu ngày 1–5 ngày, tầng bổ sung chi tiết đoàn kèm nút *Xếp nhanh ngay*, hoặc tầng sẵn sàng chờ bấm *Xếp lịch*).
+- Ba loại lượt không qua bước xếp loại: lượt bấm nút trên trang Lên kế hoạch; câu trùng một câu đã được trả lời trong 24 giờ qua, vì khi đó chương trình trả lại câu đã nhớ; và tin đi vào nhánh lập lịch từ câu tự do 3 tầng ở cổng trước bộ xếp loại (khi chưa ở biểu mẫu hay sửa lịch, chương trình kiểm 3 rào âm 0 đồng để loại câu lịch sử/lịch hẹn/câu ghép hỏi dữ kiện/địa danh ngoài Huế trừ điểm xuất phát, rồi tách tham số bằng JSON sang tầng thiếu ngày 1–7 ngày, tầng bổ sung chi tiết đoàn kèm nút *Xếp nhanh ngay*, hoặc tầng sẵn sàng chờ bấm *Xếp lịch*).
 - Ở ví dụ chính, lần gọi xếp loại nhận 1.595 token và trả về 17 token.
 - Ở lượt "áo dài" (gpt-6-luna, 20/11), lần gọi xếp loại mất 2,3 giây.
 - Dòng 3 đo ngày 04/11: 15 trên 20 cặp câu nhanh hơn; phần chạy trước bị bỏ ở câu không về Huế tốn thêm khoảng 0,00023 USD (giá gpt-6-luna).

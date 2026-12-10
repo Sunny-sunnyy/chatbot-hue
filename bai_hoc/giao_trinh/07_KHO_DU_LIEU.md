@@ -1,6 +1,6 @@
 # Bài 7 — Kho dữ liệu: 269 bài viết về Huế, ai soạn, lấy từ đâu, kiểm thế nào
 
-*Cập nhật 17:42, ngày 29/11/2026 · đồng bộ hệ thống **Đợt 9** (`e192cb78`, **`76` tính năng mở, `9` tắt**, kho **269 bài / 9.540 đoạn**) và đổi nhãn mục web sang **"Tham khảo thêm từ web"** · các mốc trước (23–24/11: 9.533 ⇒ 9.536 đoạn) giữ nguyên trong khối Nguồn.*
+*Cập nhật 10:05, ngày 10/12/2026 · đồng bộ hệ thống **`75` tính năng mở, `10` tắt**, kho **269 bài / 9.540 đoạn** và đồng bộ khối tra web chạy ngầm (bỏ nhãn **"Tham khảo thêm từ web"** cũ) · các mốc trước giữ nguyên trong khối Nguồn.*
 
 **Bài trước đã biết:** hệ thống gồm những khối nào, và một câu hỏi đi qua chúng ra sao. Mọi câu trả lời chỉ được lấy từ kho.
 **Bài này thêm:** mở chính kho ra xem. Trong đó có gì, bài được viết theo luật nào, kho được giữ đúng bằng cách nào, và vì sao làm như vậy.
@@ -34,7 +34,7 @@
 
 Cả kho cắt ra thành 9.536 đoạn (bài 8).
 
-Phần hỏi đáp không biết gì ngoài 269 bài này. Có bốn thứ không lấy từ kho, và đều được ghi rõ khi hiện ra: ngày tháng và ngày âm lịch (chương trình tính), dự báo thời tiết (lấy từ một dịch vụ thời tiết), khoảng cách và "gần một điểm có gì" (chương trình tính từ một bảng vị trí riêng), và mục **"Tham khảo thêm từ web"** (chỉ có khi kho từ chối). Trang Lên kế hoạch dùng thêm vài bảng dữ liệu riêng: bảng điểm tham quan, bảng chỗ ở, bảng quán ăn (chặng 6).
+Phần hỏi đáp không biết gì ngoài 269 bài này. Có bốn thứ không lấy từ kho, và đều được ghi rõ hoặc tách nguồn khi hiện ra: ngày tháng và ngày âm lịch (chương trình tính), dự báo thời tiết (lấy từ một dịch vụ thời tiết), khoảng cách và "gần một điểm có gì" (chương trình tính từ một bảng vị trí riêng), và kết quả tra web ngầm (chỉ chạy khi kho từ chối). Trang Lên kế hoạch dùng thêm vài bảng dữ liệu riêng: bảng điểm tham quan, bảng chỗ ở, bảng quán ăn (chặng 6).
 
 ## Bài được soạn riêng, theo mẫu, có ghi nguồn
 
@@ -129,7 +129,7 @@ Lượt đo 21/11 chỉ ra bốn mảng kho thiếu; tối 21/11 chủ dự án 
 | một bài ghi sai giá | trả lời đúng theo bài, kèm số nguồn | giá sai. Bài vé, địa điểm, lễ hội hoặc bài "Lưu trú ở Huế": kèm dòng "Giờ mở cửa, giá vé, lịch lễ hội có thể đã thay đổi — hãy kiểm lại với nơi đến trước khi đi." Bài quán ăn: không có dòng nhắc nào | người vận hành chạy lệnh đề xuất, đọc, tắt máy chủ, chạy lệnh duyệt, bật lại máy chủ |
 | hai bài ghi hai giá khác nhau cho cùng một thứ | chương trình không so hai bài; nếu cả hai đoạn cùng được đưa cho model thì lời dặn bảo model giữ chỗ mâu thuẫn (chưa thử ca này) | tuỳ đoạn nào được tìm ra: giá này, giá kia, hoặc cả hai | nhóm được tra nguồn rồi sửa; chỗ chưa phân xử được ghi vào một danh sách riêng |
 | thêm hay sửa bài mà chưa cập nhật chỉ mục | máy chủ đang chạy thì vẫn trả lời theo chỉ mục cũ; từ lần khởi động sau thì dừng trả lời | trước khởi động lại: bài mới chưa có mặt. Sau: "Dữ liệu tra cứu cần được lập chỉ mục lại." | tắt máy chủ, chạy lệnh cập nhật chỉ mục, bật lại (bài 12). Bài có điểm trong bảng điểm trang Lên kế hoạch mà mã đoạn đổi thì máy chủ không bật được tới khi sửa bảng (bài 6) |
-| kho không có điều được hỏi | câu từ chối, rồi tra web một lần | "Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả lời câu hỏi này."; khi mục web có nội dung, giao diện ẩn câu từ chối lặp phía trên và hiện thẳng khối **"Tham khảo thêm từ web"** | bài mới cần chủ dự án duyệt; chỗ đậu ô tô, quy định chụp ảnh: chọn không bổ sung (quyết định 6) |
+| kho không có điều được hỏi | câu từ chối, rồi tra web ngầm một lần | "Tôi không tìm thấy đủ thông tin trong nguồn dữ liệu để trả lời câu hỏi này."; khi khối web có nội dung, giao diện ẩn câu từ chối lặp phía trên và hiện thẳng phần trả lời từ web kèm đường dẫn nguồn công khai | bài mới cần chủ dự án duyệt; chỗ đậu ô tô, quy định chụp ảnh: chọn không bổ sung (quyết định 6) |
 | kho lớn gấp mười | mỗi lần cập nhật vẫn cắt lại cả kho | — | bước cắt đoạn (21 giây hiện nay) thành phần chính của lần cập nhật |
 
 ## Dễ nhầm
@@ -212,7 +212,7 @@ Chủ dự án đã quyết: giá trong kho chỉ cần tương đối. Nhóm ch
 
 ## Giới hạn đã biết
 
-- **Kho thiếu, có chủ ý ở hai mảng.** Lượt đo trợ lý ngày 21/11 chỉ ra bốn thứ kho không có: mức phải leo bậc ở các điểm tham quan, đường từ Huế đi Hội An, chỗ đậu ô tô khu trung tâm, quy định chụp ảnh ở chùa / lăng / bảo tàng. Bài về leo bậc vào kho sáng 22/11, bài về đường đi Hội An vào kho chiều 22/11. Hai thứ còn lại chủ dự án chọn KHÔNG bổ sung (12:22 23/11, quyết định 6): câu hỏi chung thường nhận câu từ chối; khi mục web có nội dung thì giao diện ẩn câu từ chối phía trên và hiện thẳng khối **"Tham khảo thêm từ web"** (bài 16, 25). Khoảng 45 bài kho có dòng lẻ về chỗ gửi xe, đỗ xe, và vài bài có lưu ý biển cấm chụp, đèn flash (bài hướng dẫn di sản, lễ hội, biểu diễn; chùa Thiên Mụ; nhà thờ Phủ Cam), nên câu hỏi về đúng những nơi đó có thể được trả lời một phần từ kho. Ví dụ "kho không có" của cả bộ (chỗ đậu ô tô ở chùa Thiên Mụ) thuộc nhóm này.
+- **Kho thiếu, có chủ ý ở hai mảng.** Lượt đo trợ lý ngày 21/11 chỉ ra bốn thứ kho không có: mức phải leo bậc ở các điểm tham quan, đường từ Huế đi Hội An, chỗ đậu ô tô khu trung tâm, quy định chụp ảnh ở chùa / lăng / bảo tàng. Bài về leo bậc vào kho sáng 22/11, bài về đường đi Hội An vào kho chiều 22/11. Hai thứ còn lại chủ dự án chọn KHÔNG bổ sung (12:22 23/11, quyết định 6): câu hỏi chung thường nhận câu từ chối; khi mục web có nội dung thì giao diện ẩn câu từ chối phía trên và hiện thẳng khối **"Tra cứu thêm trên mạng"** (kèm lời nhắc phân biệt với kho chính thức, bài 16, 25). Khoảng 45 bài kho có dòng lẻ về chỗ gửi xe, đỗ xe, và vài bài có lưu ý biển cấm chụp, đèn flash (bài hướng dẫn di sản, lễ hội, biểu diễn; chùa Thiên Mụ; nhà thờ Phủ Cam), nên câu hỏi về đúng những nơi đó có thể được trả lời một phần từ kho. Ví dụ "kho không có" của cả bộ (chỗ đậu ô tô ở chùa Thiên Mụ) thuộc nhóm này.
 - **Kho cũ dần.** Giá và giờ đổi theo thời gian. Câu trả lời trích bài vé, địa điểm, lễ hội hoặc bài "Lưu trú ở Huế" luôn kèm dòng "Giờ mở cửa, giá vé, lịch lễ hội có thể đã thay đổi…". Giá trong kho được coi là tương đối. Phần lớn mức giá không ghi ngày; vài bảng ghi tháng khảo sát, và bài sửa từ 22/11 ghi ngày đối chiếu ở mục nguồn.
 - **Kho còn chỗ chưa phân xử được.** Vài con số mà các nguồn nói khác nhau được giữ nguyên và ghi vào một danh sách riêng.
 - **Kho có mà tìm không ra.** Đây là lỗi của bước tìm, và là lỗi hay gặp hơn cả (bài 13).
