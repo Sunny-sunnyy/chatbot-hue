@@ -17,7 +17,7 @@
 
 ### A.2. Khối Session B — Báo cáo ĐATN & Slide bảo vệ (việc riêng của B, A không can thiệp)
 
-- Session B phụ trách nghiên cứu, soạn Báo cáo ĐATN (`.docx` Việt + Anh) & Slide bảo vệ (Khoa KHMT VKU — Định hướng KN & ĐMST) tại `/home/minhhieu/hue_rag/tài liệu viêt bao cao/`, tự do đọc/khám phá code & báo cáo, theo dõi riêng ở `session_prompt/sessions/STATUS_B.md`. **Hồ sơ bàn giao đầy đủ ngày `10/12` cho B:** `report_agent/2026-12-10/a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md` và `a_kiem_toan_bao_cao_datn_vi_cua_b.md` (Hiếu mở Session B để trao đổi và sửa trực tiếp).
+- Session B phụ trách nghiên cứu, soạn Báo cáo ĐATN (`.docx` Việt + Anh) & Slide bảo vệ (Khoa KHMT VKU — Định hướng KN & ĐMST) tại `/home/minhhieu/hue_rag/tài liệu viêt bao cao/`, tự do đọc/khám phá code & báo cáo, theo dõi riêng ở `session_prompt/sessions/STATUS_B.md` (**A ↔ B tự đọc ngữ cảnh chung, không bắt Hiếu chuyển tin**). **Việc mở phiên ngay của B:** tự đọc đủ `report_agent/2026-12-10/a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md`, `a_kiem_toan_bao_cao_datn_vi_cua_b.md` và 3 biên bản `audit_b_ch123.md`, `audit_b_ch45.md`, `audit_b_quy_chuan_vku.md`, rồi chủ động thảo luận trực tiếp với Hiếu `4` câu hỏi mở (mục 3) trước khi sửa lại `.docx`.
 
 ### A.3. Giới hạn theo dõi, vận hành & nhánh Git đang giữ
 
