@@ -1,6 +1,18 @@
-# Bàn giao hiện tại — Kết Phiên Sạch Session A `10/12/2026` (`10:56`, Đồng Bộ Giáo Trình `10/12` & Kiểm Toán + Góp Ý Báo Cáo B)
+# Bàn giao hiện tại — Kết Phiên Sạch Session A `11/12/2026` (`10:51`, Xác Nhận `deploy/` Sẵn Sàng & Cài Xong `ssm-plugin`)
 
 ## Phiên sau đọc trước (bắt buộc)
+
+1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Máy sạch lúc `10:51 11/12/2026` (`0` worker `/swarm`, `0` worktree phụ, `0` cổng chạy ngầm, `$0,00 USD` chi phí API).
+2. **Xác nhận toàn bộ sản phẩm local đã xong sạch (`main @ 8cbb8aa7`) & bộ `deploy/` sẵn sàng cho AWS:**
+   - Đối chiếu `deploy/` (từ `435ded62`) với `HEAD`: `pyproject.toml`, `uv.lock`, `frontend/package.json`, `.env.example`, kho `269` bài và API route không đổi; `settings.yaml` chỉ đổi `ho_so_chu_de: false`; chạy khô `dung_ngu_canh.py --ref HEAD --chi-kiem` khớp `9/9` file bảng riêng tư + `2` file bản ghi dựng (`0` thiếu).
+   - Kiểm tra công cụ WSL (`uv 0.12.5`, `terraform 1.17.2`, `aws-cli 2.36.25`, `docker 29.7.2`, `docker compose v5.4.0`) và cài xong `session-manager-plugin 1.2.896.0`.
+   - 3 lưu ý khi sang bước deploy: (a) nạp `/hue-rag/prod/SERPER_API_KEY` + đặt `HUE_TRA_WEB=true` ở Guide 4 nếu muốn bật tra web ngầm giống local; (b) 2 file tóm tắt `deploy/README.md`, `deploy/HUONG_DAN_AGENT_DEPLOY.md` còn vài dòng chữ cũ từ `02/12` (không ảnh hưởng lệnh chạy); (c) tách profile `hue-rag-deploy` giữ nguyên `default`/`r2`.
+3. **Ghi nhận Session B (`STATUS_B.md`):** tối `10/12` (`23:16`), B đã hoàn tất Báo cáo ĐATN Tiếng Việt v2.5 (`102` trang, `36` bảng APA 7th, `36` hình, bộ thực nghiệm v3), đang chờ Hiếu duyệt để dịch Tiếng Anh & làm Slide.
+4. **Bước kế khi mở lại A:** kiểm tra PASS/FAIL Guide 0 Mục 5 khi Hiếu tạo xong IAM `hue-rag-deploy` (`aws configure --profile hue-rag-deploy`), rồi đi từng cổng Guide 1 → 4 (`STOP & ASK` trước mọi `terraform apply` / đẩy ECR–S3 / thao tác tính phí).
+
+---
+
+## Nhật ký trước (`10/12/2026`, `10:56`, Đồng Bộ Giáo Trình `10/12` & Kiểm Toán + Góp Ý Báo Cáo B)
 
 1. Đọc theo thứ tự: `session_prompt/START_SESSION.md` → `HIEN_TRANG.md` → `VIEC_DANG_MO.md` → `data/bo_nho_agent/MEMORY.md` → `session_prompt/sessions/STATUS_A.md`. Máy sạch lúc `10:56 10/12/2026` (`0` worker `/swarm`, `0` worktree phụ, `0` cổng chạy ngầm, `$0,00 USD` chi phí API).
 2. **Đã hoàn tất & gộp `main` đồng bộ Giáo trình `bai_hoc/giao_trinh/` lên mốc `10/12` (`c6ffc02a`, `43` tệp, `@reviewer APPROVED` Vòng 2):** cập nhật trọn vẹn Phần 1–2 (`08/12`), Chương 4 (`a27e1087`) & Gói vá PA2 (`4135afeb`), giữ mục đối chiếu `20` ca `Judge–Human` chờ Hiếu; biên bản 2 vòng tại `report_agent/2026-12-10/reviewer_giao_trinh_10_12.md`.

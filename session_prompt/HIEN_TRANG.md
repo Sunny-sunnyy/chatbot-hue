@@ -1,7 +1,7 @@
 # HIỆN TRẠNG hue_rag — trang agent đọc khi mở phiên
 
-Cập nhật: `10:56 10/12/2026` (`date`) — **ĐÃ KẾT PHIÊN SẠCH A (`main @ ae1a649f`), XONG ĐỒNG BỘ GIÁO TRÌNH `10/12` (`c6ffc02a`) & KIỂM TOÁN BÁO CÁO B + GÓP Ý HIẾU (`$0 USD`).**
-- Kiểm toán `10/12`: `a_kiem_toan_bao_cao_datn_vi_cua_b.md`, `a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md` · Giáo trình: `reviewer_giao_trinh_10_12.md` (`APPROVED`, `43` tệp). `tài liệu viêt bao cao/` đã khóa `.gitignore` & `pre-commit`.
+Cập nhật: `10:51 11/12/2026` (`date`) — **ĐÃ XONG TOÀN BỘ LOCAL + GIÁO TRÌNH `10/12` (`c6ffc02a`), ĐỐI CHIẾU `deploy/` SẴN SÀNG & CÀI `ssm-plugin` (`$0 USD`), CHỜ HIẾU TẠO IAM ĐỂ DEPLOY AWS.**
+- Kiểm `deploy/` `11/12`: `9/9` file bảng + `2` bản ghi dựng khớp `HEAD`, cài xong `session-manager-plugin 1.2.896.0` (chờ Hiếu tạo IAM `hue-rag-deploy`). B đã xong Báo cáo ĐATN Việt v2.5 tối `10/12` (`102` trang).
 
 **Trang này là gì.** Ảnh chụp hiện tại cho agent mới mở phiên (**viết lại tại chỗ**). Mở phiên: `START_SESSION.md`; bộ nhớ: `data/bo_nho_agent/MEMORY.md`; việc mở: `VIEC_DANG_MO.md`. `AGENTS.md` và code thắng trang này.
 
@@ -32,7 +32,7 @@ Số nhiễu đo: Golden `176` câu (`dev=120`: `fact_cov ±3,70 pp` / `±4 PASS
 
 ## 3. Đang chờ User & ranh giới
 
-- **Bước kế:** (1) Hiếu mở Session B thảo luận góp ý (`a_gop_y_hieu_va_doi_chieu_tra_my_cho_b.md` & `a_kiem_toan_bao_cao_datn_vi_cua_b.md`); (2) Hiếu chấm tay `phieu_cham_tay_20_ca.md` (điền `Judge–Human` $\kappa$ Bảng 4.7); (3) 4 ảnh nhóm sạch khi Hiếu cung cấp; (4) dọn 2 nợ nhỏ (`parser.py:428`, `freeform_planning.py:118`) hoặc đếm `0 USD` `#106` (`CLIP`/`SigLIP`). *(Báo cáo ĐATN & Slide là việc riêng của B.)*
+- **Bước kế:** (1) Hiếu tạo IAM `hue-rag-deploy` (Guide 0) để deploy AWS (`$100` credit, Phương án B — nhớ xét `HUE_TRA_WEB=true` + `SERPER_API_KEY` nếu muốn tra web ngầm giống local); (2) Hiếu duyệt bản Việt v2.5 bên Session B để dịch Anh & làm Slide; (3) tùy chọn: chấm tay `phieu_cham_tay_20_ca.md` (`Judge–Human` $\kappa$), 4 ảnh nhóm sạch, dọn 2 nợ nhỏ (`parser.py:428`, `freeform_planning.py:118`). *(Báo cáo ĐATN & Slide là việc riêng của B.)*
 - **Chỉ hỏi lại trước khi:** `terraform apply` tạo tài nguyên AWS thật (`$100` credit, Phương án B), xóa nhánh cũ ở `VIEC_DANG_MO.md` mục `A.3`, hoặc một việc đo `> $1,00 USD`.
 - **Gác (không nhắc):** ngày 5/12, quyền/tiền Bedrock, buổi tự test, bảo vệ/trình bày, giọng nói, 10 quán `v5`/ngoài kho, ngắt dòng PPTX, "có thể đã thay đổi", mất ví/cướp giật. **ĐÓNG HẲN:** thuê GPU ảnh, 5B OAuth, Cloud Vision, MCP Server ngoài.
 
