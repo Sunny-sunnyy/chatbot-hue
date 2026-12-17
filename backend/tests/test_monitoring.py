@@ -358,3 +358,39 @@ def test_health_single_flight_concurrent_cancel_stale_and_multi_loop(monkeypatch
         assert calls["n"] == 4
     finally:
         gate["event"].set()
+
+
+def test_studio_routes_share_monitoring_lockout_and_fail_closed_503(monkeypatch):
+    """Các route `/api/theo_doi/*` mới fail-closed 503 khi thiếu khoá và dùng chung sổ khoá brute-force với `/api/theo_doi`."""
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
+    app = FastAPI()
+    app.include_router(td.router)
+    client = TestClient(app)
+
+    monkeypatch.delenv(td.MONITORING_KEY_ENV, raising=False)
+    assert client.get("/api/theo_doi", headers={td.MONITORING_KEY_HEADER: KHOA_GIA}).status_code == 404
+    for method, path in (
+        ("GET", "/api/theo_doi/llm_turns"),
+        ("GET", "/api/theo_doi/knowledge_gaps"),
+        ("GET", "/api/theo_doi/knowledge_gaps/de_xuat.md"),
+        ("GET", "/api/theo_doi/qr_scans"),
+        ("POST", "/api/theo_doi/partners/116/token"),
+        ("POST", "/api/theo_doi/partners/116/revoke"),
+    ):
+        resp = client.request(method, path, headers={td.MONITORING_KEY_HEADER: KHOA_GIA})
+        assert resp.status_code == 503, (method, path, resp.status_code)
+        assert resp.headers.get("cache-control") == "no-store"
+
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
+    sai = {td.MONITORING_KEY_HEADER: KHOA_GIA + "x"}
+    dung = {td.MONITORING_KEY_HEADER: KHOA_GIA}
+    for path in (
+        "/api/theo_doi/llm_turns",
+        "/api/theo_doi/knowledge_gaps",
+        "/api/theo_doi/qr_scans",
+        "/api/theo_doi/knowledge_gaps/de_xuat.md",
+        "/api/theo_doi/llm_turns",
+    ):
+        assert client.get(path, headers=sai).status_code == 403
+    blocked = client.get("/api/theo_doi", headers=dung)
+    assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) >= 1

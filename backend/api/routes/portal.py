@@ -1,6 +1,9 @@
 """Read-only portal API routes (`/api/kham_pha*`, `/api/thoi_tiet`, `/api/tinh_nang`, `/api/lich_mau`)."""
+import asyncio
 import dataclasses
+import json
 import logging
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -13,7 +16,7 @@ from core.constants import (
     TILE_TEMPLATE,
 )
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from ingestion.source_state import read_source_lf
 from llm import distances as kc
 from llm import itinerary_lodging as ltl
@@ -22,8 +25,19 @@ from llm import itinerary_v2 as lt2
 from llm import weather_forecast as tt
 from llm.clarify_form import SO_NGAY_TOI_DA, SO_THICH_TOI_DA
 from llm.itinerary_dining import haversine_km
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from api.docx_export import image_src_for_article
+from api.partner_store import (
+    MAX_GREETING_LENGTH,
+    MAX_RAW_GREETING_LENGTH,
+    extract_partner_token,
+    get_partner_greeting,
+    partner_token_attempts,
+    resolve_partner_db_path,
+    update_partner_greeting,
+    verify_partner_token,
+)
 from api.route_deps import error_response, get_flags
 from api.share_link import make_qr_png, public_base_url
 
@@ -666,6 +680,57 @@ def _record_qr_scan(request: Request, ma: str) -> None:
         logger.warning("Failed to record QR scan for %s", ma)
 
 
+MAX_GREETING_BODY_BYTES = 8192
+
+
+class PartnerGreetingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    loi_chao: str = Field(max_length=MAX_RAW_GREETING_LENGTH)
+
+
+async def _read_and_validate_greeting(request: Request) -> PartnerGreetingRequest | JSONResponse:
+    """Read bounded JSON body (`<= 8192` bytes) and validate `PartnerGreetingRequest` with `no-store` errors."""
+    raw_len = request.headers.get("content-length")
+    if raw_len is not None:
+        try:
+            if int(raw_len) > MAX_GREETING_BODY_BYTES:
+                return _no_store_error(413, "payload_too_large", "Dữ liệu gửi lên vượt quá giới hạn cho phép.")
+        except ValueError:
+            pass
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_GREETING_BODY_BYTES:
+            return _no_store_error(413, "payload_too_large", "Dữ liệu gửi lên vượt quá giới hạn cho phép.")
+        chunks.append(chunk)
+    try:
+        payload = json.loads(b"".join(chunks).decode("utf-8"))
+        return PartnerGreetingRequest.model_validate(payload)
+    except (UnicodeDecodeError, ValueError, ValidationError):
+        return _no_store_error(422, "invalid_request", "Yêu cầu không hợp lệ.")
+
+
+async def _load_partner_greeting(request: Request, ma: str) -> str | None:
+    """Read optional partner welcome note fail-open; strictly isolated from chat memory and RAG prompts."""
+    db_path = resolve_partner_db_path(request.app.state)
+    if db_path is None:
+        return None
+    try:
+        return await asyncio.to_thread(get_partner_greeting, db_path, ma)
+    except Exception:
+        logger.warning("Failed to load partner greeting for %s", ma)
+        return None
+
+
+def _no_store_error(status_code: int, code: str, message: str, *, extra_headers: dict[str, str] | None = None):
+    resp = error_response(status_code, code, message)
+    resp.headers["Cache-Control"] = "no-store"
+    for key, val in (extra_headers or {}).items():
+        resp.headers[key] = val
+    return resp
+
+
 @router.get("/api/cam_nang/{ma}")
 async def get_lodging_guide(request: Request, response: Response, ma: str, nguon: str | None = None):
     """Return lodging QR guide with nearby corpus restaurants/attractions (`404` when off or unknown `ma`)."""
@@ -688,6 +753,7 @@ async def get_lodging_guide(request: Request, response: Response, ma: str, nguon
     quan_gan, diem_gan = _cam_nang_suggestions(
         flags, luu_tru_bang, coords, khu, phia_bien=facility.get("phia_bien")
     )
+    loi_chao_doi_tac = await _load_partner_greeting(request, ma)
     return {
         "co_so": {
             "ma": ma,
@@ -705,11 +771,58 @@ async def get_lodging_guide(request: Request, response: Response, ma: str, nguon
         },
         "che_do_goi_y": "toa_do" if coords is not None else "khu_vuc",
         "ghi_chu_vi_tri": None if coords is not None else CAM_NANG_KHU_VUC_NOTE,
+        "loi_chao_doi_tac": loi_chao_doi_tac,
         "quan_gan": quan_gan,
         "diem_gan": diem_gan,
         "url_chia_se": _cam_nang_share_url(request, ma),
         "qr_png_url": f"/api/cam_nang/{ma}/qr.png",
     }
+
+
+@router.post("/api/cam_nang/{ma}/loi_chao")
+async def update_lodging_greeting(request: Request, ma: str):
+    """Allow a partner holding an active token to update their sanitized welcome note (<= 240 chars)."""
+    flags = get_flags(request.app.state)
+    if _find_lodging_by_ma(flags, ma) is None:
+        return _no_store_error(404, "not_found", "Không tìm thấy.")
+    ip = request.client.host if request.client else "unknown"
+    retry_after = partner_token_attempts.retry_after(ip)
+    if retry_after is not None:
+        return _no_store_error(
+            429,
+            "rate_limited",
+            "Thử sai token quá nhiều lần. Chờ 15 phút rồi thử lại.",
+            extra_headers={"Retry-After": str(retry_after)},
+        )
+    token = extract_partner_token(request.headers)
+    db_path = resolve_partner_db_path(request.app.state)
+    if not token or db_path is None:
+        partner_token_attempts.record_failure(ip)
+        return _no_store_error(401, "unauthorized", "Token đối tác không hợp lệ hoặc đã bị thu hồi.")
+    try:
+        is_valid = await asyncio.to_thread(verify_partner_token, db_path, ma, token)
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("Failed to verify partner token: %s", type(exc).__name__)
+        return _no_store_error(503, "storage_unavailable", "Không thể cập nhật lời chào lúc này.")
+    if not is_valid:
+        partner_token_attempts.record_failure(ip)
+        return _no_store_error(401, "unauthorized", "Token đối tác không hợp lệ hoặc đã bị thu hồi.")
+    partner_token_attempts.reset(ip)
+    parsed = await _read_and_validate_greeting(request)
+    if isinstance(parsed, JSONResponse):
+        return parsed
+    status, cleaned, updated_at = await asyncio.to_thread(update_partner_greeting, db_path, ma, token, parsed.loi_chao)
+    if status == "unauthorized":
+        partner_token_attempts.record_failure(ip)
+        return _no_store_error(401, "unauthorized", "Token đối tác không hợp lệ hoặc đã bị thu hồi.")
+    if status == "unavailable":
+        return _no_store_error(503, "storage_unavailable", "Không thể cập nhật lời chào lúc này.")
+    if status == "too_long":
+        return _no_store_error(422, "invalid_request", f"Lời chào tối đa {MAX_GREETING_LENGTH} ký tự.")
+    return JSONResponse(
+        content={"ok": True, "ma": ma, "loi_chao": cleaned, "updated_at": updated_at},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/api/cam_nang/{ma}/qr.png")

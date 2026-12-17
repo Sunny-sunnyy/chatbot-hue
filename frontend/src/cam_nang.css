@@ -734,16 +734,57 @@
   }
 }
 
+/* Thẻ lời chào tùy chọn từ cơ sở lưu trú (F-01 Lite, chỉ hiện khi có nội dung hoạt động) */
+.cn-loi-chao {
+  margin-top: 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius-l);
+  background: var(--bg-surface);
+  border: 1px solid var(--line-accent);
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cn-loi-chao-nhan {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.cn-loi-chao-chu {
+  margin: 0;
+  font-size: var(--text-phu);
+  line-height: 1.55;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 /* Chế độ in standee A5 (named page để không ép khổ A5 sang trang khác trong cùng phiên SPA) */
 @page cn-standee-a5 {
   size: A5 portrait;
   margin: 12mm;
+  background: #FAF8F4;
 }
 
 @media print {
   body.cn-print-page,
   .cn-print-host {
     page: cn-standee-a5;
+  }
+
+  html:has(.cn-print-host),
+  body.cn-print-page {
+    color-scheme: light;
+    background: #FAF8F4 !important;
   }
 
   html:has(.cn-print-host),
