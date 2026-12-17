@@ -2,7 +2,7 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ThungGoiS3",
+      "Sid": "S3",
       "Effect": "Allow",
       "Action": "s3:*",
       "Resource": [
@@ -11,19 +11,19 @@
       ]
     },
     {
-      "Sid": "KhoAnhECR",
+      "Sid": "ECR",
       "Effect": "Allow",
       "Action": "ecr:*",
       "Resource": "arn:aws:ecr:ap-southeast-1:*:repository/hue-rag*"
     },
     {
-      "Sid": "DangNhapECR",
+      "Sid": "ECRAuth",
       "Effect": "Allow",
       "Action": "ecr:GetAuthorizationToken",
       "Resource": "*"
     },
     {
-      "Sid": "ThamSoBiMatVaCauHinhSSM",
+      "Sid": "SSM",
       "Effect": "Allow",
       "Action": [
         "ssm:PutParameter",
@@ -38,7 +38,7 @@
       "Resource": "arn:aws:ssm:ap-southeast-1:*:parameter/hue-rag/*"
     },
     {
-      "Sid": "DocThongTinVaiVaHoSoMayIAM",
+      "Sid": "IAMRead",
       "Effect": "Allow",
       "Action": [
         "iam:GetRole",
@@ -57,7 +57,7 @@
       ]
     },
     {
-      "Sid": "GiaoVaiChoEC2",
+      "Sid": "PassEC2",
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::*:role/hue-rag-instance-role",
@@ -68,7 +68,7 @@
       }
     },
     {
-      "Sid": "GiaoVaiChoScheduler",
+      "Sid": "PassSch",
       "Effect": "Allow",
       "Action": "iam:PassRole",
       "Resource": "arn:aws:iam::*:role/hue-rag-scheduler-role",
@@ -79,19 +79,19 @@
       }
     },
     {
-      "Sid": "LichTuDungMayEC2",
+      "Sid": "Sch",
       "Effect": "Allow",
       "Action": "scheduler:*",
       "Resource": "arn:aws:scheduler:ap-southeast-1:*:schedule/default/hue-rag-*"
     },
     {
-      "Sid": "ChuDeEmailCanhBaoSNS",
+      "Sid": "SNS",
       "Effect": "Allow",
       "Action": "sns:*",
       "Resource": "arn:aws:sns:ap-southeast-1:*:hue-rag-*"
     },
     {
-      "Sid": "DangKyEmailVaoChuDe",
+      "Sid": "SNSSub",
       "Effect": "Allow",
       "Action": [
         "sns:GetSubscriptionAttributes",
@@ -103,7 +103,7 @@
       "Resource": "*"
     },
     {
-      "Sid": "NganSachBudgets",
+      "Sid": "Bud",
       "Effect": "Allow",
       "Action": [
         "budgets:ViewBudget",
@@ -115,7 +115,7 @@
       "Resource": "arn:aws:budgets::*:budget/hue-rag-*"
     },
     {
-      "Sid": "MayChuMangDiaChiIP",
+      "Sid": "EC2",
       "Effect": "Allow",
       "Action": [
         "ec2:Describe*",
@@ -174,7 +174,7 @@
       }
     },
     {
-      "Sid": "CloudWatchLogs",
+      "Sid": "Logs",
       "Effect": "Allow",
       "Action": [
         "logs:CreateLogGroup",
@@ -198,7 +198,7 @@
       ]
     },
     {
-      "Sid": "CloudWatchAlarms",
+      "Sid": "Alarms",
       "Effect": "Allow",
       "Action": [
         "cloudwatch:PutMetricAlarm",
@@ -211,7 +211,7 @@
       "Resource": "arn:aws:cloudwatch:ap-southeast-1:*:alarm:hue-rag-*"
     },
     {
-      "Sid": "CloudWatchDashboard",
+      "Sid": "Dash",
       "Effect": "Allow",
       "Action": [
         "cloudwatch:PutDashboard",
@@ -221,7 +221,7 @@
       "Resource": "arn:aws:cloudwatch::*:dashboard/hue-rag-*"
     },
     {
-      "Sid": "MoPhienVaoMayMangTheDuAn",
+      "Sid": "Sess",
       "Effect": "Allow",
       "Action": "ssm:StartSession",
       "Resource": "arn:aws:ec2:ap-southeast-1:*:instance/*",
@@ -232,13 +232,13 @@
       }
     },
     {
-      "Sid": "TaiLieuPhienMacDinh",
+      "Sid": "SessDoc",
       "Effect": "Allow",
       "Action": "ssm:StartSession",
       "Resource": "arn:aws:ssm:ap-southeast-1:*:document/SSM-SessionManagerRunShell"
     },
     {
-      "Sid": "GuiLenhSSMChoMayMangTheDuAn",
+      "Sid": "Cmd",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": "arn:aws:ec2:ap-southeast-1:*:instance/*",
@@ -249,13 +249,13 @@
       }
     },
     {
-      "Sid": "TaiLieuChayLenhSSM",
+      "Sid": "CmdDoc",
       "Effect": "Allow",
       "Action": "ssm:SendCommand",
       "Resource": "arn:aws:ssm:ap-southeast-1::document/AWS-RunShellScript"
     },
     {
-      "Sid": "DocKetQuaLenhSSM",
+      "Sid": "CmdRead",
       "Effect": "Allow",
       "Action": [
         "ssm:GetCommandInvocation",
@@ -269,7 +269,7 @@
       }
     },
     {
-      "Sid": "DongVaNoiLaiPhienCuaChinhMinh",
+      "Sid": "SessOwn",
       "Effect": "Allow",
       "Action": [
         "ssm:TerminateSession",
@@ -284,7 +284,7 @@
       }
     },
     {
-      "Sid": "XemTrangThaiVaKiemTraSach",
+      "Sid": "ReadAll",
       "Effect": "Allow",
       "Action": [
         "budgets:ViewBudget",
