@@ -1,7 +1,7 @@
-# Guide 6 — Vận hành hằng ngày, nâng máy `t3a.large`, cập nhật/lùi bản & xử lý lỗi (`05_van_hanh_va_pha_sach`)
+# Guide 6 — Vận hành hằng ngày, nâng máy `m7i-flex.xlarge`, cập nhật/lùi bản & xử lý lỗi (`05_van_hanh_va_pha_sach`)
 
 - **Vị trí trong bộ deploy:** Khâu `05` (vận hành thực tế suốt quá trình chấm đồ án). Guide trước: [`5_bat_giam_sat_va_kiem_tra.md`](../../04_giam_sat_va_quan_sat/guide/5_bat_giam_sat_va_kiem_tra.md). Guide kế: [`7_pha_sach_ha_tang.md`](./7_pha_sach_ha_tang.md).
-- **Trạng thái kiểm chứng:** quy trình cập nhật/lùi bản và giữ nguyên volume đã được kiểm chứng ở local với Docker Compose; các lệnh nâng cấp từ ECR, đổi loại máy EC2 `t3a.medium` ↔ `t3a.large` và lịch EventBridge Scheduler cần xác nhận trực tiếp khi thao tác trên AWS thật.
+- **Trạng thái kiểm chứng:** quy trình cập nhật/lùi bản và giữ nguyên volume đã được kiểm chứng ở local với Docker Compose; các lệnh nâng cấp từ ECR, đổi loại máy EC2 `m7i-flex.large` ↔ `m7i-flex.xlarge` và lịch EventBridge Scheduler cần xác nhận trực tiếp khi thao tác trên AWS thật.
 
 ---
 
@@ -10,15 +10,15 @@
 ### Mục tiêu
 Làm chủ mọi thao tác vận hành an toàn từ nay đến ngày bảo vệ (`12/01/2027`):
 1. **Dừng tạm & bật lại làm ấm** máy chủ trước giờ bảo vệ.
-2. **Đổi cấu hình máy `t3a.medium` (`4 GB`) ↔ `t3a.large` (`8 GB`)** trong tuần lễ chấm điểm chỉ bằng 1 dòng `terraform.tfvars`.
+2. **Đổi cấu hình máy `m7i-flex.large` (`8 GiB`, Pha 1) ↔ `m7i-flex.xlarge` (`16 GiB`, Pha 2)** trong tuần lễ chấm điểm chỉ bằng 1 dòng `terraform.tfvars`.
 3. **Nâng cấp phiên bản mới qua Amazon ECR Private (stage theo SHA trước khi chuyển, không mất mật khẩu) & lùi bản hỏng.**
 4. **Bật / tắt chế độ tự dừng máy ban đêm `23:30` giờ Việt Nam** qua EventBridge Scheduler.
 5. **Tắt mật khẩu mở cửa tự do sát ngày demo (~1 phút) và bật khoá lại (~1 phút)** trên `/srv/hue/config/auth.caddy`.
 6. **Xử lý nhanh mọi sự cố** theo bảng *"Thấy gì → Xem gì → Làm gì"*.
 
 ### Chi phí
-- **Dừng tạm máy EC2:** ngừng trả tiền giờ máy (`$0,0472/h`), chỉ còn phí EBS `40 GB` + Elastic IP (`~$7,44/tháng`).
-- **Nâng cấp lên `t3a.large` (`8 GB RAM`):** **`$0,0944 / giờ`** (tăng thêm `+$0,0472/h` ≈ `+$1,13/ngày`, rất nhẹ trong phần dư `~$32–36 USD` của gói `$100`).
+- **Dừng tạm máy EC2:** ngừng trả tiền giờ máy (Pha 1 `m7i-flex.large` `$0,1197/h`), chỉ còn phí đĩa EBS `50 GB` `gp3` + Elastic IP.
+- **Nâng cấp lên `m7i-flex.xlarge` (`4 vCPU, 16 GiB RAM`, Pha 2 24/7):** **`$0,2394 / giờ`** tại `ap-southeast-1` (tăng thêm `+$0,1197/h` so với `m7i-flex.large`).
 
 ### Điều kiện vào
 - Hệ thống đã được dựng và kiểm tra đạt ở **Guide 3, 4, 5**.
@@ -77,7 +77,7 @@ echo
 
 ---
 
-### 3.2 Nâng / Hạ máy `t3a.medium` (`4 GB`) ↔ `t3a.large` (`8 GB`)
+### 3.2 Nâng / Hạ máy `m7i-flex.large` (`8 GiB`) ↔ `m7i-flex.xlarge` (`16 GiB`)
 *(Giữ nguyên IP tĩnh, ổ đĩa EBS, `/srv/hue`, chứng chỉ HTTPS; chỉ mất khoảng 1–2 phút máy khởi động lại để đổi phần cứng.)*
 
 1. Trên máy WSL, mở `terraform.tfvars` của Tầng `03`:
@@ -86,8 +86,8 @@ echo
    nano terraform.tfvars
    ```
 2. Sửa hoặc bỏ dấu `#` ở dòng `instance_type`:
-   - Nâng cấp: `instance_type = "t3a.large"`
-   - Hạ về tiết kiệm: `instance_type = "t3a.medium"`
+   - Nâng cấp: `instance_type = "m7i-flex.xlarge"`
+   - Hạ về tiết kiệm: `instance_type = "m7i-flex.large"`
 3. Kiểm tra `plan` rồi áp dụng:
    ```bash
    terraform plan -out=doi_may.tfplan
@@ -96,7 +96,7 @@ echo
    rm -f doi_may.tfplan
    aws ec2 wait instance-status-ok --instance-ids "$ID"
    ```
-   - *Lưu ý:* cả `t3a.medium` và `t3a.large` đều dùng `2 vCPU` (khác RAM `4 GB` → `8 GB` và baseline CPU credit cao hơn từ 20% lên 30%), nên giữ nguyên `HUE_OMP_THREADS=2` trong `hue.env` là tối ưu.
+   - *Lưu ý:* `m7i-flex.large` dùng `2 vCPU, 8 GiB` (đặt `HUE_OMP_THREADS=2`), còn `m7i-flex.xlarge` dùng `4 vCPU, 16 GiB` (có thể giữ `HUE_OMP_THREADS=2` hoặc nâng lên `4` trong `hue.env` rồi chạy `dc up -d app`; nhớ đồng bộ `auto_stop_enabled = false`, `auto_start_enabled = false` khi chạy Pha 2 24/7).
 
 ---
 
@@ -166,10 +166,18 @@ print(f"DU: {len(set(paths))} tep rieng tu")
 
   rm -rf truoc && mkdir -p truoc
   cp -a compose.yml Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh hue.env qdrant.snapshot SHA256SUMS cau_hinh truoc/
+  if [ -d /srv/hue/models ] && grep -qE '[[:space:]]\*?models/' /srv/hue/SHA256SUMS; then
+    cp -a /srv/hue/models truoc/models
+  fi
 
   dc stop caddy app
   cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
   rm -rf /srv/hue/cau_hinh && cp -a "$STAGE/cau_hinh" /srv/hue/cau_hinh
+  if [ -d "$STAGE/models" ]; then
+    mkdir -p /srv/hue/models
+    cp -a "$STAGE"/models/. /srv/hue/models/
+    chmod -R a+rX /srv/hue/models
+  fi
   ( cd /srv/hue && sha256sum -c SHA256SUMS )
   rm -rf "$STAGE"
 
@@ -206,6 +214,11 @@ Trong phiên root tại `/srv/hue` (đã có `dc` và `may.env`):
   dc stop caddy app
   cp -a truoc/compose.yml truoc/Caddyfile truoc/nap_chi_muc.sh truoc/keo_bi_mat_ssm.sh truoc/hue.env truoc/qdrant.snapshot truoc/SHA256SUMS .
   rm -rf cau_hinh && cp -a truoc/cau_hinh .
+  if [ -d truoc/models ]; then
+    mkdir -p /srv/hue/models
+    cp -a truoc/models/. /srv/hue/models/
+    chmod -R a+rX /srv/hue/models
+  fi
   ( cd /srv/hue && sha256sum -c SHA256SUMS )
   CU=$(grep '^HUE_GIT_SHA=' hue.env | cut -d= -f2)
   echo "Dang lui ve ban: $CU"
@@ -234,7 +247,7 @@ Trong phiên root tại `/srv/hue` (đã có `dc` và `may.env`):
 ---
 
 ### 3.5 Bật / tắt cặp lịch Tự dừng `23:30` & Tự bật `07:00` giờ Việt Nam (`EventBridge Scheduler`)
-Mặc định `auto_stop_enabled = false`, `auto_start_enabled = false` để web mở 24/7. Nếu bạn muốn máy tự tắt mỗi đêm lúc `23:30` và tự bật lại lúc `07:00` sáng (nhằm tiết kiệm ~30% tiền máy mà không phải bật tay mỗi sáng):
+Mặc định ở Pha 1 (tầng `03`), `auto_stop_enabled = true` và `auto_start_enabled = true` để máy tự tắt mỗi đêm lúc `23:30` và tự bật lại lúc `07:00` sáng (tiết kiệm ~30% tiền máy); sang Pha 2 bảo vệ 24/7 thì đặt cả hai về `false`:
 *(Vai IAM `hue-rag-scheduler-role` đã tạo sẵn ở tầng `01`, nên thao tác bật/tắt dưới đây chạy thẳng bằng profile thường, KHÔNG cần gắn lại `HueRagBootstrapIAMAccess`! Nhớ đặt thêm `status_check_treat_missing_data = "notBreaching"` ở tầng `04` nếu bật `auto_stop_enabled = true` để không nhận email báo động giả lúc máy ngủ đêm.)*
 
 ```bash
@@ -329,7 +342,7 @@ AUTH_USER=${AUTH_USER:-demo}
 ## 4. Đầu ra đúng phải thấy
 
 - **Dừng/Bật lại:** `State.Name` in `stopped` hoặc `running`, `/health` trả `{"status":"ok",...}` và câu hỏi thật trả lời đầy đủ có nguồn.
-- **Đổi `t3a.medium` ↔ `t3a.large`:** `aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].InstanceType' --output text` in đúng loại máy mới; `elastic_ip` giữ nguyên.
+- **Đổi `m7i-flex.large` ↔ `m7i-flex.xlarge`:** `aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].InstanceType' --output text` in đúng loại máy mới; `elastic_ip` giữ nguyên.
 - **Nâng cấp / Lùi bản:** `grep HUE_GIT_SHA /srv/hue/hue.env` khớp bản mong muốn và `ops.preflight --profile aws --strict-demo --json` đạt `exit_code: 0` (`7/7 OK`).
 - **Cửa vào `/srv/hue/config/auth.caddy`:** khi khoá trả `401` (không mật khẩu) và `200` (đúng mật khẩu); khi mở tự do sát ngày demo trả `200` (không mật khẩu).
 
@@ -373,7 +386,7 @@ aws ssm start-session --target "$ID"
 | Lỗi `409` *"Dữ liệu tra cứu cần được lập chỉ mục lại"* | Mã `<sha>` trong `hue.env` có khớp bản `qdrant.snapshot` đã nạp không | Chạy lại `bash nap_chi_muc.sh` bằng đúng gói của `<sha>` đang chạy (hoặc lùi bản theo mục 3.4). |
 | Chữ không chạy dần mà hiện một cục mới ra | `grep -n flush_interval /srv/hue/Caddyfile` và `grep -n '@nen' /srv/hue/Caddyfile` | Khôi phục `Caddyfile` chuẩn từ S3 rồi chạy `dc up -d --force-recreate caddy` (`up -d caddy` đơn thuần không đọc lại file bind đổi inode). |
 | Báo hết lượt `429` *"Bạn đã dùng hết số lượt hỏi hôm nay..."* | `grep HUE_LUOT /srv/hue/hue.env` | Nếu nhiều người dùng chung 1 mạng Wi-Fi hoặc chạy Bộ B (`54` lượt) qua web bị đụng trần `50`: nâng `HUE_LUOT_MOI_NGAY=80` trong `hue.env` rồi chạy `dc up -d app`. |
-| Trang chậm bất thường (`> 20s` cho câu đơn), RAM sát trần | Trên EC2: `docker stats --no-stream` và `free -m`; trên Dashboard `hue-rag-overview`: xem `mem_used_percent`, `swap_used_percent`, và ô `EC2 CPUCreditBalance (Standard)` | Nếu RAM chạm 85%+: chạy `dc restart app` (mất cuộc trò chuyện đang mở) hoặc nâng lên `t3a.large` theo mục 3.2; nếu `CPUCreditBalance` tụt sát `0` do hỏi liên tục, giảm nhịp hỏi hoặc tạm nâng `t3a.large`. |
+| Trang chậm bất thường (`> 20s` cho câu đơn), RAM sát trần | Trên EC2: `docker stats --no-stream` và `free -m`; trên Dashboard `hue-rag-overview`: xem `mem_used_percent`, `swap_used_percent`, và ô `EC2 CPU & RAM Peak (%, 5 phút — m7i-flex)` | Nếu RAM chạm 85%+: chạy `dc restart app` (mất cuộc trò chuyện đang mở) hoặc nâng lên `m7i-flex.xlarge` theo mục 3.2; nếu đỉnh CPU/RAM 5 phút chạm sát trần 85% liên tục do hỏi dồn dập, giảm nhịp hỏi hoặc tạm nâng `m7i-flex.xlarge`. |
 | Sửa `cau_hinh/settings.yaml` làm hộp `app` chết không lên được | `dc logs --tail 50 app` | Phục hồi bản gốc từ ngay trong ảnh Docker: `docker run --rm --entrypoint cat $(grep '^HUE_IMAGE=' hue.env \| cut -d= -f2) /app/backend/config/settings.yaml > cau_hinh/settings.yaml` rồi `dc up -d app`. |
 | Mở tab 2 bị mất lịch tab 1, hoặc F5 mất cuộc trò chuyện | Đối chiếu `guides/RUNBOOK_BAN_GIAO.md` mục 10 | Đây là hành vi thiết kế mặc định (trạng thái lưu trong RAM 1 tiến trình); khi bảo vệ đồ án thao tác trên **1 tab duy nhất** và không reload giữa phiên. |
 | Ổ đĩa EC2 báo đầy (`disk_used_percent >= 80%`) | `docker image ls` và `df -h` trên EC2 | Xoá các ảnh Docker cũ hơn bản liền trước (`docker image rm <ecr_url>:<sha_cu>`) hoặc chạy `docker image prune` (cẩn thận không xoá ảnh đang chạy và ảnh lùi `truoc/`). |

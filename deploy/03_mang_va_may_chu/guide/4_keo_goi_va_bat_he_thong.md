@@ -18,7 +18,7 @@ Biến máy chủ EC2 trống ở Guide 3 thành trang web trợ lý Huế chạ
 7. Vượt qua cổng kiểm bắt buộc **`python -m ops.preflight --profile aws --strict-demo --json` (`7/7 OK`)** ngay bên trong container `app`, và kiểm tra thực tế cửa khoá (`401` khi chưa đăng nhập, `200` khi đăng nhập), HTTPS, HTTP/3, SSE streaming trực tiếp cùng 1 câu hỏi thật.
 
 ### Chi phí
-- Máy EC2 đang bật tính phí theo giờ như Guide 3 (`$0,0472/h` + EBS + EIP); tải gói S3 và kéo ảnh ECR cùng vùng `ap-southeast-1` tốn **`$0`**.
+- Máy EC2 đang bật tính phí theo giờ như Guide 3 (Pha 1 mặc định `m7i-flex.large` `$0,1197/h` + EBS `50 GB` + EIP); tải gói S3 và kéo ảnh ECR cùng vùng `ap-southeast-1` tốn **`$0`**.
 - Phép kiểm tra `ops.preflight` mặc định (không truyền `--live`) gọi OpenAI endpoint `/v1/models/gpt-6-luna` tốn **`$0`**; câu hỏi kiểm tra thật cuối guide tốn vài phần nghìn USD OpenAI.
 
 ### Điều kiện vào
@@ -83,6 +83,11 @@ echo "THUNG=$HUE_THUNG | ECR=$HUE_ECR_REPO | REGION=$AWS_DEFAULT_REGION | PREFIX
   mkdir -p /srv/hue/cau_hinh
   cp -a "$STAGE"/compose.yml "$STAGE"/Caddyfile "$STAGE"/nap_chi_muc.sh "$STAGE"/keo_bi_mat_ssm.sh "$STAGE"/qdrant.snapshot "$STAGE"/SHA256SUMS /srv/hue/
   cp -a "$STAGE"/cau_hinh/. /srv/hue/cau_hinh/
+  if [ -d "$STAGE/models" ]; then
+    mkdir -p /srv/hue/models
+    cp -a "$STAGE"/models/. /srv/hue/models/
+    chmod -R a+rX /srv/hue/models
+  fi
   [ -f "$STAGE/app_${SHA}.tar.gz" ] && cp -a "$STAGE/app_${SHA}.tar.gz" /srv/hue/ || true
   ( cd /srv/hue && sha256sum -c SHA256SUMS )
   rm -rf "$STAGE"
@@ -97,7 +102,7 @@ read -r -p "Xac nhan lai 7 ky tu SHA vua chuan bi: " SHA
 case "$SHA" in *[!0-9a-f]*|"") echo "LOI: SHA khong hop le"; exit 1 ;; esac
 ```
 
-- *Vì sao:* staging theo `$SHA` rồi mới chép sang `/srv/hue` trong subshell `set -euo pipefail` giúp dừng ngay khi tải S3 hoặc `sha256sum -c` lỗi, không bao giờ ghi đè nửa vời vào thư mục chạy. Bảng kê `SHA256SUMS` khoá đủ `7` tệp (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, cộng `app_${SHA}.tar.gz` nếu dùng `--mode tar`).
+- *Vì sao:* staging theo `$SHA` rồi mới chép sang `/srv/hue` trong subshell `set -euo pipefail` giúp dừng ngay khi tải S3 hoặc `sha256sum -c` lỗi, không bao giờ ghi đè nửa vời vào thư mục chạy. Bảng kê `SHA256SUMS` khoá đủ `7` tệp (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, cộng `models/` nếu đóng gói kèm `HUE_MODELS_SRC` và `app_${SHA}.tar.gz` nếu dùng `--mode tar`). Nếu gói không kèm `models/`, nhớ đồng bộ riêng thư mục artifact ONNX vào `/srv/hue/models/` và chạy `chmod -R a+rX /srv/hue/models` trước khi bật cụm Docker ở Bước 9.
 
 ### Bước 3 — Kéo bí mật từ SSM Parameter Store ra `/srv/hue/hue.khoa.env` (`chmod 600`)
 

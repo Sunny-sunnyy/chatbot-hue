@@ -9,12 +9,12 @@
 
 ### Mục tiêu
 1. Đối chiếu đủ `11` file dữ liệu riêng tư trong `data/` khớp với `settings.yaml` của commit phát hành (`origin/main`).
-2. Dựng ảnh Docker chuẩn `linux/amd64` mang tên `hue-rag-app:<sha>` từ **đúng 1 commit** sạch, tích hợp sẵn mô hình nhúng `intfloat/multilingual-e5-small` offline và giao diện `frontend/dist`.
+2. Dựng ảnh Docker chuẩn `linux/amd64` mang tên `hue-rag-app:<sha>` từ **đúng 1 commit** sạch, cài runtime ONNX gọn nhẹ (`onnxruntime`, `sentencepiece`, `ortools`, không gồm `torch`/nhóm `ml` và **không** nhúng mô hình embedding vào ảnh — gắn chỉ-đọc tại `/app/models/` lúc chạy) và giao diện `frontend/dist`.
 3. Chạy thử trọn gói 3 hộp (`qdrant` + `app` + `caddy`) ngay trên máy local cổng `8880` (`thu_o_may.sh`) bằng khoá OpenAI riêng để chắc chắn ứng dụng trả lời thật được trước khi đưa lên AWS.
-4. Đóng gói bộ vật tư sạch (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, và `SHA256SUMS`) vào thư mục rỗng bằng `dong_goi.sh` (chế độ `--mode ecr`), rồi đẩy ảnh lên **Amazon ECR Private** và tải đúng các file trong bảng kê `SHA256SUMS` lên **Amazon S3** bằng `day_ecr.sh`.
+4. Đóng gói bộ vật tư sạch (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, tuỳ chọn `models/` khi đặt `HUE_MODELS_SRC`, và `SHA256SUMS`) vào thư mục rỗng bằng `dong_goi.sh` (chế độ `--mode ecr`), rồi đẩy ảnh lên **Amazon ECR Private** và tải đúng các file trong bảng kê `SHA256SUMS` lên **Amazon S3** bằng `day_ecr.sh`.
 
 ### Chi phí
-- **AWS:** lưu ảnh trên ECR (`$0,10/GB-tháng`, ảnh `~3,6 GB` ≈ `$0,36/tháng`) và lưu `qdrant.snapshot` trên S3 (`$0,025/GB-tháng`, `~80 MB` ≈ vài xu/tháng). Đẩy/kéo cùng vùng `ap-southeast-1` không mất phí băng thông vào.
+- **AWS:** lưu ảnh trên ECR (`$0,10/GB-tháng`, ảnh ONNX đã tách `torch` và mô hình embedding — mục tiêu `< 1,0 GB` ≈ `~$0,10/tháng`, cần đối chiếu số thật sau khi build) và lưu `qdrant.snapshot` trên S3 (`$0,025/GB-tháng`, `~80 MB` ≈ vài xu/tháng). Đẩy/kéo cùng vùng `ap-southeast-1` không mất phí băng thông vào.
 - **OpenAI:** test thử 2–3 lượt ở Bước 4 tốn vài xu USD.
 
 ### Điều kiện vào
@@ -71,7 +71,7 @@ cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/dung_anh.sh origin/main
 ```
 
-- *Vì sao:* script tạo thư mục ngữ cảnh tạm `/tmp/hue_ngu_canh.*`, đối chiếu băm `269` bài kho với bản ghi dựng, build ảnh nền `x86_64` (`linux/amd64`, khớp máy EC2 `t3a`), kiểm tra `0` file cấm (`*sealed*`, `.env`, `/rieng/`, `_source-dumps`, `/evaluation/`), kiểm tra trong container không mạng (`--network none`) import được các thư viện native (`PIL`, `tiktoken`, `pptx`, `torch`), nạp và encode thử 1 câu bằng `e5-small` và tạo file `.pptx` tối thiểu trong `/tmp`, rồi tự xoá thư mục tạm.
+- *Vì sao:* script tạo thư mục ngữ cảnh tạm `/tmp/hue_ngu_canh.*`, đối chiếu băm `269` bài kho với bản ghi dựng, build ảnh nền `x86_64` (`linux/amd64`, khớp máy EC2 `m7i-flex.large` / `m7i-flex.xlarge`), kiểm tra `0` file cấm (`*sealed*`, `.env`, `/rieng/`, `_source-dumps`, `/evaluation/`), kiểm tra trong container không mạng (`--network none`) import được các thư viện native (`PIL`, `tiktoken`, `pptx`, `docx`, `onnxruntime`, `sentencepiece`, `ortools`), xác nhận `0` gói `torch`/`transformers`, `import api.app`, đối chiếu `anh_bai_map.json` và tạo file `.pptx`/`.docx` tối thiểu trong `/tmp`, rồi tự xoá thư mục tạm.
 - **Lấy đúng mã `<sha>` 7 ký tự** vừa build (khớp dòng cuối `dung_anh.sh` in ra) vào biến `SHA`:
 
 ```bash
@@ -100,7 +100,7 @@ HUE_IMAGE="hue-rag-app:$SHA" HUE_KHOA_ENV="$HOME/hue_khoa_thu.env" \
 deploy/02_dong_goi_va_day_len/docker/thu_o_may.sh kiem
 ```
 
-- *Vì sao:* `len` ép cấu hình thử sang `provider: openai`, user `hue` (UID `10001`), nạp snapshot Qdrant và chờ `/health` báo `ok`. `kiem` kiểm tra `0 USD`: HTTP `200`, Security Headers, `Cache-Control`, `/docs` trả `404`, `269 bài`, và thân `13 MB` bị Caddy chặn trả `413`.
+- *Vì sao:* `len` ép cấu hình thử sang `provider: openai`, user `hue` (UID `10001`), tự lấy artifact ONNX từ `HUE_MODELS_SRC` (hoặc cache HuggingFace local SHA `614241f622f53c4eeff9890bdc4f31cfecc418b3`, dừng lỗi nếu thiếu) gắn chỉ-đọc vào `/app/models`, nạp snapshot Qdrant và chờ `/health` báo `ok`. `kiem` kiểm tra `0 USD`: HTTP `200`, Security Headers, `Cache-Control`, `/docs` trả `404`, `269 bài`, và thân `13 MB` bị Caddy chặn trả `413`.
 - **Chạy tiếp 2 lệnh `curl` có phí** do `thu_o_may.sh kiem` in ra ở cuối để kiểm chứng:
   1. Một lượt **Xếp lịch thật** (kiểm chứng ảnh mang đủ bảng điểm/quán, không bị rơi vào câu dự phòng).
   2. Một câu hỏi **Streaming thật** (`"Vé tham quan Đại Nội bao nhiêu?"`) để chắc chắn khoá OpenAI hoạt động thật (không bị "xanh giả" của `/health`).
@@ -118,7 +118,7 @@ cd /home/minhhieu/hue_rag
 deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr
 ```
 
-- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, mặc định `HUE_MO_SO_TAY_HO_SO=1` giữ `assistant.so_tay: true`, `assistant.ho_so_chu_de: true` đã có rate-limit & semaphore xuất `.docx`, vẫn hỗ trợ đặt `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp, và luôn ép `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
+- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, mặc định `HUE_MO_SO_TAY_HO_SO=1` giữ `assistant.so_tay: true`, `assistant.ho_so_chu_de: true` đã có rate-limit & semaphore xuất `.docx`, vẫn hỗ trợ đặt `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp, và luôn ép `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Nếu đặt thêm `HUE_MODELS_SRC=<thư mục>`, script bắt buộc thư mục tồn tại và có ít nhất 1 tệp (nếu không sẽ dừng mã `1`), giải symlink `-L`, đặt `chmod -R a+rX` vào `models/` và ghi vào `SHA256SUMS`; nếu bỏ trống thì đồng bộ riêng lên `/srv/hue/models/` trên máy đích. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
 
 ### Bước 6 — Đẩy ảnh Docker lên ECR Private & đẩy đúng bảng kê lên S3
 
@@ -134,7 +134,7 @@ deploy/02_dong_goi_va_day_len/docker/day_ecr.sh "$SHA" "$ECR_URL" "$THUNG"
 ## 4. Đầu ra đúng phải thấy
 
 - Cuối Bước 2 (`dung_anh.sh`):
-  `XONG: hue-rag-app:<sha> · 3.xGB · 269 bài kho · 0 file cấm`
+  `XONG: hue-rag-app:<sha> · <kích_thước> · 269 bài kho · 0 file cấm · smoke không mạng OK`
 - Cuối Bước 4 (`thu_o_may.sh kiem` + 2 lệnh `curl`):
   - `trang chủ: 200`, `UID hộp app: 10001`, `/docs: 404`, `269 bài`, `thân JSON 13 MB: 413`.
   - Lượt Xếp lịch trả HTTP `200` với mô tả đầy đủ từng điểm.
@@ -143,7 +143,7 @@ deploy/02_dong_goi_va_day_len/docker/day_ecr.sh "$SHA" "$ECR_URL" "$THUNG"
   `chế độ: ecr · model viết của gói: openai — máy đích kéo bí mật từ SSM bằng keo_bi_mat_ssm.sh`
   `XONG: /home/<user>/hue_goi_<sha> ...`
 - Cuối Bước 6 (`day_ecr.sh`):
-  In ra `==> ECR Digest: sha256:...`, trạng thái quét từ `describe-image-scan-findings` (`COMPLETE` + bảng đếm mức độ lỗ hổng), danh sách đủ `8` tệp trên S3 (`Caddyfile`, `SHA256SUMS`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, `compose.yml`, `keo_bi_mat_ssm.sh`, `nap_chi_muc.sh`, `qdrant.snapshot`), và dòng cuối:
+  In ra `==> ECR Digest: sha256:...`, trạng thái quét từ `describe-image-scan-findings` (`COMPLETE` + bảng đếm mức độ lỗ hổng), danh sách đủ `8` tệp trên S3 (`Caddyfile`, `SHA256SUMS`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, `compose.yml`, `keo_bi_mat_ssm.sh`, `nap_chi_muc.sh`, `qdrant.snapshot`, cộng các tệp trong `models/` nếu đóng gói kèm `HUE_MODELS_SRC`), và dòng cuối:
   `XONG: ảnh <ECR_URL>:<sha> (sha256:...) và gói nhẹ s3://<THUNG>/<sha>/ đã sẵn sàng.`
 
 ---

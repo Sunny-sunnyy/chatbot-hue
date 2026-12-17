@@ -25,7 +25,7 @@ Dựng toàn bộ lớp quan sát Production cho máy chủ `hue_rag` gồm **14
    - `hue-rag-mem-high` (`mem_used_percent >= 85%` trong 15 phút)
    - `hue-rag-disk-high` (`disk_used_percent >= 80%` trong 10 phút)
    - `hue-rag-chat-system-errors` (`ChatSystemErrors >= 5` trong 5 phút)
-5. **1 CloudWatch Dashboard:** `hue-rag-overview` tổng hợp cả chỉ số hạ tầng (CPU, **`EC2 CPUCreditBalance (Standard)`**, RAM, Swap, Disk) lẫn LLMOps & Logs Insights trên 1 màn hình AWS Console.
+5. **1 CloudWatch Dashboard:** `hue-rag-overview` tổng hợp cả chỉ số hạ tầng (CPU, **`EC2 CPU & RAM Peak (%, 5 phút — m7i-flex)`**, RAM, Swap, Disk) lẫn LLMOps & Logs Insights trên 1 màn hình AWS Console.
 
 ### Chi phí
 - Có thể nằm trong **AWS Always-Free Tier** (`3` dashboard đầu, `10` custom metrics, `10` alarm chuẩn, `5 GB` log nạp + lưu + quét Logs Insights mỗi tháng), **nhưng cần đếm lại số custom metric series thực tế sau khi bật**: `6` metric `HueRag/LLMOps` + `4` series roll-up `CWAgent` (`InstanceId`) đã là `10`, cộng thêm các series gốc của `disk` (`path`/`device`/`fstype` hiện chưa drop) có thể vượt `10` series (`~$0,30/metric/tháng` cho phần vượt, rất nhỏ trong gói `$100` nhưng không mặc định miễn phí tuyệt đối trước khi đếm).
@@ -174,9 +174,9 @@ Lấy đường dẫn trực tiếp từ Terraform output (trên máy WSL):
 terraform -chdir=/home/minhhieu/hue_rag/deploy/04_giam_sat_va_quan_sat/terraform output -raw dashboard_url; echo
 ```
 
-Mở link vừa in ra (bằng tài khoản Root hoặc tài khoản Console có quyền xem CloudWatch) → chờ **ít nhất `5 phút`** (một chu kỳ 300 giây của `CPUCreditBalance`) sẽ thấy đủ **6 ô biểu đồ**:
+Mở link vừa in ra (bằng tài khoản Root hoặc tài khoản Console có quyền xem CloudWatch) → chờ **ít nhất `5 phút`** (một chu kỳ 300 giây của widget peak 5 phút) sẽ thấy đủ **6 ô biểu đồ**:
 1. `EC2 CPU & Active CPU (%)`
-2. `EC2 CPUCreditBalance (Standard)` *(theo dõi điểm CPU credit để phát hiện sớm nếu `t3a.medium` bị bóp CPU do hỏi liên tục)*
+2. `EC2 CPU & RAM Peak (%, 5 phút — m7i-flex)` *(theo dõi đỉnh `Maximum` 5 phút của CPU, RAM, Swap và Disk `/` cho `m7i-flex.large` / `m7i-flex.xlarge`)*
 3. `RAM, Swap & Disk Usage (%)`
 4. `LLMOps — Lưu lượng Chat, Từ chối, Cache & Tra web`
 5. `LLMOps — Lỗi hệ thống & Lượt bị rút`
@@ -196,10 +196,10 @@ for M in mem_used_percent swap_used_percent disk_used_percent cpu_usage_active; 
     --query 'Datapoints[-2:].[Timestamp,Average]' --output text
 done
 aws cloudwatch get-metric-statistics \
-  --namespace AWS/EC2 --metric-name CPUCreditBalance \
+  --namespace AWS/EC2 --metric-name CPUUtilization \
   --dimensions "Name=InstanceId,Value=$ID" \
-  --start-time "$START_UTC" --end-time "$END_UTC" --period 300 --statistics Average \
-  --query 'Datapoints[-2:].[Timestamp,Average]' --output text
+  --start-time "$START_UTC" --end-time "$END_UTC" --period 300 --statistics Maximum \
+  --query 'Datapoints[-2:].[Timestamp,Maximum]' --output text
 
 # Đếm tổng số custom metric series thật để đối chiếu với ngưỡng 10 series của Free Tier
 echo "Series CWAgent:"; aws cloudwatch list-metrics --namespace CWAgent --query 'length(Metrics)'
@@ -306,7 +306,7 @@ aws cloudwatch set-alarm-state \
 - Trên EC2: `amazon-cloudwatch-agent-ctl -a status` trả về JSON `"status": "running"`.
 - Trên AWS CloudWatch:
   - Log Group `$LOG_GROUP` (mặc định `/hue-rag/prod/application`) có Log Stream `<instance_id>/application` chứa các dòng `chat_metrics` đúng mốc giờ `Asia/Ho_Chi_Minh`.
-  - `get-metric-statistics` và Dashboard `hue-rag-overview` vẽ đủ datapoint thật cho `mem_used_percent`, `swap_used_percent`, `disk_used_percent`, `cpu_usage_active`, `CPUCreditBalance` và LLMOps.
+  - `get-metric-statistics` và Dashboard `hue-rag-overview` vẽ đủ datapoint thật cho `mem_used_percent`, `swap_used_percent`, `disk_used_percent`, `cpu_usage_active`, `AWS/EC2 CPUUtilization` (Max, 5 phút) và LLMOps.
   - 5 truy vấn Logs Insights chạy không lỗi cú pháp và trả về số liệu khi có lượt chat.
   - Hộp thư nhận được email báo động thử từ `hue-rag-alerts`.
 

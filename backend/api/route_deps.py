@@ -22,6 +22,7 @@ from llm.assistant import (
 )
 from llm.clarify_form import TruongInput, co_gia_tri_moi, doi_sang_moi, ghep_cau, ghep_cau_v2, loi_v2
 from llm.freeform_planning import co_the_lap_lich, goi_y_tinh_chinh
+from llm.openai_retry_model import CircuitBreakerOpenError
 from llm.planning_service import dong_du_bao, gan_o_an, luu_sau_luot
 from llm.pricing import cost_usd
 from llm.suggested_places_memory import ghi_chu_goi_y, lich_su_cho_luot
@@ -592,7 +593,9 @@ def error_response_for(exc: Exception, recorder, metrics: dict, fix_error=None) 
     logger.error("Answer generation failed")
     if recorder:
         recorder.record_error("generation_failed")
-    return error_response(502, "generation_unavailable", fix_error(GENERATION_FAILURE_MESSAGE))
+    # OpenAIFullCorpusGenerator._run bọc Exception thành GenerationError(..., from exc) nên kiểm cả __cause__.
+    cb_open = isinstance(exc, CircuitBreakerOpenError) or isinstance(exc.__cause__, CircuitBreakerOpenError)
+    return error_response(503 if cb_open else 502, "generation_unavailable", fix_error(GENERATION_FAILURE_MESSAGE))
 
 
 def explore_article_ids(state):

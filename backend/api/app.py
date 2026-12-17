@@ -24,7 +24,7 @@ from llm.full_corpus_prompt import ANSWER_SYSTEM_INSTRUCTIONS
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from llm.image_recognition import nap_danh_sach, tao_agent, tao_agent_doi_chieu, tao_agent_doi_chieu_canh_tranh
 from llm.openai_tokenizer import load_openai_tokenizer
-from llm.web_fallback import SERPER_API_KEY_ENV, tim_web
+from llm.web_fallback import SERPER_API_KEY_ENV, SerperCache, tao_http_client, tim_web
 from PIL import Image
 from retrieval.full_corpus import build_full_corpus_retrieval_service, build_record_path, candidate_by_id
 from retrieval.full_corpus_context import FullCorpusContextBuilder
@@ -177,12 +177,18 @@ class FrontendStaticFiles(StaticFiles):
         return response
 
 
-def build_web_search_fn(settings: dict):
+def build_web_search_fn(settings: dict, *, http_client=None, cache=None):
     """Build per-turn Serper search function reading API key dynamically per call."""
     timeout = float((settings.get("assistant") or {}).get("tra_web_timeout_seconds", 5))
 
     async def search(query: str):
-        return await tim_web(query, api_key=os.getenv(SERPER_API_KEY_ENV, "").strip() or None, timeout=timeout)
+        return await tim_web(
+            query,
+            api_key=os.getenv(SERPER_API_KEY_ENV, "").strip() or None,
+            timeout=timeout,
+            http_client=http_client,
+            cache=cache,
+        )
 
     return search
 
@@ -315,6 +321,11 @@ async def _shutdown_services(app: FastAPI) -> None:
             app.state.state_db.close()
         except Exception:
             logger.warning("Error closing SQLite state database during shutdown")
+    if getattr(app.state, "web_http_client", None) is not None:
+        try:
+            await app.state.web_http_client.aclose()
+        except Exception:
+            logger.warning("Error closing web HTTP client during shutdown")
 
 
 def _reset_app_state(app: FastAPI) -> None:
@@ -409,7 +420,16 @@ def create_app(settings=None):
         setup_logging()
         logger.info("Starting Hue Full-Corpus RAG API")
         app.state.assistant_flags = AssistantFlags.from_settings(settings)
-        app.state.tim_web = build_web_search_fn(settings) if app.state.assistant_flags.tra_web else None
+        use_web = app.state.assistant_flags.tra_web
+        app.state.web_http_client = (
+            tao_http_client() if use_web and os.getenv("HUE_WEB_HTTP_POOL", "").strip().lower() in TRUTHY else None
+        )
+        web_cache = (
+            SerperCache() if use_web and os.getenv("HUE_SERPER_CACHE", "").strip().lower() in TRUTHY else None
+        )
+        app.state.tim_web = (
+            build_web_search_fn(settings, http_client=app.state.web_http_client, cache=web_cache) if use_web else None
+        )
         _reset_app_state(app)
         _init_retrieval(app, settings)
         _init_tokenizer_and_memory(app, settings)
