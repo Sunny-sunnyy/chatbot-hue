@@ -1,0 +1,419 @@
+/* Thẻ Generative UI đóng (Sơn Mài Di Sản — dùng token từ index.css cho cả Dark & Light mode). */
+
+.uic-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.uic-card {
+  background: var(--bg-alt);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  padding: 14px 16px;
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+  transition: border-color 180ms ease;
+}
+
+.uic-card:hover {
+  border-color: var(--line-accent);
+}
+
+.uic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.uic-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.uic-icon {
+  flex: none;
+  color: var(--accent);
+}
+
+.uic-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.uic-link,
+.uic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-chu-thich);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.uic-link:hover,
+.uic-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+/* 1. Bảng so sánh điểm đến */
+.uic-table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+}
+
+.uic-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-nho);
+  text-align: left;
+}
+
+.uic-table th,
+.uic-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  line-height: 1.45;
+}
+
+.uic-table th {
+  background: var(--surface-subtle);
+  color: var(--accent);
+  font-size: var(--text-chu-thich);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.uic-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.uic-table td:first-child {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 2. Bản đồ mini nội tuyến */
+.uic-map-box {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  width: 100%;
+  height: 200px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: var(--map-panel-bg);
+}
+
+.uic-map-box.leaflet-container {
+  background: var(--map-panel-bg);
+  font-family: var(--font-sans);
+}
+
+.uic-map-box .leaflet-popup-content-wrapper {
+  background: var(--bg-surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.uic-map-box .leaflet-popup-tip {
+  background: var(--bg-surface);
+}
+
+.uic-map-box .leaflet-bar a {
+  background-color: var(--bg-surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.uic-map-box .leaflet-bar a:hover {
+  background-color: var(--surface-hover);
+  color: var(--accent);
+}
+
+.leaflet-marker-icon.uic-pin {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 2px solid var(--pin-border);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.uic-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+}
+
+.uic-pop-ten {
+  font-size: var(--text-nho);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.uic-pop-link {
+  font-size: var(--text-chu-thich);
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.uic-map-loading {
+  height: 200px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-m);
+  border: 1px dashed var(--line);
+  background: var(--bg-surface);
+  color: var(--muted);
+  font-size: var(--text-nho);
+}
+
+.uic-pin-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uic-pin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-size: var(--text-chu-thich);
+  text-decoration: none;
+}
+
+.uic-pin-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 3. Thẻ đổi gợi ý khi mưa */
+.uic-weather-card {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.uic-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--warning-border);
+  background: var(--bg-surface);
+  color: var(--warning-ink);
+  font-size: var(--text-chu-thich);
+  font-weight: 600;
+}
+
+.uic-weather-desc {
+  margin: 0 0 10px;
+  font-size: var(--text-nho);
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.uic-indoor-label {
+  margin: 0 0 6px;
+  font-size: var(--text-chu-thich);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.uic-indoor-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.uic-indoor-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--text-nho);
+}
+
+a.uic-indoor-item:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.uic-indoor-item small {
+  font-size: var(--text-chu-thich);
+  color: var(--muted);
+}
+
+.uic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 4. Khay ảnh bằng chứng nguồn */
+.uic-ev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 10px;
+}
+
+.uic-ev-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-decoration: none;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.uic-ev-frame {
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--photo-bg);
+}
+
+.uic-ev-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 280ms ease;
+}
+
+.uic-ev-item:hover .uic-ev-frame {
+  border-color: var(--accent);
+}
+
+.uic-ev-item:hover .uic-ev-frame img {
+  transform: scale(1.03);
+}
+
+.uic-ev-title {
+  font-size: var(--text-chu-thich);
+  line-height: 1.35;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .uic-card {
+    padding: 12px;
+  }
+
+  .uic-table-wrap {
+    border: 0;
+    background: transparent;
+  }
+
+  .uic-table thead {
+    display: none;
+  }
+
+  .uic-table,
+  .uic-table tbody,
+  .uic-table tr,
+  .uic-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .uic-table tr {
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+
+  .uic-table tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .uic-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    text-align: right;
+  }
+
+  .uic-table td::before {
+    content: attr(data-label);
+    font-size: var(--text-chu-thich);
+    font-weight: 600;
+    color: var(--muted);
+    text-align: left;
+    flex: none;
+  }
+
+  .uic-ev-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uic-card,
+  .uic-link,
+  .uic-btn,
+  .uic-ev-frame img {
+    transition: none;
+  }
+
+  .uic-ev-item:hover .uic-ev-frame img {
+    transform: none;
+  }
+}
