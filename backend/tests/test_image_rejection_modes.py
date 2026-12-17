@@ -305,7 +305,7 @@ def test_doan_ten_and_anh_route_hide_internal_confidence_fields(caplog):
     assert metric_obj["outcome"] == "ok" and metric_obj["n_ung_vien"] == 1
 
 
-# ---------- Phần C — Chặng 3.2a (`tu_do_*` + đảo `ly_do_ngan` lên đầu + dòng 108) ----------
+# ---------- Phần C — Chặng 3.2a (`tu_do_truoc` + đảo `ly_do_ngan` lên đầu + dòng 108) ----------
 
 
 def test_disabled_schemas_put_ly_do_ngan_first_and_neutral_cg_prompt():
@@ -317,50 +317,38 @@ def test_disabled_schemas_put_ly_do_ngan_first_and_neutral_cg_prompt():
     assert "chụp ở huế" not in na.NHAN_ANH_INSTRUCTIONS_CONFIDENCE_GATE.casefold()
     assert na.NHAN_ANH_INSTRUCTIONS_CONFIDENCE_GATE.startswith("Ảnh có thể ở bất cứ đâu.")
     assert na.NHAN_ANH_CACHE_KEY_MD == "hue_nhan_anh_a0_v1"
+    assert na.NHAN_ANH_CACHE_KEY_CG == "hue_nhan_anh_cg_v2"
+    assert na.NHAN_ANH_CACHE_KEY_DC == "hue_nhan_anh_dc_v2"
+    assert na.NHAN_ANH_CACHE_KEY_CT == "hue_nhan_anh_ct_v2"
     assert list(na.kieu_dau_ra(DS_ANH).model_fields) == ["ung_vien", "khong_nhan_ra"]
 
 
-def test_tu_do_modes_schema_order_prefix_nesting_and_no_verbatim_leak():
+def test_tu_do_truoc_schema_order_cache_key_and_pruned_variants():
     gen = SimpleNamespace(responses_model="gpt-6-luna")
-    modes = ("tu_do_truoc", "tu_do_neglabel", "tu_do_neglabel_cue")
-    keys = set()
-    for mode in modes:
-        Out = na.kieu_dau_ra(DS_ANH, che_do_tu_choi=mode)
-        assert list(Out.model_fields) == ["nhan_dien_tu_do", "doi_chieu_ngan", "ung_vien", "khong_nhan_ra"]
-        ag = na.tao_agent(gen, DS_ANH, che_do_tu_choi=mode)
-        assert ag.instructions == na.NHAN_ANH_INSTRUCTIONS_TU_DO
-        key = (ag.model_settings.extra_args or {}).get("prompt_cache_key")
-        assert key and key != na.NHAN_ANH_CACHE_KEY_MD
-        keys.add(key)
-    assert len(keys) == 3
-
-    jpg = b"\xff\xd8\xff\xd9"
-    dev_md = na.dau_vao(jpg, DS_ANH)[0]["content"]
-    assert na.dau_vao(jpg, DS_ANH, che_do_tu_choi="mac_dinh")[0]["content"] == dev_md
-    dev_h1 = na.dau_vao(jpg, DS_ANH, che_do_tu_choi="tu_do_truoc")[0]["content"]
-    dev_h2a = na.dau_vao(jpg, DS_ANH, che_do_tu_choi="tu_do_neglabel")[0]["content"]
-    dev_h2b = na.dau_vao(jpg, DS_ANH, che_do_tu_choi="tu_do_neglabel_cue")[0]["content"]
-    assert dev_h1 == dev_md
-    assert dev_h2a.startswith(dev_h1) and len(dev_h2a) > len(dev_h1)
-    assert dev_h2b.startswith(dev_h2a) and len(dev_h2b) > len(dev_h2a)
-    assert len(na.NHAN_AM_NGOAI_DANH_SACH) == 32
-    assert len(na.DAU_HIEU_PHAN_BIET_55) == 21
-
-    # Chống học tủ: không chứa nguyên văn 8 nhãn OOD trong I29–I36.
-    import unicodedata
-
-    combined = unicodedata.normalize("NFC", "\n".join((*na.NHAN_AM_NGOAI_DANH_SACH, *na.DAU_HIEU_PHAN_BIET_55))).casefold()
-    for term in ("thăng long", "đoan môn", "bái đính", "phở", "long biên", "bánh bèo", "bột lọc", "an hiên", "bến trăng"):
-        assert term not in combined, f"verbatim OOD leak: {term}"
-
     OutTD = na.kieu_dau_ra(DS_ANH, che_do_tu_choi="tu_do_truoc")
+    assert list(OutTD.model_fields) == ["nhan_dien_tu_do", "doi_chieu_ngan", "ung_vien", "khong_nhan_ra"]
+    ag = na.tao_agent(gen, DS_ANH, che_do_tu_choi="tu_do_truoc")
+    assert ag.instructions == na.NHAN_ANH_INSTRUCTIONS_TU_DO
+    key = (ag.model_settings.extra_args or {}).get("prompt_cache_key")
+    assert key == na.NHAN_ANH_CACHE_KEY_TD and key != na.NHAN_ANH_CACHE_KEY_MD
+
+    # H2a/H2b đã được tỉa bỏ sau thực nghiệm 3.2a (lịch sử nằm ở commit 2e603df9).
+    for removed in ("tu_do_neglabel", "tu_do_neglabel_cue"):
+        assert removed not in na.CHE_DO_TU_CHOI
+        with pytest.raises(ValueError, match="che_do_tu_choi"):
+            na.kieu_dau_ra(DS_ANH, che_do_tu_choi=removed)
+        with pytest.raises(ValueError, match="che_do_tu_choi"):
+            na.tao_agent(gen, DS_ANH, che_do_tu_choi=removed)
+    assert not hasattr(na, "NHAN_AM_NGOAI_DANH_SACH")
+    assert not hasattr(na, "DAU_HIEU_PHAN_BIET_55")
+
     assert na.kiem_lai(OutTD(nhan_dien_tu_do="x", doi_chieu_ngan="y", ung_vien=["dai_noi"], khong_nhan_ra=True), DS_ANH, che_do_tu_choi="tu_do_truoc") == []
     assert na.kiem_lai(OutTD(nhan_dien_tu_do="x", doi_chieu_ngan="y", ung_vien=[], khong_nhan_ra=False), DS_ANH, che_do_tu_choi="tu_do_truoc") == []
     assert na.kiem_lai(OutTD(nhan_dien_tu_do="Đại Nội", doi_chieu_ngan="Khớp", ung_vien=["dai_noi"], khong_nhan_ra=False), DS_ANH, che_do_tu_choi="tu_do_truoc") == [{"id": "dai_noi", "ten": "Đại Nội Huế"}]
 
 
-def test_tu_do_route_hides_internal_fields_and_forwards_neglabel_prefix():
-    OutTD = na.kieu_dau_ra(DS_ANH, che_do_tu_choi="tu_do_neglabel_cue")
+def test_tu_do_truoc_route_hides_internal_fields():
+    OutTD = na.kieu_dau_ra(DS_ANH, che_do_tu_choi="tu_do_truoc")
     seen_items = []
 
     class FakeGen:
@@ -384,7 +372,7 @@ def test_tu_do_route_hides_internal_fields_and_forwards_neglabel_prefix():
     app.state.anh = {
         "danh_sach": DS_ANH,
         "agent": SimpleNamespace(),
-        "che_do_tu_choi": "tu_do_neglabel_cue",
+        "che_do_tu_choi": "tu_do_truoc",
         "max_bytes": 100_000,
         "max_pixels": 1_000_000,
         "canh_dai": 1024,
@@ -395,5 +383,5 @@ def test_tu_do_route_hides_internal_fields_and_forwards_neglabel_prefix():
     body = resp.json()
     assert body == {"ung_vien": [{"id": "dai_noi", "ten": "Đại Nội Huế"}], "khong_nhan_ra": False}
     assert "nhan_dien_tu_do" not in json.dumps(body) and "doi_chieu_ngan" not in json.dumps(body)
-    assert "Nhóm ngoài danh sách" in seen_items[0][0]["content"]
-    assert "Dấu hiệu phân biệt nhanh" in seen_items[0][0]["content"]
+    assert seen_items[0][0]["role"] == "developer"
+    assert seen_items[0][0]["content"].startswith("Danh sách:\n")
