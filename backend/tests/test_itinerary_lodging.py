@@ -236,10 +236,11 @@ def test_lodging_page_lists_every_listing_once_with_safe_fields():
     t = ltl.trang_cho_o(BANG_LT)
     ds = [(n, m, c) for n in t["nhom"] for m in n["muc"] for c in m["co_so"]]
     assert len(ds) == len(BANG_LT["co_so"]) and len({(c["ten"], c["dia_chi"]) for *_, c in ds}) == len(ds)
-    goc = {(c["ten"], c.get("dia_chi")): c for c in BANG_LT["co_so"]}
+    goc = {(c["ten"], c.get("dia_chi")): (idx, c) for idx, c in enumerate(BANG_LT["co_so"])}
     for n, m, c in ds:
-        assert set(c) == {"ten", "xep_hang", "dia_chi", "anh", "map_url", "link"}
-        g = goc[(c["ten"], c["dia_chi"])]
+        assert set(c) == {"ma", "ten", "xep_hang", "dia_chi", "anh", "map_url", "link"}
+        idx, g = goc[(c["ten"], c["dia_chi"])]
+        assert c["ma"] == ltl.ma_co_so(idx, g)
         expected_muc = ltl.TEN_MUC_HOMESTAY if g["xep_hang"] == ltl.HANG_HOMESTAY else ltl.TEN_MUC[ltl.MUC_HANG[g["xep_hang"]]]
         assert n["khu"].split(":")[0] == g["khu"] and m["ten"] == expected_muc
         assert c["anh"] is None or (c["anh"].startswith(ltl.ANH_GOC) and c["anh"].endswith(".jpg"))

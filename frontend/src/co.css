@@ -113,6 +113,32 @@ html[data-theme="light"] .co-hero .co-h {
 .co-rong { margin: 28px 0; padding: 28px; border-radius: var(--radius-l); background: var(--bg-surface); border: 1px dashed var(--line); text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .co-nguon { margin-top: 26px; color: var(--muted); font-size: var(--text-nho); }
 
+/* Lối vào Cẩm nang QR phụ, tách khỏi 2 nút chính của TheKhachSan (chỉ hiện ở #/cho-o) */
+.stay-qr-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  align-items: center;
+}
+.stay-qr-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  padding: 2px 0;
+  transition: color 160ms var(--ease-mau3);
+}
+.stay-qr-link:hover,
+.stay-qr-link:focus-visible {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @media (max-width: 1060px) { .co-luoi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) { .co-luoi { grid-template-columns: 1fr; } }
 

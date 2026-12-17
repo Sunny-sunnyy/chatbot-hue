@@ -41,6 +41,7 @@ PHIA_CUM = {"dong_bien": "bac", "nam_xa": "nam"}
 LINK_TIM = "https://www.google.com/search?q="  # link tìm giá & đặt phòng (Google Search), chỉ mở khi người dùng bấm
 ALLOWED_OTA_HOSTS = frozenset({"www.google.com"})
 _CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]+")
+_MA_CO_SO_RE = re.compile(r"\A[a-z0-9_-]+\Z")
 ANH_GOC = "/anh/khach_san/"  # ảnh tự host; bảng ghi đường khác gốc này ⇒ không khởi động
 NHAN = "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng."
 
@@ -394,9 +395,18 @@ TEN_MUC = ("4–5 sao", "2–3 sao", "1 sao, đạt chuẩn")
 HANG = list(MUC_HANG)
 
 
-def _item_cho_o(c: dict, *, xuat_nang_cao: bool = False) -> dict:
+def ma_co_so(idx: int, c: dict) -> str:
+    """Sinh mã định danh tất định (`^[a-z0-9_-]+$`) cho cơ sở tại vị trí `idx` của `co_so`."""
+    raw = c.get("ma_nguon")
+    if isinstance(raw, str) and _MA_CO_SO_RE.fullmatch(raw):
+        return raw
+    return f"cho-o-{idx}"
+
+
+def _item_cho_o(c: dict, *, ma: str, xuat_nang_cao: bool = False) -> dict:
     links = tao_deep_links_co_so(c["ten"], dia_chi=c.get("dia_chi"))
     item = {
+        "ma": ma,
         "ten": c["ten"],
         "xep_hang": c["xep_hang"],
         "dia_chi": c.get("dia_chi"),
@@ -411,29 +421,30 @@ def _item_cho_o(c: dict, *, xuat_nang_cao: bool = False) -> dict:
 
 def trang_cho_o(bang_luu_tru: dict, *, xuat_nang_cao: bool = False) -> dict:
     """`{nhom: [{khu, ten, muc: [{ten, co_so: [...]}]}], nhan, nguon}` (có ảnh trước ⇒ hạng cao ⇒ tên)."""
+    co_so_list = bang_luu_tru["co_so"]
     nhom = []
     for khu, phia, ten in NHOM_TRANG:
-        ds = [c for c in bang_luu_tru["co_so"] if c["khu"] == khu and c.get("phia_bien") == phia]
+        ds = [(idx, c) for idx, c in enumerate(co_so_list) if c["khu"] == khu and c.get("phia_bien") == phia]
         muc_items = []
         for m in range(3):
             ds_m = [
-                _item_cho_o(c, xuat_nang_cao=xuat_nang_cao)
-                for c in sorted(
-                    (c for c in ds if MUC_HANG.get(c["xep_hang"]) == m),
-                    key=lambda c: (not c.get("anh"), HANG.index(c["xep_hang"]), c["ten"]),
+                _item_cho_o(c, ma=ma_co_so(idx, c), xuat_nang_cao=xuat_nang_cao)
+                for idx, c in sorted(
+                    ((idx, c) for idx, c in ds if MUC_HANG.get(c["xep_hang"]) == m),
+                    key=lambda pair: (not pair[1].get("anh"), HANG.index(pair[1]["xep_hang"]), pair[1]["ten"]),
                 )
             ]
             muc_items.append({"ten": TEN_MUC[m], "co_so": ds_m})
         ds_hs = [
-            _item_cho_o(c, xuat_nang_cao=xuat_nang_cao)
-            for c in sorted(
-                (c for c in ds if c["xep_hang"] == HANG_HOMESTAY),
-                key=lambda c: (not c.get("anh"), c["ten"]),
+            _item_cho_o(c, ma=ma_co_so(idx, c), xuat_nang_cao=xuat_nang_cao)
+            for idx, c in sorted(
+                ((idx, c) for idx, c in ds if c["xep_hang"] == HANG_HOMESTAY),
+                key=lambda pair: (not pair[1].get("anh"), pair[1]["ten"]),
             )
         ]
         if ds_hs:
             muc_items.append({"ten": TEN_MUC_HOMESTAY, "co_so": ds_hs})
         khu_key = f"{khu}:{phia}" if phia else khu
         nhom.append({"khu": khu_key, "ten": ten, "muc": [x for x in muc_items if x["co_so"]]})
-    nguon = " · ".join(dict.fromkeys(c["nguon"] for c in bang_luu_tru["co_so"]))
+    nguon = " · ".join(dict.fromkeys(c["nguon"] for c in co_so_list))
     return {"nhom": nhom, "nhan": NHAN, "nguon": nguon}

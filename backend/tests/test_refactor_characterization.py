@@ -59,6 +59,8 @@ EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
     "/api/anh/ung_vien": ["GET", "POST"],
     "/api/ban_do": ["GET"],
     "/api/bao_sai": ["POST"],
+    "/api/cam_nang/{ma}": ["GET"],
+    "/api/cam_nang/{ma}/qr.png": ["GET"],
     "/api/chat": ["POST"],
     "/api/chat/stream": ["POST"],
     "/api/cho_o": ["GET"],
