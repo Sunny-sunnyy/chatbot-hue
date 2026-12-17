@@ -3,6 +3,8 @@ import asyncio
 import contextlib
 import copy
 import datetime as dt
+import logging
+import os
 import re
 import secrets
 import time
@@ -13,6 +15,7 @@ from agents.exceptions import AgentsException
 from core.schema import GenerationError, GeneratorNotReadyError
 from openai import OpenAIError
 
+from llm import distances as kc
 from llm import itinerary_dining as ql
 from llm import itinerary_lodging as ltl
 from llm import itinerary_v2 as lt2
@@ -184,6 +187,20 @@ def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
     )
 
 
+PLANNER_ENGINE_ENV = "HUE_PLANNER_ENGINE"
+logger = logging.getLogger(__name__)
+
+
+def _resolve_planner_engine(flags: AssistantFlags) -> str:
+    """Đọc `planner_engine` từ `flags` (nếu đã nối) hoặc env `HUE_PLANNER_ENGINE`; sai giá trị thì về `greedy_v2`."""
+    raw = getattr(flags, "planner_engine", None) or os.getenv(PLANNER_ENGINE_ENV) or "greedy_v2"
+    eng = str(raw).strip().lower() or "greedy_v2"
+    if eng not in lt2.VALID_PLANNER_ENGINES:
+        logger.warning("planner_engine không hợp lệ (%r) — fail-open về 'greedy_v2'.", raw)
+        return "greedy_v2"
+    return eng
+
+
 async def chuan_bi(
     query: str,
     retrieval_service,
@@ -202,7 +219,18 @@ async def chuan_bi(
     db = await du_bao_lich(flags, bat_dau, (ts.so_ngay if ts else khung["tham_so"]["so_ngay"]), trace, tt.hom_nay_vn())
     mua = ngay_mua_xep(db)
     if khung is None:
-        khung = lt2.xep_v2(bang, ts, ngay_bat_dau=bat_dau, mua=mua)
+        engine = _resolve_planner_engine(flags)
+        plan_kw: dict = {"engine": engine}
+        if engine != "greedy_v2" and lt2.PHUT_KHU is None and flags.khoang_cach_bang is not None:
+            plan_kw["phut_bang"] = lt2.bu_phut_khu(bang, kc.bang_phut(flags.khoang_cach_bang))
+        if engine != "greedy_v2" and flags.toa_do_lich is not None:
+            plan_kw["toa_do"] = flags.toa_do_lich
+        if engine != "greedy_v2":
+            khung = await asyncio.to_thread(
+                lt2.plan_itinerary, bang, ts, ngay_bat_dau=bat_dau, mua=mua, **plan_kw
+            )
+        else:
+            khung = lt2.plan_itinerary(bang, ts, ngay_bat_dau=bat_dau, mua=mua, **plan_kw)
     nhap = lt2.tin_nhan_model(lt2.dung_lich(bang, khung, dict.fromkeys(lt2.diem_v2(khung), 0)), "")
     chon = {
         j: bang.theo_id[j]["doan_mo_ta"]

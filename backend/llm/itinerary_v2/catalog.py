@@ -1,12 +1,14 @@
 """Bảng dữ liệu, hằng số và hàm tiện ích thuần của bộ xếp lịch v2."""
 import datetime as dt
 import json
+import math
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from llm.distances import uoc_tinh_haversine
 from llm.itinerary_v1 import BUOI, CUM_KE, LOAI_DIEM
 
 BUOI_NGAY = ("sang", "chieu")
@@ -40,6 +42,10 @@ LOAI_DIEM_THU_TU = ("di_tich", "am_thuc", "thien_nhien", "le_hoi_nghe_thuat", "c
 
 # 5c.3 giờ gợi ý (phút từ 0:00): sáng 8:00 · chiều 13:30; khám phá nhiều 7:30 · 13:00
 GIO_BAT_DAU = {"kham_pha": {"sang": 450, "chieu": 780}, "khac": {"sang": 480, "chieu": 810}}
+# Phân bờ sông Hương theo cụm (dùng cho phạt/đếm số lần qua cầu):
+# bờ bắc gồm Kinh thành và Kim Long (Thiên Mụ, An Hiên, Điện Hòn Chén); các cụm còn lại ở bờ nam/đông/nam xa.
+BO_BAC_CUM = frozenset({"kinh_thanh", "kim_long"})
+BO_NAM_CUM = frozenset({"bo_nam", "an_cuu", "thuy_xuan", "lang_xa", "dong_bien", "nam_xa"})
 # 5c.4: hoạt động tối chỉ ở khu trung tâm (kinh_thanh, bo_nam, an_cuu — AEON Mall cách trung tâm ~5 phút).
 CUM_TOI = ("bo_nam", "kinh_thanh", "an_cuu")
 CAU_TOI = {
@@ -328,6 +334,56 @@ def phut_noi(a: dict, b: dict, khu: bool) -> int | None:
     if di is None and khu and pk is not None:
         return pk.get(f"{a['id']}|{b['id']}")
     return di
+
+
+def la_qua_song(a: dict, b: dict) -> bool:
+    """True nếu đi giữa `a` và `b` chuyển giữa hai cụm khác bờ sông Hương."""
+    ca, cb = a.get("cum"), b.get("cum")
+    if not ca or not cb or ca == cb:
+        return False
+    return (ca in BO_BAC_CUM) != (cb in BO_BAC_CUM)
+
+
+def _la_so_huu_han(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)
+
+
+def _toa_do_hop_le(val: Any) -> tuple[float, float] | None:
+    if isinstance(val, (tuple, list)) and len(val) == 2 and _la_so_huu_han(val[0]) and _la_so_huu_han(val[1]):
+        return float(val[0]), float(val[1])
+    return None
+
+
+def phut_di_thuc(
+    a: dict,
+    b: dict,
+    *,
+    phut_bang: dict[str, int] | None = None,
+    toa_do: dict[str, tuple[float, float] | None] | None = None,
+    bu_cum: bool = True,
+) -> int | None:
+    """Phút đi thực tế `a -> b` theo OSRM (`phut_khu()` / `bang_phut()`), dự phòng Haversine rồi cụm.
+
+    Không thay đổi `phut_di()` để giữ nguyên 100% tương thích ngược cho `greedy_v2` và `schedule_edit`.
+    Lưu ý: trên `diem_toa_do_v12.json`, `kg_le_ba_dang` hiện để `vi_do/kinh_do = null` ("không đoán") nên
+    chỉ kích hoạt Haversine khi có toạ độ hợp lệ; nếu không sẽ dùng giá trị bù cụm trong `bu_phut_khu` hoặc `phut_di`.
+    """
+    id_a, id_b = a["id"], b["id"]
+    if id_a == id_b:
+        return 0
+    bang = phut_khu() if phut_bang is None else phut_bang
+    if bang is not None:
+        m = bang.get(f"{id_a}|{id_b}")
+        if m is None:
+            m = bang.get(f"{id_b}|{id_a}")
+        if m is not None:
+            return int(m)
+    if toa_do is not None:
+        pa, pb = _toa_do_hop_le(toa_do.get(id_a)), _toa_do_hop_le(toa_do.get(id_b))
+        if pa is not None and pb is not None:
+            _, phut_raw = uoc_tinh_haversine(pa[0], pa[1], pb[0], pb[1])
+            return -(-phut_raw // 5) * 5
+    return phut_di(a, b) if bu_cum else None
 
 
 def nghi_trua(a: dict, b: dict, khu: bool) -> int | None:

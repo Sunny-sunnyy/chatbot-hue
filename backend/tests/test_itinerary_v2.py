@@ -1389,3 +1389,12 @@ def test_b01_han_che_never_auto_schedules_many_stairs(tmp_path):
         k_real = v2.xep_v2(b_real, v2.ThamSoV2(5, **kw, so_thich=("di_tich", "thien_nhien")))
         heavy = [j for j in v2.diem_v2(k_real) if b_real.theo_id[j]["bac_thang"] == "nhieu"]
         assert heavy == [], (kw, heavy)
+
+
+def test_plan_itinerary_greedy_default_matches_xep_v2():
+    """Cổng `plan_itinerary` mặc định (`greedy_v2`) giữ nguyên từng khóa và giá trị của `xep_v2`."""
+    b = V2.bang_lich_v2
+    for n, kieu, st in [(1, "nhe_nhang", ()), (3, "can_bang", ("di_tich", "thien_nhien")), (5, "kham_pha", ("am_thuc",))]:
+        param = v2.ThamSoV2(n, kieu_di=kieu, so_thich=st)
+        assert v2.plan_itinerary(b, param) == v2.xep_v2(b, param)
+        assert v2.plan_itinerary(b, param, engine="greedy_v2") == v2.xep_v2(b, param)
