@@ -7,7 +7,7 @@ import os
 import time
 from typing import Any
 
-from agents import Agent, Runner, RunResultStreaming
+from agents import Agent, OpenAIChatCompletionsModel, Runner, RunResultStreaming
 from agents.exceptions import AgentsException, ModelBehaviorError
 from core.schema import GenerationError
 from openai import AsyncOpenAI, OpenAIError
@@ -59,10 +59,12 @@ from llm.generation import (
     parse_structured_output,
     with_history,
 )
-from llm.openai_retry_model import OpenAIGoiLaiModel
+from llm.openai_retry_model import OpenAIGoiLaiModel, await_with_timeout_tracking
 from llm.schedule_edit import HOI_THEM, MAX_HANH_DONG
 
 logger = logging.getLogger("llm.full_corpus")
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+_TRUTHY_ENV = frozenset({"1", "true", "yes"})
 
 __all__ = [
     "ASSISTANT_MAX_TURNS", "AnswerOutput", "BIEU_MAU_REASONING", "CallLog", "CauLichOutput", "CauMuc",
@@ -86,10 +88,11 @@ class OpenAIFullCorpusGenerator:
         sua_lich_timeout: float | None = None, noi_khac: bool = False, siet_tro_chuyen: bool = False,
         kiem_du_bang_chung: bool = False, dinh_tuyen_gpt6: bool = False, tro_ly_cau_noi_gpt6: bool = False,
         noi_dung_dai_gpt6: bool = False, ho_so_muc_reasoning: str = BIEU_MAU_REASONING,
+        cb_enabled: bool = False, fallback_model: Any = None, fallback_client: AsyncOpenAI | None = None,
     ) -> None:
         if ho_so_muc_reasoning not in ("low", "medium"):
             raise ValueError(f"ho_so_muc_reasoning must be 'low' or 'medium', got {ho_so_muc_reasoning!r}")
-        self.client, self.model = client, model
+        self.client, self.model, self.fallback_client = client, model, fallback_client
         self.provider = "openai" if bedrock_model is None else bedrock_model.provider
         self.chu_ve_mot_lan = bedrock_model is not None
         self.timeout, self.router_timeout, self.max_turns = timeout, router_timeout, max_turns
@@ -99,7 +102,9 @@ class OpenAIFullCorpusGenerator:
         self.noi_dung_dai_gpt6, self.ho_so_muc_reasoning = noi_dung_dai_gpt6, ho_so_muc_reasoning
         self.responses_model = (
             bedrock_model if bedrock_model is not None
-            else OpenAIGoiLaiModel(model=self.model, openai_client=self.client)
+            else OpenAIGoiLaiModel(
+                model=self.model, openai_client=self.client, cb_enabled=cb_enabled, fallback_model=fallback_model
+            )
         )
         cfg = _gen.AgentBuildConfig(
             answer_instructions=answer_instructions, reasoning_effort=reasoning_effort,
@@ -151,7 +156,20 @@ class OpenAIFullCorpusGenerator:
         if not api_key:
             raise GenerationError(f"{api_key_env} is missing from environment")
         client = AsyncOpenAI(api_key=api_key, timeout=timeout, max_retries=0)
-        return cls(client=client, model=config.get("model", "gpt-6-luna"), **common)
+        cb_enabled = os.getenv("HUE_CB_ENABLED", "").strip().lower() in _TRUTHY_ENV
+        openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+        # Chỉ bật adapter OpenRouter khi đặt rõ cả OPENROUTER_API_KEY lẫn HUE_FALLBACK_MODEL (vd. qwen/qwen-4-35b-a3b).
+        fallback_model_name = os.getenv("HUE_FALLBACK_MODEL", "").strip()
+        fallback_client = fallback_model = None
+        if openrouter_key and fallback_model_name:
+            fallback_client = AsyncOpenAI(
+                base_url=OPENROUTER_BASE_URL, api_key=openrouter_key, timeout=timeout, max_retries=0
+            )
+            fallback_model = OpenAIChatCompletionsModel(model=fallback_model_name, openai_client=fallback_client)
+        return cls(
+            client=client, model=config.get("model", "gpt-6-luna"),
+            cb_enabled=cb_enabled, fallback_model=fallback_model, fallback_client=fallback_client, **common,
+        )
 
     async def _run(
         self, agent: Agent, user_prompt: str | list[dict], call_log: CallLog, timeout: float, *,
@@ -162,7 +180,7 @@ class OpenAIFullCorpusGenerator:
             coro = Runner.run(
                 agent, input=user_prompt, max_turns=max_turns, run_config=_gen.run_config(), hooks=call_log, **extra
             )
-            return await asyncio.wait_for(coro, timeout=timeout)
+            return await await_with_timeout_tracking(coro, timeout)
         except asyncio.TimeoutError as exc:
             raise GenerationError(f"OpenAI generation timed out after {timeout}s") from exc
         except (AgentsException, OpenAIError) as exc:
@@ -474,7 +492,11 @@ class OpenAIFullCorpusGenerator:
 
     async def aclose(self) -> None:
         """Close AsyncOpenAI client connection (or Bedrock translation client)."""
-        if self.client is None:
-            await self.responses_model.close()
-            return
-        await self.client.close()
+        try:
+            if self.client is None:
+                await self.responses_model.close()
+            else:
+                await self.client.close()
+        finally:
+            if self.fallback_client is not None:
+                await self.fallback_client.close()
