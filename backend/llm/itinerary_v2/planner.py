@@ -566,7 +566,7 @@ def _giu_hop_le(ids: tuple[str, ...], pinned: tuple[str, ...]) -> bool:
     return [j for j in ids if j in pinned] == list(pinned)
 
 
-def _xep_gio_buoi(
+def xep_gio_buoi(
     by_id: dict,
     ids: tuple[str, ...],
     buoi: str,
@@ -633,7 +633,7 @@ def _cham_phuong_an_ngay(
     strict_real: bool,
     orig_split: tuple[tuple[str, ...], tuple[str, ...]] | None,
 ) -> tuple[tuple[int, int, int, int, int], dict[str, tuple[int, int]]] | None:
-    gio_s = _xep_gio_buoi(by_id, s_ids, "sang", bat_dau["sang"], quy, phut_bang, toa_do, strict_real)
+    gio_s = xep_gio_buoi(by_id, s_ids, "sang", bat_dau["sang"], quy, phut_bang, toa_do, strict_real)
     if gio_s is None:
         return None
     t_chieu = bat_dau["chieu"]
@@ -641,7 +641,7 @@ def _cham_phuong_an_ngay(
         dt_lunch = phut_di_thuc(by_id[s_ids[-1]], by_id[c_ids[0]], phut_bang=phut_bang, toa_do=toa_do)
         gap = NGHI_TRUA + dt_lunch if (strict_real and dt_lunch is not None and dt_lunch > TRAN_PHUT_KHU) else NGHI_TRUA
         t_chieu = max(t_chieu, gio_s[s_ids[-1]][1] + gap)
-    gio_c = _xep_gio_buoi(by_id, c_ids, "chieu", t_chieu, quy, phut_bang, toa_do, strict_real)
+    gio_c = xep_gio_buoi(by_id, c_ids, "chieu", t_chieu, quy, phut_bang, toa_do, strict_real)
     if gio_c is None:
         return None
     if strict_real and c_ids and gio_c[c_ids[-1]][1] > GIO_KET_CHIEU_DAY:

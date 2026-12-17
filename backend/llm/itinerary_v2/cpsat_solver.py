@@ -53,10 +53,10 @@ from llm.itinerary_v2.catalog import (
 from llm.itinerary_v2.planner import (
     DEFAULT_CPSAT_SEED,
     DEFAULT_CPSAT_TIMEOUT_S,
-    _xep_gio_buoi,
     dong_goi_khung,
     thu_tu_xet,
     toi_uu_thu_tu_ngay,
+    xep_gio_buoi,
     xep_v2,
 )
 from llm.itinerary_v2.validator import kiem_khung_v2
@@ -164,7 +164,7 @@ def _can_pair_same_session(
     by_id = {d1["id"]: d1, d2["id"]: d2}
     for buoi in BUOI_NGAY:
         for order in ((d1["id"], d2["id"]), (d2["id"], d1["id"])):
-            g = _xep_gio_buoi(by_id, order, buoi, bat_dau[buoi], quy, phut_bang, toa_do, strict_real=True)
+            g = xep_gio_buoi(by_id, order, buoi, bat_dau[buoi], quy, phut_bang, toa_do, strict_real=True)
             if g is None:
                 continue
             if buoi == "sang" and g[order[-1]][1] > bat_dau["chieu"] - NGHI_TRUA:
