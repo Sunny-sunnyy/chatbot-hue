@@ -650,6 +650,107 @@ def test_m1_m2_invalid_coords_and_lazy_cut_status(bang_that, phut_khu_tam, monke
     assert lt2.kiem_khung_v2(bang, k) == []
 
 
+def test_m7_assistant_flags_planner_engine_and_precedence(monkeypatch, caplog):
+    """M-7: `AssistantFlags.planner_engine` mặc định/settings/invalid và ưu tiên `env > flags > default`."""
+    from core.settings_loader import VALID_PLANNER_ENGINES, apply_env_overrides, load_settings
+    from llm.assistant import BOOL_FIELDS
+
+    assert "planner_engine" not in BOOL_FIELDS
+    assert set(VALID_PLANNER_ENGINES) == {"greedy_v2", "b1_lite", "cpsat"}
+
+    # Mặc định và `from_settings` (thiếu khóa / `None` / tường minh).
+    monkeypatch.delenv("HUE_PLANNER_ENGINE", raising=False)
+    fl_default = AssistantFlags()
+    assert fl_default.planner_engine == "greedy_v2"
+    assert ps._resolve_planner_engine(fl_default) == "greedy_v2"
+    assert AssistantFlags.from_settings({"assistant": {}}).planner_engine == "greedy_v2"
+    assert AssistantFlags.from_settings({"assistant": {"planner_engine": None}}).planner_engine == "greedy_v2"
+    for eng in ("greedy_v2", "b1_lite", "cpsat"):
+        fl = AssistantFlags.from_settings({"assistant": {"planner_engine": eng}})
+        assert fl.planner_engine == eng
+        assert ps._resolve_planner_engine(fl) == eng
+
+    # Giá trị mặc định truthy `"greedy_v2"` KHÔNG che `HUE_PLANNER_ENGINE`, và `env` thắng `settings/flags`.
+    for eng in ("cpsat", "b1_lite", "  CpSaT "):
+        monkeypatch.setenv("HUE_PLANNER_ENGINE", eng)
+        assert ps._resolve_planner_engine(fl_default) == eng.strip().lower()
+    fl_cpsat = AssistantFlags(planner_engine="cpsat")
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "greedy_v2")
+    assert ps._resolve_planner_engine(fl_cpsat) == "greedy_v2"
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "b1_lite")
+    assert ps._resolve_planner_engine(fl_cpsat) == "b1_lite"
+    # Chuỗi trắng ở env runtime không ghi đè `flags.planner_engine`.
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "   ")
+    assert ps._resolve_planner_engine(fl_cpsat) == "cpsat"
+
+    # Đường `load_settings` -> `apply_env_overrides` -> `AssistantFlags.from_settings`.
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "b1_lite")
+    cfg = load_settings(validate_private_paths=False)
+    assert cfg["assistant"]["planner_engine"] == "b1_lite"
+    apply_env_overrides(cfg, {"HUE_PLANNER_ENGINE": "cpsat"})
+    assert cfg["assistant"]["planner_engine"] == "cpsat"
+    fl_cfg = AssistantFlags.from_settings({"assistant": {"planner_engine": cfg["assistant"]["planner_engine"]}})
+    assert fl_cfg.planner_engine == "cpsat"
+
+    # Giá trị không hợp lệ: `AssistantFlags` fail-closed; `_resolve_planner_engine` fail-open có cảnh báo.
+    for bad in ("gurobi", "", "CPSAT"):
+        with pytest.raises(ValueError, match="planner_engine"):
+            AssistantFlags(planner_engine=bad)
+        with pytest.raises(ValueError, match="planner_engine"):
+            AssistantFlags.from_settings({"assistant": {"planner_engine": bad}})
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "gurobi")
+    with caplog.at_level("WARNING"):
+        assert ps._resolve_planner_engine(fl_cpsat) == "greedy_v2"
+    assert any("planner_engine" in r.message for r in caplog.records)
+
+
+def test_m5_cpsat_deterministic_time_and_monotonic_cap(bang_that, phut_khu_tam, monkeypatch):
+    """M-5: `max_deterministic_time` tái lập trên ca `FEASIBLE` `n=7`, tránh `CLOCK_REALTIME` và giữ trần monotonic."""
+    import math
+    import time
+
+    from llm.itinerary_v2.planner import DEFAULT_CPSAT_DET_TIME
+    from ortools.sat.python import cp_model
+
+    bang, _, phut = bang_that
+    ts7 = lt2.ThamSoV2(7, kieu_di="can_bang", so_thich=("di_tich", "le_hoi_nghe_thuat"))
+
+    seen_params: list[tuple[float, float]] = []
+    real_solve = cp_model.CpSolver.solve
+
+    def _spy_solve(self, model, *args, **kwargs):
+        seen_params.append((self.parameters.max_deterministic_time, self.parameters.max_time_in_seconds))
+        return real_solve(self, model, *args, **kwargs)
+
+    monkeypatch.setattr(cp_model.CpSolver, "solve", _spy_solve)
+    a = lt2.plan_itinerary(bang, ts7, engine="cpsat", phut_bang=phut, random_seed=42)
+    b = lt2.plan_itinerary(bang, ts7, engine="cpsat", phut_bang=phut, random_seed=42)
+    assert seen_params
+    for det_lim, wall_lim in seen_params:
+        assert det_lim == pytest.approx(DEFAULT_CPSAT_DET_TIME)
+        assert math.isinf(wall_lim), f"Không đặt max_time_in_seconds hữu hạn lên OR-Tools (CLOCK_REALTIME): {wall_lim}"
+    assert a["ngay"] == b["ngay"] and a["gio"] == b["gio"]
+    assert a["planner_meta"]["solver_status"] == b["planner_meta"]["solver_status"]
+    assert a["planner_meta"]["engine_used"] == "cpsat"
+    assert lt2.kiem_khung_v2(bang, a) == []
+
+    # `max_deterministic_time <= 0` hoặc `nan` ⇒ fallback mượt `timeout_budget`.
+    for bad_det in (0.0, -0.01, float("nan")):
+        k_bad = lt2.plan_itinerary(bang, ts7, engine="cpsat", phut_bang=phut, max_deterministic_time=bad_det)
+        assert k_bad["planner_meta"]["engine_used"] == "greedy_v2"
+        assert k_bad["planner_meta"]["fallback_reason"] == "timeout_budget"
+
+    # Trần monotonic tường minh vẫn cắt sớm `n=7` nặng thay vì chờ hết `max_deterministic_time`.
+    monkeypatch.undo()
+    t0 = time.perf_counter()
+    k_cap = lt2.plan_itinerary(
+        bang, ts7, engine="cpsat", phut_bang=phut, max_time_in_seconds=0.03, max_deterministic_time=2.0,
+    )
+    elapsed = time.perf_counter() - t0
+    assert elapsed < 0.25
+    assert lt2.kiem_khung_v2(bang, k_cap) == []
+
+
 def test_g1_v4_no_forbidden_acronym():
     """G1-V4: cấm nhãn cũ trong mã nguồn, script lập lịch và cả bytecode `.pyc`."""
     forbidden = bytes.fromhex("4465436f5354").decode("ascii")

@@ -186,6 +186,10 @@ def _validate_values(flags: "AssistantFlags") -> None:
         raise ValueError(f"assistant.len_ke_hoach_o_hien must be a subset of {O_BIEU_MAU_V2}")
     if flags.ho_so_muc_reasoning not in ("low", "medium"):
         raise ValueError(f"assistant.ho_so_muc_reasoning must be 'low' or 'medium', got {flags.ho_so_muc_reasoning!r}")
+    if flags.planner_engine not in lt2.VALID_PLANNER_ENGINES:
+        raise ValueError(
+            f"assistant.planner_engine must be one of {lt2.VALID_PLANNER_ENGINES}, got {flags.planner_engine!r}"
+        )
 
 
 def _load_schedule_tables(config: dict, values: dict[str, bool]) -> dict:
@@ -302,6 +306,7 @@ class AssistantFlags:
     nho_ten_goi_y: bool = False
     cache_cau_tra_loi: bool = False
     len_ke_hoach_v2: bool = False
+    planner_engine: str = "greedy_v2"
     len_ke_hoach_o_hien: tuple[str, ...] = ()
     bang_lich_v2: "lt2.BangV2 | None" = field(default=None, compare=False, repr=False)
     len_ke_hoach_so_thich_an: tuple[str, ...] = ()
@@ -387,12 +392,14 @@ class AssistantFlags:
             or config.get("slide_designer_cfg")
             or _DEFAULT_SLIDE_DESIGNER_CFG
         )
+        raw_engine = config.get("planner_engine")
         return cls(
             **values,
             lan_tim_dau=str(config.get("lan_tim_dau", "v0")),
             cong_cong_cu=str(cong.get("cong_cong_cu", "tu_khoa")),
             so_lan_tim_kho=int(config.get("so_lan_tim_kho", MODEL_SEARCH_LIMIT)),
             ho_so_muc_reasoning=str(config.get("ho_so_muc_reasoning", "low")),
+            planner_engine="greedy_v2" if raw_engine is None else str(raw_engine),
             len_ke_hoach_o_hien=tuple(config.get("len_ke_hoach_o_hien") or ()),
             len_ke_hoach_so_thich_an=tuple(config.get("len_ke_hoach_so_thich_an") or ()),
             slide_designer_cfg=dict(slide_cfg),
@@ -422,7 +429,7 @@ _NON_BOOL_FIELDS = frozenset({
     "lan_tim_dau", "cong_cong_cu", "so_lan_tim_kho", "ho_so_muc_reasoning", "bang_lich", "toa_do_lich",
     "du_bao", "len_ke_hoach_o_hien", "bang_lich_v2", "len_ke_hoach_so_thich_an", "anh_lich_bang",
     "luu_tru_bang", "quan_bang", "quan_toa_do", "khoang_cach_bang", "su_kien_bang", "muc_luc",
-    "the_noi_bang", "slide_designer_cfg",
+    "the_noi_bang", "slide_designer_cfg", "planner_engine",
 })
 
 BOOL_FIELDS = tuple(name for name in AssistantFlags.__dataclass_fields__ if name not in _NON_BOOL_FIELDS)

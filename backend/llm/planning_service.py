@@ -13,6 +13,7 @@ from collections import Counter
 import anyio
 from agents.exceptions import AgentsException
 from core.schema import GenerationError, GeneratorNotReadyError
+from core.settings_loader import PLANNER_ENGINE_ENV
 from openai import OpenAIError
 
 from llm import distances as kc
@@ -187,14 +188,14 @@ def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
     )
 
 
-PLANNER_ENGINE_ENV = "HUE_PLANNER_ENGINE"
 logger = logging.getLogger(__name__)
 
 
 def _resolve_planner_engine(flags: AssistantFlags) -> str:
-    """Đọc `planner_engine` từ `flags` (nếu đã nối) hoặc env `HUE_PLANNER_ENGINE`; sai giá trị thì về `greedy_v2`."""
-    raw = getattr(flags, "planner_engine", None) or os.getenv(PLANNER_ENGINE_ENV) or "greedy_v2"
-    eng = str(raw).strip().lower() or "greedy_v2"
+    """Ưu tiên `HUE_PLANNER_ENGINE` > `flags.planner_engine` > `'greedy_v2'`; sai giá trị thì fail-open."""
+    env_raw = os.getenv(PLANNER_ENGINE_ENV)
+    raw = env_raw if (env_raw is not None and env_raw.strip()) else getattr(flags, "planner_engine", None)
+    eng = str(raw or "greedy_v2").strip().lower() or "greedy_v2"
     if eng not in lt2.VALID_PLANNER_ENGINES:
         logger.warning("planner_engine không hợp lệ (%r) — fail-open về 'greedy_v2'.", raw)
         return "greedy_v2"

@@ -1,6 +1,7 @@
 """Bộ giải lập lịch TD-OPTW + MUS bằng OR-Tools CP-SAT (`B1-Full`, sau cờ `planner_engine="cpsat"`).
 
-Kiến trúc phân rã hai tầng chính xác (giữ độ trễ dưới trần 150 ms cho `so_ngay` 1–7):
+Kiến trúc phân rã hai tầng chính xác (ngân sách tất định `max_deterministic_time=0.06`, kèm trần an toàn
+wall-clock theo `CLOCK_MONOTONIC` `max_time_in_seconds=0.50` cho `so_ngay` 1–7):
 - Tầng 1 (CP-SAT): chọn tập điểm theo ngày `x[i, d]` và cụm `y[c, d]` thỏa luật `<= 2` cụm liền kề,
   cụm `nam_xa` đi riêng từ ngày 2 (chuyến `>= 3` ngày), quỹ giờ/nhịp buổi (`pair_c` cho phép ghép
   `nua_buoi + ngan` cùng cụm khi `kham_pha`), `bat_buoc`, `khong_muon`, `han_che`, `giu`, `locked_days`,
@@ -21,7 +22,10 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import logging
+import math
 import os
+import selectors
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -51,6 +55,7 @@ from llm.itinerary_v2.catalog import (
     tam_dung,
 )
 from llm.itinerary_v2.planner import (
+    DEFAULT_CPSAT_DET_TIME,
     DEFAULT_CPSAT_SEED,
     DEFAULT_CPSAT_TIMEOUT_S,
     dong_goi_khung,
@@ -84,7 +89,10 @@ LAM_RAIN_BOTH = 80
 FAR_PAIR_THRESHOLD_MIN = 35
 MAX_LAZY_CUTS = 3
 HEADROOM_SECONDS = 0.015
-MUS_BUDGET_SECONDS = 0.08
+MUS_BUDGET_SECONDS = 0.20
+MUS_DET_TIME = 0.04
+RELAXED_BUDGET_SECONDS = 0.20
+RELAXED_DET_TIME = 0.03
 
 
 logger = logging.getLogger(__name__)
@@ -849,14 +857,51 @@ def _add_mus_assumptions(
     return avars, labels
 
 
+def _solve_with_monotonic_cap(solver: Any, model: Any, max_wall_s: float) -> int:
+    """Chạy `solver.solve` với trần `CLOCK_MONOTONIC` qua `selectors` (tránh `CLOCK_REALTIME` của OR-Tools/Timer)."""
+    if not math.isfinite(max_wall_s):
+        return solver.solve(model)
+    r_fd, w_fd = os.pipe()
+    sel = selectors.DefaultSelector()
+    sel.register(r_fd, selectors.EVENT_READ)
+    end_mono = time.perf_counter() + max_wall_s
+
+    def _watch() -> None:
+        while True:
+            rem = end_mono - time.perf_counter()
+            if rem <= 0.0:
+                solver.stop_search()
+                return
+            if sel.select(timeout=rem):
+                return
+
+    watcher = threading.Thread(target=_watch, daemon=True)
+    started = False
+    try:
+        watcher.start()
+        started = True
+        return solver.solve(model)
+    finally:
+        os.write(w_fd, b"\x00")
+        if started:
+            watcher.join()
+        sel.close()
+        os.close(r_fd)
+        os.close(w_fd)
+
+
 def _extract_mus(
     cp_model: Any,
     prob: _ProblemData,
     random_seed: int,
     eve_cands: dict[str, tuple[int, ...]] | None = None,
+    max_time_in_seconds: float = MUS_BUDGET_SECONDS,
+    max_deterministic_time: float | None = MUS_DET_TIME,
 ) -> tuple[list[str], list[str]]:
     """Rút tập ràng buộc xung đột tối tiểu (MUS) bằng `add_assumptions` + thu gọn theo phép xóa."""
-    t0 = time.perf_counter()
+    if max_time_in_seconds <= 0.002 or (max_deterministic_time is not None and max_deterministic_time <= 0.0):
+        return [], []
+    deadline = time.perf_counter() + max_time_in_seconds
     model = cp_model.CpModel()
     n_pts, n_days = len(prob.ids), len(prob.days)
     x = {(i, d): model.new_bool_var("") for i in range(n_pts) for d in range(n_days)}
@@ -869,24 +914,36 @@ def _extract_mus(
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = 1
     solver.parameters.random_seed = random_seed
-    solver.parameters.max_time_in_seconds = MUS_BUDGET_SECONDS / 2
-    status = solver.solve(model)
+    det_rem = max_deterministic_time
+    init_rem = min(max_time_in_seconds / 2, deadline - time.perf_counter())
+    if init_rem <= 0.002:
+        return [], []
+    if det_rem is not None:
+        solver.parameters.max_deterministic_time = det_rem / 2
+    status = _solve_with_monotonic_cap(solver, model, init_rem)
     if status != cp_model.INFEASIBLE:
         return [], []
+    if det_rem is not None:
+        det_rem -= solver.deterministic_time
     core = list(solver.sufficient_assumptions_for_infeasibility())
     # Thu gọn tham lam (deletion-based) để đảm bảo tập tối tiểu khi core > 2.
     if len(core) > 2:
         minimal = list(core)
         for cand in list(core):
-            if time.perf_counter() - t0 >= MUS_BUDGET_SECONDS:
+            rem = deadline - time.perf_counter()
+            if rem <= 0.002 or (det_rem is not None and det_rem <= 0.0):
                 break
             trial = [c for c in minimal if c != cand]
             if not trial:
                 continue
             model.clear_assumptions()
             model.add_assumptions([var_by_idx[c] for c in trial])
-            solver.parameters.max_time_in_seconds = max(0.005, MUS_BUDGET_SECONDS - (time.perf_counter() - t0))
-            if solver.solve(model) == cp_model.INFEASIBLE:
+            if det_rem is not None:
+                solver.parameters.max_deterministic_time = det_rem
+            st_try = _solve_with_monotonic_cap(solver, model, rem)
+            if det_rem is not None:
+                det_rem -= solver.deterministic_time
+            if st_try == cp_model.INFEASIBLE:
                 minimal = trial
         core = minimal
     items = [labels[idx] for idx in core if idx in labels]
@@ -1011,6 +1068,7 @@ def _solve_with_cuts(
     deadline: float,
     workers: int,
     random_seed: int,
+    max_deterministic_time: float | None = DEFAULT_CPSAT_DET_TIME,
 ) -> tuple[str, list[dict] | None, dict[str, tuple[int, int]] | None, dict[int, str], int]:
     model, x, e_day = _build_assignment_model(
         cp_model, prob, soft_bat_buoc=soft_bat_buoc, hint_khung=hint_khung, eve_cands=eve_cands,
@@ -1019,16 +1077,22 @@ def _solve_with_cuts(
     solver.parameters.num_search_workers = workers
     solver.parameters.random_seed = random_seed
     solver.parameters.relative_gap_limit = 0.01
+    if workers > 1 and max_deterministic_time is not None:
+        solver.parameters.interleave_search = True
+    det_rem = max_deterministic_time
     last_status = "UNKNOWN"
     for cut_idx in range(MAX_LAZY_CUTS + 1):
         rem = deadline - time.perf_counter()
-        if rem <= 0.002:
+        if rem <= 0.002 or (det_rem is not None and det_rem <= 0.0):
             return "UNKNOWN", None, None, {}, cut_idx
-        solver.parameters.max_time_in_seconds = rem
-        st = solver.solve(model)
+        if det_rem is not None:
+            solver.parameters.max_deterministic_time = det_rem
+        st = _solve_with_monotonic_cap(solver, model, rem)
         last_status = solver.status_name(st)
         if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             return last_status, None, None, {}, cut_idx
+        if det_rem is not None:
+            det_rem -= solver.deterministic_time
         chosen = [
             [prob.ids[i_k] for i_k in range(len(prob.ids)) if solver.value(x[i_k, dc.day_idx])]
             for dc in prob.days
@@ -1245,6 +1309,7 @@ def _solve_cpsat_body(
     phut_bang: dict[str, int] | None,
     toa_do: dict[str, tuple[float, float] | None] | None,
     max_time_in_seconds: float,
+    max_deterministic_time: float | None,
     random_seed: int,
     num_search_workers: int | None,
     t0: float,
@@ -1265,24 +1330,34 @@ def _solve_cpsat_body(
     max_workers = min(2, os.cpu_count() or 1)
     workers = 1 if num_search_workers is None else max(1, min(max_workers, int(num_search_workers)))
     headroom = min(HEADROOM_SECONDS, max_time_in_seconds * 0.2)
-    deadline = t0 + max_time_in_seconds - headroom
+    hard_deadline = t0 + max_time_in_seconds
+    deadline = hard_deadline - headroom
     status, ngay, gio, eve_pins, cuts = _solve_with_cuts(
         cp_model, prob, soft_bat_buoc=False, hint_khung=hint, khung_cu=khung_cu,
         eve_cands=eve_cands, deadline=deadline, workers=workers, random_seed=random_seed,
+        max_deterministic_time=max_deterministic_time,
     )
     engine_used = "cpsat"
     fallback_reason: str | None = None
     if status == "INFEASIBLE":
-        c_mus, r_mus = _extract_mus(cp_model, prob, random_seed, eve_cands=eve_cands)
+        mus_rem = min(MUS_BUDGET_SECONDS, max(0.0, hard_deadline - time.perf_counter()))
+        mus_det = None if max_deterministic_time is None else min(MUS_DET_TIME, max_deterministic_time)
+        c_mus, r_mus = _extract_mus(
+            cp_model, prob, random_seed, eve_cands=eve_cands,
+            max_time_in_seconds=mus_rem, max_deterministic_time=mus_det,
+        )
         mus_codes.extend(c_mus)
         mus_reasons.extend(r_mus)
         if not mus_reasons:
             mus_codes.append("infeasible")
             mus_reasons.append("Các ràng buộc hiện tại mâu thuẫn nhau nên không thể xếp đủ cùng lúc.")
-        rel_deadline = time.perf_counter() + min(0.06, max_time_in_seconds)
+        rel_rem = min(RELAXED_BUDGET_SECONDS, max(0.0, hard_deadline - time.perf_counter()))
+        rel_deadline = time.perf_counter() + rel_rem
+        rel_det = None if max_deterministic_time is None else min(RELAXED_DET_TIME, max_deterministic_time)
         r_st, ngay, gio, eve_pins, r_cuts = _solve_with_cuts(
             cp_model, prob, soft_bat_buoc=True, hint_khung=hint, khung_cu=khung_cu,
             eve_cands=eve_cands, deadline=rel_deadline, workers=1, random_seed=random_seed,
+            max_deterministic_time=rel_det,
         )
         cuts += r_cuts
         if ngay is not None and gio is not None and r_st in ("OPTIMAL", "FEASIBLE"):
@@ -1341,6 +1416,7 @@ def solve_cpsat(
     phut_bang: dict[str, int] | None = None,
     toa_do: dict[str, tuple[float, float] | None] | None = None,
     max_time_in_seconds: float = DEFAULT_CPSAT_TIMEOUT_S,
+    max_deterministic_time: float | None = DEFAULT_CPSAT_DET_TIME,
     random_seed: int = DEFAULT_CPSAT_SEED,
     num_search_workers: int | None = None,
 ) -> dict:
@@ -1353,14 +1429,17 @@ def solve_cpsat(
     )
     if cp_model is None:
         return _fallback_greedy(bang, ts, solver_status="UNAVAILABLE", fallback_reason="ortools_missing", **fb_kw)
-    if max_time_in_seconds <= 0.002:
+    if math.isnan(max_time_in_seconds) or max_time_in_seconds <= 0.002 or (
+        max_deterministic_time is not None and (math.isnan(max_deterministic_time) or max_deterministic_time <= 0.0)
+    ):
         return _fallback_greedy(bang, ts, solver_status="UNKNOWN", fallback_reason="timeout_budget", **fb_kw)
     try:
         return _solve_cpsat_body(
             cp_model, bang, ts, ngay_1_khong_xa=ngay_1_khong_xa, ngay_bat_dau=ngay_bat_dau,
             mua=mua, giu=giu, loai=loai, trong=trong, bat_buoc=bat_buoc, locked_days=locked_days,
             khung_cu=khung_cu, phut_bang=phut_bang, toa_do=toa_do, max_time_in_seconds=max_time_in_seconds,
-            random_seed=random_seed, num_search_workers=num_search_workers, t0=t0, fb_kw=fb_kw,
+            max_deterministic_time=max_deterministic_time, random_seed=random_seed,
+            num_search_workers=num_search_workers, t0=t0, fb_kw=fb_kw,
         )
     except Exception as exc:
         logger.warning("CP-SAT gặp lỗi %s: %s — fail-open về greedy_v2.", type(exc).__name__, exc)

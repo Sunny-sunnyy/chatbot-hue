@@ -6,6 +6,8 @@ import time
 from collections import Counter
 from collections.abc import Iterable
 
+from core.settings_loader import VALID_PLANNER_ENGINES
+
 from llm import itinerary_lodging as ltl
 from llm.itinerary_v1 import BUOI, CUM_XA, cum_hop
 from llm.itinerary_v2.catalog import (
@@ -36,8 +38,8 @@ from llm.itinerary_v2.catalog import (
     tam_dung,
 )
 
-VALID_PLANNER_ENGINES = ("greedy_v2", "b1_lite", "cpsat")
-DEFAULT_CPSAT_TIMEOUT_S = 0.15
+DEFAULT_CPSAT_TIMEOUT_S = 0.50
+DEFAULT_CPSAT_DET_TIME = 0.06
 DEFAULT_CPSAT_SEED = 42
 
 
@@ -849,6 +851,7 @@ def plan_itinerary(
     phut_bang: dict[str, int] | None = None,
     toa_do: dict[str, tuple[float, float] | None] | None = None,
     max_time_in_seconds: float = DEFAULT_CPSAT_TIMEOUT_S,
+    max_deterministic_time: float | None = DEFAULT_CPSAT_DET_TIME,
     random_seed: int = DEFAULT_CPSAT_SEED,
     num_search_workers: int | None = None,
 ) -> dict:
@@ -903,6 +906,7 @@ def plan_itinerary(
         phut_bang=phut_bang,
         toa_do=toa_do,
         max_time_in_seconds=max_time_in_seconds,
+        max_deterministic_time=max_deterministic_time,
         random_seed=random_seed,
         num_search_workers=num_search_workers,
     )

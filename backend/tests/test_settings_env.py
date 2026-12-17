@@ -14,6 +14,8 @@ def from_file() -> dict:
 def test_no_env_keeps_file_values(monkeypatch):
     monkeypatch.delenv("HUE_QDRANT_URL", raising=False)
     monkeypatch.delenv("HUE_TRA_WEB", raising=False)
+    monkeypatch.delenv("HUE_SO_VET", raising=False)
+    monkeypatch.delenv("HUE_PLANNER_ENGINE", raising=False)
     assert load_settings(validate_private_paths=False) == from_file()
 
 
@@ -30,3 +32,28 @@ def test_env_overrides_only_the_two_values():
 def test_bad_web_flag_fails_closed(value):
     with pytest.raises(ValueError):
         apply_env_overrides(from_file(), {"HUE_TRA_WEB": value})
+
+
+@pytest.mark.parametrize("engine", ["greedy_v2", "b1_lite", "cpsat"])
+def test_planner_engine_env_override_accepts_valid(engine):
+    base = from_file()
+    got = copy.deepcopy(base)
+    apply_env_overrides(got, {"HUE_PLANNER_ENGINE": engine})
+    assert got["assistant"]["planner_engine"] == engine
+    got["assistant"]["planner_engine"] = base["assistant"]["planner_engine"]
+    assert got == base
+
+
+def test_planner_engine_env_overrides_settings_via_load_settings(monkeypatch):
+    monkeypatch.setenv("HUE_PLANNER_ENGINE", "cpsat")
+    assert load_settings(validate_private_paths=False)["assistant"]["planner_engine"] == "cpsat"
+    cfg = from_file()
+    cfg["assistant"]["planner_engine"] = "cpsat"
+    apply_env_overrides(cfg, {"HUE_PLANNER_ENGINE": "greedy_v2"})
+    assert cfg["assistant"]["planner_engine"] == "greedy_v2"
+
+
+@pytest.mark.parametrize("value", ["gurobi", "cp-sat", "CPSAT", "", " "])
+def test_bad_planner_engine_env_fails_closed(value):
+    with pytest.raises(ValueError, match="HUE_PLANNER_ENGINE"):
+        apply_env_overrides(from_file(), {"HUE_PLANNER_ENGINE": value})
