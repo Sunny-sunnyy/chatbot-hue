@@ -30,6 +30,7 @@ const taiTrangBanDo = () => import("./TrangBanDo.jsx");
 const TrangBanDo = lazy(taiTrangBanDo);
 const TheoDoi = lazy(() => import("./TheoDoi.jsx"));
 const ChoO = lazy(() => import("./ChoO.jsx").then(m => ({ default: m.ChoO })));
+const CamNangLuuTru = lazy(() => import("./CamNangLuuTru.jsx"));
 const GioiThieu = lazy(() => import("./GioiThieu.jsx").then(m => ({ default: m.GioiThieu })));
 const KhamPha = lazy(() => import("./KhamPha.jsx").then(m => ({ default: m.KhamPha })));
 const LinhVuc = lazy(() => import("./KhamPha.jsx").then(m => ({ default: m.LinhVuc })));
@@ -223,7 +224,7 @@ export default function App() {
     { href: "#/kham-pha", ten: "Khám phá", ngan: "Khám phá", on: ["kham-pha", "linh-vuc", "bai", "chu-de", "ho-so"].includes(route.page), Icon: Compass },
     ...(tinhNang.ban_do_lich ? [{ href: "#/ban-do", ten: "Bản đồ", ngan: "Bản đồ", on: route.page === "ban-do", Icon: Map }] : []),
     ...(tinhNang.lich_trinh_bieu_mau ? [{ href: "#/len-ke-hoach", ten: "Lên kế hoạch", ngan: "Kế hoạch", on: route.page === "len-ke-hoach" || route.page === "so-tay", Icon: CalendarRange }] : []),
-    { href: "#/cho-o", ten: "Chỗ ở", ngan: "Chỗ ở", on: route.page === "cho-o", Icon: BedDouble },
+    { href: "#/cho-o", ten: "Chỗ ở", ngan: "Chỗ ở", on: route.page === "cho-o" || route.page === "cam-nang", Icon: BedDouble },
     { href: "#/tro-ly", ten: TEN_TRO_LY, ngan: "Trợ lý", on: onTroLy, Icon: MessageCircle },
     { href: "#/gioi-thieu", ten: "Giới thiệu", ngan: "Giới thiệu", on: route.page === "gioi-thieu", Icon: Info },
   ];
@@ -345,6 +346,7 @@ export default function App() {
               : <LenKeHoach bat={tinhNang.lich_trinh_bieu_mau} prefill={planPrefill} pending={chat.pending} onSubmit={submitPlan} />
           )}
           {route.page === "cho-o" && <ChoO khu={route.khu} />}
+          {route.page === "cam-nang" && <CamNangLuuTru ma={route.ma} tuQr={Boolean(route.tuQr)} />}
           {route.page === "so-tay" && daCoTinhNang && (
             tinhNang.so_tay === true
               ? <SoTay soTay={soTay} lichRevHienHanh={lichRevHienHanh} />

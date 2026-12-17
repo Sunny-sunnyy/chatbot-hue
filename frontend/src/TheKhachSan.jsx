@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MapPin, Search, ZoomIn } from "lucide-react";
+import { MapPin, QrCode, Search, ZoomIn } from "lucide-react";
 
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
@@ -71,7 +71,7 @@ function buildMapUrl(coSo) {
 
 /**
  * Thẻ lưu trú dùng chung cho #/cho-o, LichV2 và chat.jsx.
- * Hiển thị 2 nút: Tìm giá · Xem bản đồ.
+ * Hiển thị đúng 2 nút: Tìm giá · Xem bản đồ (tuỳ chọn liên kết Cẩm nang QR tách riêng, chỉ truyền ở #/cho-o).
  */
 export function TheKhachSan({
   coSo,
@@ -81,6 +81,7 @@ export function TheKhachSan({
   compact = false,
   anhMacDinh = "",
   onZoomImage = null,
+  camNangHref = null,
 }) {
   const [imgErr, setImgErr] = useState(false);
   const [fallbackErr, setFallbackErr] = useState(false);
@@ -100,6 +101,7 @@ export function TheKhachSan({
   const meta = [coSo.dia_chi, coSo.vi_tri].filter(Boolean).join(" · ");
   const badge = coSo.xep_hang || coSo.loai_hinh || "";
   const canZoom = Boolean(dungAnhThat && onZoomImage);
+  const camNangLink = typeof camNangHref === "string" && camNangHref.startsWith("#/cam-nang/") ? camNangHref : null;
 
   return (
     <article className={`stay-card${compact ? " stay-card-compact" : ""}${!dungAnhThat && !dungAnhNhom ? " stay-card-no-media" : ""}`}>
@@ -142,6 +144,14 @@ export function TheKhachSan({
             Xem bản đồ
           </a>
         </div>
+        {camNangLink && (
+          <div className="stay-qr-row">
+            <a className="stay-qr-link" href={camNangLink} aria-label={`Mở cẩm nang QR cho ${coSo.ten}`}>
+              <QrCode size={13} aria-hidden="true" />
+              <span>Cẩm nang QR</span>
+            </a>
+          </div>
+        )}
       </div>
     </article>
   );

@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS topic_profile_cache (
     events_json TEXT,
     doc_json TEXT
 );
+CREATE TABLE IF NOT EXISTS qr_scans (
+    ma TEXT NOT NULL,
+    ngay TEXT NOT NULL,
+    luot INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (ma, ngay)
+);
 """
 
 
@@ -351,6 +357,51 @@ class StateSQLite:
                 self._conn.commit()
             except Exception:
                 logger.warning("Failed to persist topic profile %s to SQLite state", topic_code)
+
+    def increment_qr_scan(self, ma: str, ngay: str) -> None:
+        """Increment anonymous daily QR scan counter (0-PII, keyed strictly by `(ma, ngay)`)."""
+        with self._lock:
+            if self._closed:
+                return
+            try:
+                self._conn.execute(
+                    "INSERT INTO qr_scans (ma, ngay, luot) VALUES (?, ?, 1) "
+                    "ON CONFLICT(ma, ngay) DO UPDATE SET luot = luot + 1",
+                    (ma, ngay),
+                )
+                self._conn.commit()
+            except Exception:
+                logger.warning("Failed to increment QR scan counter for %s", ma)
+
+    def list_qr_scans(self, ma: str | None = None, limit_days: int = 30) -> list[dict]:
+        """Return `[{"ma", "ngay", "luot"}]` ordered newest day first (up to `limit_days` distinct days)."""
+        try:
+            days = int(limit_days)
+        except (TypeError, ValueError):
+            logger.warning("Invalid limit_days for QR scans query; returning empty")
+            return []
+        if days <= 0:
+            return []
+        with self._lock:
+            if self._closed:
+                return []
+            try:
+                if ma is not None:
+                    rows = self._conn.execute(
+                        "SELECT ma, ngay, luot FROM qr_scans WHERE ma = ? ORDER BY ngay DESC LIMIT ?",
+                        (ma, days),
+                    ).fetchall()
+                else:
+                    rows = self._conn.execute(
+                        "SELECT ma, ngay, luot FROM qr_scans "
+                        "WHERE ngay IN (SELECT DISTINCT ngay FROM qr_scans ORDER BY ngay DESC LIMIT ?) "
+                        "ORDER BY ngay DESC, ma ASC",
+                        (days,),
+                    ).fetchall()
+            except Exception:
+                logger.warning("Failed to list QR scans from SQLite state")
+                return []
+        return [{"ma": str(r[0]), "ngay": str(r[1]), "luot": int(r[2])} for r in rows]
 
 
 def open_state_db(db_path: str | Path | None = None) -> StateSQLite | None:

@@ -1,6 +1,9 @@
 """Read-only portal API routes (`/api/kham_pha*`, `/api/thoi_tiet`, `/api/tinh_nang`, `/api/lich_mau`)."""
 import dataclasses
+import logging
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from core.constants import (
     ITINERARY_IMAGE_PREFIX,
@@ -10,6 +13,7 @@ from core.constants import (
     TILE_TEMPLATE,
 )
 from fastapi import APIRouter, Query, Request
+from fastapi.responses import Response
 from ingestion.source_state import read_source_lf
 from llm import distances as kc
 from llm import itinerary_lodging as ltl
@@ -17,14 +21,22 @@ from llm import itinerary_v1 as lt
 from llm import itinerary_v2 as lt2
 from llm import weather_forecast as tt
 from llm.clarify_form import SO_NGAY_TOI_DA, SO_THICH_TOI_DA
+from llm.itinerary_dining import haversine_km
 
+from api.docx_export import image_src_for_article
 from api.route_deps import error_response, get_flags
+from api.share_link import make_qr_png, public_base_url
 
+logger = logging.getLogger("api")
 router = APIRouter()
 
 SUMMARY_MAX_CHARS = 200
 NEARBY_MAX_MINUTES = 15
 NEARBY_LIMIT = 3
+CAM_NANG_QUAN_LIMIT = 5
+CAM_NANG_DIEM_LIMIT = 4
+CAM_NANG_KHU_VUC_NOTE = "Gợi ý theo khu vực (chưa có tọa độ chính xác)"
+_VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 _NON_ARTICLE_PREFIXES = ("evaluation/", "meta/", "_source-dumps/")
 
 MAP_CONFIG = {
@@ -309,15 +321,10 @@ async def get_sample_itinerary(request: Request):
     return _sample_itinerary_cache[id(flags)]
 
 
-def build_map_points(flags) -> list[dict] | None:
-    """Return map pins for itinerary attraction places (`la_quan` lives in `quan` layer)."""
-    table = flags.bang_lich_v2 or flags.bang_lich
-    if not flags.ban_do_lich or table is None:
-        return None
-    img_by_id = _place_image_map(flags)
+def _collect_map_points(table, toa_do: dict, img_by_id: dict[str, str | None]) -> list[dict]:
     out = []
     for place in table.diem:
-        if place["id"] not in flags.toa_do_lich or place.get("la_quan"):
+        if place["id"] not in toa_do or place.get("la_quan"):
             continue
         source = place.get("nguon")
         article_id = source.strip() if isinstance(source, str) and source.strip() else None
@@ -325,12 +332,20 @@ def build_map_points(flags) -> list[dict] | None:
             "id": place["id"],
             "ten": place["ten"],
             "loai": list(place.get("loai") or []),
-            "toa_do": list(flags.toa_do_lich[place["id"]]),
+            "toa_do": list(toa_do[place["id"]]),
             "map_url": lt.map_url(place["ten"]),
             "bai_id": article_id,
             "anh": img_by_id.get(place["id"]),
         })
     return out
+
+
+def build_map_points(flags) -> list[dict] | None:
+    """Return map pins for itinerary attraction places (`la_quan` lives in `quan` layer)."""
+    table = flags.bang_lich_v2 or flags.bang_lich
+    if not flags.ban_do_lich or table is None:
+        return None
+    return _collect_map_points(table, flags.toa_do_lich, _place_image_map(flags))
 
 
 def _cafe_id_by_article(table) -> dict[str, str]:
@@ -417,13 +432,9 @@ def _collect_table_cafe_pins(
     return pins
 
 
-def build_map_restaurants(flags) -> list[dict]:
-    """Return map pins for corpus-backed restaurants/cafes (`quan_bang` + `diem_v17` `la_quan`)."""
-    if not getattr(flags, "ban_do_lich", False):
-        return []
+def _collect_map_restaurants(flags, toa_do: dict) -> list[dict]:
     table = getattr(flags, "bang_lich_v2", None) or getattr(flags, "bang_lich", None)
     quan_bang = getattr(flags, "quan_bang", None)
-    toa_do = getattr(flags, "toa_do_lich", None) or {}
     bai_to_diem_id = _cafe_id_by_article(table)
     seen_ids: set[str] = set()
     seen_bai: set[str] = set()
@@ -431,6 +442,13 @@ def build_map_restaurants(flags) -> list[dict]:
     out.extend(_collect_table_cafe_pins(table, toa_do, seen_ids, seen_bai))
     out.sort(key=lambda item: item["ten"])
     return out
+
+
+def build_map_restaurants(flags) -> list[dict]:
+    """Return map pins for corpus-backed restaurants/cafes (`quan_bang` + `diem_v17` `la_quan`)."""
+    if not getattr(flags, "ban_do_lich", False):
+        return []
+    return _collect_map_restaurants(flags, getattr(flags, "toa_do_lich", None) or {})
 
 
 def build_map_lodging(flags) -> list[dict]:
@@ -491,3 +509,218 @@ async def get_lodging_directory(request: Request):
     if key not in _lodging_directory_cache:
         _lodging_directory_cache[key] = ltl.trang_cho_o(flags.luu_tru_bang, xuat_nang_cao=advanced)
     return _lodging_directory_cache[key]
+
+
+def _find_lodging_by_ma(flags, ma: str) -> tuple[int, dict, dict] | None:
+    if not getattr(flags, "luu_tru_lich", False):
+        return None
+    luu_tru_bang = getattr(flags, "luu_tru_bang", None)
+    if not isinstance(luu_tru_bang, dict) or not ma or len(ma) > 128:
+        return None
+    for idx, facility in enumerate(luu_tru_bang.get("co_so") or ()):
+        if ltl.ma_co_so(idx, facility) == ma:
+            return idx, facility, luu_tru_bang
+    return None
+
+
+def _cam_nang_share_url(request: Request, ma: str) -> str:
+    base = public_base_url(str(request.base_url)).rstrip("/")
+    return f"{base}/?noi_o={ma}&nguon=qr"
+
+
+def _select_khu_pool(
+    items: list[dict],
+    khu: str | None,
+    cum_ve_khu: dict[str, str],
+    phia_bien: str | None = None,
+) -> list[dict]:
+    def _by_khu(target_khu: str | None, target_side: str | None = None) -> list[dict]:
+        if not target_khu:
+            return []
+        return [
+            item
+            for item in items
+            if cum_ve_khu.get(item.get("cum")) == target_khu
+            and (target_side is None or ltl.PHIA_CUM.get(item.get("cum")) == target_side)
+        ]
+
+    # Khu ven biển trải ~40 km (Thuận An/Tam Giang ↔ Lăng Cô): chỉ lùi sang cả khu khi cùng `phia_bien` rỗng.
+    pool = _by_khu(khu, phia_bien) if (khu == ltl.KHU_BIEN and phia_bien) else []
+    pool = pool or _by_khu(khu) or _by_khu(ltl.KHU_LOI) or list(items)
+    pool.sort(key=lambda item: (not item.get("anh"), item["ten"]))
+    return pool
+
+
+def _pick_cam_nang_items(
+    items: list[dict],
+    *,
+    coords: list[float] | None,
+    khu: str | None,
+    phia_bien: str | None = None,
+    cum_ve_khu: dict[str, str],
+    limit: int,
+    dedup_name: bool,
+) -> list[dict]:
+    if coords is not None:
+        with_dist = [
+            (haversine_km(coords, target), item["ten"], item)
+            for item in items
+            if (target := _valid_coords(item.get("toa_do"))) is not None
+        ]
+        with_dist.sort(key=lambda entry: (entry[0], entry[1]))
+        ranked: list[tuple[dict, float | None]] = [(item, round(dist, 1)) for dist, _, item in with_dist]
+    else:
+        ranked = [(item, None) for item in _select_khu_pool(items, khu, cum_ve_khu, phia_bien=phia_bien)]
+
+    picked: list[dict] = []
+    seen_names: set[str] = set()
+    for item, km in ranked:
+        if dedup_name:
+            name_key = " ".join(item["ten"].split()).casefold()
+            if name_key in seen_names:
+                continue
+            seen_names.add(name_key)
+        picked.append({**item, "km": km})
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def _cam_nang_suggestions(
+    flags,
+    luu_tru_bang: dict,
+    coords: list[float] | None,
+    khu: str | None,
+    phia_bien: str | None = None,
+) -> tuple[list[dict], list[dict]]:
+    table = getattr(flags, "bang_lich_v2", None) or getattr(flags, "bang_lich", None)
+    toa_do = getattr(flags, "toa_do_lich", None) or getattr(flags, "quan_toa_do", None) or {}
+    img_by_id = _place_image_map(flags)
+    cum_ve_khu = luu_tru_bang.get("cum_ve_khu") or {}
+
+    raw_quan = [
+        {**pin, "anh": img_by_id.get(pin["id"]) or image_src_for_article(pin.get("bai_id"))}
+        for pin in _collect_map_restaurants(flags, toa_do)
+    ]
+    quan_picked = _pick_cam_nang_items(
+        raw_quan,
+        coords=coords,
+        khu=khu,
+        phia_bien=phia_bien,
+        cum_ve_khu=cum_ve_khu,
+        limit=CAM_NANG_QUAN_LIMIT,
+        dedup_name=True,
+    )
+    quan_gan = [
+        {
+            "id": q["id"],
+            "ten": q["ten"],
+            "loai": q["loai"],
+            "dia_chi": q.get("dia_chi"),
+            "km": q["km"],
+            "bai_id": q.get("bai_id"),
+            "anh": q.get("anh"),
+        }
+        for q in quan_picked
+    ]
+
+    cum_by_id = {p["id"]: p.get("cum") for p in table.diem} if table is not None else {}
+    raw_diem = [
+        {
+            **pin,
+            "cum": cum_by_id.get(pin["id"]),
+            "anh": pin.get("anh") or image_src_for_article(pin.get("bai_id")),
+        }
+        for pin in (_collect_map_points(table, toa_do, img_by_id) if table is not None else ())
+    ]
+    diem_picked = _pick_cam_nang_items(
+        raw_diem,
+        coords=coords,
+        khu=khu,
+        phia_bien=phia_bien,
+        cum_ve_khu=cum_ve_khu,
+        limit=CAM_NANG_DIEM_LIMIT,
+        dedup_name=False,
+    )
+    diem_gan = [
+        {
+            "id": d["id"],
+            "ten": d["ten"],
+            "loai": d["loai"],
+            "km": d["km"],
+            "bai_id": d.get("bai_id"),
+            "anh": d.get("anh"),
+        }
+        for d in diem_picked
+    ]
+    return quan_gan, diem_gan
+
+
+def _record_qr_scan(request: Request, ma: str) -> None:
+    state_db = getattr(request.app.state, "state_db", None)
+    if state_db is None:
+        return
+    try:
+        state_db.increment_qr_scan(ma, datetime.now(_VIETNAM_TZ).date().isoformat())
+    except Exception:
+        logger.warning("Failed to record QR scan for %s", ma)
+
+
+@router.get("/api/cam_nang/{ma}")
+async def get_lodging_guide(request: Request, response: Response, ma: str, nguon: str | None = None):
+    """Return lodging QR guide with nearby corpus restaurants/attractions (`404` when off or unknown `ma`)."""
+    flags = get_flags(request.app.state)
+    found = _find_lodging_by_ma(flags, ma)
+    if found is None:
+        return _not_found()
+    idx, facility, luu_tru_bang = found
+    if nguon == "qr":
+        response.headers["Cache-Control"] = "no-store"
+        _record_qr_scan(request, ma)
+
+    coords = _valid_coords(facility.get("toa_do") or facility.get("toa_do_uoc"))
+    khu = facility.get("khu")
+    links = ltl.tao_deep_links_co_so(facility["ten"], dia_chi=facility.get("dia_chi"))
+    la_homestay = (
+        "homestay" in f"{facility['ten']} {facility.get('xep_hang') or ''} {facility.get('loai_hinh') or ''}".lower()
+    )
+    ban_do_id = f"cho_o:{idx}" if (coords is not None and getattr(flags, "ban_do_lich", False)) else None
+    quan_gan, diem_gan = _cam_nang_suggestions(
+        flags, luu_tru_bang, coords, khu, phia_bien=facility.get("phia_bien")
+    )
+    return {
+        "co_so": {
+            "ma": ma,
+            "ten": facility["ten"],
+            "xep_hang": facility.get("xep_hang"),
+            "loai_hinh": facility.get("loai_hinh"),
+            "la_homestay": la_homestay,
+            "dia_chi": facility.get("dia_chi"),
+            "khu": khu,
+            "ten_khu": ltl.TEN_KHU.get(khu),
+            "anh": _valid_asset_image(facility.get("anh"), LODGING_IMAGE_PREFIX),
+            "co_toa_do": coords is not None,
+            "ban_do_id": ban_do_id,
+            "map_url": links["ban_do"],
+        },
+        "che_do_goi_y": "toa_do" if coords is not None else "khu_vuc",
+        "ghi_chu_vi_tri": None if coords is not None else CAM_NANG_KHU_VUC_NOTE,
+        "quan_gan": quan_gan,
+        "diem_gan": diem_gan,
+        "url_chia_se": _cam_nang_share_url(request, ma),
+        "qr_png_url": f"/api/cam_nang/{ma}/qr.png",
+    }
+
+
+@router.get("/api/cam_nang/{ma}/qr.png")
+async def get_lodging_guide_qr(request: Request, ma: str):
+    """Return PNG QR code pointing to the public lodging guide URL (`404` when off or unknown `ma`)."""
+    flags = get_flags(request.app.state)
+    if _find_lodging_by_ma(flags, ma) is None:
+        return _not_found()
+    buf = make_qr_png(_cam_nang_share_url(request, ma), scale=8, border=2)
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600", "Vary": "Host"},
+    )

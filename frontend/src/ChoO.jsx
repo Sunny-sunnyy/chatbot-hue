@@ -3,6 +3,7 @@ import { MapPin, Search, X } from "lucide-react";
 import { ANH_DAI_DIEN_NHOM, ANH_DAU_TRANG, ANH_SON_MAI } from "./anh.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan } from "./TheKhachSan.jsx";
+import { camNangHref } from "./route.js";
 import { boDau } from "./timBai.js";
 import { docChoOCache, layChoO } from "./duLieuCache.js";
 import "./co.css";
@@ -156,9 +157,10 @@ export function ChoO({ khu }) {
                 <div className="co-luoi">
                   {m.co_so.map(c => (
                     <TheKhachSan
-                      key={`${c.ten}|${c.dia_chi}`}
+                      key={c.ma || `${c.ten}|${c.dia_chi}`}
                       coSo={c}
                       anhMacDinh={/homestay/i.test(`${m.ten} ${c.xep_hang || ""} ${c.ten || ""}`) ? ANH_DAI_DIEN_NHOM.homestay : ANH_DAI_DIEN_NHOM.khach_san}
+                      camNangHref={c.ma ? camNangHref(c.ma) : null}
                       onZoomImage={(src, title) => setZoom({ src, title })}
                     />
                   ))}
