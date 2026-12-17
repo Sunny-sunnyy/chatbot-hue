@@ -95,6 +95,7 @@ def test_cum_3_a0_static_first_va_doi_chieu_canh_tranh():
         "doi_chieu_mau",
         "doi_chieu_canh_tranh",
         "tu_do_truoc",
+        "conformal_cascade",
     }
 
     ds = [

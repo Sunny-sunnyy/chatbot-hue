@@ -24,6 +24,7 @@ from llm.full_corpus_prompt import ANSWER_SYSTEM_INSTRUCTIONS
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from llm.image_recognition import nap_danh_sach, tao_agent, tao_agent_doi_chieu, tao_agent_doi_chieu_canh_tranh
 from llm.openai_tokenizer import load_openai_tokenizer
+from llm.vision_cascade import VisionCascade
 from llm.web_fallback import SERPER_API_KEY_ENV, SerperCache, tao_http_client, tim_web
 from PIL import Image
 from retrieval.full_corpus import build_full_corpus_retrieval_service, build_record_path, candidate_by_id
@@ -288,10 +289,22 @@ def _init_image_route(app: FastAPI, settings: dict) -> None:
             verify_agent = tao_agent_doi_chieu_canh_tranh(app.state.generator)
         else:
             verify_agent = None
+        cascade = None
+        if image_cfg.get("vision_cascade_enabled"):
+            # Startup fail-closed: thiếu artifact hoặc warm-up lỗi ⇒ bắt ở except ngoài, route ảnh không bật nửa vời.
+            cascade = VisionCascade(
+                model_dir=image_cfg.get("vision_onnx_dir"),
+                alpha_key=str(image_cfg.get("vision_cascade_alpha") or "alpha_0.05"),
+                timeout_s=float(image_cfg.get("vision_cascade_timeout_seconds", 2.0)),
+            )
+            cascade.warm_up()
         app.state.anh = {
             "danh_sach": candidates,
+            "theo_id_ten": {m["id"]: m["ten"] for m in candidates},
+            "theo_id_xac_nhan": {m["id"]: bool(m.get("xac_nhan_truoc")) for m in candidates},
             "agent": tao_agent(app.state.generator, candidates, che_do_tu_choi=rejection_mode),
             "doi_chieu_agent": verify_agent,
+            "cascade": cascade,
             "thu_muc_anh": REPO_ROOT / "frontend" / "public" / "anh",
             "che_do_tu_choi": rejection_mode,
             "max_bytes": image_cfg["max_bytes"],
@@ -306,6 +319,12 @@ def _init_image_route(app: FastAPI, settings: dict) -> None:
 
 async def _shutdown_services(app: FastAPI) -> None:
     logger.info("Stopping Hue Full-Corpus RAG API")
+    anh_cfg = getattr(app.state, "anh", None)
+    if isinstance(anh_cfg, dict) and anh_cfg.get("cascade") is not None:
+        try:
+            anh_cfg["cascade"].close()
+        except Exception:
+            logger.warning("Error closing vision cascade during shutdown")
     if getattr(app.state, "retrieval_service", None) is not None:
         try:
             app.state.retrieval_service.close()

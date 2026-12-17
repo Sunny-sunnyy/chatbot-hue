@@ -4,7 +4,7 @@
 #   --mode ecr (mặc định): không nén app_<sha>.tar.gz; đóng qdrant.snapshot, compose.yml, Caddyfile, nap_chi_muc.sh,
 #                          keo_bi_mat_ssm.sh, cau_hinh/, SHA256SUMS (ảnh đẩy qua Amazon ECR bằng day_ecr.sh).
 #   --mode tar (dự phòng): đóng thêm app_<sha>.tar.gz để chuyển ngoại tuyến.
-#   HUE_MODELS_SRC (tuỳ chọn): thư mục local chứa artifact ONNX (vd e5-small/model.onnx + sentencepiece.bpe.model);
+#   HUE_MODELS_SRC (tuỳ chọn): thư mục local chứa artifact ONNX (vd e5-small/, reranker/, vision-ood/);
 #                              nếu được đặt phải tồn tại và có ít nhất 1 tệp (nếu không script dừng mã 1);
 #                              chép giải symlink `-L`, đặt `chmod -R a+rX` vào `models/` và ghi vào SHA256SUMS.
 #                              Không bắt buộc: ảnh ECR không nướng model.onnx (~448 MiB), có thể đồng bộ riêng lên /srv/hue/models/.
@@ -124,7 +124,7 @@ if [ -n "${HUE_MODELS_SRC:-}" ]; then
   fi
   echo "đã đóng gói ${#MODELS_FILES[@]} tệp model từ $HUE_MODELS_SRC vào models/"
 else
-  echo "LƯU Ý: không đặt HUE_MODELS_SRC — gói không kèm models/ (đồng bộ riêng /srv/hue/models/e5-small/ trên máy đích; ảnh ECR không nướng model.onnx)"
+  echo "LƯU Ý: không đặt HUE_MODELS_SRC — gói không kèm models/ (đồng bộ riêng /srv/hue/models/{e5-small,reranker,vision-ood}/ trên máy đích; ảnh ECR không nướng model.onnx)"
 fi
 
 sha256sum ${TAR_FILE:+"$TAR_FILE"} qdrant.snapshot compose.yml $PHU Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh cau_hinh/* ${MODELS_FILES[@]+"${MODELS_FILES[@]}"} > SHA256SUMS

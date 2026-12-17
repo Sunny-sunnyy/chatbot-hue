@@ -180,11 +180,19 @@ async def search_into_trace(
         search_ms = elapsed_ms(started)
         raw_dense = result.trace.timings_ms.get("dense_ms")
         dense_ms = None if raw_dense is None else round(raw_dense, 1)
+        raw_rerank = result.trace.timings_ms.get("rerank_ms")
+        rerank_ms = None if raw_rerank is None else round(raw_rerank, 1)
+        raw_applied = (result.trace.counts or {}).get("rerank_applied")
+        rerank_applied = bool(raw_applied) if raw_applied is not None else (result.trace.rerank_status == "ok")
         if first:
             trace.documents, trace.search_ms, trace.dense_ms = result.documents, search_ms, dense_ms
+            trace.rerank_ms, trace.rerank_applied = rerank_ms, rerank_applied
         else:
             trace.search_ms = round((trace.search_ms or 0) + search_ms, 1)
             trace.dense_ms = None if dense_ms is None else round((trace.dense_ms or 0) + dense_ms, 1)
+            if rerank_ms is not None:
+                trace.rerank_ms = round((trace.rerank_ms or 0.0) + rerank_ms, 1)
+            trace.rerank_applied = bool(trace.rerank_applied) or rerank_applied
 
         started = time.perf_counter()
         packed = await asyncio.to_thread(

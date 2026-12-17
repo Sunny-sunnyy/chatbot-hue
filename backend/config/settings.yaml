@@ -12,6 +12,9 @@ full_corpus_runtime:
   candidate_id: e5-small-384
   retrieval_treatment: dense_bm25_rrf
   reranker: none
+  rerank_enabled: false          # ghi đè bằng HUE_RERANK_ENABLED
+  rerank_mode: "off"             # "off" | "all" | "complex_only" (nháy kép tránh YAML 1.1 đọc thành false; HUE_RERANK_MODE)
+  rerank_pool: 12                # 1..30, vd 10/12/15/20/30 (HUE_RERANK_POOL)
 
 full_corpus_generation:
   provider: openai               # openai | bedrock (đổi 1 dòng)
@@ -45,3 +48,4 @@ anh:
   bat: true
   danh_sach: ../data/phase_10/anh/danh_sach_ten_55.json
   che_do_tu_choi: mac_dinh
+  vision_cascade_enabled: false  # ghi đè bằng HUE_VISION_CASCADE_ENABLED

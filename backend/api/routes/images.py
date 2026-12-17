@@ -48,6 +48,7 @@ IMAGE_METRIC_FIELDS = (
     "ms_xu_ly",
     "ms_model",
     "ms_tong",
+    "vision_cascade_decision",
     "model",
     "git_sha",
 )
@@ -126,11 +127,47 @@ async def _prepare_jpeg(data: bytes, cfg: dict, metrics: dict) -> tuple[bytes | 
     return jpeg, None
 
 
+async def _run_vision_cascade(jpeg: bytes, cfg: dict, metrics: dict) -> tuple[list[dict] | None, bool]:
+    """Chạy tầng ONNX Vision trước VLM trong `IMAGE_SEMAPHORE`; lỗi/timeout ⇒ fail-open sang VLM."""
+    cascade = cfg.get("cascade")
+    if cascade is None:
+        metrics["vision_cascade_decision"] = "off"
+        return None, False
+    danh_sach = cfg["danh_sach"]
+    name_by_id = cfg.get("theo_id_ten") or {m["id"]: m["ten"] for m in danh_sach}
+    confirm_by_id = cfg.get("theo_id_xac_nhan") or {m["id"]: bool(m.get("xac_nhan_truoc")) for m in danh_sach}
+    timeout_s = float(getattr(cascade, "timeout_s", 2.0))
+    sem = IMAGE_SEMAPHORE.get()
+    acquired = False
+    try:
+        await asyncio.wait_for(sem.acquire(), timeout=min(IMAGE_SEMAPHORE_TIMEOUT_S, timeout_s))
+        acquired = True
+        res = await asyncio.wait_for(
+            asyncio.to_thread(cascade.predict, jpeg, name_by_id=name_by_id),
+            timeout=timeout_s,
+        )
+    except (TimeoutError, Exception) as exc:
+        logger.warning("vision_cascade_fallback_vlm reason=%s", type(exc).__name__)
+        metrics["vision_cascade_decision"] = "escalate_vlm"
+        return None, False
+    finally:
+        if acquired:
+            sem.release()
+
+    metrics["vision_cascade_decision"] = res.decision
+    if res.decision == "direct_accept" and res.top_id in name_by_id:
+        extra = {"xac_nhan_truoc": True} if confirm_by_id.get(res.top_id) else {}
+        return [{"id": res.top_id, "ten": name_by_id[res.top_id], **extra}], True
+    if res.decision == "direct_reject":
+        return [], True
+    return None, False
+
+
 @router.post("/api/anh/ung_vien")
 async def identify_image_candidates(request: Request):
     """Identify candidate Hue places/dishes from an uploaded raw image."""
     started = time.perf_counter()
-    metrics: dict = {"n_llm_calls": 0, "git_sha": GIT_SHA}
+    metrics: dict = {"n_llm_calls": 0, "vision_cascade_decision": "off", "git_sha": GIT_SHA}
     cfg = getattr(request.app.state, "anh", None)
     if cfg is None:
         metrics["outcome"] = "tat"
@@ -161,34 +198,44 @@ async def identify_image_candidates(request: Request):
 
     call_log = CallLog()
     t1 = time.perf_counter()
-    try:
-        candidates = await doan_ten(
-            generator,
-            cfg["agent"],
-            jpeg,
-            cfg["danh_sach"],
-            call_log,
-            cfg["timeout"],
-            che_do_tu_choi=cfg.get("che_do_tu_choi", "mac_dinh"),
-            doi_chieu_agent=cfg.get("doi_chieu_agent"),
-            thu_muc_anh=cfg.get("thu_muc_anh"),
-        )
+    cascade_candidates, handled_by_cascade = await _run_vision_cascade(jpeg, cfg, metrics)
+    if handled_by_cascade:
+        candidates = cascade_candidates or []
         metrics["outcome"] = "ok" if candidates else "khong_nhan_ra"
         body = {"ung_vien": candidates, "khong_nhan_ra": not candidates}
-    except (GenerationError, TimeoutError):
-        candidates, metrics["outcome"] = [], "loi_model"
-        body = {"ung_vien": [], "khong_nhan_ra": True, "loi": "khong_doan_duoc"}
+    else:
+        try:
+            candidates = await doan_ten(
+                generator,
+                cfg["agent"],
+                jpeg,
+                cfg["danh_sach"],
+                call_log,
+                cfg["timeout"],
+                che_do_tu_choi=cfg.get("che_do_tu_choi", "mac_dinh"),
+                doi_chieu_agent=cfg.get("doi_chieu_agent"),
+                thu_muc_anh=cfg.get("thu_muc_anh"),
+            )
+            metrics["outcome"] = "ok" if candidates else "khong_nhan_ra"
+            body = {"ung_vien": candidates, "khong_nhan_ra": not candidates}
+        except (GenerationError, TimeoutError):
+            candidates, metrics["outcome"] = [], "loi_model"
+            body = {"ung_vien": [], "khong_nhan_ra": True, "loi": "khong_doan_duoc"}
     metrics["ms_model"] = round((time.perf_counter() - t1) * 1000, 1)
     calls = call_log.calls
     metrics.update(
         n_ung_vien=len(candidates),
         n_llm_calls=len(calls),
         ms_tong=round((time.perf_counter() - started) * 1000, 1),
-        model=(calls[-1].get("model") if calls else None) or getattr(generator, "model", None),
+        model=(
+            "vision_cascade_onnx"
+            if handled_by_cascade
+            else ((calls[-1].get("model") if calls else None) or getattr(generator, "model", None))
+        ),
     )
     for key in ("input_tokens", "cached_tokens", "output_tokens", "reasoning_tokens", "usd"):
         values = [c.get(key) for c in calls if c.get(key) is not None]
-        metrics[key] = round(sum(values), 8) if values else None
+        metrics[key] = round(sum(values), 8) if values else (0.0 if handled_by_cascade and key == "usd" else None)
     flags = getattr(request.app.state, "assistant_flags", None)
     debug_trace.write_debug_trace(
         getattr(flags, "so_vet", False) is True,

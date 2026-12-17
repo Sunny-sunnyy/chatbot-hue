@@ -18,6 +18,10 @@ def test_phase6_settings_are_exact():
         "candidate_id": "e5-small-384",
         "retrieval_treatment": "dense_bm25_rrf",
         "reranker": "none",
+        "rerank_enabled": False,
+        "rerank_mode": "off",
+        "rerank_pool": 12,
+        "rerank_timeout_seconds": 1.5,
     }
     # `provider` là công tắc đổi qua / đổi về model viết (21/11/2026) ⇒ không khoá giá trị ở đây; mọi dòng còn lại vẫn khoá đúng từng chữ
     assert settings["full_corpus_generation"].pop("provider") in ("openai", "bedrock")
@@ -91,8 +95,13 @@ def test_g2_feature_flag_defaults_remain_off():
     settings = load_settings(validate_private_paths=False)
     assert settings["full_corpus_runtime"]["retrieval_treatment"] == "dense_bm25_rrf"
     assert settings["full_corpus_runtime"]["reranker"] == "none"
+    assert settings["full_corpus_runtime"]["rerank_enabled"] is False
+    assert settings["full_corpus_runtime"]["rerank_mode"] == "off"
+    assert settings["full_corpus_runtime"]["rerank_pool"] == 12
+    assert settings["full_corpus_runtime"]["rerank_timeout_seconds"] == 1.5
     assert settings["assistant"]["planner_engine"] == "greedy_v2"
     assert settings["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert settings["anh"]["vision_cascade_enabled"] is False
 
 
 def test_g2_enum_validation_accepts_allowed_and_rejects_invalid():
