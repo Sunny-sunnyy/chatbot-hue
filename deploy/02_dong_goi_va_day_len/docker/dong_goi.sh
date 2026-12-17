@@ -5,7 +5,8 @@
 #                          keo_bi_mat_ssm.sh, cau_hinh/, SHA256SUMS (ảnh đẩy qua Amazon ECR bằng day_ecr.sh).
 #   --mode tar (dự phòng): đóng thêm app_<sha>.tar.gz để chuyển ngoại tuyến.
 #   HUE_MODELS_SRC (tuỳ chọn): thư mục local chứa artifact ONNX (vd e5-small/model.onnx + sentencepiece.bpe.model);
-#                              nếu tồn tại sẽ chép (giải symlink `-L`) vào `models/` và ghi vào SHA256SUMS.
+#                              nếu được đặt phải tồn tại và có ít nhất 1 tệp (nếu không script dừng mã 1);
+#                              chép giải symlink `-L`, đặt `chmod -R a+rX` vào `models/` và ghi vào SHA256SUMS.
 #                              Không bắt buộc: ảnh ECR không nướng model.onnx (~448 MiB), có thể đồng bộ riêng lên /srv/hue/models/.
 set -euo pipefail
 GOI=$(cd "$(dirname "$0")" && pwd)
@@ -42,6 +43,15 @@ case "$MODE" in ecr|tar) ;; *) echo "DỪNG: --mode phải là ecr hoặc tar (n
 SHA=${POSITIONAL[0]:?dùng: dong_goi.sh <sha của ảnh hue-rag-app:<sha>> [openai|bedrock] [--mode ecr|tar]}
 PROVIDER=${POSITIONAL[1]:-openai}
 case "$PROVIDER" in openai|bedrock) ;; *) echo "DỪNG: model viết phải là openai hoặc bedrock" >&2; exit 1 ;; esac
+
+if [ -n "${HUE_MODELS_SRC:-}" ]; then
+  [ -d "$HUE_MODELS_SRC" ] || { echo "DỪNG: thư mục model HUE_MODELS_SRC không tồn tại: $HUE_MODELS_SRC" >&2; exit 1; }
+  HUE_MODELS_SRC="$(cd "$HUE_MODELS_SRC" && pwd)"
+  if [ -z "$(find -L "$HUE_MODELS_SRC" -type f -print -quit 2>/dev/null || true)" ]; then
+    echo "DỪNG: thư mục model HUE_MODELS_SRC không có tệp nào: $HUE_MODELS_SRC" >&2
+    exit 1
+  fi
+fi
 
 RA=${HUE_GOI_RA:-$HOME/hue_goi_$SHA}
 docker image inspect "hue-rag-app:$SHA" >/dev/null 2>&1 || { echo "DỪNG: chưa có ảnh hue-rag-app:$SHA — chạy dung_anh.sh trước" >&2; exit 1; }
@@ -101,20 +111,18 @@ else:
 
 MODELS_FILES=()
 if [ -n "${HUE_MODELS_SRC:-}" ]; then
-  if [ -d "$HUE_MODELS_SRC" ]; then
-    # Dùng -L để giải symlink (ví dụ từ HuggingFace cache) vì day_ecr.sh từ chối symlink trong SHA256SUMS.
-    mkdir -p models
-    cp -aL "$HUE_MODELS_SRC"/. models/
-    mapfile -t MODELS_FILES < <(find models -type f | LC_ALL=C sort)
-    if [ "${#MODELS_FILES[@]}" -eq 0 ]; then
-      rmdir models 2>/dev/null || true
-      echo "LƯU Ý: HUE_MODELS_SRC ($HUE_MODELS_SRC) không có tệp model — bỏ qua models/"
-    else
-      echo "đã đóng gói ${#MODELS_FILES[@]} tệp model từ $HUE_MODELS_SRC vào models/"
-    fi
-  else
-    echo "LƯU Ý: chưa thấy thư mục model $HUE_MODELS_SRC — bỏ qua models/ (đồng bộ riêng vào /srv/hue/models/ trên máy đích)"
+  [ -d "$HUE_MODELS_SRC" ] || { echo "DỪNG: thư mục model HUE_MODELS_SRC không tồn tại: $HUE_MODELS_SRC" >&2; exit 1; }
+  # Dùng -L để giải symlink (ví dụ từ HuggingFace cache) vì day_ecr.sh từ chối symlink trong SHA256SUMS.
+  mkdir -p models
+  cp -aL "$HUE_MODELS_SRC"/. models/
+  chmod -R a+rX models
+  mapfile -t MODELS_FILES < <(find models -type f | LC_ALL=C sort)
+  if [ "${#MODELS_FILES[@]}" -eq 0 ]; then
+    rm -rf models
+    echo "DỪNG: HUE_MODELS_SRC ($HUE_MODELS_SRC) không có tệp model nào" >&2
+    exit 1
   fi
+  echo "đã đóng gói ${#MODELS_FILES[@]} tệp model từ $HUE_MODELS_SRC vào models/"
 else
   echo "LƯU Ý: không đặt HUE_MODELS_SRC — gói không kèm models/ (đồng bộ riêng /srv/hue/models/e5-small/ trên máy đích; ảnh ECR không nướng model.onnx)"
 fi

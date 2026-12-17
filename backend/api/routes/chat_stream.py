@@ -258,6 +258,9 @@ async def stream_answer_events(
     commit_truoc_done=None,
     conv_lock=None,
     prep_turn=None,
+    state_db=None,
+    gen_ai_system: str | None = None,
+    request_model: str | None = None,
 ):
     """Yield SSE bytes from core stream while shielding cleanup and logging `chat_metrics`."""
     metrics["status_code"] = 200
@@ -313,7 +316,7 @@ async def stream_answer_events(
                 usd_bo=trace.usd_bo,
                 bo_huy_giua=trace.bo_huy_giua,
             )
-            log_chat_metrics(metrics)
+            log_chat_metrics(metrics, state_db=state_db, gen_ai_system=gen_ai_system, request_model=request_model)
             try:
                 if not failed and metrics.get("outcome") != "client_disconnected":
                     _commit_once()
@@ -403,6 +406,9 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
             sua_loi=lambda message: loi_bao_luoi_cuoi(body.query, message, flags, trace.history, trace.thoi_tiet_ctx),
             commit_truoc_done=remember, conv_lock=conv_lock,
             prep_turn=prep_turn if conv_lock is not None else None,
+            state_db=getattr(state, "state_db", None),
+            gen_ai_system=getattr(generator, "provider", None),
+            request_model=getattr(generator, "model", None),
         )
         response = ClosingStreamingResponse(
             sse_gen,
@@ -418,4 +424,4 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
     finally:
         if not stream_opened:
             metrics["total_ms"] = elapsed_ms(started)
-            log_chat_metrics(metrics)
+            log_chat_metrics(metrics, state_db=getattr(request.app.state, "state_db", None))

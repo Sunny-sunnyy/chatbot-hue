@@ -162,7 +162,13 @@ async def chat_turn(body: ChatRequest, request: Request, response: Response):
         raise
     finally:
         metrics["total_ms"] = elapsed_ms(started)
-        log_chat_metrics(metrics)
+        generator = getattr(request.app.state, "generator", None)
+        log_chat_metrics(
+            metrics,
+            state_db=getattr(request.app.state, "state_db", None),
+            gen_ai_system=getattr(generator, "provider", None),
+            request_model=getattr(generator, "model", None),
+        )
         write_chat_debug_trace(
             request.app.state,
             "chat",

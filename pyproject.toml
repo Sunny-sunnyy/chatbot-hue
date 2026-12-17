@@ -54,6 +54,11 @@ ml = [
     "onnxscript",
 ]
 
+# Giữ đủ 3 nhóm khi chạy `uv run` trên máy dev để không vô tình gỡ torch/playwright/underthesea;
+# Dockerfile vẫn xuất ảnh prod gọn bằng `--no-dev --no-group ml --no-group evaluation`.
+[tool.uv]
+default-groups = ["dev", "ml", "evaluation"]
+
 [tool.ruff]
 target-version = "py313"
 line-length = 120
