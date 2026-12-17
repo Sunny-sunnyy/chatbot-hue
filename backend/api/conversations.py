@@ -48,6 +48,9 @@ def stored_answer(answer: str) -> str:
 
 
 # Tools whose output is time/user-dependent; turns using them do not retain previous answers.
+# `tra_web` is defense-in-depth (G1-V2/G3): `trace.web["text"]` is not stored in `ConversationStore`
+# (`route_deps.py` only persists `trace.answer`); listing it avoids retaining the refusal/fallback
+# reply and guards against future code merging web text into `trace.answer`.
 CONG_CU_KHONG_NHO_DAP = frozenset({
     "thoi_tiet",
     "ngay_lich",
@@ -55,6 +58,7 @@ CONG_CU_KHONG_NHO_DAP = frozenset({
     "su_kien_san",
     "lich_dang_co",
     "goi_y_luu_tru",
+    "tra_web",
 })
 
 GHI_CHU_SUA_DAU = (

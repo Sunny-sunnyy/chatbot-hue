@@ -64,7 +64,7 @@ def test_cat_cau_tra_loi_dai_va_co_tat_thi_nhu_cu():
     (lambda t: t.tools.append({"name": "khoang_cach_san"}), "success", True),
     (lambda t: t.tools.append({"name": "khoang_cach"}), "success", True),
     (lambda t: t.tools.append({"name": "lich_dang_co"}), "success", False),
-    (lambda t: t.tools.extend([{"name": "tim_kho"}, {"name": "tim_kho"}, {"name": "tra_web"}]), "success", True),
+    (lambda t: t.tools.extend([{"name": "tim_kho"}, {"name": "tim_kho"}, {"name": "tra_web"}]), "success", False),
     (lambda t: t.tools.extend([{"name": "tim_kho"}, {"name": "liet_ke_bai"}]), "success", True),
 ])
 def test_luot_nao_duoc_giu_cau_tra_loi(doi, outcome, mong):

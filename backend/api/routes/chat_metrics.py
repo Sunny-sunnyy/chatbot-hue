@@ -8,6 +8,8 @@ import json
 import logging
 import os
 import subprocess
+from collections.abc import Mapping
+from datetime import datetime, timezone
 from pathlib import Path
 
 from core import debug_trace
@@ -238,6 +240,58 @@ def write_chat_debug_trace(state, route_name: str, metrics: dict, trace, raw_que
         logger.warning("debug_trace failed: %s", type(exc).__name__)
 
 
-def log_chat_metrics(metrics: dict) -> None:
-    """Emit the single invariant `chat_metrics <JSON>` log line."""
+def llm_turn_payload_from_metrics(
+    metrics: Mapping[str, object],
+    *,
+    gen_ai_system: str | None = None,
+    request_model: str | None = None,
+) -> dict[str, object]:
+    """Extract the 0-PII OTel GenAI `llm_turns` row payload from a `chat_metrics` dict."""
+    ts_utc = metrics.get("ts_utc")
+    if not isinstance(ts_utc, str) or not ts_utc.strip():
+        ts_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    model = metrics.get("model")
+    return {
+        "turn_id": metrics.get("turn_id"),
+        "ts_utc": ts_utc,
+        "gen_ai_system": gen_ai_system if gen_ai_system is not None else metrics.get("gen_ai_system"),
+        "gen_ai_request_model": (
+            request_model if request_model is not None else (metrics.get("request_model") or model)
+        ),
+        "gen_ai_response_model": model,
+        "gen_ai_usage_input_tokens": metrics.get("input_tokens"),
+        "gen_ai_usage_output_tokens": metrics.get("output_tokens"),
+        "gen_ai_usage_cached_tokens": metrics.get("cached_tokens"),
+        "gen_ai_usage_reasoning_tokens": metrics.get("reasoning_tokens"),
+        "route": metrics.get("route"),
+        "outcome": metrics.get("outcome"),
+        "status_code": metrics.get("status_code"),
+        "total_ms": metrics.get("total_ms"),
+        "first_text_ms": metrics.get("first_text_ms"),
+        "usd": metrics.get("usd"),
+        "n_llm_calls": metrics.get("n_llm_calls"),
+        "has_web_section": bool(metrics.get("has_web_section")),
+        "git_sha": metrics.get("git_sha") or GIT_SHA,
+    }
+
+
+def log_chat_metrics(
+    metrics: dict,
+    *,
+    state_db=None,
+    gen_ai_system: str | None = None,
+    request_model: str | None = None,
+) -> None:
+    """Emit the single invariant `chat_metrics <JSON>` log line and optionally record into `llm_turns`."""
     logger.info("chat_metrics %s", json.dumps(metrics))
+    if state_db is not None:
+        try:
+            state_db.record_llm_turn(
+                llm_turn_payload_from_metrics(
+                    metrics,
+                    gen_ai_system=gen_ai_system,
+                    request_model=request_model,
+                )
+            )
+        except Exception as exc:
+            logger.warning("llm_turns record failed: %s", type(exc).__name__)

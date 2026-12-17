@@ -199,3 +199,162 @@ def test_g1_03_failed_attempts_lru_preserves_locked_ip_and_bounds_size(monkeypat
         assert blocked.status_code == 429
 
     asyncio.run(_run())
+
+
+def test_health_times_out_when_qdrant_probe_hangs(monkeypatch):
+    """`/health` phải trả 503 nhanh khi probe Qdrant treo vượt timeout (mặc định 2.0s) và cache kết quả `not_ready`."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from api import health as health_mod
+
+    assert health_mod.QDRANT_PROBE_TIMEOUT_S == 2.0
+    monkeypatch.setattr(health_mod, "QDRANT_PROBE_TIMEOUT_S", 0.05)
+
+    release = threading.Event()
+    calls = {"n": 0}
+
+    class HangingQdrantClient:
+        def collection_exists(self, _name):
+            calls["n"] += 1
+            release.wait()
+            return True
+
+    app = FastAPI()
+    app.include_router(health_mod.router)
+    app.state.retrieval_ready = True
+    app.state.tokenizer_ready = True
+    app.state.generator_ready = True
+    app.state.retrieval_service = SimpleNamespace(
+        client=HangingQdrantClient(),
+        candidate=SimpleNamespace(collection_name="col"),
+    )
+
+    with TestClient(app) as client:
+        try:
+            started = time.perf_counter()
+            resp = client.get("/health")
+            elapsed = time.perf_counter() - started
+            assert resp.status_code == 503
+            assert elapsed < 1.0
+            body = resp.json()
+            assert body["status"] == "degraded"
+            assert body["components"]["qdrant"] == "not_ready"
+            assert calls["n"] == 1
+            # Lượt gọi kế tiếp trong TTL 10s dùng lại cache `not_ready`, không tạo thêm thread treo.
+            assert client.get("/health").status_code == 503
+            assert calls["n"] == 1
+        finally:
+            release.set()
+
+
+def test_health_single_flight_concurrent_cancel_stale_and_multi_loop(monkeypatch):
+    """F-01: 5 lượt `/health` đồng thời chỉ sinh 1 probe, hủy caller không đẻ probe mới, lượt cũ không đè cache mới."""
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from api import health as health_mod
+
+    monkeypatch.setattr(health_mod, "QDRANT_PROBE_TIMEOUT_S", 0.08)
+    calls = {"n": 0}
+    gate = {"event": threading.Event()}
+
+    class HangingClient:
+        def collection_exists(self, _name):
+            ev = gate["event"]
+            calls["n"] += 1
+            ev.wait()
+            return True
+
+    state = SimpleNamespace(
+        retrieval_service=SimpleNamespace(
+            client=HangingClient(),
+            candidate=SimpleNamespace(collection_name="col"),
+        )
+    )
+
+    try:
+        # 1. 5 lượt song song chỉ gọi `collection_exists` đúng 1 lần và đều trả False nhanh.
+        #    Giải phóng `gate["event"]` TRONG `asyncio.run` để `shutdown_default_executor` không chờ thread treo.
+        async def _burst():
+            ev = threading.Event()
+            gate["event"] = ev
+            try:
+                t0 = time.perf_counter()
+                results = await asyncio.gather(*(health_mod._check_qdrant_live(state, True) for _ in range(5)))
+                return results, time.perf_counter() - t0
+            finally:
+                ev.set()
+
+        results, elapsed = asyncio.run(_burst())
+        assert results == [False] * 5
+        assert calls["n"] == 1
+        assert elapsed < 1.0
+
+        # 2. Lượt 1 bị cancel giữa chừng không khóa chết và không sinh thêm probe cho lượt 2.
+        state._health_qdrant_cache = (time.monotonic() - 1.0, False)
+
+        async def _cancel_then_join():
+            ev = threading.Event()
+            gate["event"] = ev
+            cancelled = False
+            try:
+                t1 = asyncio.create_task(health_mod._check_qdrant_live(state, True))
+                await asyncio.sleep(0)
+                await asyncio.sleep(0)
+                t1.cancel()
+                try:
+                    await t1
+                except asyncio.CancelledError:
+                    cancelled = True
+                return cancelled, await health_mod._check_qdrant_live(state, True)
+            finally:
+                ev.set()
+
+        assert asyncio.run(_cancel_then_join()) == (True, False)
+        assert calls["n"] == 2
+
+        # 3. Probe thế hệ cũ timeout sau không được ghi đè `False` lên `True` của probe thế hệ mới.
+        async def _stale_gen():
+            ev = threading.Event()
+            gate["event"] = ev
+
+            class OkClient:
+                def collection_exists(self, _name):
+                    return True
+
+            ok_service = SimpleNamespace(client=OkClient(), candidate=SimpleNamespace(collection_name="col"))
+            try:
+                state._health_qdrant_gen = 10
+                old_task = asyncio.create_task(health_mod._run_qdrant_probe(state, state.retrieval_service, 10))
+                await asyncio.sleep(0)
+                state._health_qdrant_gen = 11
+                new_ok = await health_mod._run_qdrant_probe(state, ok_service, 11)
+                assert new_ok is True
+                assert state._health_qdrant_cache[1] is True
+                old_ok = await old_task
+                assert old_ok is False
+                assert state._health_qdrant_cache[1] is True
+            finally:
+                ev.set()
+
+        asyncio.run(_stale_gen())
+        assert calls["n"] == 3
+
+        # 4. Chạy lại trên event loop mới hoàn toàn với client khỏe mạnh sau khi hết hạn cache.
+        class HealthyClient:
+            def collection_exists(self, _name):
+                calls["n"] += 1
+                return True
+
+        state.retrieval_service = SimpleNamespace(
+            client=HealthyClient(),
+            candidate=SimpleNamespace(collection_name="col"),
+        )
+        state._health_qdrant_cache = (time.monotonic() - 1.0, False)
+        assert asyncio.run(health_mod._check_qdrant_live(state, True)) is True
+        assert calls["n"] == 4
+    finally:
+        gate["event"].set()

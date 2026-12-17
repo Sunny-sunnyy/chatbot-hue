@@ -91,6 +91,7 @@ class AnswerCache:
         if entry[0] <= self._clock():
             del self._entries[key]
             return None
+        self._entries.move_to_end(key)
         return entry[1]
 
     def put(self, query: str, entry: CachedAnswer) -> None:
