@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MapPin, Search, X } from "lucide-react";
-import { ANH_DAI_DIEN_NHOM } from "./anh.js";
+import { ANH_DAI_DIEN_NHOM, ANH_DAU_TRANG, ANH_SON_MAI } from "./anh.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan } from "./TheKhachSan.jsx";
 import { boDau } from "./timBai.js";
@@ -75,19 +75,36 @@ export function ChoO({ khu }) {
 
   return (
     <div className="khung co-than">
-      <header className="co-dau-ngan">
-        <p className="vet"><a href="#/">Trang chủ</a> / Chỗ ở</p>
-        <div className="bd-dau-hang">
-          <div>
-            <h1 className="co-h">Chỗ ở tại Huế</h1>
-            <p className="co-p">Những điểm dừng chân chọn lọc quanh Cố đô — có khách sạn ven sông tiện đi lại, có homestay ẩn mình trong những con hẻm xanh mát.</p>
-          </div>
-          <a href="#/ban-do" className="btn-glass bd-reset-nut">
-            <MapPin size={15} aria-hidden="true" />
-            Xem trên Bản đồ
-          </a>
+      <section className="co-hero" aria-labelledby="co-h">
+        <div className="co-banner" aria-hidden="true">
+          <img
+            src={ANH_SON_MAI.bannerChoO}
+            alt=""
+            decoding="async"
+            onError={e => {
+              if (e.currentTarget.dataset.fb) {
+                e.currentTarget.closest(".co-banner").style.display = "none";
+              } else {
+                e.currentTarget.dataset.fb = "1";
+                e.currentTarget.src = ANH_DAU_TRANG.song.src;
+              }
+            }}
+          />
         </div>
-      </header>
+        <header className="co-dau-ngan">
+          <p className="vet"><a href="#/">Trang chủ</a> / Chỗ ở</p>
+          <div className="bd-dau-hang">
+            <div>
+              <h1 id="co-h" className="co-h">Chỗ ở tại Huế</h1>
+              <p className="co-p">Khách sạn ven sông tiện đi lại và homestay yên tĩnh trong những con hẻm nhỏ quanh Huế.</p>
+            </div>
+            <a href="#/ban-do" className="btn-glass bd-reset-nut">
+              <MapPin size={15} aria-hidden="true" />
+              Xem trên Bản đồ
+            </a>
+          </div>
+        </header>
+      </section>
 
       <div className="co-bo-loc">
         <div className="co-loc" role="group" aria-label="Khu">

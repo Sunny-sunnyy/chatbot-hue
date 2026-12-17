@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Sparkles, Utensils, X, ZoomIn } from "lucide-react";
 import { renderArticleHtml } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
-import { ANH_DAU_TRANG, ANH_LINH_VUC } from "./anh.js";
+import { ANH_DAU_TRANG, ANH_LINH_VUC, ANH_SON_MAI } from "./anh.js";
+import { AmbientVideo } from "./components/AmbientVideo.jsx";
 import { anhCuaBai } from "./anhBai.js";
 import { docBaiCache, layBai } from "./duLieuCache.js";
 import { giamChuyenDong } from "./hieuUng.js";
@@ -29,12 +30,12 @@ const ICON_LV = {
   travel: Compass,
 };
 const MO_TA_LV = {
-  _all: "Mỗi góc phố, món ăn và công trình cổ nơi đây đều cất giữ một câu chuyện đáng để dừng lại lắng nghe.",
-  foods: "Nơi bữa cơm cung đình cầu kỳ đứng cạnh gánh chè hẻm, tô bún bò sáng sớm và ly cà phê muối đậm vị.",
-  heritages: "Bước qua những cánh cổng rêu phong để chạm vào ký ức vàng son của kinh đô triều Nguyễn.",
-  festivals: "Không khí rộn ràng chảy suốt bốn mùa — qua những nghi lễ cổ truyền, hội làng dân gian và sắc màu Festival.",
-  performing_arts: "Tiếng Nhã nhạc vang vọng nơi sân chầu, điệu ca Huế ngân nga trên thuyền rồng và những vở tuồng lưu giữ hồn xưa.",
-  travel: "Cẩm nang thiết thực về đường đi, giá vé và những mẹo nhỏ để chuyến ghé thăm thật nhẹ nhàng.",
+  _all: "Tổng hợp điểm đến, di tích, món ngon, lễ hội và kinh nghiệm đi lại quanh Huế.",
+  foods: "Từ bữa cơm cung đình cầu kỳ đến gánh chè hẻm, tô bún bò sáng sớm và ly cà phê muối đậm vị.",
+  heritages: "Kinh thành, lăng tẩm, chùa cổ và những dấu tích còn lại của kinh đô triều Nguyễn.",
+  festivals: "Nghi lễ cung đình, hội làng truyền thống và các mùa Festival diễn ra quanh năm.",
+  performing_arts: "Nhã nhạc cung đình, ca Huế trên sông Hương và nghệ thuật tuồng cổ.",
+  travel: "Thông tin đường đi, giá vé tham quan và kinh nghiệm di chuyển tại Huế.",
 };
 
 function IconLv({ lv, lon = false }) {
@@ -63,21 +64,41 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
   const thongTin = LINH_VUC.find(x => x.id === lv);
   const qTrim = tim.trim();
   const anhHien = lv && ANH_LINH_VUC[lv] ? lv : BANNER_ANH[anhIdx].key;
+  const lvSonMai = lv ? ANH_SON_MAI.linhVuc[lv]?.src : null;
 
   return (
     <>
       <section className="kp2-dau" aria-labelledby="kp2-h">
         <div className="kp2-nen troi-cuon" aria-hidden="true">
-          {BANNER_ANH.map((item, idx) => (
-            <Anh
-              key={item.key}
-              a={item.a}
-              className={anhHien === item.key ? "show" : ""}
-              decoding="async"
-              loading={idx === 0 || anhHien === item.key ? "eager" : "lazy"}
-              fetchPriority={idx === 0 ? "high" : undefined}
+          {!lv ? (
+            <AmbientVideo
+              className="show"
+              webmSrc={ANH_SON_MAI.khamPhaVideo.webm}
+              mp4Src={ANH_SON_MAI.khamPhaVideo.mp4}
+              poster={ANH_SON_MAI.khamPhaVideo.poster}
+              alt="Khám phá Cố đô Huế trong tranh sơn mài"
+              fetchPriority="high"
             />
-          ))}
+          ) : lvSonMai ? (
+            <img
+              className="show"
+              src={lvSonMai}
+              alt=""
+              decoding="async"
+              fetchPriority="high"
+            />
+          ) : (
+            BANNER_ANH.map((item, idx) => (
+              <Anh
+                key={item.key}
+                a={item.a}
+                className={anhHien === item.key ? "show" : ""}
+                decoding="async"
+                loading={idx === 0 || anhHien === item.key ? "eager" : "lazy"}
+                fetchPriority={idx === 0 ? "high" : undefined}
+              />
+            ))
+          )}
         </div>
         <div className="khung kp2-dau-in">
           <p className="vet vao" style={{ "--n": 0 }}>
@@ -337,7 +358,7 @@ export function Bai({ baiId, bai, onAskAbout }) {
               <>
                 <h2 className="kp2-nhanh-h">Thông tin nhanh</h2>
                 <dl>{tach.nhanh.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.replace(/\*\*/g, "")}</dd></div>)}</dl>
-                <p className="kp2-luu">Giờ mở cửa, giá vé có thể thay đổi theo thời điểm — kiểm lại trước khi đi.</p>
+                <p className="kp2-luu">Giờ mở cửa và giá vé có thể thay đổi theo mùa — bạn nên kiểm tra lại trước khi đi.</p>
               </>
             )}
             <div className="kp2-hanh-dong">

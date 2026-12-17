@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BedDouble,
   CalendarRange,
-  Camera,
   CloudRain,
   Compass,
   ImageOff,
   Map,
   MapPin,
+  Play,
   Search,
   Sun,
   ZoomIn,
 } from "lucide-react";
-import { ANH_DAU_TRANG, ANH_LINH_VUC, MAN_NHO } from "./anh.js";
-import { GOI_Y, LINH_VUC } from "./chung.jsx";
-import { giamChuyenDong } from "./hieuUng.js";
+import { ANH_SON_MAI } from "./anh.js";
+import { LINH_VUC } from "./chung.jsx";
+import { AmbientVideo } from "./components/AmbientVideo.jsx";
+import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
+import { HueTrailerModal } from "./components/HueTrailerModal.jsx";
+import { TiltCard } from "./components/MotionEffects.jsx";
 import { muaNayOHue } from "./homNay.js";
 import Lightbox from "./Lightbox.jsx";
 import { baiHref, banDoHref } from "./route.js";
@@ -62,7 +65,7 @@ const DIEM = [
     bai: "Đồi Thiên An.md",
     ten: "Đồi Thiên An",
     tag: "Thủy Xuân",
-    mo: "Rừng thông lộng gió bên hồ Thủy Tiên, nơi lý tưởng để dạo mát và đón ánh nắng xế chiều.",
+    mo: "Rừng thông lộng gió bên hồ Thủy Tiên, mát rượi để dạo bước lúc nắng xế.",
   },
   {
     id: "pha_tam_giang",
@@ -70,7 +73,7 @@ const DIEM = [
     bai: "Phá Tam Giang.md",
     ten: "Phá Tam Giang",
     tag: "Đầm phá",
-    mo: "Mặt nước mênh mông và sắc hoàng hôn rực rỡ trên hệ đầm phá.",
+    mo: "Mặt nước mênh mông, bình yên giữa ráng chiều trên vùng đầm phá.",
   },
 ];
 
@@ -104,18 +107,24 @@ function SpotImage({ src, alt, tag, onZoom }) {
   );
 }
 
-export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = null }) {
-  const [cau, setCau] = useState("");
-  const [heroIdx, setHeroIdx] = useState(0);
-  const [lightbox, setLightbox] = useState(null);
-  const [hnErr, setHnErr] = useState(false);
-  const [lvErrs, setLvErrs] = useState({});
+function formatNgayViet(date = new Date()) {
+  const s = new Intl.DateTimeFormat("vi-VN", {
+    weekday: "long",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(date);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
-  useEffect(() => {
-    if (giamChuyenDong()) return undefined;
-    const t = window.setInterval(() => setHeroIdx(i => (i + 1) % 2), 6500);
-    return () => window.clearInterval(t);
-  }, []);
+export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAskAbout, dai = null }) {
+  const [cau, setCau] = useState("");
+  const [lightbox, setLightbox] = useState(null);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const [hnHover, setHnHover] = useState(false);
+  const [lvHoverId, setLvHoverId] = useState(null);
+  const ngayHomNay = useMemo(() => formatNgayViet(), []);
 
   function submit(event) {
     event.preventDefault();
@@ -126,72 +135,71 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
   const muaNay = useMemo(() => muaNayOHue(bai), [bai]);
   const coBanDo = Boolean(tinhNang?.ban_do_lich);
   const coLich = Boolean(tinhNang?.lich_trinh_bieu_mau);
-  const coAnh = Boolean(tinhNang?.anh);
+  const heroMedia = isLight ? ANH_SON_MAI.heroLightVideo : ANH_SON_MAI.heroDarkVideo;
 
   return (
     <>
       <section className="hero-wrap" aria-labelledby="hero-h">
         <div className="hero-bg" aria-hidden="true">
-          <picture>
-            <source media={MAN_NHO} srcSet={ANH_DAU_TRANG.ngoMon.srcNho} />
-            <img
-              className={heroIdx === 0 ? "show" : ""}
-              src={ANH_DAU_TRANG.ngoMon.src}
-              alt="Ngọ Môn Đại Nội Huế"
-              decoding="async"
-              fetchPriority="high"
-            />
-          </picture>
-          <picture>
-            <source media={MAN_NHO} srcSet={ANH_DAU_TRANG.song.srcNho} />
-            <img
-              className={heroIdx === 1 ? "show" : ""}
-              src={ANH_DAU_TRANG.song.src}
-              alt="Sông Hương Huế lúc hoàng hôn"
-              decoding="async"
-            />
-          </picture>
+          <AmbientVideo
+            key={isLight ? "light" : "dark"}
+            className="show"
+            webmSrc={heroMedia.webm}
+            mp4Src={heroMedia.mp4}
+            poster={heroMedia.poster}
+            alt="Cố đô Huế trong tranh sơn mài"
+            fetchPriority="high"
+          />
         </div>
         <div className="hero-scrim" aria-hidden="true" />
 
         <div className="hero-inner">
           <div>
-            <span className="hero-eyebrow vao" style={{ "--n": 0 }}>Trải nghiệm Cố đô</span>
+            <span className="hero-eyebrow vao" style={{ "--n": 0 }}>Cẩm nang Cố đô Huế</span>
             <h1 id="hero-h" className="hero-h1 vao" style={{ "--n": 1 }}>
               Khám phá <em>Huế</em> theo nhịp của riêng bạn
             </h1>
             <p className="hero-lead vao" style={{ "--n": 2 }}>
-              Di sản trăm năm, hương vị phố cổ và nhịp sống dịu dàng bên dòng sông Hương — tất cả gói gọn cho hành trình của riêng bạn.
+              Di sản trăm năm, hương vị phố cổ và nhịp sống chậm rãi bên dòng sông Hương.
             </p>
 
-            <form className="hero-ask vao" style={{ "--n": 3 }} onSubmit={submit}>
+            <form className="hero-ask-stack vao" style={{ "--n": 3 }} onSubmit={submit}>
               <label className="sr-only" htmlFor="hero-ask-input">Câu hỏi cho Trợ lý Huế</label>
-              <input
-                id="hero-ask-input"
-                type="text"
-                value={cau}
-                onChange={e => setCau(e.target.value)}
-                placeholder="Bạn đang tìm cảm hứng gì cho chuyến đi Huế?"
-                autoComplete="off"
-                maxLength={500}
-              />
-              <button type="submit" className="btn-gold">
-                <Search size={15} aria-hidden="true" />
-                Hỏi trợ lý
-              </button>
-            </form>
-
-            <div className="hero-chips vao" style={{ "--n": 4 }} aria-label="Câu hỏi gợi ý">
-              {GOI_Y.slice(0, 4).map(q => (
-                <button key={q} type="button" className="chip nhan-nut" onClick={() => onAsk(q)}>
-                  {q}
+              <div className="hero-ask-box shimmer-border">
+                <div className="hero-ask-inner">
+                  <Search size={16} className="hero-ask-ic" aria-hidden="true" />
+                  <input
+                    id="hero-ask-input"
+                    type="text"
+                    value={cau}
+                    onChange={e => setCau(e.target.value)}
+                    placeholder="Bạn muốn hỏi gì về Huế?"
+                    autoComplete="off"
+                    maxLength={500}
+                  />
+                </div>
+              </div>
+              <div className="hero-ask-actions">
+                <button type="submit" className="btn-gold nhan-nut">
+                  <Search size={15} aria-hidden="true" />
+                  Hỏi Trợ lý
                 </button>
-              ))}
-            </div>
+                <a className="btn-glass nhan-nut" href="#/len-ke-hoach">
+                  <CalendarRange size={15} aria-hidden="true" />
+                  Xếp lịch
+                </a>
+                <button type="button" className="btn-glass btn-trailer nhan-nut" onClick={() => setTrailerOpen(true)}>
+                  <span className="btn-trailer-ic" aria-hidden="true">
+                    <Play size={12} fill="currentColor" />
+                  </span>
+                  Xem phim ngắn về Huế (20s)
+                </button>
+              </div>
+            </form>
           </div>
 
           <aside className="hero-side vao" style={{ "--n": 3 }}>
-            {tinhNang?.thoi_tiet && thoiTiet?.trang_thai === "ok" && <ThoiTiet tt={thoiTiet} />}
+            <ThoiTiet tt={tinhNang?.thoi_tiet && thoiTiet?.trang_thai === "ok" ? thoiTiet : null} ngay={ngayHomNay} />
 
             <div className="quick-doors">
               {coLich && (
@@ -234,20 +242,22 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
       <div className="khung">
         {muaNay && (
           <section className="tc-hn" aria-labelledby="hn-h">
-            <a className="tc-hn-the nang hien" href={muaNay.baiId ? baiHref(muaNay.baiId) : `#/kham-pha/${muaNay.linh_vuc}`}>
+            <TiltCard
+              as="a"
+              className="tc-hn-the nang hien"
+              href={muaNay.baiId ? baiHref(muaNay.baiId) : `#/kham-pha/${muaNay.linh_vuc}`}
+              onMouseEnter={() => setHnHover(true)}
+              onMouseLeave={() => setHnHover(false)}
+            >
               <figure className="tc-hn-anh">
-                {!hnErr ? (
-                  <img
-                    src={`${ANH_GOC}${muaNay.anh}.jpg`}
-                    alt={muaNay.tieu_de}
-                    decoding="async"
-                    onError={() => setHnErr(true)}
-                  />
-                ) : (
-                  <div className="spot-fallback" aria-hidden="true">
-                    <ImageOff size={28} />
-                  </div>
-                )}
+                <HoverVideoCard
+                  imgSrc={ANH_SON_MAI.mua[muaNay.id]?.src || ANH_SON_MAI.mua.thu.src}
+                  fallbackImgSrc={ANH_SON_MAI.mua[muaNay.id]?.fallback || ANH_SON_MAI.mua.thu.src}
+                  alt={muaNay.tieu_de}
+                  webmSrc={ANH_SON_MAI.mua[muaNay.id]?.webm}
+                  mp4Src={ANH_SON_MAI.mua[muaNay.id]?.mp4}
+                  hovered={hnHover}
+                />
               </figure>
               <div className="tc-hn-than">
                 <h2 id="hn-h" className="tc-hn-nhan">{muaNay.nhan}</h2>
@@ -258,7 +268,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
                   <span className="btn-glass spot-act-btn">Khám phá gợi ý</span>
                 </div>
               </div>
-            </a>
+            </TiltCard>
           </section>
         )}
 
@@ -266,7 +276,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
           <div className="sec-head">
             <div>
               <h2 id="dn-h" className="sec-title chu-hien">Những điểm hẹn mang hồn Cố đô</h2>
-              <p className="sec-sub">Mỗi địa danh là một lát cắt riêng — nơi hoàng thành uy nghi, mái chùa soi bóng nước và sắc chiều buông chậm trên đầm phá.</p>
+              <p className="sec-sub">Từ hoàng thành uy nghi, mái chùa soi bóng nước đến sắc chiều buông chậm trên đầm phá.</p>
             </div>
             <a className="btn-glass" href="#/kham-pha">Xem tất cả điểm đến →</a>
           </div>
@@ -313,27 +323,37 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
 
         <section className="khoi" aria-labelledby="kp-h">
           <h2 id="kp-h" className="sec-title chu-hien">Khám phá theo sở thích</h2>
-          <p className="sec-sub">Dù bạn mê kiến trúc cổ, thích la cà quán ngon hay muốn tìm một góc thiên nhiên yên bình, Huế luôn có điều chờ đợi.</p>
+          <p className="sec-sub">Chọn một chủ đề bạn thích để bắt đầu — từ di tích cổ kính, quán ngon quen thuộc đến lễ hội và nghệ thuật.</p>
           <div className="tc-kham">
-            {LINH_VUC.map((lv, i) => (
-                <a key={lv.id} className="tc-o nang hien" style={{ "--n": i % 3 }} href={`#/kham-pha/${lv.id}`}>
-                  {!lvErrs[lv.id] && (
-                    <picture>
-                      <source media={MAN_NHO} srcSet={ANH_LINH_VUC[lv.id].srcNho} />
-                      <img
-                        src={ANH_LINH_VUC[lv.id].src}
-                        alt=""
-                        loading="lazy"
-                        onError={() => setLvErrs(prev => ({ ...prev, [lv.id]: true }))}
-                      />
-                    </picture>
+            {LINH_VUC.map((lv, i) => {
+              const sm = ANH_SON_MAI.linhVuc[lv.id];
+              return (
+                <TiltCard
+                  as="a"
+                  key={lv.id}
+                  className="tc-o nang hien"
+                  style={{ "--n": i % 3 }}
+                  href={`#/kham-pha/${lv.id}`}
+                  onMouseEnter={() => setLvHoverId(lv.id)}
+                  onMouseLeave={() => setLvHoverId(curr => (curr === lv.id ? null : curr))}
+                >
+                  {sm?.src && (
+                    <HoverVideoCard
+                      imgSrc={sm.src}
+                      fallbackImgSrc={sm.fallback}
+                      alt=""
+                      webmSrc={sm.webm}
+                      mp4Src={sm.mp4}
+                      hovered={lvHoverId === lv.id}
+                    />
                   )}
                   <div className="nhan">
                     <h3>{lv.ten}</h3>
                     <p>{lv.mo}</p>
                   </div>
-                </a>
-            ))}
+                </TiltCard>
+              );
+            })}
           </div>
           {dai}
         </section>
@@ -341,8 +361,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         {coLich && (
           <section className="tc-ke hien" aria-labelledby="lc-h">
             <div>
-              <h2 id="lc-h" className="sec-title">Vẽ nên hành trình của riêng bạn</h2>
-              <p className="sec-sub">Chỉ cần chọn vài ngày dừng chân và điều bạn yêu thích — lịch trình hợp lý theo từng buổi cùng bản đồ lộ trình sẽ sẵn sàng ngay.</p>
+              <h2 id="lc-h" className="sec-title">Lên lịch trình cho chuyến đi</h2>
+              <p className="sec-sub">Chọn số ngày lưu lại và sở thích, lịch đi từng buổi kèm bản đồ lộ trình sẽ được sắp sẵn cho bạn.</p>
             </div>
             <a className="btn-gold" href="#/len-ke-hoach">Bắt đầu lên kế hoạch</a>
           </section>
@@ -356,28 +376,33 @@ export function TrangChu({ bai, tinhNang, thoiTiet, onAsk, onAskAbout, dai = nul
         caption={lightbox?.caption}
         onClose={() => setLightbox(null)}
       />
+
+      <HueTrailerModal open={trailerOpen} onClose={() => setTrailerOpen(false)} />
     </>
   );
 }
 
 const NGUONG_MUA = 60;
 
-function ThoiTiet({ tt }) {
-  const { tmin, tmax, xs_mua } = tt.hom_nay;
+function ThoiTiet({ tt, ngay }) {
+  const coDuLieu = Boolean(tt?.hom_nay);
+  const { tmin, tmax, xs_mua } = tt?.hom_nay || {};
   const coMua = xs_mua != null && xs_mua >= NGUONG_MUA;
   return (
     <aside className="weather-glass" aria-label="Thời tiết Huế hôm nay">
       <div className="weather-top">
         <div>
-          <p className="weather-kicker">Huế hôm nay</p>
-          <div className="weather-temp">{tmin}–{tmax} °C</div>
+          <p className="weather-kicker">Huế hôm nay · {ngay}</p>
+          <div className="weather-temp">{coDuLieu ? `${tmin}–${tmax} °C` : "Cố đô dịu mát"}</div>
         </div>
         {coMua
           ? <CloudRain size={30} className="weather-rain" aria-hidden="true" />
           : <Sun size={30} className="weather-sun" aria-hidden="true" />}
       </div>
       <p className="weather-meta">
-        {xs_mua != null ? `Khả năng mưa cao nhất ${xs_mua}% · ` : ""}Cập nhật lúc {tt.cap_nhat}
+        {coDuLieu
+          ? `${xs_mua != null ? `Khả năng mưa cao nhất ${xs_mua}% · ` : ""}Cập nhật lúc ${tt.cap_nhat}`
+          : "Gợi ý điểm đến và lịch trình phù hợp thời tiết từng ngày"}
       </p>
     </aside>
   );

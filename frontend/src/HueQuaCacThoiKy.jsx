@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, MapPin, MessageCircle } from "lucide-react";
+import { ANH_SON_MAI } from "./anh.js";
+import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
 import { baiHref, banDoHref } from "./route.js";
 import { giamChuyenDong } from "./hieuUng.js";
 import "./hue_thoi_ky.css";
@@ -110,18 +112,26 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
         <div className="tk-cot">
           <div className="tk-ghim" aria-hidden="true">
             <div className="tk-khung-anh">
-              {MOC.map((m, i) => (
-                <img
-                  key={m.id}
-                  src={`${ANH}${m.anh}.jpg`}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className={i === dang ? "tk-anh-dang" : ""}
-                  onError={e => { e.currentTarget.style.display = "none"; }}
-                />
-              ))}
-              <span className="tk-nam-lon">{MOC[dang].nam}</span>
+              {MOC.map((m, i) => {
+                const vid = ANH_SON_MAI.thoiKyVideo[m.id];
+                return (
+                  <HoverVideoCard
+                    key={m.id}
+                    mode="active"
+                    active={i === dang}
+                    imgSrc={`${ANH}${m.anh}.jpg`}
+                    alt=""
+                    webmSrc={vid?.webm}
+                    mp4Src={vid?.mp4}
+                    className={`tk-moc-media${i === dang ? " tk-anh-dang" : ""}`}
+                  />
+                );
+              })}
+              <div className="tk-khung-meta">
+                <span className="tk-buoc-so">{String(dang + 1).padStart(2, "0")} / {String(MOC.length).padStart(2, "0")}</span>
+                <span className="tk-nam-lon">{MOC[dang].nam}</span>
+                <span className="tk-ten-lon">{MOC[dang].ten}</span>
+              </div>
             </div>
             <div className="tk-tien"><i style={{ transform: `scaleX(${(dang + 1) / MOC.length})` }} /></div>
           </div>
@@ -134,7 +144,12 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
                 data-i={i}
                 className={`tk-buoc hien${i === dang ? " tk-dang" : ""}`}
               >
-                <button type="button" className="tk-nut-cham" aria-label={`Nhảy tới mốc ${m.nam}`} onClick={() => nhayToi(i)} />
+                <button
+                  type="button"
+                  className={`tk-nut-cham${i === dang ? " timeline-glow" : ""}`}
+                  aria-label={`Nhảy tới mốc ${m.nam}`}
+                  onClick={() => nhayToi(i)}
+                />
                 <img
                   className="tk-anh-nho"
                   src={`${ANH}${m.anh}.jpg`}

@@ -17,6 +17,7 @@ import { ChatView, laLuotLichHienHanh, TrangTroLy, useChat } from "./chat.jsx";
 import { CAU_BIEU_MAU, GOI_Y } from "./chung.jsx";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { TrangChu } from "./TrangChu.jsx";
+import { SpotlightLayer } from "./components/MotionEffects.jsx";
 import { TrangChiaSeLich } from "./chiaSeLich.jsx";
 import { useRoute } from "./route.js";
 import { datNguonBanDo } from "./nguonBanDo.js";
@@ -242,6 +243,7 @@ export default function App() {
 
   return (
     <div className={`cong ${panelOpen ? "chat-mo" : ""}`}>
+      <SpotlightLayer />
       <header className="nav-wrap">
         <nav className="nav-pill" aria-label="Điều hướng chính">
           <a className="brand" href="#/">
@@ -305,6 +307,7 @@ export default function App() {
               bai={bai}
               tinhNang={tinhNang}
               thoiTiet={thoiTiet}
+              isLight={isLight}
               onAsk={askAnywhere}
               onAskAbout={askAbout}
               dai={tinhNang.ho_so_chu_de === true && tinhNang.chu_de_trang_chu === true ? <DaiChuDe hoSo={hoSo} tieuDe="Hồ sơ theo chủ đề" /> : null}

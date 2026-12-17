@@ -1,19 +1,28 @@
 /* Giới thiệu — Mẫu 3 Sáng/Tối tokens */
 .gt-dau { position: relative; isolation: isolate; overflow: hidden; background: var(--bg-page); color: var(--hero-h1-color); min-height: 460px; display: flex; align-items: flex-end; }
 .gt-nen { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
-.gt-nen img { width: 100%; height: 100%; object-fit: cover; opacity: var(--hero-photo-opacity); }
-.gt-dau::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--hero-scrim); }
+.gt-nen img { width: 100%; height: 100%; object-fit: cover; object-position: center 42%; opacity: var(--hero-photo-opacity); }
+.gt-dau::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(104deg, rgba(13, 11, 10, 0.86) 0%, rgba(13, 11, 10, 0.62) 48%, rgba(13, 11, 10, 0.22) 82%, rgba(13, 11, 10, 0.38) 100%),
+    linear-gradient(180deg, rgba(13, 11, 10, 0.56) 0%, rgba(13, 11, 10, 0.28) 42%, rgba(13, 11, 10, 0.84) 86%, #0D0B0A 100%);
+}
 html[data-theme="light"] .gt-dau::before {
   background:
-    radial-gradient(ellipse 78% 62% at 72% 28%, rgba(15, 23, 26, 0.14) 0%, rgba(15, 23, 26, 0.64) 72%),
-    linear-gradient(180deg, rgba(15, 23, 26, 0.45) 0%, rgba(15, 23, 26, 0.34) 45%, rgba(18, 24, 26, 0.78) 84%, rgba(18, 24, 26, 0.72) 91%, #FAF8F4 100%);
+    linear-gradient(104deg, rgba(18, 13, 9, 0.82) 0%, rgba(18, 13, 9, 0.58) 48%, rgba(18, 13, 9, 0.16) 80%, rgba(18, 13, 9, 0.28) 100%),
+    linear-gradient(180deg, rgba(18, 13, 9, 0.44) 0%, rgba(18, 13, 9, 0.30) 45%, rgba(18, 13, 9, 0.78) 84%, rgba(18, 13, 9, 0.72) 91%, #FAF8F4 100%);
 }
 .gt-dau-in { width: 100%; padding-top: 86px; padding-bottom: 64px; }
 .gt-dau-in > * { max-width: 580px; }
-.gt-dau .vet { color: var(--hero-lead-color); }
+.gt-dau .vet { color: var(--hero-lead-color); text-shadow: 0 2px 12px rgba(13, 11, 10, 0.58); }
 .gt-dau .vet a { color: var(--hero-em-color); }
-.gt-h { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-h1); line-height: 1.06; margin-top: 10px; color: var(--hero-h1-color); text-shadow: 0 4px 30px rgba(0, 0, 0, 0.45); }
-.gt-dan { margin-top: 14px; font-size: var(--text-dan); color: var(--hero-lead-color); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.48); }
+.gt-h { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-h1); line-height: 1.06; margin-top: 10px; color: var(--hero-h1-color); text-shadow: 0 4px 28px rgba(13, 11, 10, 0.56); }
+.gt-dan { margin-top: 14px; font-size: var(--text-dan); color: var(--hero-lead-color); text-shadow: 0 2px 16px rgba(13, 11, 10, 0.58); }
+.gt-actions { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .gt-than { padding-bottom: 48px; }
 .gt-cho { min-height: 100vh; }

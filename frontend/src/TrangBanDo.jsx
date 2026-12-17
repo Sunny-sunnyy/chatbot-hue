@@ -415,7 +415,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         <div className="bd-dau-hang">
           <div>
             <h1 className="co-h">Bản đồ du lịch Huế</h1>
-            <p className="co-p">Bức tranh trực quan các danh thắng, quán ngon, cà phê và điểm dừng chân trải dọc đôi bờ sông Hương.</p>
+            <p className="co-p">Vị trí các điểm tham quan, quán ngon, cà phê và chỗ ở quanh Huế.</p>
           </div>
           {nguon && hien.length > 0 && (
             <button type="button" className="btn-glass bd-reset-nut" onClick={resetZoom}>
@@ -527,7 +527,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
       <div className="bd-split">
         <div className="bd-ds-panel" aria-label={`Danh sách ${hien.length} địa điểm đang bật`}>
           {hien.length === 0 ? (
-            <p className="bd-trong">Hãy bật ít nhất một lớp bản đồ ở trên để hiển thị địa điểm.</p>
+            <p className="bd-trong">Bật ít nhất một mục ở trên để xem địa điểm trên bản đồ.</p>
           ) : (
             <ol className="bd-ds bd-trang-ds">
               {hien.map(d => {
@@ -568,7 +568,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         <div className="bd-map-panel">
           {nguon
             ? <div ref={khung} className="bd-khung" role="region" aria-label={`Bản đồ ${hien.length} địa điểm tại Huế`} />
-            : <p className="co-p">Chưa tải được ô bản đồ — danh sách các điểm bên cạnh vẫn dùng được.</p>}
+            : <p className="co-p">Chưa tải được bản đồ — bạn vẫn có thể xem danh sách điểm bên cạnh.</p>}
         </div>
       </div>
     </div>

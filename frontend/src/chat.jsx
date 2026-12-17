@@ -14,7 +14,8 @@ import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
 import { LichV2, LuuLich, NutDoi, TinhChinhLich, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
-import { ANH_DAI_DIEN_NHOM } from "./anh.js";
+import { ANH_DAI_DIEN_NHOM, ANH_SON_MAI } from "./anh.js";
+import { AmbientVideo } from "./components/AmbientVideo.jsx";
 import { CAU_TU_CHOI, moDauWeb } from "./moDauWeb.js";
 import "./tl.css";
 
@@ -48,7 +49,7 @@ const LICH_BUOC = {
 };
 const PENDING = new Set(Object.keys(STATUS_TEXT));
 const HIEN_BUOC_LUC_CHO = false;
-const NEW_CONVERSATION_ERROR = "Chưa bắt đầu được cuộc trò chuyện mới. Vui lòng thử lại.";
+const NEW_CONVERSATION_ERROR = "Chưa tạo được cuộc trò chuyện mới — bạn thử lại nhé.";
 const OUT_OF_SCOPE_SUGGESTIONS = ["Vào Đại Nội nên mặc thế nào?", "Lễ hội Điện Huệ Nam diễn ra khi nào?", "Nhã nhạc cung đình diễn lúc nào?"];
 const MAX_QUERY = 500;
 const DEM_KY_TU_TU = 450;
@@ -528,6 +529,15 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
         {resetError && <p className="loi" role="alert">{resetError}</p>}
         {turns.length === 0 && !hoiAnh.the && (
           <div className="chat-chao">
+            {idPrefix !== "noi" && (
+              <AmbientVideo
+                webmSrc={ANH_SON_MAI.emptyStateVideo.webm}
+                mp4Src={ANH_SON_MAI.emptyStateVideo.mp4}
+                poster={ANH_SON_MAI.emptyStateVideo.poster}
+                alt="Minh họa thuyền Huế và hoa sen"
+                className="chat-chao-art"
+              />
+            )}
             <p>Hỏi về món ăn, di tích, lễ hội, chỗ ở hay lịch trình ở Huế. Mỗi câu trả lời đều kèm nguồn tham khảo.</p>
             {suggestions.length > 0 && (
               <div className="suggest" aria-label="Câu gợi ý">
@@ -658,10 +668,10 @@ function Turn({
   const chuHienThanThien = useMemo(() => {
     if (pending || chuTrim !== CAU_TU_CHOI) return chuHien;
     if (turn.web?.outcome === "chua_xac_minh") {
-      return "Thông tin này thay đổi theo thời gian nên mình chưa xác minh được độ chính xác ở thời điểm hiện tại.";
+      return "Thông tin này thay đổi theo thời điểm nên mình chưa thể xác minh chính xác ngay lúc này.";
     }
     if (turn.web?.outcome === "khong_tin_cay") {
-      return "Hiện mình chưa tìm thấy thông tin đáng tin về nội dung này trong cẩm nang Huế cũng như trên web.";
+      return "Hiện mình chưa tìm thấy thông tin đáng tin cậy về nội dung này trong cẩm nang Huế hay trên web.";
     }
     return "Hiện mình chưa tìm thấy đủ thông tin về nội dung này trong cẩm nang Huế.";
   }, [pending, chuTrim, chuHien, turn.web?.outcome]);

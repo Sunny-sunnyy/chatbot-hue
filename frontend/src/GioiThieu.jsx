@@ -1,12 +1,14 @@
-import { useEffect } from "react";
-import { BookOpen, CalendarRange, Camera, CloudSun, Globe, MapPin, MessageCircle } from "lucide-react";
-import { ANH_DAU_TRANG } from "./anh.js";
-import { Anh } from "./chung.jsx";
+import { useEffect, useState } from "react";
+import { BookOpen, CalendarRange, Camera, CloudSun, Globe, MapPin, MessageCircle, Play } from "lucide-react";
+import { ANH_DAU_TRANG, ANH_SON_MAI } from "./anh.js";
+import { HueTrailerModal } from "./components/HueTrailerModal.jsx";
 import { HueQuaCacThoiKy } from "./HueQuaCacThoiKy.jsx";
 import "./gt.css";
 
 export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
   const anh = !!tinhNang?.anh;
+  const [bannerFallback, setBannerFallback] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
 
   useEffect(() => {
     if (!muc || !daCo) return;
@@ -20,7 +22,7 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
     [MessageCircle, "Hỏi đáp về Huế", "Tra cứu nhanh di tích, ẩm thực, lễ hội, nghệ thuật biểu diễn, vé tham quan và kinh nghiệm đi lại."],
     ...(tinhNang?.lich_trinh_bieu_mau ? [[CalendarRange, "Lên kế hoạch chuyến đi", "Gợi ý lịch trình hợp lý theo từng buổi kèm bản đồ lộ trình trực quan"
       + (tinhNang?.xuat_pptx ? " và bộ trình chiếu mang theo." : ".")]] : []),
-    ...(tinhNang?.ban_do_lich ? [[MapPin, "Bản đồ Huế", "Toàn cảnh điểm tham quan, quán ngon, cà phê và chỗ ở trên bản đồ tương tác nhiều lớp."]] : []),
+    ...(tinhNang?.ban_do_lich ? [[MapPin, "Bản đồ Huế", "Xem vị trí điểm tham quan, quán ngon, cà phê và chỗ ở quanh Huế trên cùng một bản đồ."]] : []),
     ...(tinhNang?.tra_web ? [[Globe, "Tra cứu mở rộng", "Khi cần thông tin mới nhất ngoài cẩm nang, trợ lý tự động tìm thêm và gửi kèm đường dẫn để bạn tham khảo."]] : []),
     ...(tinhNang?.thoi_tiet ? [[CloudSun, "Thời tiết theo ngày", "Cập nhật thời tiết hôm nay ngay trên trang chủ và dự báo tới 7 ngày giúp bạn chủ động sắp xếp lịch trình."]] : []),
     ...(anh ? [[Camera, "Nhận diện qua ảnh", "Gửi một bức ảnh địa danh hoặc món ăn ở Huế để nhận ngay thông tin và gợi ý ghé thăm."]] : []),
@@ -30,13 +32,29 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
   return (
     <>
       <section className="gt-dau" aria-labelledby="gt-h">
-        <div className="gt-nen troi-cuon"><Anh a={ANH_DAU_TRANG.song} className="anh-troi" /></div>
+        <div className="gt-nen troi-cuon">
+          <img
+            src={bannerFallback ? ANH_DAU_TRANG.song.src : ANH_SON_MAI.bannerGioiThieu}
+            alt=""
+            className="anh-troi"
+            decoding="async"
+            onError={() => setBannerFallback(true)}
+          />
+        </div>
         <div className="khung gt-dau-in">
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / Giới thiệu</p>
           <h1 id="gt-h" className="gt-h vao" style={{ "--n": 1 }}>Về Trợ lý Huế</h1>
           <p className="gt-dan vao" style={{ "--n": 2 }}>
-            Người bạn đồng hành giúp bạn hiểu sâu hơn về văn hoá, ẩm thực và tự tay sắp xếp một chuyến đi Huế trọn vẹn.
+            Cẩm nang tra cứu văn hoá, ẩm thực và lập lịch trình cho chuyến đi Huế của bạn.
           </p>
+          <div className="gt-actions vao" style={{ "--n": 3 }}>
+            <button type="button" className="btn-glass btn-trailer nhan-nut" onClick={() => setTrailerOpen(true)}>
+              <span className="btn-trailer-ic" aria-hidden="true">
+                <Play size={12} fill="currentColor" />
+              </span>
+              Xem phim ngắn về Huế (20s)
+            </button>
+          </div>
         </div>
       </section>
 
@@ -63,12 +81,13 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
               <ul>
                 <li>Giờ mở cửa, giá vé và lịch lễ hội có thể thay đổi theo thời điểm — bạn nên kiểm tra lại trước khi đi.</li>
                 <li>Trợ lý chỉ tư vấn thông tin về văn hoá, du lịch Huế và chưa hỗ trợ đặt phòng hay mua vé trực tiếp.</li>
-                <li>Không nhập thông tin cá nhân nhạy cảm; {anh ? "câu hỏi và ảnh" : "câu hỏi"} bạn gửi chỉ dùng để xử lý trong phiên hiện tại, không lưu tài khoản hay lịch sử lâu dài.</li>
+                <li>Không nhập thông tin cá nhân nhạy cảm; {anh ? "câu hỏi và ảnh" : "câu hỏi"} bạn gửi chỉ dùng để trả lời ngay trong lượt mở trang này, không lưu tài khoản hay lịch sử lâu dài.</li>
               </ul>
             </div>
           </section>
         </div>
       )}
+      <HueTrailerModal open={trailerOpen} onClose={() => setTrailerOpen(false)} />
     </>
   );
 }
