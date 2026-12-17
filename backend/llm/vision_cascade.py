@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 import numpy as np
 from core.schema import ComponentNotReadyError
+from core.settings_loader import VISION_ONNX_DIR_ENV
 from embedding.full_corpus import read_omp_threads, validate_onnx_filename
 from PIL import Image, ImageOps
 
@@ -34,7 +35,6 @@ DEFAULT_VISION_VIM_FILE = "vim_params.npz"
 DEFAULT_VISION_ALPHA_KEY = "alpha_0.05"
 DEFAULT_VISION_TIMEOUT_S = 2.0
 
-VISION_ONNX_DIR_ENV = "HUE_VISION_ONNX_DIR"
 VISION_ONNX_FILE_ENV = "HUE_VISION_ONNX_FILE"
 
 # Khớp `huan_luyen_v2.py:TB_CHUAN`.
@@ -211,6 +211,10 @@ def compute_fdbd(
     return float(np.mean(margins) / max(denom, 1e-6))
 
 
+def _is_non_text_seq(value: Any) -> bool:
+    return isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray))
+
+
 def _parse_oof_fusion(fusion: Mapping[str, Any]) -> _LinearFusion:
     name = str(fusion.get("name") or "oof_fusion")
     output_raw = str(fusion.get("output") or "logit").strip().lower()
@@ -230,12 +234,16 @@ def _parse_oof_fusion(fusion: Mapping[str, Any]) -> _LinearFusion:
     else:
         raw_feats = fusion.get("features")
         coef = fusion.get("coef") if "coef" in fusion else raw_weights
-        if not isinstance(raw_feats, Sequence) or not isinstance(coef, Sequence) or len(raw_feats) != len(coef):
+        if not (_is_non_text_seq(raw_feats) and _is_non_text_seq(coef)) or len(raw_feats) != len(coef):
             raise ValueError("oof_fusion requires matching 'features' and 'coef'/'weights' sequences")
         features = tuple(str(k) for k in raw_feats)
         weights = tuple(float(v) for v in coef)
         raw_m = fusion.get("mean")
         raw_s = fusion.get("std") if "std" in fusion else fusion.get("scale")
+        if raw_m is not None and not _is_non_text_seq(raw_m):
+            raise ValueError("oof_fusion.mean must be a numeric sequence")
+        if raw_s is not None and not _is_non_text_seq(raw_s):
+            raise ValueError("oof_fusion.std must be a numeric sequence")
         means = tuple(float(v) for v in raw_m) if raw_m is not None else (0.0,) * len(features)
         stds = tuple(float(v) for v in raw_s) if raw_s is not None else (1.0,) * len(features)
         if len(means) != len(features) or len(stds) != len(features):
@@ -282,9 +290,11 @@ def _resolve_scorer_spec(
     raise ValueError("calibration.json must define oof_fusion, primary_score, or ood.combined_z_stats")
 
 
-def combine_ood_score(features: Mapping[str, float], calib: Mapping[str, Any]) -> tuple[str, float]:
-    """Gộp các điểm OOD thành 1 điểm vô hướng theo `calibration.json` (Pha 2 `oof_fusion` hoặc Pha 1 `combined_z`)."""
-    name, fusion, z_stats, required = _resolve_scorer_spec(calib)
+_ScorerSpec = tuple[str, _LinearFusion | None, dict[str, tuple[float, float]] | None, tuple[str, ...]]
+
+
+def _score_with_spec(features: Mapping[str, float], spec: _ScorerSpec) -> tuple[str, float]:
+    name, fusion, z_stats, required = spec
     missing = [k for k in required if k not in features]
     if missing:
         raise ValueError(f"Missing required OOD features: {missing}")
@@ -300,6 +310,11 @@ def combine_ood_score(features: Mapping[str, float], calib: Mapping[str, Any]) -
         total = sum((float(features[k]) - mu) / max(sd, 1e-6) for k, (mu, sd) in z_stats.items())
         return name, float(total / len(z_stats))
     return name, float(features[name])
+
+
+def combine_ood_score(features: Mapping[str, float], calib: Mapping[str, Any]) -> tuple[str, float]:
+    """Gộp các điểm OOD thành 1 điểm vô hướng theo `calibration.json` (Pha 2 `oof_fusion` hoặc Pha 1 `combined_z`)."""
+    return _score_with_spec(features, _resolve_scorer_spec(calib))
 
 
 def _default_knn_k(calib: Mapping[str, Any]) -> int:
@@ -324,8 +339,13 @@ class VisionCascade:
         intra_op_num_threads: int | None = None,
         timeout_s: float = DEFAULT_VISION_TIMEOUT_S,
     ) -> None:
-        if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or timeout_s <= 0:
-            raise ValueError(f"timeout_s must be positive, got {timeout_s!r}")
+        if (
+            isinstance(timeout_s, bool)
+            or not isinstance(timeout_s, (int, float))
+            or not math.isfinite(float(timeout_s))
+            or timeout_s <= 0
+        ):
+            raise ValueError(f"timeout_s must be a finite positive number, got {timeout_s!r}")
         raw_dir = str(model_dir).strip() if model_dir is not None else os.getenv(VISION_ONNX_DIR_ENV, "").strip()
         self.model_dir = Path(raw_dir) if raw_dir else DEFAULT_VISION_ONNX_DIR
         self.model_file = validate_onnx_filename(
@@ -350,6 +370,7 @@ class VisionCascade:
         self._tau_accept: float = 0.0
         self._tau_reject: float = 0.0
         self._required_features: tuple[str, ...] = ()
+        self._scorer_spec: _ScorerSpec | None = None
         self._knn_margin_reduce: Literal["mean", "kth"] = "mean"
         self._ids: tuple[str, ...] = ()
         self._trong_55: np.ndarray = np.empty((0,), dtype=bool)
@@ -445,11 +466,11 @@ class VisionCascade:
             tau_reject = float(alpha_cfg.get("tau_reject", scrc["tau_reject_fnr03"]))
             if any(not math.isfinite(v) for v in (p_thresh, tau_accept, tau_reject)):
                 raise ValueError("calibration.json SCRC thresholds must be finite")
-            _, fusion, _, required = _resolve_scorer_spec(calib)
+            scorer_spec = _resolve_scorer_spec(calib)
+            required = scorer_spec[3]
             fusion_cfg = calib.get("oof_fusion") or (calib.get("ood") or {}).get("oof_fusion") or {}
             reduce_raw = str(fusion_cfg.get("knn_margin_reduce", "mean")).lower()
             knn_reduce: Literal["mean", "kth"] = "kth" if reduce_raw == "kth" else "mean"
-            _ = fusion
 
             import onnxruntime as ort
 
@@ -483,17 +504,37 @@ class VisionCascade:
             self._tau_accept = tau_accept
             self._tau_reject = tau_reject
             self._required_features = required
+            self._scorer_spec = scorer_spec
             self._knn_margin_reduce = knn_reduce
             self._session = session
             self._input_name = input_name
             self._output_names = (emb_name, logit_name)
             return self
 
+    def _validate_output_dims(self, emb_arr: np.ndarray, lg_arr: np.ndarray) -> None:
+        if emb_arr.ndim != 2 or emb_arr.shape[0] < 1:
+            raise ValueError(f"Vision embedding must be 2D (B, D), got {emb_arr.shape}")
+        if lg_arr.ndim != 2 or lg_arr.shape[1] != len(self._ids):
+            raise ValueError(f"Vision logits shape {lg_arr.shape} does not match {len(self._ids)} gallery ids")
+        emb_dim = int(emb_arr.shape[1])
+        if self._pos_emb.size > 0 and self._pos_emb.shape[-1] != emb_dim:
+            raise ValueError(f"Vision emb_dim {emb_dim} != pos_emb dim {self._pos_emb.shape[-1]}")
+        if self._ood_emb.size > 0 and self._ood_emb.shape[-1] != emb_dim:
+            raise ValueError(f"Vision emb_dim {emb_dim} != ood_emb dim {self._ood_emb.shape[-1]}")
+        if self._subcenters is not None and (
+            self._subcenters.shape[0] != len(self._ids) or self._subcenters.shape[-1] != emb_dim
+        ):
+            raise ValueError(
+                f"Vision subcenters shape {self._subcenters.shape} incompatible with ({len(self._ids)}, {emb_dim})"
+            )
+        if self._vim is not None and (self._vim.mu.shape[0] != emb_dim or self._vim.ns.shape[0] != emb_dim):
+            raise ValueError(f"Vision vim_params dim incompatible with emb_dim {emb_dim}")
+
     def warm_up(self) -> None:
-        """Nạp và chạy thử 1 tensor 0 `(1, 3, H, W)`; lỗi ⇒ fail-closed `ComponentNotReadyError`."""
+        """Nạp, chạy thử 1 tensor 0 `(1, 3, H, W)`, kiểm khớp chiều & tính thử OOD; lỗi ⇒ `ComponentNotReadyError`."""
         try:
             self.load()
-            assert self._session is not None
+            assert self._session is not None and self._scorer_spec is not None
             h, w = self._resize
             dummy = np.zeros((1, 3, h, w), dtype=np.float32)
             emb, logits = self._session.run(list(self._output_names), {self._input_name: dummy})
@@ -501,8 +542,11 @@ class VisionCascade:
             lg_arr = np.asarray(logits, dtype=np.float32)
             if not (np.isfinite(emb_arr).all() and np.isfinite(lg_arr).all()):
                 raise ValueError("Vision ONNX warm-up produced non-finite outputs")
-            if lg_arr.ndim != 2 or lg_arr.shape[1] != len(self._ids):
-                raise ValueError(f"Vision logits shape {lg_arr.shape} does not match {len(self._ids)} gallery ids")
+            self._validate_output_dims(emb_arr, lg_arr)
+            feats = self._compute_required_features(emb_arr[0], lg_arr[0])
+            _, score = _score_with_spec(feats, self._scorer_spec)
+            if not math.isfinite(score):
+                raise ValueError("Vision ONNX warm-up produced non-finite OOD score")
         except ComponentNotReadyError:
             raise
         except Exception as exc:
@@ -582,7 +626,8 @@ class VisionCascade:
             is_in_55 = bool(self._trong_55[top_idx])
 
             features = self._compute_required_features(emb, logits)
-            score_name, ood_score = combine_ood_score(features, self._calib)
+            assert self._scorer_spec is not None
+            score_name, ood_score = _score_with_spec(features, self._scorer_spec)
             if not math.isfinite(ood_score):
                 raise ValueError("Computed non-finite OOD score")
 
@@ -619,6 +664,7 @@ class VisionCascade:
         """Giải phóng session ONNX và ma trận gallery khỏi RAM."""
         with self._lock:
             self._session = None
+            self._scorer_spec = None
             self._pos_emb = np.empty((0, 0), dtype=np.float32)
             self._ood_emb = np.empty((0, 0), dtype=np.float32)
             self._subcenters = None

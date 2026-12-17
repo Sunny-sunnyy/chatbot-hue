@@ -279,6 +279,7 @@ def _init_image_route(app: FastAPI, settings: dict) -> None:
     image_cfg = settings.get("anh") or {}
     if not image_cfg.get("bat") or app.state.generator is None:
         return
+    cascade = None
     try:
         Image.MAX_IMAGE_PIXELS = image_cfg["max_pixels"]
         candidates = nap_danh_sach((BACKEND_DIR / image_cfg["danh_sach"]).resolve())
@@ -289,7 +290,6 @@ def _init_image_route(app: FastAPI, settings: dict) -> None:
             verify_agent = tao_agent_doi_chieu_canh_tranh(app.state.generator)
         else:
             verify_agent = None
-        cascade = None
         if image_cfg.get("vision_cascade_enabled"):
             # Startup fail-closed: thiếu artifact hoặc warm-up lỗi ⇒ bắt ở except ngoài, route ảnh không bật nửa vời.
             cascade = VisionCascade(
@@ -314,6 +314,11 @@ def _init_image_route(app: FastAPI, settings: dict) -> None:
         }
         logger.info("Image route enabled (%d names)", len(candidates))
     except Exception:
+        if cascade is not None:
+            try:
+                cascade.close()
+            except Exception:
+                pass
         logger.error("Image route startup failed")
 
 

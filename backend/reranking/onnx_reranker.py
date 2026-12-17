@@ -19,6 +19,7 @@ from typing import Any
 
 import numpy as np
 from core.schema import ComponentNotReadyError, RetrievalDependencyError
+from core.settings_loader import RERANK_ONNX_DIR_ENV, VALID_RERANK_MODES
 from embedding.full_corpus import (
     DEFAULT_SENTENCEPIECE_FILE,
     encode_xlmr_pair_sentencepiece,
@@ -40,9 +41,7 @@ DEFAULT_RERANK_BATCH_SIZE = 8
 DEFAULT_RERANK_MAX_LENGTH = 256
 DEFAULT_RERANK_POOL = 12
 DEFAULT_RERANK_TIMEOUT_S = 1.5
-VALID_RERANK_MODES: tuple[str, ...] = ("off", "all", "complex_only")
 
-RERANK_ONNX_DIR_ENV = "HUE_RERANK_ONNX_DIR"
 RERANK_ONNX_FILE_ENV = "HUE_RERANK_ONNX_FILE"
 
 _COMPLEX_QUERY_RE = re.compile(
@@ -194,20 +193,14 @@ class OnnxCrossEncoderReranker:
         if not documents:
             return []
         if timeout_s is not None and (
-            isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or timeout_s <= 0
+            isinstance(timeout_s, bool)
+            or not isinstance(timeout_s, (int, float))
+            or not math.isfinite(float(timeout_s))
+            or timeout_s <= 0
         ):
-            raise ValueError(f"timeout_s must be a positive number, got {timeout_s!r}")
+            raise ValueError(f"timeout_s must be a finite positive number, got {timeout_s!r}")
 
         deadline = None if timeout_s is None else (time.perf_counter() + float(timeout_s))
-        with self._lock:
-            if self._session is None or self._sp is None:
-                self.load()
-            session = self._session
-            sp = self._sp
-            input_names = self._input_names
-            output_name = self._output_name
-        assert session is not None and sp is not None
-
         texts = [doc.text if hasattr(doc, "text") else str(doc) for doc in documents]
         if self.sort_by_length:
             order = sorted(range(len(texts)), key=lambda idx: (len(texts[idx]), idx))
@@ -215,18 +208,23 @@ class OnnxCrossEncoderReranker:
             order = list(range(len(texts)))
 
         scores = [0.0] * len(texts)
-        for start in range(0, len(order), self.batch_size):
-            if deadline is not None and time.perf_counter() >= deadline:
-                raise TimeoutError("ONNX reranker timeout exceeded")
-            batch_idx = order[start : start + self.batch_size]
-            pairs = [(query, texts[i]) for i in batch_idx]
-            input_ids, attention_mask = encode_xlmr_pair_sentencepiece(sp, pairs, self.max_length)
-            feed: dict[str, np.ndarray] = {"input_ids": input_ids, "attention_mask": attention_mask}
-            if "token_type_ids" in input_names:
-                feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
-            batch_scores = _extract_batch_logits(session.run([output_name], feed)[0], len(batch_idx))
-            for orig_i, val in zip(batch_idx, batch_scores):
-                scores[orig_i] = val
+        # Giữ `RLock` quanh suy luận khớp `OnnxE5Embedder`/`VisionCascade` (tránh oversubscribe 2 vCPU & race `close`).
+        with self._lock:
+            if self._session is None or self._sp is None:
+                self.load()
+            assert self._session is not None and self._sp is not None
+            for start in range(0, len(order), self.batch_size):
+                if deadline is not None and time.perf_counter() >= deadline:
+                    raise TimeoutError("ONNX reranker timeout exceeded")
+                batch_idx = order[start : start + self.batch_size]
+                pairs = [(query, texts[i]) for i in batch_idx]
+                input_ids, attention_mask = encode_xlmr_pair_sentencepiece(self._sp, pairs, self.max_length)
+                feed: dict[str, np.ndarray] = {"input_ids": input_ids, "attention_mask": attention_mask}
+                if "token_type_ids" in self._input_names:
+                    feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+                batch_scores = _extract_batch_logits(self._session.run([self._output_name], feed)[0], len(batch_idx))
+                for orig_i, val in zip(batch_idx, batch_scores):
+                    scores[orig_i] = val
 
         if deadline is not None and time.perf_counter() > deadline:
             raise TimeoutError("ONNX reranker timeout exceeded")

@@ -370,6 +370,19 @@ def test_retrieval_service_rerank_1rpc_2rpc_comparative_and_fail_open():
     batch = comp_svc.search_batch([q_comp, "Cà phê Huế"])
     assert len(stub_c.calls) == 1 and batch[0].trace.counts["rerank_applied"] == 1
     assert batch[1].trace.rerank_status == "skipped_mode"
+
+    # search_many when first query is skipped & second is reranked preserves rerank_applied=1 / status="ok" (Giỏ 1.3).
+    stub_c.calls.clear()
+    many = comp_svc.search_many(["Cà phê Huế", q_comp])
+    assert many.trace.counts["rerank_applied"] == 1 and many.trace.rerank_status == "ok"
+
+    # search_many when first is skipped & second fails open propagates fallback status.
+    stub_c.mode = "boom"
+    many_fb = comp_svc.search_many(["Cà phê Huế", q_comp])
+    assert many_fb.trace.counts["rerank_applied"] == 0 and many_fb.trace.rerank_status == "fallback_rrf"
+    stub_c.mode = "timeout"
+    many_to = comp_svc.search_many(["Cà phê Huế", q_comp])
+    assert many_to.trace.counts["rerank_applied"] == 0 and many_to.trace.rerank_status == "timeout_fallback_rrf"
     comp_svc.close()
 
 
@@ -391,8 +404,22 @@ def test_rerank_option_resolution_and_startup_fail_closed():
         rerank_timeout_s=None,
     ) == (True, "onnx_minilm", "all", 12, 1.5)
     assert _resolve_rerank_options(
-        "onnx_minilm", {}, rerank_enabled=None, rerank_mode="complex_only", rerank_pool=15, rerank_timeout_s=2.0
+        "onnx_minilm", {}, rerank_enabled=True, rerank_mode="complex_only", rerank_pool=15, rerank_timeout_s=2.0
     ) == (True, "onnx_minilm", "complex_only", 15, 2.0)
+    # Fail-closed when reranker="onnx_minilm" conflicts with rerank_enabled=False (no silent downgrade, Giỏ 1.4).
+    with pytest.raises(RetrievalConfigurationError, match="Conflicting"):
+        _resolve_rerank_options(
+            "onnx_minilm",
+            load_settings(validate_private_paths=False)["full_corpus_runtime"],
+            rerank_enabled=None,
+            rerank_mode=None,
+            rerank_pool=None,
+            rerank_timeout_s=None,
+        )
+    with pytest.raises(RetrievalConfigurationError, match="Conflicting"):
+        _resolve_rerank_options(
+            "onnx_minilm", {}, rerank_enabled=None, rerank_mode="all", rerank_pool=12, rerank_timeout_s=1.5
+        )
     with pytest.raises(RetrievalConfigurationError):
         _resolve_rerank_options(
             "none", {}, rerank_enabled=True, rerank_mode="bad", rerank_pool=12, rerank_timeout_s=1.5
@@ -402,11 +429,37 @@ def test_rerank_option_resolution_and_startup_fail_closed():
             "none", {}, rerank_enabled=True, rerank_mode="all", rerank_pool=True, rerank_timeout_s=1.5
         )  # type: ignore[arg-type]
 
-    closed = {"dense": False}
+    # Non-finite timeout_s rejected across all 3 boundaries (Giỏ 2.1).
+    for bad_t in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="timeout_s"):
+            VisionCascade("/tmp", timeout_s=bad_t)
+        with pytest.raises(ValueError, match="timeout_s"):
+            OnnxCrossEncoderReranker("/tmp/m.onnx", "/tmp/t.model").score_documents("q", ["d"], timeout_s=bad_t)
+        base_s, _, _ = _make_memory_hybrid_service()
+        try:
+            with pytest.raises(RetrievalConfigurationError, match="rerank_timeout_s"):
+                FullCorpusRetrievalService(
+                    candidate=base_s.candidate,
+                    retrieval_treatment=base_s.retrieval_treatment,
+                    reranker="none",
+                    dense_runner=base_s.dense_runner,
+                    sparse_state=base_s.sparse_state,
+                    vocabulary_index=base_s.vocabulary_index,
+                    client=base_s.client,
+                    rerank_timeout_s=bad_t,
+                )
+        finally:
+            base_s.close()
+
+    closed = {"dense": False, "client": False, "runner": False}
 
     class _Dense:
         def close(self) -> None:
             closed["dense"] = True
+
+    class _Client:
+        def close(self) -> None:
+            closed["client"] = True
 
     class _BadRR:
         def load(self) -> None:
@@ -415,9 +468,12 @@ def test_rerank_option_resolution_and_startup_fail_closed():
         def warm_up(self) -> None:
             raise ComponentNotReadyError("bad")
 
+        def close(self) -> None:
+            closed["runner"] = True
+
     with pytest.raises(RetrievalDependencyError):
-        _init_reranker_runner({}, _BadRR(), _Dense())
-    assert closed["dense"] is True
+        _init_reranker_runner({}, _BadRR(), _Dense(), _Client())
+    assert closed["dense"] is True and closed["client"] is True and closed["runner"] is False
 
     # chat_metrics carries rerank_ms & rerank_applied without PII.
     m = new_metrics_dict(METRIC_FIELDS)
@@ -647,12 +703,25 @@ def test_vision_cascade_three_branches_absorbing_class_and_fp32_cast(tmp_path: P
     next_out["logits"] = np.array([[8.0, 0.0, 0.0]], dtype=np.float32)
     assert vc.predict(jpg, name_by_id={"chua_thien_mu": "Chùa Thiên Mụ"}).decision == "escalate_vlm"
 
-    # 6) Startup fail-closed on NaN warm-up and missing directory.
+    # 6) Startup fail-closed on NaN, emb_dim mismatch, and unknown OOD feature (Giỏ 1.2 & 2.3).
     next_out["logits"] = np.array([[np.nan, 0.0, 0.0]], dtype=np.float32)
     with pytest.raises(ComponentNotReadyError):
         vc.warm_up()
+    next_out["logits"] = np.array([[1.0, 0.0, 0.0]], dtype=np.float32)
+    next_out["emb"] = np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32)  # dim 4 != gallery dim 3
+    with pytest.raises(ComponentNotReadyError):
+        vc.warm_up()
+    next_out["emb"] = np.array([[1.0, 0.0, 0.0]], dtype=np.float32)
     vc.close()
-    assert vc._session is None
+    assert vc._session is None and vc._scorer_spec is None
+
+    vdir_bad_feat = tmp_path / "vis_bad_feat"
+    _write_fake_vision_dir(vdir_bad_feat, oof_fusion={"features": ["neco_unknown_feat"], "coef": [1.0]})
+    with pytest.raises(ComponentNotReadyError):
+        VisionCascade(vdir_bad_feat).warm_up()
+
+    with pytest.raises(ValueError, match="features"):
+        combine_ood_score({"a": 1.0, "b": 2.0}, {"oof_fusion": {"features": "ab", "coef": [1.0, 1.0]}})
     with pytest.raises(ComponentNotReadyError):
         VisionCascade(tmp_path / "absent").warm_up()
 

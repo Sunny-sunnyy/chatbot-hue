@@ -182,8 +182,10 @@ async def search_into_trace(
         dense_ms = None if raw_dense is None else round(raw_dense, 1)
         raw_rerank = result.trace.timings_ms.get("rerank_ms")
         rerank_ms = None if raw_rerank is None else round(raw_rerank, 1)
-        raw_applied = (result.trace.counts or {}).get("rerank_applied")
-        rerank_applied = bool(raw_applied) if raw_applied is not None else (result.trace.rerank_status == "ok")
+        raw_applied = (getattr(result.trace, "counts", None) or {}).get("rerank_applied")
+        rerank_applied = (
+            bool(raw_applied) if raw_applied is not None else (getattr(result.trace, "rerank_status", None) == "ok")
+        )
         if first:
             trace.documents, trace.search_ms, trace.dense_ms = result.documents, search_ms, dense_ms
             trace.rerank_ms, trace.rerank_applied = rerank_ms, rerank_applied

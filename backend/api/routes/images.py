@@ -154,12 +154,14 @@ async def _run_vision_cascade(jpeg: bytes, cfg: dict, metrics: dict) -> tuple[li
         if acquired:
             sem.release()
 
-    metrics["vision_cascade_decision"] = res.decision
     if res.decision == "direct_accept" and res.top_id in name_by_id:
+        metrics["vision_cascade_decision"] = "direct_accept"
         extra = {"xac_nhan_truoc": True} if confirm_by_id.get(res.top_id) else {}
         return [{"id": res.top_id, "ten": name_by_id[res.top_id], **extra}], True
     if res.decision == "direct_reject":
+        metrics["vision_cascade_decision"] = "direct_reject"
         return [], True
+    metrics["vision_cascade_decision"] = "escalate_vlm"
     return None, False
 
 

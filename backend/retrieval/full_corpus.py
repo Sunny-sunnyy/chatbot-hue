@@ -570,8 +570,13 @@ class FullCorpusRetrievalService:
             raise RetrievalConfigurationError(f"Unsupported rerank_mode: {rerank_mode!r}")
         if isinstance(rerank_pool, bool) or not isinstance(rerank_pool, int) or rerank_pool < 1:
             raise RetrievalConfigurationError(f"rerank_pool must be a positive integer, got {rerank_pool!r}")
-        if isinstance(rerank_timeout_s, bool) or not isinstance(rerank_timeout_s, (int, float)) or rerank_timeout_s <= 0:
-            raise RetrievalConfigurationError(f"rerank_timeout_s must be positive, got {rerank_timeout_s!r}")
+        if (
+            isinstance(rerank_timeout_s, bool)
+            or not isinstance(rerank_timeout_s, (int, float))
+            or not math.isfinite(float(rerank_timeout_s))
+            or rerank_timeout_s <= 0
+        ):
+            raise RetrievalConfigurationError(f"rerank_timeout_s must be finite positive, got {rerank_timeout_s!r}")
         self.candidate = candidate
         self.retrieval_treatment = retrieval_treatment
         self.reranker = reranker
@@ -1181,7 +1186,18 @@ class FullCorpusRetrievalService:
         counts = {**results[0].trace.counts, "n_queries": len(queries)}
         if merge == "round_robin":
             counts["final"] = len(documents)
-        trace = replace(results[0].trace, timings_ms=timings, counts=counts)
+        applied_any = any((r.trace.counts or {}).get("rerank_applied") for r in results)
+        counts["rerank_applied"] = int(applied_any)
+        statuses = {r.trace.rerank_status for r in results}
+        if applied_any:
+            rerank_status = "ok"
+        elif "timeout_fallback_rrf" in statuses:
+            rerank_status = "timeout_fallback_rrf"
+        elif "fallback_rrf" in statuses:
+            rerank_status = "fallback_rrf"
+        else:
+            rerank_status = results[0].trace.rerank_status
+        trace = replace(results[0].trace, timings_ms=timings, counts=counts, rerank_status=rerank_status)
         return RetrievalResult(documents=documents, trace=trace)
 
     def close(self) -> None:
@@ -1225,12 +1241,13 @@ def _resolve_rerank_options(
     rerank_pool: int | None,
     rerank_timeout_s: float | None,
 ) -> tuple[bool, RerankerMode, str, int, float]:
-    if rerank_enabled is not None:
-        enabled = bool(rerank_enabled)
-    elif "rerank_enabled" in runtime_cfg:
-        enabled = bool(runtime_cfg["rerank_enabled"])
-    else:
-        enabled = reranker == "onnx_minilm"
+    enabled = bool(runtime_cfg.get("rerank_enabled", False)) if rerank_enabled is None else bool(rerank_enabled)
+    # Fail-closed thay vì hạ cấp im lặng về "none" khi caller/cấu hình đặt reranker="onnx_minilm" mà rerank_enabled=False.
+    if reranker == "onnx_minilm" and not enabled:
+        raise RetrievalConfigurationError(
+            "Conflicting reranker='onnx_minilm' with rerank_enabled=False; "
+            "set rerank_enabled=True (or HUE_RERANK_ENABLED=true) or reranker='none'"
+        )
     mode = str(runtime_cfg.get("rerank_mode", "off")) if rerank_mode is None else str(rerank_mode)
     raw_pool = runtime_cfg.get("rerank_pool", DEFAULT_RERANK_POOL) if rerank_pool is None else rerank_pool
     raw_timeout = (
@@ -1256,10 +1273,14 @@ def _resolve_rerank_options(
 
 
 def _init_reranker_runner(
-    runtime_cfg: Mapping[str, Any], reranker_runner: Any | None, dense_runner: Any
+    runtime_cfg: Mapping[str, Any],
+    reranker_runner: Any | None,
+    dense_runner: Any,
+    owned_client: Any | None = None,
 ) -> Any:
+    runner = reranker_runner
+    created_runner = runner is None
     try:
-        runner = reranker_runner
         if runner is None:
             model_path, tok_path = find_onnx_rerank_paths(onnx_dir=runtime_cfg.get("rerank_onnx_dir"))
             runner = OnnxCrossEncoderReranker(model_path, tok_path)
@@ -1267,10 +1288,12 @@ def _init_reranker_runner(
         runner.warm_up()
         return runner
     except Exception as exc:
-        try:
-            dense_runner.close()
-        except Exception:
-            pass
+        for res in (runner if created_runner else None, dense_runner, owned_client):
+            if res is not None:
+                try:
+                    res.close()
+                except Exception:
+                    pass
         raise RetrievalDependencyError("ONNX reranker readiness failed") from exc
 
 
@@ -1360,6 +1383,7 @@ def build_full_corpus_retrieval_service(
     vocab_index = build_vocabulary_index(sparse_state)
 
     # 3. Validate live Qdrant collection
+    created_client = client is None
     if client is None:
         client = client_from_settings(settings)
 
@@ -1391,7 +1415,9 @@ def build_full_corpus_retrieval_service(
 
     # 5. Load & warm up ONNX reranker (fail-closed khi công tắc bật; giống C-01 trả 503 RetrievalDependencyError).
     active_reranker_runner = (
-        _init_reranker_runner(runtime_cfg, reranker_runner, dense_runner) if eff_rerank_enabled else None
+        _init_reranker_runner(runtime_cfg, reranker_runner, dense_runner, client if created_client else None)
+        if eff_rerank_enabled
+        else None
     )
 
     return FullCorpusRetrievalService(
