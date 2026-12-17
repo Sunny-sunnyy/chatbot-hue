@@ -263,11 +263,11 @@ def test_protected_output_and_model_spec(tmp_path: Path) -> None:
     inp = tmp_path / "input.json"
     inp.write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="protected"):
-        br._guard_output_path(tmp_path / "qrels_R60.json", (inp,), "out")
+        br.guard_output_path(tmp_path / "qrels_R60.json", (inp,), "out")
     with pytest.raises(ValueError, match="protected"):
-        br._guard_output_path(tmp_path / "bench_r60_a3.json", (inp,), "out")
+        br.guard_output_path(tmp_path / "bench_r60_a3.json", (inp,), "out")
     with pytest.raises(ValueError, match="overwrite input"):
-        br._guard_output_path(inp, (inp,), "out")
+        br.guard_output_path(inp, (inp,), "out")
 
     fake_onnx = tmp_path / "reranker_int8.onnx"
     fake_onnx.write_bytes(b"onnx")
@@ -415,3 +415,175 @@ def test_cli_dry_run_and_offline_baseline(tmp_path: Path) -> None:
     rep = json.loads(out_p.read_text(encoding="utf-8"))
     assert rep["torch_loaded"] is False
     assert rep["results"]["baseline_rrf"]["metrics"]["qrels_orig"]["ndcg10"] == pytest.approx(1.0)
+
+
+def test_dump_candidates_overrides_vector_database_url_and_closes_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import types
+
+    import retrieval.full_corpus as fc
+
+    monkeypatch.setenv("HUE_QDRANT_URL", "http://env-qdrant:6333")
+    captured: dict[str, object] = {}
+    client_closed = False
+
+    class _FakeDense:
+        def close(self) -> None:
+            raise RuntimeError("dense close boom")
+
+    class _FakeClient:
+        def close(self) -> None:
+            nonlocal client_closed
+            client_closed = True
+
+    class _FakeSvc:
+        comparative_split = False
+        batch_embed = False
+        dense_runner = _FakeDense()
+        client = _FakeClient()
+
+        def search(self, _q: str):
+            entry = {"chunk_id": "c1", "score": 0.7}
+            return types.SimpleNamespace(trace=types.SimpleNamespace(stages={"rrf": [entry]}))
+
+        def lay_doan(self, ids):
+            return {
+                cid: types.SimpleNamespace(
+                    text="Nội dung thật", metadata={"source": "s.md", "title": "T", "heading_path": ["H"]}
+                )
+                for cid in ids
+            }
+
+    def _fake_build(cand_id, treatment, reranker, *, settings, **_kw):
+        captured["settings"] = settings
+        return _FakeSvc()
+
+    monkeypatch.setattr(fc, "build_full_corpus_retrieval_service", _fake_build)
+    queries = [{"id": "Q1", "category": "direct_fact", "question": "Huế?"}]
+    with pytest.raises(RuntimeError, match="dense close boom"):
+        br.dump_candidates_from_qdrant(
+            queries,
+            data_dir=tmp_path,
+            treatment="native_hybrid_rrf",
+            server_rrf=True,
+            comparative_split=False,
+            batch_embed=False,
+            pool=5,
+            rrf_k=60,
+            qdrant_url="http://127.0.0.1:9999",
+        )
+    settings = captured["settings"]
+    assert isinstance(settings, dict)
+    assert settings["vector_database"]["url"] == "http://127.0.0.1:9999"
+    assert "qdrant" not in settings
+    assert client_closed is True
+
+
+def test_load_vision_aux_export_schema_fp32_and_runner_matmul(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+    import types
+
+    np.savez_compressed(
+        tmp_path / "gallery.npz",
+        pos_emb=np.ones((4, 8), dtype=np.float16),
+        pos_y=np.arange(4, dtype=np.int32),
+        pos_files=np.array(["a.jpg", "b.jpg", "c.jpg", "d.jpg"]),
+        ood_emb=np.full((3, 8), 2.0, dtype=np.float16),
+        ood_clusters=np.array(["k1", "k2", "k3"]),
+        ids=np.array(["cls0", "cls1"]),
+        trong_55=np.array([True, False]),
+        subcenters=np.zeros((2, 1, 8), dtype=np.float16),
+    )
+    # Tệp subcenters.npy trùng khóa với gallery.npz:subcenters -> phải bỏ qua không nạp đôi.
+    np.save(tmp_path / "subcenters.npy", np.zeros((2, 1, 8), dtype=np.float32))
+    np.savez_compressed(
+        tmp_path / "vim_params.npz",
+        mu=np.zeros((8,), dtype=np.float32),
+        ns=np.eye(8, 4, dtype=np.float32),
+        alpha=np.array([1.0], dtype=np.float32),
+    )
+    loaded, total_mib, gmats, kept = dv._load_vision_aux(tmp_path)
+    assert loaded == ["gallery.npz", "vim_params.npz"]
+    assert "subcenters.npy" not in kept
+    assert set(gmats.keys()) == {"pos_emb", "ood_emb"}
+    assert gmats["pos_emb"].dtype == np.float32 and gmats["ood_emb"].dtype == np.float32
+    assert kept["gallery.npz:subcenters"].dtype == np.float32
+    expected_mib = sum(a.nbytes for a in kept.values()) / (1024.0 * 1024.0)
+    assert total_mib == pytest.approx(expected_mib)
+
+    model_p = tmp_path / "model_fp32.onnx"
+    model_p.write_bytes(b"x")
+
+    class _FakeOrt:
+        def __init__(self, dim: int) -> None:
+            self._dim = dim
+
+        def get_inputs(self):
+            return [types.SimpleNamespace(name="pixel_values")]
+
+        def get_outputs(self):
+            return [types.SimpleNamespace(name="embedding")]
+
+        def run(self, _outs, _feed):
+            return [np.ones((1, self._dim), dtype=np.float32)]
+
+    ns = argparse.Namespace(
+        vision_model=model_p, vision_dir=None, vision_norm="imagenet", vision_size=16,
+        vision_image=[], load_gallery=True, threads=1, disable_arena=False, lock_sessions=False, warmup=0,
+    )
+    monkeypatch.setattr(dv, "_load_vision_images", lambda _a: ([], "synthetic"))
+    monkeypatch.setattr(dv, "_make_ort_session", lambda *_a, **_kw: _FakeOrt(8))
+    runner, info = dv._build_vision_runner(ns)
+    assert info["gallery_keys"] == ["ood_emb", "pos_emb"]
+    runner(0)  # warmup=0 -> check_idx0 tự kích hoạt xác minh chiều và hữu hạn
+
+    monkeypatch.setattr(dv, "_make_ort_session", lambda *_a, **_kw: _FakeOrt(6))
+    bad_runner, _ = dv._build_vision_runner(ns)
+    with pytest.raises(ValueError, match="dim mismatch"):
+        bad_runner(0)
+
+
+def test_hf_token_type_ids_and_cli_validation_guards(tmp_path: Path) -> None:
+    captured_types: list[list[int]] = []
+
+    class _FakeSess:
+        def run(self, _outs, feed):
+            captured_types.append(feed["token_type_ids"][0].tolist())
+            return [np.array([0.4], dtype=np.float32)]
+
+    def _fake_hf(qs, ds, **_kw):
+        assert qs == ["q"] and ds == ["d"]
+        return {
+            "input_ids": np.array([[101, 10, 102, 20, 102]], dtype=np.int64),
+            "attention_mask": np.array([[1, 1, 1, 1, 1]], dtype=np.int64),
+            "token_type_ids": np.array([[0, 0, 0, 1, 1]], dtype=np.int64),
+        }
+
+    br._score_pairs_onnx(
+        _FakeSess(),
+        frozenset({"input_ids", "attention_mask", "token_type_ids"}),
+        "logits",
+        [("q", "d")],
+        encode_fn=lambda pairs, max_length=16: br.encode_xlmr_pair_hf(_fake_hf, pairs, max_length=max_length),
+        batch_size=4,
+        max_length=16,
+    )
+    assert captured_types == [[0, 0, 0, 1, 1]]
+
+    q_file = tmp_path / "q.json"
+    q_file.write_text("[]", encoding="utf-8")
+    dv_py = str(SCRIPTS_DIR / "do_vmhwm_onnx.py")
+    br_py = str(SCRIPTS_DIR / "bench_r60_rerank.py")
+    sealed_d = str(tmp_path / "sealed_d")
+    for cmd in (
+        [sys.executable, dv_py, "--dry-run", "--max-app-gib", "nan"],
+        [sys.executable, dv_py, "--dry-run", "--timeout-s", "inf"],
+        [sys.executable, dv_py, "--dry-run", "--data-dir", sealed_d],
+        [sys.executable, dv_py, "--dry-run", "--queries-path", str(q_file), "--out", str(q_file)],
+        [sys.executable, br_py, "--dry-run", "--data-dir", sealed_d],
+    ):
+        res = subprocess.run(cmd, capture_output=True, text=True, env=_clean_env())
+        assert res.returncode != 0, f"Expected failure for {cmd}"

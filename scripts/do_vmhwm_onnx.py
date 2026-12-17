@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
+import math
 import sys
 import threading
 import time
@@ -28,9 +28,12 @@ for _p in (str(SCRIPT_DIR), str(BACKEND_DIR)):
         sys.path.insert(0, _p)
 
 from bench_r60_rerank import (  # noqa: E402
-    PROTECTED_FILENAMES,
+    G2_P95_2VCPU_MS,
+    G2_P95_4VCPU_MS,
+    configure_thread_env,
     encode_xlmr_pair_sentencepiece,
     find_main_repo,
+    guard_output_path,
     reject_sealed_path,
     resolve_sp_model_path,
     summarize_latency,
@@ -47,8 +50,6 @@ DEFAULT_SAMPLE_IMAGES = ("dai_noi.jpg", "chua_thien_mu.jpg", "cau_truong_tien.jp
 DEFAULT_QUERIES_REL = Path("thuc_nghiem_chuong4_2026-12-09/truc1_retrieval/questions_R60.json")
 DEFAULT_CHUNKS_REL = Path("viet_bao_cao_datn/thuc_nghiem_v3/results/chunks_9540.jsonl")
 G2_RERANK_VMHWM_GIB = 0.40
-G2_RERANK_P95_2VCPU_MS = 260.0
-G2_RERANK_P95_4VCPU_MS = 140.0
 FALLBACK_QUERIES = (
     "Đại Nội Huế được xây dựng vào năm nào?",
     "So sánh kiến trúc lăng Tự Đức và lăng Khải Định",
@@ -119,13 +120,6 @@ def parse_components(raw: str | None, *, has_vision: bool, has_rerank: bool) -> 
     if unknown:
         raise ValueError(f"Unknown component(s): {unknown}; expected subset of {list(VALID_COMPONENTS)}")
     return [c for c in VALID_COMPONENTS if c in set(parts)]
-
-
-def _configure_env(threads: int) -> None:
-    for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "HUE_OMP_THREADS"):
-        os.environ[var] = str(threads)
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 
 def _make_ort_session(model_path: Path, *, threads: int, disable_arena: bool) -> Any:
@@ -256,31 +250,45 @@ def _load_vision_images(args: argparse.Namespace) -> tuple[list[Path], str]:
     return [], "synthetic"
 
 
-def _load_vision_aux(model_dir: Path) -> tuple[list[str], float, np.ndarray | None, dict[str, np.ndarray]]:
+_FLOAT32_AUX_KEYS = frozenset({"pos_emb", "ood_emb", "subcenters", "emb", "embeddings", "mu", "ns", "alpha"})
+
+
+def _load_vision_aux(
+    model_dir: Path,
+) -> tuple[list[str], float, dict[str, np.ndarray], dict[str, np.ndarray]]:
+    """Nạp `gallery.npz` (`pos_emb`/`ood_emb`/`subcenters` fp16→fp32) và `vim_params.npz` đúng schema export."""
     loaded: list[str] = []
     kept: dict[str, np.ndarray] = {}
-    gal_emb: np.ndarray | None = None
+    gallery_mats: dict[str, np.ndarray] = {}
+    legacy_mats: dict[str, np.ndarray] = {}
     for npz_name in ("gallery.npz", "vim_params.npz"):
-        p = model_dir / npz_name
+        p = reject_sealed_path(model_dir / npz_name, npz_name)
         if not p.is_file():
             continue
         with np.load(p, allow_pickle=False) as data:
             for key in data.files:
-                arr = np.array(data[key], copy=True)
+                raw = data[key]
+                dtype = np.float32 if key in _FLOAT32_AUX_KEYS else None
+                arr = np.array(raw, dtype=dtype, copy=True)
                 kept[f"{npz_name}:{key}"] = arr
-                if npz_name == "gallery.npz" and key in ("emb", "embeddings") and arr.ndim == 2:
-                    gal_emb = arr.astype(np.float32, copy=False)
+                if npz_name == "gallery.npz" and arr.ndim == 2:
+                    if key in ("pos_emb", "ood_emb"):
+                        gallery_mats[key] = arr
+                    elif key in ("emb", "embeddings"):
+                        legacy_mats[key] = arr
         loaded.append(npz_name)
-    sub_path = model_dir / "subcenters.npy"
-    if sub_path.is_file():
-        kept["subcenters.npy"] = np.array(np.load(sub_path, allow_pickle=False), copy=True)
+    if not gallery_mats:
+        gallery_mats = legacy_mats
+    sub_path = reject_sealed_path(model_dir / "subcenters.npy", "subcenters.npy")
+    if sub_path.is_file() and "gallery.npz:subcenters" not in kept:
+        kept["subcenters.npy"] = np.array(np.load(sub_path, allow_pickle=False), dtype=np.float32, copy=True)
         loaded.append("subcenters.npy")
     if not loaded:
         raise FileNotFoundError(
             f"--load-gallery requested but no gallery.npz/vim_params.npz/subcenters.npy in {model_dir}"
         )
     total_mib = sum(arr.nbytes for arr in kept.values()) / (1024.0 * 1024.0)
-    return loaded, total_mib, gal_emb, kept
+    return loaded, total_mib, gallery_mats, kept
 
 
 def _build_e5_runner(args: argparse.Namespace, queries: Sequence[str]) -> tuple[Any, dict[str, Any]]:
@@ -335,10 +343,13 @@ def _build_vision_runner(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]
 
     aux_files: list[str] = []
     aux_mib = 0.0
-    gal_emb: np.ndarray | None = None
-    _kept_aux: dict[str, np.ndarray] = {}
+    gallery_mats: dict[str, np.ndarray] = {}
+    kept_aux: dict[str, np.ndarray] = {}
     if args.load_gallery:
-        aux_files, aux_mib, gal_emb, _kept_aux = _load_vision_aux(model_path.parent)
+        aux_files, aux_mib, gallery_mats, kept_aux = _load_vision_aux(model_path.parent)
+    vim_mu = kept_aux.get("vim_params.npz:mu")
+    vim_ns = kept_aux.get("vim_params.npz:ns")
+    check_idx0 = args.warmup == 0
 
     def _preprocess(idx: int) -> np.ndarray:
         if not img_paths:
@@ -349,6 +360,7 @@ def _build_vision_runner(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]
         return np.ascontiguousarray(np.transpose(arr, (2, 0, 1))[None, ...])
 
     def run_one(idx: int, *, check_finite: bool = False) -> None:
+        verify = check_finite or (check_idx0 and idx == 0)
         pv = _preprocess(idx)
         if lock is not None:
             with lock:
@@ -356,11 +368,17 @@ def _build_vision_runner(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]
         else:
             outs = sess.run(None, {input_name: pv})
         first = np.asarray(outs[0], dtype=np.float32)
-        if check_finite and not np.all(np.isfinite(first)):
+        if verify and not np.all(np.isfinite(first)):
             raise RuntimeError(f"Non-finite output from vision model {model_path}")
-        if gal_emb is not None and first.ndim == 2 and first.shape[1] == gal_emb.shape[1]:
-            _ = first @ gal_emb.T
-        _ = _kept_aux
+        for gkey, mat in gallery_mats.items():
+            if first.ndim != 2 or first.shape[1] != mat.shape[1]:
+                if verify:
+                    raise ValueError(f"Vision gallery {gkey} dim mismatch: {first.shape} vs {mat.shape}")
+                continue
+            _ = first @ mat.T
+        if vim_mu is not None and vim_ns is not None and first.ndim == 2 and first.shape[1] == vim_mu.shape[0]:
+            _ = np.linalg.norm((first - vim_mu) @ vim_ns, axis=1)
+        _ = kept_aux
 
     info = {
         "model_path": str(model_path),
@@ -372,6 +390,7 @@ def _build_vision_runner(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]
         "n_images": len(img_paths),
         "session_locked": args.lock_sessions,
         "aux_files": aux_files,
+        "gallery_keys": sorted(gallery_mats.keys()),
         "aux_mib": round(aux_mib, 2),
     }
     return run_one, info
@@ -405,8 +424,10 @@ def _build_rerank_runner(
     pool = args.rerank_pool
     bs = args.rerank_batch_size
     max_len = args.rerank_max_length
+    check_idx0 = args.warmup == 0
 
     def run_one(idx: int, *, check_finite: bool = False) -> None:
+        verify = check_finite or (check_idx0 and idx == 0)
         q = queries[idx % len(queries)]
         offset = (idx * pool) % len(passages)
         pairs = [(q, passages[(offset + j) % len(passages)]) for j in range(pool)]
@@ -420,7 +441,7 @@ def _build_rerank_runner(
                     out = sess.run([out_name], feed)[0]
             else:
                 out = sess.run([out_name], feed)[0]
-            if check_finite and not np.all(np.isfinite(out)):
+            if verify and not np.all(np.isfinite(out)):
                 raise RuntimeError(f"Non-finite logit from reranker model {model_path}")
 
     info = {
@@ -569,8 +590,11 @@ def _validate_args(args: argparse.Namespace) -> None:
         raise SystemExit("ERROR: --warmup must be >= 0")
     if args.rerank_max_length < 4:
         raise SystemExit("ERROR: --rerank-max-length must be >= 4")
-    if args.max_app_gib <= 0 or args.timeout_s <= 0:
-        raise SystemExit("ERROR: --max-app-gib and --timeout-s must be > 0")
+    if not (math.isfinite(args.max_app_gib) and args.max_app_gib > 0):
+        raise SystemExit("ERROR: --max-app-gib must be a finite number > 0")
+    if not (math.isfinite(args.timeout_s) and args.timeout_s > 0):
+        raise SystemExit("ERROR: --timeout-s must be a finite number > 0")
+    reject_sealed_path(args.data_dir, "data_dir")
     for opt in ("e5_dir", "vision_dir", "vision_model", "rerank_dir", "rerank_model", "rerank_sp_model",
                 "rerank_text_source", "queries_path", "out"):
         val = getattr(args, opt)
@@ -579,9 +603,7 @@ def _validate_args(args: argparse.Namespace) -> None:
     for img in args.vision_image:
         reject_sealed_path(img, "vision_image")
     if args.out is not None:
-        checked_out = reject_sealed_path(args.out, "out")
-        if checked_out.resolve(strict=False).name in PROTECTED_FILENAMES:
-            raise SystemExit(f"ERROR: refusing to overwrite protected benchmark file: {checked_out}")
+        guard_output_path(args.out, (args.queries_path, args.rerank_text_source), "out")
 
 
 def _write_out(out_path: Path | None, payload: dict[str, Any]) -> None:
@@ -601,7 +623,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         has_vision=args.vision_model is not None or args.vision_dir is not None,
         has_rerank=args.rerank_model is not None or args.rerank_dir is not None,
     )
-    _configure_env(args.threads)
+    configure_thread_env(args.threads)
     assert_no_torch("startup")
     m_start = read_mem_mib()
 
@@ -669,8 +691,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if "rerank" in per_comp_summary:
         rp95 = per_comp_summary["rerank"]["p95_ms"]
         rerank_gates = {
-            "pass_p95_2vcpu_260ms": rp95 <= G2_RERANK_P95_2VCPU_MS,
-            "pass_p95_4vcpu_140ms": rp95 <= G2_RERANK_P95_4VCPU_MS,
+            "pass_p95_2vcpu_260ms": rp95 <= G2_P95_2VCPU_MS,
+            "pass_p95_4vcpu_140ms": rp95 <= G2_P95_4VCPU_MS,
             "pass_standalone_vmhwm_040gib": (hwm_gib <= G2_RERANK_VMHWM_GIB) if components == ["rerank"] else None,
         }
 

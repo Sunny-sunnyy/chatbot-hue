@@ -78,7 +78,7 @@ def reject_sealed_path(raw: str | Path, label: str = "path") -> Path:
     return path
 
 
-def _guard_output_path(out_path: Path, protected: Sequence[Path | None], label: str) -> Path:
+def guard_output_path(out_path: Path, protected: Sequence[Path | None], label: str) -> Path:
     checked = reject_sealed_path(out_path, label)
     resolved = checked.resolve(strict=False)
     if resolved.name in PROTECTED_FILENAMES:
@@ -523,8 +523,8 @@ def dump_candidates_from_qdrant(
     )
 
     settings = load_settings(validate_private_paths=False)
-    if qdrant_url:
-        settings.setdefault("qdrant", {})["url"] = qdrant_url
+    if qdrant_url and qdrant_url.strip():
+        settings.setdefault("vector_database", {})["url"] = qdrant_url.strip()
     cand_id = settings["full_corpus_runtime"]["candidate_id"]
     cand_spec = candidate_by_id(cand_id)
     builds_dir = data_dir / "full_corpus_builds"
@@ -596,9 +596,11 @@ def dump_candidates_from_qdrant(
         }
         return cands_by_qid, meta
     finally:
-        if hasattr(svc.dense_runner, "close"):
-            svc.dense_runner.close()
-        svc.client.close()
+        try:
+            if hasattr(svc.dense_runner, "close"):
+                svc.dense_runner.close()
+        finally:
+            svc.client.close()
 
 
 @functools.lru_cache(maxsize=1)
@@ -686,14 +688,16 @@ def encode_xlmr_pair_hf(
     hf_tok: Any,
     pairs: Sequence[tuple[str, str]],
     max_length: int = 512,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     """Tokenize batch cặp `(query, doc)` bằng HuggingFace `AutoTokenizer` (chỉ dùng đối chứng)."""
     if not pairs:
-        return np.empty((0, 0), dtype=np.int64), np.empty((0, 0), dtype=np.int64)
+        empty = np.empty((0, 0), dtype=np.int64)
+        return empty, empty.copy(), None
     qs = [q for q, _ in pairs]
     ds = [d for _, d in pairs]
     enc = hf_tok(qs, ds, padding=True, truncation=True, max_length=max_length, return_tensors="np")
-    return np.asarray(enc["input_ids"], dtype=np.int64), np.asarray(enc["attention_mask"], dtype=np.int64)
+    type_ids = np.asarray(enc["token_type_ids"], dtype=np.int64) if "token_type_ids" in enc else None
+    return np.asarray(enc["input_ids"], dtype=np.int64), np.asarray(enc["attention_mask"], dtype=np.int64), type_ids
 
 
 def check_tokenizer_parity(
@@ -711,7 +715,7 @@ def check_tokenizer_parity(
     first_mismatch: dict[str, Any] | None = None
     for idx, pair in enumerate(pairs):
         sp_ids, sp_mask = encode_xlmr_pair_sentencepiece(sp, [pair], max_length=max_length)
-        hf_ids, hf_mask = encode_xlmr_pair_hf(hf_tok, [pair], max_length=max_length)
+        hf_ids, hf_mask, _ = encode_xlmr_pair_hf(hf_tok, [pair], max_length=max_length)
         s_row, h_row = sp_ids[0], hf_ids[0]
         if s_row.shape == h_row.shape and np.array_equal(s_row, h_row) and np.array_equal(sp_mask[0], hf_mask[0]):
             exact += 1
@@ -775,7 +779,8 @@ def summarize_latency(values_ms: Sequence[float]) -> dict[str, float]:
     }
 
 
-def _configure_thread_env(threads: int) -> None:
+def configure_thread_env(threads: int) -> None:
+    """Đặt số luồng OMP/MKL/OPENBLAS/HUE_OMP và chế độ offline cho ORT."""
     for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "HUE_OMP_THREADS"):
         os.environ[var] = str(threads)
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -833,10 +838,12 @@ def _score_pairs_onnx(
     scores: list[float] = []
     for start in range(0, len(pairs), batch_size):
         chunk = pairs[start : start + batch_size]
-        input_ids, attention_mask = encode_fn(chunk, max_length=max_length)
+        enc = encode_fn(chunk, max_length=max_length)
+        input_ids, attention_mask = enc[0], enc[1]
+        type_ids = enc[2] if len(enc) > 2 else None
         feed: dict[str, np.ndarray] = {"input_ids": input_ids, "attention_mask": attention_mask}
         if "token_type_ids" in input_names:
-            feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+            feed["token_type_ids"] = type_ids if type_ids is not None else np.zeros_like(input_ids, dtype=np.int64)
         raw = np.asarray(session.run([out_name], feed)[0], dtype=np.float32)
         if raw.ndim == 2 and raw.shape[1] == 1:
             raw = raw[:, 0]
@@ -1075,6 +1082,7 @@ def _validate_cli(args: argparse.Namespace) -> None:
             raise SystemExit("ERROR: --only-dump-candidates requires --dump-out")
         if args.candidates is not None:
             raise SystemExit("ERROR: --only-dump-candidates cannot be combined with --candidates")
+    reject_sealed_path(args.data_dir, "data_dir")
     for opt in ("qrels", "ext_labels", "candidates", "dump_out", "out", "sp_model", "hf_tokenizer_dir"):
         val = getattr(args, opt)
         if val is not None:
@@ -1134,7 +1142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     main_repo = find_main_repo()
     args = build_parser(main_repo).parse_args(argv)
     _validate_cli(args)
-    _configure_thread_env(args.threads)
+    configure_thread_env(args.threads)
 
     qrels_path = reject_sealed_path(args.qrels or (args.data_dir / DEFAULT_QRELS_REL), "qrels")
     ext_explicit = args.ext_labels is not None
@@ -1144,12 +1152,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else reject_sealed_path(args.ext_labels or (args.data_dir / DEFAULT_EXT_LABELS_REL), "ext_labels")
     )
     protected = (qrels_path, ext_path, args.candidates)
-    dump_path = _guard_output_path(args.dump_out, protected, "dump_out") if args.dump_out is not None else None
+    dump_path = guard_output_path(args.dump_out, protected, "dump_out") if args.dump_out is not None else None
     stamp = dt.datetime.now(dt.timezone.utc).astimezone().strftime("%Y%m%d_%H%M%S")
     default_out = args.data_dir / DEFAULT_OUT_DIR_REL / f"bench_r60_rerank_{stamp}.json"
 
     if args.dry_run:
-        out_path = _guard_output_path(args.out, protected, "out") if args.out is not None else None
+        out_path = guard_output_path(args.out, protected, "out") if args.out is not None else None
         payload = _run_dry_run(qrels_path, ext_path, args.include_r52_candidate, args.top_k)
         if out_path is not None:
             out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1157,7 +1165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
-    out_path = _guard_output_path(args.out or default_out, (*protected, dump_path), "out")
+    out_path = guard_output_path(args.out or default_out, (*protected, dump_path), "out")
     queries, qrels_orig = load_qrels(qrels_path)
     qrels_ext, ext_added, ext_used = _load_optional_ext_qrels(
         ext_path, explicit=ext_explicit, qrels_orig=qrels_orig, include_r52=args.include_r52_candidate
