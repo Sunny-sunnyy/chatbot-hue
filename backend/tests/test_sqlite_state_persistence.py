@@ -313,3 +313,21 @@ def test_rate_limiter_separates_file_downloads_and_evicts_lru():
     assert len(limiter._file_counts) == 3
     assert len(limiter._counts) == 0
     assert limiter.check("real-user", weight=1) is None
+
+
+def test_f_p2_07_close_truncates_wal_file_even_with_idle_reader(tmp_path):
+    import sqlite3
+    from pathlib import Path
+
+    db_file = tmp_path / "hue_state.sqlite3"
+    wal_file = Path(f"{db_file}-wal")
+    db = StateSQLite(db_file)
+    idle_reader = sqlite3.connect(db_file)
+    try:
+        idle_reader.execute("SELECT COUNT(*) FROM conversations").fetchone()
+        db.save_topic_profile("lang_tam", "sha1", [b"x" * 1024], {"k": "v"})
+        assert wal_file.exists() and wal_file.stat().st_size > 0
+        db.close()
+        assert not wal_file.exists() or wal_file.stat().st_size == 0
+    finally:
+        idle_reader.close()

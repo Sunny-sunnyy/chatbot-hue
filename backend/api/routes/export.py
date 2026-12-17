@@ -22,7 +22,7 @@ from api.route_deps import (
     verify_itinerary_rev,
 )
 from api.routes.chat_metrics import GIT_SHA
-from api.share_link import share_url_for_itinerary
+from api.share_link import public_base_url, share_url_for_itinerary
 
 logger = logging.getLogger("slide_designer")
 router = APIRouter()
@@ -137,7 +137,10 @@ async def _build_pptx_v2_response(
         deck = {
             **deck,
             "slides": [
-                {**deck["slides"][0], "qr_url": share_url_for_itinerary(itinerary, str(request.base_url))},
+                {
+                    **deck["slides"][0],
+                    "qr_url": share_url_for_itinerary(itinerary, public_base_url(str(request.base_url))),
+                },
                 *deck["slides"][1:],
             ],
         }

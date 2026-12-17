@@ -50,22 +50,13 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
   const rootRef = useRef(null);
   const luot = useRef(0);
   const abortRef = useRef(null);
-  const turnUrlsRef = useRef([]);
   const moi = useRef({});
   moi.current = { disabled, onAsk, draft };
-
-  function thuHoiAnhLuot() {
-    for (const u of turnUrlsRef.current) {
-      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
-    }
-    turnUrlsRef.current = [];
-  }
 
   useEffect(() => () => { if (state?.preview && state.preview.startsWith("blob:")) URL.revokeObjectURL(state.preview); }, [state?.preview]);
   useEffect(() => () => {
     luot.current += 1;
     abortRef.current?.abort();
-    thuHoiAnhLuot();
   }, []);
   useEffect(() => {
     if (bat && nhacChonAnh) nutRef.current?.focus();
@@ -230,7 +221,6 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       return setState({ file, preview, phase: "loi", text: "Đang trả lời câu trước — đợi xong rồi bạn gửi lại ảnh nhé.", canRetry: true });
     }
     const anh = URL.createObjectURL(file);
-    turnUrlsRef.current.push(anh);
     const chu = cauHoiRieng != null ? cauHoiRieng : moi.current.draft;
     setState(null);
     hoiVoiTen(ungVien[0].ten, chu, anh);
@@ -340,7 +330,6 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       luot.current += 1;
       abortRef.current?.abort();
       setState(null);
-      thuHoiAnhLuot();
     },
   };
 }

@@ -98,7 +98,7 @@ def ngay_mua_xep(db: dict | None) -> dict | None:
 _LOAI_THAY_MUA_THEO_DIEM = {"dai_noi": frozenset({"duyet_thi_duong"})}
 
 
-def chon_diem_thay_mua(
+def ds_diem_thay_mua(
     bang,
     old: dict,
     buoi: str,
@@ -107,9 +107,11 @@ def chon_diem_thay_mua(
     ngay_thuc: dt.date | None,
     *,
     chi_cung_cum: bool = False,
-) -> dict | None:
-    """Chọn 1 điểm trong nhà / có mái che thay cho `old` khi trời mưa (dùng chung cho gợi ý & F5)."""
+    uu_tien_gon: bool = False,
+) -> list[dict]:
+    """Liệt kê và xếp hạng các điểm trong nhà / có mái che thay cho `old` khi trời mưa."""
     loai_tru = _LOAI_THAY_MUA_THEO_DIEM.get(old["id"], ())
+    old_phut = lt2.PHUT.get(old.get("thoi_luong")) if uu_tien_gon else None
     ung_vien = [
         d
         for d in bang.diem
@@ -123,16 +125,30 @@ def chon_diem_thay_mua(
         and not (han_che and d.get("bac_thang") == "nhieu")
         and (ngay_thuc is None or (lt2.dung_thu(d, ngay_thuc) and not lt2.tam_dung(d, ngay_thuc)))
     ]
-    if not ung_vien:
-        return None
     ung_vien.sort(
         key=lambda d: (
+            old_phut is not None and (lt2.PHUT.get(d.get("thoi_luong")) or 0) > old_phut,
             d.get("trong_nha") != "trong_nha",
             d.get("cum") != old.get("cum"),
             d["id"],
         )
     )
-    return ung_vien[0]
+    return ung_vien
+
+
+def chon_diem_thay_mua(
+    bang,
+    old: dict,
+    buoi: str,
+    da_dung: set[str],
+    han_che: bool,
+    ngay_thuc: dt.date | None,
+    *,
+    chi_cung_cum: bool = False,
+) -> dict | None:
+    """Chọn 1 điểm trong nhà / có mái che thay cho `old` khi trời mưa (dùng chung cho gợi ý & F5)."""
+    ds = ds_diem_thay_mua(bang, old, buoi, da_dung, han_che, ngay_thuc, chi_cung_cum=chi_cung_cum)
+    return ds[0] if ds else None
 
 
 def dong_neu_mua(bang, khung: dict, ng: dict) -> str:

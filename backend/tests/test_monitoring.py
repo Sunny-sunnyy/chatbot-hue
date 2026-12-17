@@ -1,8 +1,10 @@
 """Trang theo dõi (plan `report_agent/2026-11-20/e_trang_theo_doi_plan.md`) — hàm gom theo ngày + rào khoá của `GET /api/theo_doi`. 0 USD, không model,
 không Qdrant. Dòng log trong test tự dựng (đúng dạng dòng `chat_metrics` thật); khoá trong test là khoá giả."""
+import asyncio
 import json
+from collections import OrderedDict
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from api import monitoring as td
@@ -76,7 +78,7 @@ def test_route_is_off_without_a_key_and_refuses_a_wrong_one(tmp_path, monkeypatc
     app = FastAPI()
     app.include_router(td.router)
     client = TestClient(app)
-    monkeypatch.setattr(td, "_failed_attempts", {})  # sổ đếm lần sai là của cả tiến trình ⇒ mỗi ca test một sổ riêng
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())  # sổ đếm lần sai là của cả tiến trình ⇒ mỗi ca test một sổ riêng
     monkeypatch.delenv(td.MONITORING_KEY_ENV, raising=False)
     assert client.get("/api/theo_doi", headers={td.MONITORING_KEY_HEADER: KHOA_GIA}).status_code == 404   # chưa đặt khoá ⇒ như đường không tồn tại
     monkeypatch.setenv(td.MONITORING_KEY_ENV, "ngan")
@@ -97,7 +99,7 @@ def test_wrong_key_five_times_in_a_row_locks_the_address_for_a_while(tmp_path, m
     """Rà bảo mật 22/11 (R5): thử khoá không giới hạn ⇒ dò được. Năm lần sai liền nhau ⇒ 429 cả khi lần sau gửi ĐÚNG, tới khi hết thời gian khoá."""
     monkeypatch.setattr(td, "LOGS_DIR", tmp_path)
     monkeypatch.setattr(td, "read_rotated_logs", lambda logs_dir=tmp_path, _goc=td.read_rotated_logs: _goc(logs_dir))
-    monkeypatch.setattr(td, "_failed_attempts", {})
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
     gio = [1000.0]
     monkeypatch.setattr(td.time, "monotonic", lambda: gio[0])
     monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
@@ -162,3 +164,38 @@ def test_freeform_planning_draft_outcome_counts_as_lich_with_latency():
         "p95_ms": 1234,
         "git_sha": "aaaa1111",
     }]
+
+
+def test_g1_03_failed_attempts_lru_preserves_locked_ip_and_bounds_size(monkeypatch):
+    """Bơm 10.005 IP lạ không được xóa khóa đang hiệu lực của IP bị khóa và không vượt trần bộ nhớ."""
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
+    now = [2000.0]
+    monkeypatch.setattr(td.time, "monotonic", lambda: now[0])
+    book: OrderedDict[str, tuple[int, float]] = OrderedDict()
+    book["198.51.100.1"] = (1, now[0] - 10.0)  # mục hết hạn phải bị dọn trước
+    monkeypatch.setattr(td, "_failed_attempts", book)
+
+    def _req(ip: str, key: str) -> Request:
+        return Request({
+            "type": "http",
+            "method": "GET",
+            "path": "/api/theo_doi",
+            "client": (ip, 1234),
+            "headers": [(td.MONITORING_KEY_HEADER.lower().encode(), key.encode())],
+        })
+
+    async def _run():
+        target = "203.0.113.9"
+        for _ in range(td.MAX_WRONG_KEY_ATTEMPTS):
+            r = await td.get_monitoring_summary(_req(target, KHOA_GIA + "x"))
+            assert r.status_code == 403
+        for i in range(10_005):
+            ip = f"10.{i // 65536}.{(i // 256) % 256}.{i % 256}"
+            r = await td.get_monitoring_summary(_req(ip, KHOA_GIA + "x"))
+            assert r.status_code == 403
+        assert "198.51.100.1" not in book
+        assert len(book) == td.MAX_TRACKED_FAILED_IPS
+        blocked = await td.get_monitoring_summary(_req(target, KHOA_GIA))
+        assert blocked.status_code == 429
+
+    asyncio.run(_run())

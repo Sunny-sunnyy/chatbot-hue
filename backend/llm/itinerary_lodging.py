@@ -146,7 +146,7 @@ def tao_deep_links(
     dia_chi: str | None = None,
     anh_trang: str | None = None,
 ) -> dict[str, str]:
-    """Wrapper tương thích hợp đồng nhận `(ten, tham_so)` và trả dict 3 nút lưu trú."""
+    """Wrapper tương thích hợp đồng nhận `(ten, tham_so)` và trả dict 2 nút lưu trú (`tim_gia`, `ban_do`)."""
     del anh_trang
     ts = tham_so or {}
     nguoi_lon = ts.get("nguoi_lon")
@@ -223,7 +223,7 @@ def gan_xuat_nang_cao_o_dau(
     *,
     bang_luu_tru: dict | None = None,
 ) -> dict | None:
-    """Bổ sung `deep_links` (3 nút: Tìm giá, Booking, Bản đồ) cho từng cơ sở trong `o_dau`."""
+    """Bổ sung `deep_links` (2 nút: Tìm giá, Bản đồ) cho từng cơ sở trong `o_dau`."""
     del bang_luu_tru
     if not isinstance(o, dict):
         return o

@@ -526,7 +526,9 @@ _NGHI_PHU_DINH = re.compile(
     re.I,
 )
 _NGHI_Y_DINH = re.compile(
-    r"(?<!\w)(?:nghỉ(?:\s+ngơi)?(?:\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng|nhà))?"
+    r"(?<!\w)(?:(?:(?<!khu )(?<!nhà )nghỉ(?!\s+dưỡng(?!\w))|nghỉ\s+ngơi"
+    r"|nghỉ\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng))"
+    r"(?:\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng|nhà))?"
     r"|(?:ở|về)\s+(?:khách\s*sạn|homestay|phòng)\s+nghỉ(?:\s+ngơi)?"
     r"|không\s+đi\s+(?:đâu|tham\s+quan)"
     r"|để\s+trống(?:\s+để\s+nghỉ)?)(?!\w)",
@@ -556,3 +558,200 @@ def nghi_buoi_tu_cau(luu: dict, cau: str) -> tuple[int, str] | None:
     if ngay is None or not (1 <= ngay <= so_ngay):
         return None
     return ngay, _BUOI_NGHI_MAP[buoi_txt]
+
+
+_MOC_NGAY_KHOA = r"\d+|đầu\s+tiên|đầu|cuối\s+cùng|cuối|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy"
+_GIU_PHU_DINH = re.compile(
+    r"(?:^|[\s,;.?!])(?:(?:không|ko|k|chưa|chẳng|đừng|khỏi|chớ|bỏ|mở|gỡ|hủy|huỷ)"
+    r"(?:\s+(?:nhất\s+thiết|cần|phải|nên|muốn|cố|để)){0,2}"
+    r"|có\s+(?:nên|cần|phải|thể)(?:\s+phải)?"
+    r"|liệu(?:\s+(?:có\s+)?(?:nên|cần|phải))?"
+    r"|(?:tại\s+|vì\s+)?sao(?:\s+(?:lại|vẫn|cứ))?)\s*$"
+)
+_GIU_HOI_SAU = re.compile(
+    r"(?:(?<!\w)được\s+(?:à|hả|chăng|sao)(?!\w))"
+    r"|(?:(?<!\w)(?:được\s+)?(?:không|ko|k|chưa|chăng|à|hả|ư|sao|vậy|thế|nhỉ)\s*[?？]+)"
+)
+_GIU_MO = re.compile(
+    r"(?<!\w)(?:giữ(?:\s+(?:nguyên|lại))?|khóa|khoá|cố\s+định"
+    r"|(?:đừng|không|chớ|khỏi)\s+(?:(?:có|được)\s+)?"
+    r"(?:đổi|thay\s+đổi|sửa|chỉnh(?:\s+sửa)?|đụng(?:\s+(?:vào|tới|đến))?|chạm(?:\s+(?:vào|tới|đến))?|xáo\s+trộn)"
+    r"(?!\s+(?:được|nổi)(?!\w)))(?!\w)"
+)
+_GIU_DEM = re.compile(
+    r"\s*(?:(?:cho|giúp|hộ|dùm|giùm)\s+(?:mình|em|tôi|nhà\s+mình|bọn\s+mình)\s+)?"
+    r"(?:(?:cả|toàn\s+bộ|phần|lịch(?:\s+trình)?|kế\s+hoạch)\s+){0,2}"
+)
+_GIU_N_DAU_CUOI = re.compile(
+    r"(\d+|một|hai|ba|bốn|tư|năm|sáu|bảy)\s+(?:ngày|hôm)\s+(đầu\s+tiên|đầu|cuối\s+cùng|cuối)(?!\w)"
+)
+_GIU_DAU_ITEM = re.compile(
+    rf"(?:từ\s+|(?:các|những|2|3|4|hai|ba|bốn)\s+)?(?:ngày|hôm)\s+(?:thứ\s+)?({_MOC_NGAY_KHOA})(?![\w/])(?!\.\d)"
+)
+_GIU_KHOANG = re.compile(
+    rf"\s*(?:–|—|-|đến|tới)\s*((?:ngày|hôm)\s+(?:thứ\s+)?)?({_MOC_NGAY_KHOA})(?!\w)"
+)
+_GIU_LIET_KE_SEP = re.compile(r"\s*(?:,(?:\s*(?:và|với))?|và|với|&)\s*")
+_GIU_LIET_KE_ITEM = re.compile(rf"((?:ngày|hôm)\s+(?:thứ\s+)?)?({_MOC_NGAY_KHOA})(?![\w/])(?!\.\d)")
+_DON_VI_KHAC = re.compile(
+    r"\s*(?:ngày|hôm|người|bé|em\s+bé|trẻ|điểm|giờ|tiếng|phút|tháng|năm|buổi|sao|đêm|quán|lượt|lần|khu|phòng|vé|đồng)"
+    r"(?!\w)"
+)
+_BUOI_SAU = re.compile(r"\s*(?:buổi\s+)?(?:sáng|chiều|tối|trưa)(?!\w)")
+_NGAY_LICH_SAU = re.compile(r"(?:/|\.\d|\s*[-–—]\s*\d|\s*(?:tháng|năm)(?!\w))")
+_DONG_TU_SUA_SAU = re.compile(
+    r"\s*(?:(?:sẽ|muốn|cần|cứ|hãy|cho|giúp|nên)\s+)?"
+    r"(?:đổi|thay|sửa|chỉnh|bỏ|xóa|xoá|thêm|dời|chuyển|xếp|rút|tăng|giảm|đặt|ghim)(?!\w)"
+)
+_THI_SAU = re.compile(r"\s*thì(?!\w)")
+_DAO_BAT_DAU = re.compile(
+    r"(?<!\w)(?:(?:từ|các|những)\s+|(?:\d+|một|hai|ba|bốn|tư|năm|sáu|bảy)\s+)?(?:ngày|hôm)(?!\w)"
+)
+_DAO_DEM_SAU = re.compile(r"^(?:\s+(?:thì|cứ|vẫn))*\s*$")
+_DAO_TRUOC_XUNG_DOT = re.compile(
+    r"(?:^|[\s,;.?!])(?:đổi|thay(?:\s+đổi)?|sửa|chỉnh(?:\s+sửa)?|bỏ|xóa|xoá|thêm|dời|chuyển|sang|thành"
+    r"|giữ(?:\s+(?:nguyên|lại))?|khóa|khoá|cố\s+định)\s*$"
+)
+_HET_VE_RE = re.compile(r"[,;.!\n]")
+
+
+def _giai_moc_ngay(tok: str, so_ngay: int) -> int | None:
+    if tok.startswith("đầu"):
+        return 1
+    if tok.startswith("cuối"):
+        return so_ngay
+    if tok.isdigit():
+        return int(tok)
+    return _SO_NGAY_NGHI.get(tok)
+
+
+def _la_ve_nghi_van(t: str, pos: int) -> bool:
+    m_end = _HET_VE_RE.search(t, pos)
+    tail = t[pos : m_end.start() if m_end else len(t)]
+    return bool(_GIU_HOI_SAU.search(tail))
+
+
+def _giai_n_dau_cuoi(m_nc: re.Match[str], so_ngay: int) -> list[int]:
+    dem = _giai_moc_ngay(m_nc.group(1), so_ngay)
+    if dem is None or m_nc.group(1).startswith(("đầu", "cuối")) or not (1 <= dem <= so_ngay):
+        return []
+    if m_nc.group(2).startswith("đầu"):
+        return list(range(1, dem + 1))
+    return list(range(so_ngay - dem + 1, so_ngay + 1))
+
+
+def _doc_khoang_ngay(
+    t: str, m_k: re.Match[str], so_ngay: int, pending: list[int], prev: int | None
+) -> tuple[bool, int | None, int]:
+    if _NGAY_LICH_SAU.match(t, m_k.end()) or _BUOI_SAU.match(t, m_k.end()):
+        if pending and prev is not None and pending[-1] == prev:
+            pending.pop()
+        return False, None, m_k.start()
+    if not m_k.group(1) and _DON_VI_KHAC.match(t, m_k.end()):
+        return False, prev, m_k.start()
+    end_v = _giai_moc_ngay(m_k.group(2), so_ngay)
+    if pending and prev is not None and pending[-1] == prev:
+        pending.pop()
+    if prev is not None and end_v is not None and 1 <= prev <= end_v <= so_ngay:
+        pending.extend(range(prev, end_v + 1))
+    return True, None, m_k.end()
+
+
+def _bi_chan_sau_muc(t: str, pos: int, allow_thi_giu: bool) -> bool:
+    return bool(
+        _BUOI_SAU.match(t, pos)
+        or _DON_VI_KHAC.match(t, pos)
+        or _DONG_TU_SUA_SAU.match(t, pos)
+        or (_THI_SAU.match(t, pos) and not allow_thi_giu)
+    )
+
+
+def _doc_muc_liet_ke(
+    t: str, nxt: int, so_ngay: int, pending: list[int], prev: int | None, allow_thi_giu: bool
+) -> tuple[bool, int | None, int]:
+    if m_nc := _GIU_N_DAU_CUOI.match(t, nxt):
+        if _bi_chan_sau_muc(t, m_nc.end(), allow_thi_giu):
+            return False, prev, nxt
+        pending.extend(_giai_n_dau_cuoi(m_nc, so_ngay))
+        return True, None, m_nc.end()
+    m_l = _GIU_LIET_KE_ITEM.match(t, nxt)
+    if m_l is None:
+        return False, prev, nxt
+    if not m_l.group(1) and re.match(r"\s*(?:tháng|năm)(?!\w)", t[m_l.end() :]):
+        if pending and prev is not None and pending[-1] == prev:
+            pending.pop()
+        return False, None, nxt
+    if _bi_chan_sau_muc(t, m_l.end(), allow_thi_giu):
+        return False, prev, nxt
+    val = _giai_moc_ngay(m_l.group(2), so_ngay)
+    if val is not None and 1 <= val <= so_ngay:
+        pending.append(val)
+    return True, val, m_l.end()
+
+
+def _doc_danh_sach_ngay(
+    t: str, pos: int, so_ngay: int, *, allow_thi_giu: bool = False
+) -> tuple[list[int], int] | None:
+    if m_nc := _GIU_N_DAU_CUOI.match(t, pos):
+        if _BUOI_SAU.match(t, m_nc.end()):
+            return None
+        pending, prev, pos = _giai_n_dau_cuoi(m_nc, so_ngay), None, m_nc.end()
+    elif m_dau := _GIU_DAU_ITEM.match(t, pos):
+        if _BUOI_SAU.match(t, m_dau.end()) or _DON_VI_KHAC.match(t, m_dau.end()):
+            return None
+        prev = _giai_moc_ngay(m_dau.group(1), so_ngay)
+        pending = [prev] if prev is not None and 1 <= prev <= so_ngay else []
+        pos = m_dau.end()
+    else:
+        return None
+    while True:
+        if m_k := _GIU_KHOANG.match(t, pos):
+            ok, prev, pos = _doc_khoang_ngay(t, m_k, so_ngay, pending, prev)
+            if ok:
+                continue
+            break
+        if m_sep := _GIU_LIET_KE_SEP.match(t, pos):
+            ok, prev, new_pos = _doc_muc_liet_ke(t, m_sep.end(), so_ngay, pending, prev, allow_thi_giu)
+            if ok:
+                pos = new_pos
+                continue
+        break
+    return pending, pos
+
+
+def ngay_giu_nguyen(cau: str | None, so_ngay: int) -> frozenset[int]:
+    """Đọc các số ngày (1..`so_ngay`) người dùng yêu cầu giữ nguyên / không đổi để tránh gợi ý chạm vào."""
+    if not cau or so_ngay < 1:
+        return frozenset()
+    t = unicodedata.normalize("NFC", cau).casefold()
+    ra: set[int] = set()
+    blocked_spans: list[tuple[int, int]] = []
+    for mo in _GIU_MO.finditer(t):
+        pos = _GIU_DEM.match(t, mo.end()).end()
+        if _GIU_PHU_DINH.search(t[: mo.start()]):
+            if parsed := _doc_danh_sach_ngay(t, pos, so_ngay):
+                blocked_spans.append((mo.start(), parsed[1]))
+            continue
+        if parsed := _doc_danh_sach_ngay(t, pos, so_ngay):
+            vals, end_pos = parsed
+            blocked_spans.append((mo.start(), end_pos))
+            if not _la_ve_nghi_van(t, end_pos):
+                ra.update(vals)
+            continue
+        if _la_ve_nghi_van(t, mo.end()):
+            continue
+        sent_start = max((t.rfind(ch, 0, mo.start()) + 1 for ch in ";.!?\n"), default=0)
+        for m_st in _DAO_BAT_DAU.finditer(t, sent_start, mo.start()):
+            st = m_st.start()
+            if any(a <= st < b for a, b in blocked_spans):
+                continue
+            if _DAO_TRUOC_XUNG_DOT.search(t[sent_start:st]):
+                continue
+            inv = _doc_danh_sach_ngay(t, st, so_ngay, allow_thi_giu=True)
+            if inv is None or inv[1] > mo.start():
+                continue
+            if _DAO_DEM_SAU.match(t[inv[1] : mo.start()]):
+                ra.update(inv[0])
+                blocked_spans.append((st, mo.end()))
+                break
+    return frozenset(ra)

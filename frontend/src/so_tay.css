@@ -150,6 +150,9 @@ html[data-theme="light"] .st-dau .st-ben-anh { border-color: var(--accent); back
 .st-bao .nut { margin-top: 14px; text-decoration: none; }
 .st-bao-lich-moi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .st-bao-lich-moi .nut { margin-top: 0; }
+@media (min-width: 821px) {
+  .st-bao-lich-moi { padding-right: max(24px, calc(var(--noi-safe, 0px) - 1px)); }
+}
 
 @media (max-width: 1060px) {
   .st-hai-cot { grid-template-columns: minmax(0, 1fr); padding-top: 8px; }

@@ -92,6 +92,8 @@ def cau_them(bang: v2.BangV2, k: dict) -> str:
     if k["ma_luat"] == "thay_bi_chan" and (k.get("van_thay") or k.get("bo_bot") or k["cach"]):
         return f"{dau} Bạn chọn một phương án bên dưới hoặc nhắn tiếp nhé."
     if not k["cach"]:
+        if k.get("khoa_ngay"):
+            return f"{dau} Các ngày còn lại (ngoài ngày bạn giữ nguyên) hiện không còn chỗ nào xếp được {x}."
         return f"{dau} Lịch này hiện không còn chỗ nào xếp được {x}."
     choices = " hoặc ".join(cach(g, True) for g in k["cach"])
     return f"{dau} Làm được, bạn {m.NHAC_NUT if moi else 'nhắn đủ câu'}: {choices}."

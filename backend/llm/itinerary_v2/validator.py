@@ -180,7 +180,8 @@ def kiem_khung_v2(bang: BangV2, khung: dict) -> list[str]:
     loi: list[str] = []
     day_them = set(khung.get("day_them") or ())
     ket_sang, ket_chieu = (HAN_CHE_KET_SANG, HAN_CHE_KET_CHIEU) if han_che else (GIO_KET_SANG_DAY, GIO_KET_CHIEU_DAY)
-    khu_them = set() if han_che or catalog.PHUT_KHU is None else set(khung.get("khu_them") or ()) & day_them
+    # Đoàn hạn chế vẫn chặn khu khi thêm tự động (`s.noi_khu() == False`), chỉ nhận `khu_them` khi chọn "vẫn thay".
+    khu_them = set() if catalog.PHUT_KHU is None else set(khung.get("khu_them") or ()) & day_them
     if len(khung["ngay"]) != n or [ng["ngay"] for ng in khung["ngay"]] != list(range(1, n + 1)):
         loi.append("so_ngay")
     gio_k = khung.get("gio", {})

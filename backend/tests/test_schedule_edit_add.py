@@ -397,3 +397,191 @@ def test_contract_van_thay_stream_and_light_group_cafe_swap():
         ev = dict(_parse_sse(r.text))
         assert ev["lich_khung"]["thay_doi"][0]["duoc"] is True
         assert j_chan in s.models.vi_tri(app.state.conversations.get_itinerary(cid)["khung"])
+
+
+def test_m05_restricted_group_van_thay_and_locked_days_filter():
+    """Hồi quy M_05 t3: đoàn có trẻ nhỏ (`tre_em=2`) bị `thay_bi_chan` vẫn chặn mặc định nhưng có nút `van_thay`
+    khi điểm thay hợp lệ (≤ 60 phút, trong khung giờ đoàn nhẹ); đồng thời lọc gợi ý `doi_buoi_khac` khỏi ngày
+    người dùng yêu cầu giữ nguyên ('Giữ nguyên ngày 1 và ngày 2')."""
+    from datetime import date
+    from llm import distances as kc
+    from llm import itinerary_v2 as v2
+
+    fl = flags_from(
+        lich_trinh_bieu_mau=True, len_ke_hoach_v2=True, sua_lich_v2=True, khoang_cach=True,
+        sua_lich_them_khong_the=True, sua_lich_them_day=True, sua_lich_them_khu=True,
+        sua_lich_them_han_che=True, toi_nhe=True,
+    )
+    bang = fl.bang_lich_v2
+    v2.dat_phut_khu(v2.bu_phut_khu(bang, kc.bang_phut(fl.khoang_cach_bang)))
+    try:
+        ts = v2.ThamSoV2(
+            so_ngay=3, nguoi_lon=2, tre_em=2, kieu_di="nhe_nhang",
+            so_thich=("di_tich", "thien_nhien"), ngan_sach="cao",
+        )
+        khung = v2.xep_v2(
+            bang, ts, ngay_bat_dau=date(2026, 12, 18),
+            giu={
+                "bao_tang_co_vat": (1, "sang"),
+                "bao_tang_ho_chi_minh": (1, "chieu"),
+                "deo_hai_van": (2, "sang"),
+                "dam_lap_an": (2, "chieu"),
+                "lang_tu_duc": (3, "sang"),
+                "doi_thien_an": (3, "chieu"),
+            },
+        )
+        luu = s.luu_tu_lich(khung, "2026-12-18", None)
+        cau = "Giữ nguyên ngày 1 và ngày 2, đổi chiều ngày 3 sang Cung An Định giúp mình"
+        kw = dict(them_khong_the=True, them_day=True, them_khu=True, them_han_che=True, them_hoi_truoc=True)
+        kq = s.ap(bang, luu, [s.HanhDong(loai="thay_diem", ten="doi_thien_an", ten_moi="cung_an_dinh")], cau=cau, **kw)
+        assert kq["da_ap"] == [] and kq["khung"] == khung
+        kd = kq["khong_doi"][0]
+        assert kd["ma_luat"] == "thay_bi_chan"
+        assert kd["van_thay"] is True
+        assert kd["cach"] == []  # Ngày 1–2 bị khóa nên không gợi ý thay ở Ngày 1
+        td = s.thay_doi(bang, kq)[0]
+        assert td["duoc"] is False and td["hoi"] is True
+        van_btns = [n for n in td["nut"] if n.get("huong") == "van_thay"]
+        assert len(van_btns) == 1
+        assert all(n.get("huong") != "doi_buoi_khac" for n in td["nut"])
+
+        # Bấm nút `van_thay` -> áp thành công, giữ nguyên ngày 1-2, hợp luật, không báo giả "dày hơn"
+        kq_force = s.ap(bang, luu, [], sua_chon=van_btns[0]["chon"], them_hoi_truoc=True)
+        assert kq_force["da_ap"] and kq_force["da_ap"][0]["moi"] == "cung_an_dinh"
+        assert "day" not in kq_force["da_ap"][0] and "khu" in kq_force["da_ap"][0]
+        assert v2.kiem_khung_v2(bang, kq_force["khung"]) == []
+        assert kq_force["khung"].get("khu_them") == [3]
+        assert kq_force["khung"]["ngay"][0]["buoi"] == khung["ngay"][0]["buoi"]
+        assert kq_force["khung"]["ngay"][1]["buoi"] == khung["ngay"][1]["buoi"]
+
+        # Đổi đoàn thường đang có khu_them sang tre_em=1 vẫn phải xóa dấu khu_them cũ ở cả khung lẫn luu (không rò lượt 3)
+        k_reg, luu_reg = _lich(2, "can_bang")
+        dau = s.ap(bang, luu_reg, [s.HanhDong(loai="them_diem", ten="Trường Quốc Học Huế")], them_khong_the=True, them_day=True, them_khu=True)
+        assert dau["khung"].get("khu_them") and dau["luu"].get("khu_them")
+        doi_hc = s.ap(bang, dau["luu"], [s.HanhDong(loai="doi_tham_so", tre_em=1)], **kw)
+        assert doi_hc["da_ap"] and not doi_hc["khung"].get("khu_them") and v2.kiem_khung_v2(bang, doi_hc["khung"]) == []
+        assert "khu_them" not in doi_hc["luu"] and "day_them" not in doi_hc["luu"]
+        luot3 = s.ap(
+            bang, doi_hc["luu"], [s.HanhDong(loai="them_diem", ten="Hổ Quyền")],
+            them_khong_the=True, them_day=True, them_khu=True, them_han_che=True,
+        )
+        assert "khu_them" not in luot3["khung"] and "khu_them" not in luot3["luu"]
+        assert v2.kiem_khung_v2(bang, luot3["khung"]) == []
+
+        # Cùng 1 lượt [bo_diem, them_diem]: bỏ điểm làm ngày 3 hết khu_them thì hành động thêm kế không được hưởng dấu cũ
+        kw_auto = dict(them_khong_the=True, them_day=True, them_khu=True, them_han_che=True, them_hoi_truoc=True)
+        same_turn = s.ap(
+            bang, kq_force["luu"],
+            [
+                s.HanhDong(loai="bo_diem", ten="cung_an_dinh"),
+                s.HanhDong(loai="them_diem", ten="cung_an_dinh", ngay=3, buoi="chieu"),
+            ],
+            **kw_auto,
+        )
+        assert "khu_them" not in same_turn["khung"] and "khu_them" not in same_turn["luu"]
+        assert v2.kiem_khung_v2(bang, same_turn["khung"]) == []
+
+        # Đoàn hạn chế trên ngày 3 đã có khu_them (qua van_thay): them_diem tự động không được mở cụm thứ 3
+        vt_f = s.models.vi_tri(kq_force["khung"])
+        cums_d3 = {bang.theo_id[j]["cum"] for j, (ng_j, _) in vt_f.items() if ng_j == 3}
+        checked_third = 0
+        for d in bang.diem:
+            pid = d["id"]
+            if (
+                pid in vt_f
+                or d.get("bac_thang") == "nhieu"
+                or d["cum"] in cums_d3
+                or d["cum"] == v2.CUM_XA
+                or not (set(d.get("buoi") or ()) & set(v2.BUOI_NGAY))
+            ):
+                continue
+            checked_third += 1
+            res = s.ap(
+                bang, kq_force["luu"], [s.HanhDong(loai="them_diem", ten=d["ten"], ngay=3)],
+                them_khong_the=True, them_day=True, them_khu=True, them_han_che=True,
+            )
+            assert not res["da_ap"], f"auto them_diem mo cum thu 3: {pid} ({d['cum']})"
+        assert checked_third > 0
+
+        # Gợi ý cach_them vào ngày đã có khu_them phải gắn cờ `khu=True`
+        from llm.schedule_edit import planner as se_pl
+
+        ts_f = s.models.ts_from_dict(kq_force["khung"]["tham_so"])
+        same_cum_tagged = 0
+        for d in bang.diem:
+            if d["id"] in vt_f or d["cum"] not in cums_d3 or d.get("bac_thang") == "nhieu":
+                continue
+            ways = se_pl.cach_them(
+                bang, kq_force["luu"], ts_f, kq_force["khung"], vt_f, kq_force["luu"]["loai"],
+                d["id"], 3, None, day=True, khu=False,
+            )
+            for g in ways:
+                if g["thay"] is None and g["ngay"] == 3:
+                    assert g.get("khu") is True, (d["id"], g)
+                    same_cum_tagged += 1
+        assert same_cum_tagged > 0
+
+        # Khi PHUT_KHU = None (van_thay=False) và ngày 1-2 bị khóa: thông báo phải nói rõ ngoài ngày giữ nguyên
+        v2.dat_phut_khu(None)
+        kq_no_khu = s.ap(bang, luu, [s.HanhDong(loai="thay_diem", ten="doi_thien_an", ten_moi="cung_an_dinh")], cau=cau, **kw)
+        assert kq_no_khu["khong_doi"][0]["van_thay"] is False
+        assert kq_no_khu["khong_doi"][0].get("khoa_ngay") is True
+        assert "ngoài ngày bạn giữ nguyên" in s.thay_doi(bang, kq_no_khu)[0]["cau"]
+    finally:
+        v2.dat_phut_khu(None)
+
+
+def test_ngay_giu_nguyen_basic_and_adversarial_probes():
+    from llm.schedule_edit import parser as p
+
+    basic_cases = [
+        ("Giữ nguyên ngày 1 và ngày 2, đổi chiều ngày 3 sang Cung An Định giúp mình", 3, [1, 2]),
+        ("đừng đổi ngày 1, 2 nhé", 4, [1, 2]),
+        ("không đụng vào ngày đầu và ngày cuối", 5, [1, 5]),
+        ("giữ nguyên từ ngày 1 đến ngày 3, đổi ngày 4", 4, [1, 2, 3]),
+        ("giữ nguyên 2 ngày đầu, sửa ngày 3", 3, [1, 2]),
+        ("giữ nguyên 2 ngày cuối", 4, [3, 4]),
+        ("đổi chiều ngày 3, giữ nguyên ngày 1-2", 3, [1, 2]),
+        ("giữ nguyên ngày đi, đổi chiều ngày 3", 3, []),
+        ("giữ nguyên ngày khởi hành 18/12", 3, []),
+        ("giữ nguyên ngày 1/2", 3, []),
+        ("giữ nguyên lịch 3 ngày, đổi chiều ngày 3", 3, []),
+        ("không cần giữ nguyên ngày 1 đâu", 3, []),
+        ("đừng giữ ngày 1 nữa", 3, []),
+        ("sao lại giữ nguyên ngày 1 vậy?", 3, []),
+        ("không đổi được ngày 1 sang ngày 2", 3, []),
+        ("giữ nguyên buổi sáng ngày 1", 3, []),
+        # 30 câu dò đối kháng F1 (dấu chấm cuối câu, NFD, nối 2 ngày đầu, đảo ngữ, ngày lịch, đơn vị, phủ định, nghi vấn, câu ghép, biên)
+        ("Giữ nguyên ngày 1.", 3, [1]),
+        ("Giữ nguyên ngày 1 và ngày 2. Đổi chiều ngày 3 sang Cung An Định.", 3, [1, 2]),
+        ("Đổi chiều ngày 3, giữ nguyên ngày 1-2.", 3, [1, 2]),
+        ("Giữ nguyên ngày đầu tiên.", 1, [1]),
+        ("Giu\u031b\u0303 nguye\u0302n nga\u0300y 1 va\u0300 nga\u0300y 2, \u0111o\u0302\u0309i nga\u0300y 3", 3, [1, 2]),
+        ("Khoá ngày thứ tư và ngày thứ sáu giúp mình", 6, [4, 6]),
+        ("Cố định từ ngày 2 tới ngày 5, còn lại đổi thoải mái", 7, [2, 3, 4, 5]),
+        ("Giữ nguyên 2 ngày đầu và ngày cuối", 5, [1, 2, 5]),
+        ("Ngày 1 và ngày 2 giữ nguyên, đổi chiều ngày 4", 4, [1, 2]),
+        ("Giữ nguyên ngày 1 tháng 2, đổi ngày 3", 3, []),
+        ("Giữ nguyên ngày 1-2 tháng 12 giúp mình", 3, []),
+        ("Giữ nguyên ngày 1-2-2027", 4, []),
+        ("Giữ nguyên từ ngày 1 đến ngày 2/12", 5, []),
+        ("Giữ nguyên ngày 1 buổi sáng, đổi buổi chiều thôi", 3, []),
+        ("Giữ nguyên ngày 1, 2 bé vẫn đi cùng nên sắp nhẹ thôi", 3, [1]),
+        ("Giữ nguyên ngày 1, 2 điểm ở ngày 3 thì đổi giúp mình", 3, [1]),
+        ("Giữ phòng ngày 2 giúp mình", 2, []),
+        ("Mở khóa ngày 1 giúp mình để xếp lại", 3, []),
+        ("Gỡ khóa ngày 2 nhé", 3, []),
+        ("Không nhất thiết phải giữ nguyên ngày 1", 3, []),
+        ("Chẳng cần giữ nguyên ngày 1 đâu", 2, []),
+        ("Có nên giữ nguyên ngày 1 không?", 3, []),
+        ("Không đổi ngày 1 sang ngày 2 được à?", 3, []),
+        ("Giữ nguyên ngày 1, ngày 2 đổi sang Cung An Định", 3, [1]),
+        ("Giữ nguyên ngày 1, còn ngày 2 đổi sang Cung An Định", 3, [1]),
+        ("Đừng giữ nguyên ngày 1, nhưng đừng đổi ngày 3 và ngày 5", 6, [3, 5]),
+        ("Giữ nguyên ngày 0", 3, []),
+        ("Giữ nguyên 5 ngày đầu", 3, []),
+        ("Giữ nguyên ngày 3 đến ngày 1", 4, []),
+        ("Giữ nguyên ngày 4 và ngày 8", 7, [4]),
+    ]
+    for cau_txt, so_ngay, expected in basic_cases:
+        assert sorted(p.ngay_giu_nguyen(cau_txt, so_ngay)) == expected, (cau_txt, so_ngay)

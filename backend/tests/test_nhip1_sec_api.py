@@ -350,3 +350,27 @@ def test_handbook_dan_y_includes_lich_rev_and_replay_excludes_mua_mua_from_safet
     xong = json.loads(frames[-1].split("data: ", 1)[1])
     assert dan_y["lich_rev"] == "rev-abc123"
     assert xong["so_dong_tro_an_toan"] == 1
+
+
+def test_b10_cross_site_guard_checks_origin_when_sec_fetch_site_missing(monkeypatch):
+    monkeypatch.delenv("HUE_PUBLIC_BASE_URL", raising=False)
+    app = create_app()
+    app.state.conversations = ConversationStore(len)
+    with TestClient(app) as client:
+        # Không có cả Sec-Fetch-Site lẫn Origin (TestClient / gọi nội bộ) ⇒ cho qua
+        assert client.post("/api/conversation/new").status_code == 200
+        # Origin lạ hoặc null khi thiếu Sec-Fetch-Site ⇒ 403 cross_site
+        for bad_origin in ("https://evil.invalid", "http://testserver.evil.invalid", "null", "https://testserver"):
+            r = client.post("/api/conversation/new", headers={"Origin": bad_origin})
+            assert r.status_code == 403 and r.json()["error"]["code"] == "cross_site", bad_origin
+        # Trùng 2 header Origin (1 lạ, 1 hợp lệ) ⇒ vẫn chặn 403
+        r_dup = client.post(
+            "/api/conversation/new",
+            headers=[("Origin", "https://evil.invalid"), ("Origin", "http://testserver")],
+        )
+        assert r_dup.status_code == 403 and r_dup.json()["error"]["code"] == "cross_site"
+        # Origin khớp Host ⇒ cho qua
+        assert client.post("/api/conversation/new", headers={"Origin": "http://testserver"}).status_code == 200
+        # Origin khớp HUE_PUBLIC_BASE_URL ⇒ cho qua
+        monkeypatch.setenv("HUE_PUBLIC_BASE_URL", "https://hue.id.vn/")
+        assert client.post("/api/conversation/new", headers={"Origin": "https://hue.id.vn"}).status_code == 200

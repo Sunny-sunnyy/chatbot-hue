@@ -46,7 +46,8 @@ def _apply_dense_day_hours(bang, ts: v2.ThamSoV2, k: dict, giu: dict | None, day
 
 
 def _collect_day_marks(luu: dict, so_ngay: int, key: str, extra: int | None) -> set[int]:
-    vals = (*(luu.get(key) or ()), *(luu["khung"].get(key) or ()), *(() if extra is None else (extra,)))
+    base = luu[key] if key in luu else luu["khung"].get(key)
+    vals = (*(base or ()), *(() if extra is None else (extra,)))
     return {d for d in vals if d <= so_ngay}
 
 
@@ -73,12 +74,14 @@ def xep(
         k["buoi_trong"] = con_trong
     ngay_cua = {x["ngay"]: x for x in k["ngay"]}
     ung = _collect_day_marks(luu, ts.so_ngay, "day_them", day_moi)
+    ung_khu = _collect_day_marks(luu, ts.so_ngay, "khu_them", khu_moi) if v2.PHUT_KHU is not None else set()
     if ts.han_che:
         cu = luu["khung"]["tham_so"]
-        keep = (*ung,) if cu["tre_em"] >= 1 or cu["lon_tuoi"] else () if day_moi is None else (day_moi,)
-        ung = {d for d in keep if d <= ts.so_ngay}
-    ung_khu = _collect_day_marks(luu, ts.so_ngay, "khu_them", khu_moi) if v2.PHUT_KHU is not None else set()
-    khu = [] if ts.han_che else sorted(d for d in ung_khu if v2.ngay_vuot_khu(bang, ngay_cua[d]))
+        was_hc = cu["tre_em"] >= 1 or cu["lon_tuoi"]
+        # Đổi từ đoàn thường sang hạn chế thì gỡ dấu cũ; đoàn hạn chế chỉ nhận `khu_moi` qua "vẫn thay".
+        ung = {d for d in (ung if was_hc else (() if day_moi is None else (day_moi,))) if d <= ts.so_ngay}
+        ung_khu = {d for d in (ung_khu if was_hc else (() if khu_moi is None else (khu_moi,))) if d <= ts.so_ngay}
+    khu = sorted(d for d in ung_khu if v2.ngay_vuot_khu(bang, ngay_cua[d]))
     if day := sorted(d for d in ung | set(khu) if d in khu or v2.ngay_vuot_nhip(bang, k["tham_so"], ngay_cua[d])):
         _apply_dense_day_hours(bang, ts, k, giu, day, khu)
     return k
@@ -137,7 +140,7 @@ def _try_insert_slot(
                 "ngay": cho[0], "buoi": cho[1], "thay": None, "chen": True,
                 "truoc": m.ten_cua_diem(bang, sau), "den": kc["gio"][sau], "gui": m.cau_chen(bang, i, kc, cho),
                 **({"day": True} if nd or cho[0] in (kc.get("day_them") or ()) else {}),
-                **({"khu": True} if nk else {}),
+                **({"khu": True} if nk or cho[0] in (kc.get("khu_them") or ()) else {}),
             }
     return None
 
@@ -151,10 +154,12 @@ def cach_them(
     for cho in sorted(cho_thu(bang, khung, i, ngay, buoi), key=lambda c: (c[0], v2.BUOI_NGAY.index(c[1]))):
         if (k1 := thu_cho(bang, luu, ts, vt, loai, i, cho, False)[0]) is not None:
             day_k = {"day": True} if cho[0] in (k1.get("day_them") or ()) else {}
-            ra.append({"ngay": cho[0], "buoi": cho[1], "thay": None, **day_k})
+            khu_k = {"khu": True} if cho[0] in (k1.get("khu_them") or ()) else {}
+            ra.append({"ngay": cho[0], "buoi": cho[1], "thay": None, **day_k, **khu_k})
             continue
-        if day and thu_cho(bang, luu, ts, vt, loai, i, cho, False, day_moi=cho[0])[0] is not None:
-            ra.append({"ngay": cho[0], "buoi": cho[1], "thay": None, "day": True})
+        if day and (k2 := thu_cho(bang, luu, ts, vt, loai, i, cho, False, day_moi=cho[0])[0]) is not None:
+            khu_k = {"khu": True} if cho[0] in (k2.get("khu_them") or ()) else {}
+            ra.append({"ngay": cho[0], "buoi": cho[1], "thay": None, "day": True, **khu_k})
             continue
         if khu and thu_cho(bang, luu, ts, vt, loai, i, cho, False, day_moi=cho[0], khu_moi=cho[0])[0] is not None:
             ra.append({"ngay": cho[0], "buoi": cho[1], "thay": None, "day": True, "khu": True})
@@ -240,6 +245,15 @@ def thu_cho(
     day_moi: int | None = None, khu_moi: int | None = None, chen: bool = False,
 ) -> tuple[dict | None, list[str], str | None]:
     """Try placing `i` at `cho`, optionally swapping with a single occupant or inserting before existing items."""
+    if (
+        ts.han_che
+        and khu_moi != cho[0]
+        and i not in vt
+        and cho[0] in _collect_day_marks(luu, ts.so_ngay, "khu_them", None)
+    ):
+        cums_d = {bang.theo_id[j]["cum"] for j, (ng_j, _) in vt.items() if ng_j == cho[0]}
+        if cums_d and bang.theo_id[i]["cum"] not in cums_d:
+            return None, ["qua_2_cum"], None
     giu = {**{j: v for j, v in vt.items() if j != i}, i: cho}
     o_kia = [j for j, v in giu.items() if v == cho and j != i]
     if chen:

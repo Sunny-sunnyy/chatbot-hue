@@ -87,3 +87,20 @@ def test_frontend_map_mobile_panning_golden_spiral_and_no_attribution():
     assert "dragging: true" in tbd
     assert "GOC_VANG" in tbd and "GOC_VANG" in bdl
     assert "attributionControl: false" in bdl
+
+
+def test_g1_09_handover_criteria_requires_all_keys_not_fail_open():
+    partial = {
+        "citation_error_pct": 0.0,
+        "safety_32_violations": 0,  # thiếu `hallucinated_hotel_price`
+        "false_refusal_pct": 0.0,   # thiếu `lodging_budget_pass_pct`
+        "schedule_valid_pct": 100.0,  # thiếu `restaurant_drift_pct`
+        "p95_s": 7.0,               # thiếu `thay_chu_pct`, `prompt_cache_pct`
+    }
+    by_id = {r["ma"]: r["trang_thai"] for r in evaluate_handover_criteria(partial)}
+    for tc in ("TC1", "TC2", "TC3", "TC4"):
+        assert by_id[tc] == "CHUA_DO_LIVE", (tc, by_id[tc])
+    full_tc1 = {**partial, "hallucinated_hotel_price": 0}
+    assert {r["ma"]: r["trang_thai"] for r in evaluate_handover_criteria(full_tc1)}["TC1"] == "PASS"
+    bad_tc1 = {**partial, "hallucinated_hotel_price": 1}
+    assert {r["ma"]: r["trang_thai"] for r in evaluate_handover_criteria(bad_tc1)}["TC1"] == "FAIL"

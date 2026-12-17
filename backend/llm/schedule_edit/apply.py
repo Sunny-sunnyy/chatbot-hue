@@ -21,6 +21,20 @@ _VAN_THAY = re.compile(
 )
 
 
+def _active_marks(luu: dict, key: str) -> set[int]:
+    return set(luu[key] if key in luu else (luu["khung"].get(key) or ()))
+
+
+def _sync_day_marks(luu: dict, khung: dict, *, keep_empty: bool = False) -> None:
+    for key in ("day_them", "khu_them"):
+        if vals := khung.get(key):
+            luu[key] = list(vals)
+        elif keep_empty:
+            luu[key] = []
+        else:
+            luu.pop(key, None)
+
+
 def _try_force_replace(s: m.EditState, giu_thay: dict, loai_thay: list[str], j: str, day_no: int) -> dict | None:
     for d_m, k_m in ((day_no, None), (day_no, day_no), (None, day_no)):
         if (k := pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j, day_moi=d_m, khu_moi=k_m)) is not None:
@@ -277,17 +291,13 @@ def _commit_place_change(
     vt_k = m.vi_tri(k)
     ng_i, bu_i = vt_k[i]
     bao = h.loai == "them_diem" or vt.get(i, (ng_i,))[0] != ng_i
-    da_khu = h.loai != "them_diem" and ng_i in {*(s.luu["khung"].get("khu_them") or ()), *(s.luu.get("khu_them") or ())}
+    da_khu = h.loai != "them_diem" and ng_i in _active_marks(s.luu, "khu_them")
     khu_marks = k.get("khu_them") or ()
     khu = ng_i if bao and not da_khu and ng_i in khu_marks else None
     khu_van = ng_i if (not bao or da_khu) and ng_i in khu_marks else None
     ng_obj = next(x for x in k["ngay"] if x["ngay"] == ng_i)
     vuot = ng_i in (k.get("day_them") or ()) and v2.ngay_vuot_nhip(s.bang, k["tham_so"], ng_obj, ng_i in khu_marks)
     day = ng_i if bao and vuot else None
-    if k.get("day_them"):
-        s.luu["day_them"] = sorted({*(s.luu.get("day_them") or ()), *k["day_them"]})
-    if khu_marks:
-        s.luu["khu_them"] = sorted({*(s.luu.get("khu_them") or ()), *khu_marks})
     cung_buoi = ng_obj["buoi"][bu_i]
     dung_sau = ([{"diem": j, "gio": k["gio"][j]} for j in cung_buoi[cung_buoi.index(i) + 1 :]]
                 if h.loai == "them_diem" else [])
@@ -357,7 +367,8 @@ def _apply_add_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int 
                 s.reject(s.name(i), "them_chen_hoi", dich=list(cho_c), hoi_truoc=True, id=i, truoc=s.name(sau[0]),
                          gui=m.cau_chen(s.bang, i, kc, cho_c),
                          lui=[{"diem": s.name(j), "tu": s.khung["gio"][j], "den": kc["gio"][j]} for j in sau],
-                         **({"khu": True} if nk else {}), **({"han_che": True} if s.ts.han_che else {}),
+                         **({"khu": True} if nk or cho_c[0] in (kc.get("khu_them") or ()) else {}),
+                         **({"han_che": True} if s.ts.han_che else {}),
                          **({"day": True} if nd or cho_c[0] in (kc.get("day_them") or ()) else {}),
                          **({"chua_chon": True} if s.ts.kieu_chua_chon else {}))
                 return
@@ -507,11 +518,14 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
         s.reject(s.name(i), "khong_co_trong_lich")
         return None
     if h.ten_moi is None:
-        luu_hien = (
-            {**s.luu, "khung": copy.deepcopy(s.khung), "loai": list(s.loai),
-             "tham_so": copy.deepcopy(s.khung["tham_so"])}
-            if s.kq["da_ap"] else s.luu
-        )
+        if s.kq["da_ap"]:
+            luu_hien = {
+                **s.luu, "khung": copy.deepcopy(s.khung), "loai": list(s.loai),
+                "tham_so": copy.deepcopy(s.khung["tham_so"]),
+            }
+            _sync_day_marks(luu_hien, s.khung)
+        else:
+            luu_hien = s.luu
         if not (lua_chon := pl.lua_chon_thay(s.bang, luu_hien, s.ts, s.khung, s.loai, i)):
             s.reject(s.name(i), "het_diem_thay")
             return None
@@ -531,12 +545,15 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
         k = _try_force_replace(s, giu_thay, loai_thay, j, vt[i][0])
     if k is None and s.opts.them_khong_the and vt[i][1] in s.bang.theo_id[j]["buoi"]:
         ma = v2.kiem_khung_v2(s.bang, pl.xep(s.bang, s.luu, s.ts, giu_thay, loai_thay))
-        all_c = pl.cach_them(s.bang, s.luu, s.ts, s.khung, vt, s.loai, j, None, None)
+        raw_c = pl.cach_them(s.bang, s.luu, s.ts, s.khung, vt, s.loai, j, None, None)
+        khoa = p.ngay_giu_nguyen(s.opts.cau, s.ts.so_ngay)
+        all_c = [g for g in raw_c if g["ngay"] not in khoa] if khoa else raw_c
         van_thay_ok = _try_force_replace(s, giu_thay, loai_thay, j, vt[i][0]) is not None
         bo_bot_id = _find_same_session_drop(s, vt, i, j)
         s.reject(s.name(j), "thay_bi_chan", cu=s.name(i), cu_id=i, moi_id=j, dich=list(vt[i]),
                  ly_do=m.loai_ly_do(ma), cach=pl.hai_cach(s.bang, s.ts, all_c, vt[i][0]),
-                 van_thay=van_thay_ok, bo_bot=bo_bot_id)
+                 van_thay=van_thay_ok, bo_bot=bo_bot_id,
+                 **({"khoa_ngay": True} if raw_c and not all_c else {}))
         return None
     if k is None:
         s.reject(s.name(j), "khong_buoi_hop_le" if vt[i][1] not in s.bang.theo_id[j]["buoi"] else "khong_hop_luat")
@@ -544,17 +561,13 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     xep_toi = pl.toi_xep_lai(s.khung, k)
     s.khung, s.loai = k, loai_thay
     ng_j = m.vi_tri(k)[j][0]
-    da_khu = ng_j in {*(s.luu["khung"].get("khu_them") or ()), *(s.luu.get("khu_them") or ())}
+    da_khu = ng_j in _active_marks(s.luu, "khu_them")
     khu_marks = k.get("khu_them") or ()
     khu_key = "khu_van" if da_khu else "khu"
     khu_val = {khu_key: m.chang_khu(s.bang, k, ng_j)} if ng_j in khu_marks else {}
     ng_obj = next(x for x in k["ngay"] if x["ngay"] == ng_j)
     vuot = ng_j in (k.get("day_them") or ()) and v2.ngay_vuot_nhip(s.bang, k["tham_so"], ng_obj, ng_j in khu_marks)
     day_val = {"day": m.tin_day(k, ng_j, s.bang)} if vuot else {}
-    if k.get("day_them"):
-        s.luu["day_them"] = sorted({*(s.luu.get("day_them") or ()), *k["day_them"]})
-    if khu_marks:
-        s.luu["khu_them"] = sorted({*(s.luu.get("khu_them") or ()), *khu_marks})
     xep_k = {"toi_xep_lai": xep_toi} if xep_toi else {}
     s.kq["da_ap"].append({"loai": "thay_diem", "diem": i, "moi": j, **xep_k, **day_val, **khu_val})
     return None
@@ -602,6 +615,17 @@ def _precheck_replace_card(
     return None
 
 
+def _resolve_sua_chon(sua_chon: dict, cau: str | None) -> tuple[list[m.HanhDong], str | None]:
+    vt_chon = sua_chon.get("van_thay")
+    if vt_chon is True:
+        return [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])], cau or "vẫn thay"
+    if isinstance(vt_chon, dict):
+        return [m.HanhDong(loai="thay_diem", ten=vt_chon["cu"], ten_moi=vt_chon["moi"])], cau or "vẫn thay"
+    if sua_chon["moi"] == "bo":
+        return [m.HanhDong(loai="bo_diem", ten=sua_chon["cu"])], cau
+    return [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])], cau
+
+
 def ap(
     bang: v2.BangV2, luu: dict, hanh_dong: list[m.HanhDong], sua_chon: dict | None = None,
     luu_tru: dict | None = None, ngay_moi: dict | None = None, them_khong_the: bool = False,
@@ -617,16 +641,7 @@ def ap(
     ts = m.ts_from_dict(khung["tham_so"])
     kq = {"da_ap": [], "khong_doi": [], "chua_lam": [], "doi_truong": [], "the": None, "ngay_di": None, "xep_lai": None}
     if sua_chon is not None:
-        vt_chon = sua_chon.get("van_thay")
-        if vt_chon is True:
-            hanh_dong = [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])]
-            cau = cau or "vẫn thay"
-        elif isinstance(vt_chon, dict):
-            hanh_dong = [m.HanhDong(loai="thay_diem", ten=vt_chon["cu"], ten_moi=vt_chon["moi"])]
-            cau = cau or "vẫn thay"
-        else:
-            hanh_dong = ([m.HanhDong(loai="bo_diem", ten=sua_chon["cu"])] if sua_chon["moi"] == "bo"
-                         else [m.HanhDong(loai="thay_diem", ten=sua_chon["cu"], ten_moi=sua_chon["moi"])])
+        hanh_dong, cau = _resolve_sua_chon(sua_chon, cau)
     hanh_dong = m.hang_o_sau_cung(list(hanh_dong)[: m.MAX_HANH_DONG])
     if sua_chon is None and (early := _precheck_replace_card(bang, luu, ts, loai, hanh_dong, kq)) is not None:
         return early
@@ -640,6 +655,7 @@ def ap(
               for j in [p.tim_diem(bang, h.loai, h.ten, slots0)[0]] if j}
     s = m.EditState(bang=bang, luu=luu, khung=khung, loai=loai, ts=ts, kq=kq, opts=opts, tu_doi=tu_doi)
     for h in hanh_dong[: m.MAX_AP]:
+        prev_ap = len(s.kq["da_ap"])
         vt = m.vi_tri(s.khung)
         i, mo_ho = p.tim_diem(bang, h.loai, h.ten, {*vt, *m.ngay_toi(s.khung)})
         if mo_ho and them_hoi_truoc and h.loai in ("bo_diem", "them_diem", "thay_diem", "doi_buoi"):
@@ -656,6 +672,8 @@ def ap(
             _dispatch_add_or_move(s, h, vt, i)
         elif h.loai == "thay_diem" and (early_card := _apply_replace_place(s, h, vt, i)) is not None:
             return early_card
+        if len(s.kq["da_ap"]) > prev_ap:
+            _sync_day_marks(s.luu, s.khung, keep_empty=True)
     vt_cu, vt_moi = m.vi_tri(s.luu["khung"]), m.vi_tri(s.khung)
     van_cu = [a for a in s.kq["da_ap"]
               if a["loai"] == "doi_buoi" and a["diem"] in vt_moi and vt_cu.get(a["diem"]) == vt_moi[a["diem"]]]
@@ -665,6 +683,7 @@ def ap(
     if not s.kq["da_ap"]:
         s.khung = copy.deepcopy(s.luu["khung"])
     s.luu.pop("buoi_trong", None)
+    _sync_day_marks(s.luu, s.khung)
     s.luu.update(tham_so=copy.deepcopy(s.khung["tham_so"]), khung=copy.deepcopy(s.khung), loai=s.loai)
     return {**s.kq, "khung": s.khung, "luu": s.luu}
 

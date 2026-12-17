@@ -8,7 +8,7 @@ import hmac
 import json
 import os
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -35,8 +35,9 @@ NO_LATENCY_COLUMNS = ("loi", "ngat")
 
 MAX_WRONG_KEY_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
+MAX_TRACKED_FAILED_IPS = 10_000
 VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-_failed_attempts: dict[str, tuple[int, float]] = {}
+_failed_attempts: OrderedDict[str, tuple[int, float]] = OrderedDict()
 
 
 def _classify_turn(metric: dict) -> str:
@@ -137,6 +138,7 @@ async def get_monitoring_summary(request: Request):
     wrong_count, unlock_at = _failed_attempts.get(ip, (0, 0.0))
     if wrong_count >= MAX_WRONG_KEY_ATTEMPTS:
         if now < unlock_at:
+            _failed_attempts.move_to_end(ip)
             return JSONResponse(
                 {"detail": "Nhập sai khoá quá nhiều lần. Chờ 15 phút rồi thử lại."},
                 status_code=429,
@@ -144,9 +146,21 @@ async def get_monitoring_summary(request: Request):
             )
         wrong_count = 0
     if not valid:
-        if len(_failed_attempts) > 10_000:
-            _failed_attempts.clear()
+        if ip not in _failed_attempts and len(_failed_attempts) >= MAX_TRACKED_FAILED_IPS:
+            for expired_ip in [k for k, (_, until) in _failed_attempts.items() if until <= now]:
+                _failed_attempts.pop(expired_ip, None)
+            while len(_failed_attempts) >= MAX_TRACKED_FAILED_IPS:
+                # Ưu tiên đẩy IP chưa bị khóa (cũ nhất) để spray 1 lần sai không xóa khóa brute-force đang hiệu lực.
+                victim = next(
+                    (k for k, (cnt, _) in _failed_attempts.items() if cnt < MAX_WRONG_KEY_ATTEMPTS),
+                    None,
+                )
+                if victim is not None:
+                    _failed_attempts.pop(victim, None)
+                else:
+                    _failed_attempts.popitem(last=False)
         _failed_attempts[ip] = (wrong_count + 1, now + LOCKOUT_SECONDS)
+        _failed_attempts.move_to_end(ip)
         return JSONResponse({"detail": "Sai khoá."}, status_code=403)
     _failed_attempts.pop(ip, None)
     summary = await asyncio.to_thread(lambda: summarize_metrics_logs(read_rotated_logs()))

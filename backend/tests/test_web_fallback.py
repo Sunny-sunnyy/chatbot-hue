@@ -710,9 +710,9 @@ def test_model_chosen_storm_turn_gets_the_fixed_sentence_not_model_text():
 
 
 def test_p1_5_money_range_and_unnegated_mien_phi():
-    assert tw._so_tien_chuan("Vé khoảng 100–200 nghìn") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
-    assert tw._so_tien_chuan("Vé 100-200k") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
-    assert tw._so_tien_chuan("Vé 100.000–200.000đ") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw.so_tien_chuan("Vé khoảng 100–200 nghìn") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw.so_tien_chuan("Vé 100-200k") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
+    assert tw.so_tien_chuan("Vé 100.000–200.000đ") == {("gia_tri", 100_000), ("gia_tri", 200_000)}
     assert tw._chuoi_so("Vé 100–200 nghìn đồng") == set()
     assert tw._chuoi_so("Vé 100.000–200.000đ") == set()
     assert tw._chuoi_so("Mở cửa 7:00-17:00 hằng ngày") == {"7", "17"}
@@ -798,7 +798,7 @@ def test_b03_web_price_check_supports_title_mixed_range_and_ungrouped_vnd():
     assert tw.kiem_muc_web("Mandarin Villas có giá tham khảo từ 400k [w1].", so_title, luu_tru=True) == []
 
     # Khoảng "800.000 đến 1,2 triệu" không biến 800.000 thành "800.000 triệu"
-    assert tw._so_tien_chuan("tầm 800.000 đến 1,2 triệu") == {("gia_tri", 800_000), ("gia_tri", 1_200_000)}
+    assert tw.so_tien_chuan("tầm 800.000 đến 1,2 triệu") == {("gia_tri", 800_000), ("gia_tri", 1_200_000)}
 
     # Tiền viết liền không dấu chấm trong nguồn ("390000₫", "130480 ₫") khớp khi model viết chuẩn 390.000₫
     so_lien = [{"id": 1, "title": "Khách sạn Huế giá từ 390000₫", "link": "https://a.vn/2", "snippet": "Giá từ 130480 ₫ mỗi đêm."}]

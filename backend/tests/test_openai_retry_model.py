@@ -1,7 +1,7 @@
 """Lớp mỏng `llm.openai_retry_model.OpenAIGoiLaiModel` (23/11/2026) — 0 USD: lỗi do test dựng, KHÔNG gọi OpenAI (client trỏ một cổng đóng trên chính máy;
 lớp cha của SDK được thay bằng kịch bản). Vì sao có lớp này: bản deploy chạy đường OpenAI; lỗi gọi model trước đây chỉ để lại tên lớp `GenerationError`
-trong log (không đếm được 500 / 429 / rớt mạng), và một lỗi 5xx thoáng qua làm hỏng cả lượt. Đề: 5xx / lỗi kết nối TRƯỚC sự kiện đầu ⇒ gọi lại một
-lần; hai lần liền ⇒ lỗi như cũ; hết giờ, 4xx ⇒ không gọi lại; lỗi SAU khi đã có sự kiện đi ra ⇒ không gọi lại."""
+trong log (không đếm được 500 / 429 / rớt mạng), và một lỗi 5xx/429 thoáng qua làm hỏng cả lượt. Đề: 5xx / 429 / lỗi kết nối TRƯỚC sự kiện đầu ⇒ gọi lại một
+lần (kèm backoff ngắn có jitter); hai lần liền ⇒ lỗi như cũ; hết giờ, 4xx khác ⇒ không gọi lại; lỗi SAU khi đã có sự kiện đi ra ⇒ không gọi lại."""
 import asyncio
 import logging
 
@@ -12,7 +12,12 @@ from agents import OpenAIResponsesModel
 from openai import AsyncOpenAI
 
 from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
-from llm.openai_retry_model import OpenAIGoiLaiModel, goi_lai_duoc
+from llm.openai_retry_model import (
+    RETRY_BACKOFF_MAX_S,
+    RETRY_BACKOFF_MIN_S,
+    OpenAIGoiLaiModel,
+    goi_lai_duoc,
+)
 from test_openai_full_corpus_generator import openai_settings
 
 YEU_CAU = httpx.Request("POST", "http://127.0.0.1:9/v1/responses")
@@ -29,7 +34,10 @@ KET_NOI, HET_GIO = openai.APIConnectionError(request=YEU_CAU), openai.APITimeout
 @pytest.fixture
 def kich_ban(monkeypatch):
     """Thay hai hàm của LỚP CHA bằng kịch bản: mỗi lần gọi lấy một mục — lỗi thì ném; lời gọi thường trả mục đó; stream phát từng phần tử, gặp lỗi thì ném."""
-    ghi = {"thuong": [], "stream": [], "so_lan": 0}
+    ghi = {"thuong": [], "stream": [], "so_lan": 0, "delays": []}
+
+    async def fake_sleep(seconds: float):
+        ghi["delays"].append(seconds)
 
     async def get_response(self, *a, **k):
         ghi["so_lan"] += 1
@@ -47,6 +55,7 @@ def kich_ban(monkeypatch):
 
     monkeypatch.setattr(OpenAIResponsesModel, "get_response", get_response)
     monkeypatch.setattr(OpenAIResponsesModel, "stream_response", stream_response)
+    monkeypatch.setattr("llm.openai_retry_model.asyncio.sleep", fake_sleep)
     return ghi
 
 
@@ -61,16 +70,17 @@ def _doc(model):
 
 
 def test_which_errors_are_retried():
-    assert goi_lai_duoc(_ma(500)) and goi_lai_duoc(_ma(503)) and goi_lai_duoc(KET_NOI)
-    assert not goi_lai_duoc(HET_GIO) and not goi_lai_duoc(_ma(429)) and not goi_lai_duoc(_ma(401)) and not goi_lai_duoc(ValueError("x"))
+    assert goi_lai_duoc(_ma(500)) and goi_lai_duoc(_ma(503)) and goi_lai_duoc(_ma(429)) and goi_lai_duoc(KET_NOI)
+    assert not goi_lai_duoc(HET_GIO) and not goi_lai_duoc(_ma(401)) and not goi_lai_duoc(ValueError("x"))
 
 
-@pytest.mark.parametrize("loi", [_ma(503), KET_NOI])
+@pytest.mark.parametrize("loi", [_ma(503), _ma(429), KET_NOI])
 def test_a_transient_error_is_retried_once_and_logged(kich_ban, caplog, loi):
     kich_ban["thuong"] = [loi, "phản hồi"]
     with caplog.at_level(logging.WARNING, logger="llm.full_corpus"):
         assert asyncio.run(_model().get_response()) == "phản hồi"
     assert kich_ban["so_lan"] == 2
+    assert len(kich_ban["delays"]) == 1 and RETRY_BACKOFF_MIN_S <= kich_ban["delays"][0] <= RETRY_BACKOFF_MAX_S
     dong = [r.getMessage() for r in caplog.records]
     assert dong == [f"openai_goi_lai loai={type(loi).__name__} status={getattr(loi, 'status_code', None)}"]
 
@@ -83,7 +93,7 @@ def test_two_failures_in_a_row_surface_the_error_with_its_status_in_the_log(kich
     assert [r.getMessage() for r in caplog.records] == ["openai_goi_lai loai=InternalServerError status=500", "openai_loi loai=InternalServerError status=502"]
 
 
-@pytest.mark.parametrize("loi,lop", [(HET_GIO, openai.APITimeoutError), (_ma(429), openai.RateLimitError), (_ma(401), openai.AuthenticationError)])
+@pytest.mark.parametrize("loi,lop", [(HET_GIO, openai.APITimeoutError), (_ma(401), openai.AuthenticationError)])
 def test_timeouts_and_4xx_are_not_retried_but_are_logged(kich_ban, caplog, loi, lop):
     kich_ban["thuong"] = [loi, "không được tới đây"]
     with caplog.at_level(logging.WARNING, logger="llm.full_corpus"), pytest.raises(lop):
@@ -141,6 +151,11 @@ def test_stream_aclose_closes_underlying_parent_stream_on_first_and_retry_attemp
             closed.append(idx)
 
     monkeypatch.setattr(OpenAIResponsesModel, "stream_response", stream_response)
+
+    async def _no_sleep(_seconds: float):
+        pass
+
+    monkeypatch.setattr("llm.openai_retry_model.asyncio.sleep", _no_sleep)
 
     async def run_first_attempt():
         scenarios[:] = ["ok"]

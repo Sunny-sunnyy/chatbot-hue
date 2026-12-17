@@ -19,25 +19,25 @@ from llm.generator_openai_full_corpus import OpenAIFullCorpusGenerator
 from openai import AsyncOpenAI
 
 EXPECTED_INSTRUCTION_SHA256: dict[str, tuple[int, str]] = {
-    "answer_agent": (2701, "bf6d10881ee7671958275f631d0c337f0057985e5e7ee9dfb443f943192cfa0f"),
+    "answer_agent": (2971, "0c6c792e0f6709fff5845d8b5bbfba71d46c69533f0171dd2dab55d479ade7e2"),
     "router_agent": (3488, "f98ab5935b33b4338e0310d4d106e96b1437f84f4e04b37df2426be7e9788888"),
     "router_history_agent": (3580, "332d4cbf7083bfbdded44ed8571ebd580d68c10bc912ff14b8e596a364aa9be7"),
     "chat_agent": (781, "0d29d02ca669710edc6dbdf7c545bc8d481d23f7a16f9bff36259109af819d06"),
     "router_search_agents.v1": (3820, "03d71dcd7a485eb82a9b89161496048e42e4b9090bdcf6ea0bf74a6764e8e6bc"),
     "router_search_agents.v3": (4057, "58cef24ae010e7b37ed5c0599fb4ef3165d2a697a998e4db505495025f92f9d2"),
-    "assistant_instructions": (3308, "22a2e8aaeb8867c8d44932500134b5e47593483468c92dfe7db4af6b4d305065"),
-    "assistant_agent": (3308, "22a2e8aaeb8867c8d44932500134b5e47593483468c92dfe7db4af6b4d305065"),
-    "assistant_history_instructions": (3700, "d1e362145b62b311a19525fb92afa1ef94a005ec6bf418f153595a7ff8b5e8ec"),
-    "assistant_history_agent": (3700, "d1e362145b62b311a19525fb92afa1ef94a005ec6bf418f153595a7ff8b5e8ec"),
-    "assistant_instructions_nhieu_y": (3366, "6a051e2fef19eaa4e84330f728df6fd9abbbe9f1324da67145c167de663dd54a"),
-    "assistant_agent_nhieu_y": (3366, "6a051e2fef19eaa4e84330f728df6fd9abbbe9f1324da67145c167de663dd54a"),
+    "assistant_instructions": (3578, "d0c087e9c2142f87df5a3455a193c09f515b229c2724f43d6d722295686a92a3"),
+    "assistant_agent": (3578, "d0c087e9c2142f87df5a3455a193c09f515b229c2724f43d6d722295686a92a3"),
+    "assistant_history_instructions": (3970, "5d6e103ffc079747a032329303d5d5c7b04faa4c247b102cc4c90c4a9a09e90c"),
+    "assistant_history_agent": (3970, "5d6e103ffc079747a032329303d5d5c7b04faa4c247b102cc4c90c4a9a09e90c"),
+    "assistant_instructions_nhieu_y": (3636, "0309a396debe807fd2d9bc823eb710ba1d7d0eee6874bcf0fdcfc3bf796c0c5d"),
+    "assistant_agent_nhieu_y": (3636, "0309a396debe807fd2d9bc823eb710ba1d7d0eee6874bcf0fdcfc3bf796c0c5d"),
     "assistant_history_instructions_nhieu_y": (
-        3758,
-        "757be1ba8a36065d44e444bde1fdecef45f05525c019e100e17b231984189617",
+        4028,
+        "4a9339da4bff6645dba0d64957fdfba65b4bbc1a0f7a1d7392f2a80af4bcc387",
     ),
     "assistant_history_agent_nhieu_y": (
-        3758,
-        "757be1ba8a36065d44e444bde1fdecef45f05525c019e100e17b231984189617",
+        4028,
+        "4a9339da4bff6645dba0d64957fdfba65b4bbc1a0f7a1d7392f2a80af4bcc387",
     ),
     "bieu_mau_agent": (1727, "47019d50fc2b91a3e60263e16ae0e248f956172fcce2874d0c5b6f6d649b332d"),
     "lich_v2_agent": (3532, "94a51fada9d16dbaf92203176d3f01f62a465f6eba2c67354026dc6c85c75c85"),
@@ -51,7 +51,7 @@ EXPECTED_INSTRUCTION_SHA256: dict[str, tuple[int, str]] = {
     "sua_lich_hoi_agent": (3068, "aa681f3a69abb56ead41c6708aed45b4b8640269c5c53eee7d29320b0d23a5ca"),
     "sua_lich_toi_hoi_agent": (3283, "a67735628a5177229e5a9929afc2d0174aa9f827e8f190278d0284cec6286f81"),
     "sua_lich_toi_hoi_bo_agent": (3219, "6f055aaadda0d2a80f7bdc0938ee06c8b628e57cd46d978bd5e384b77c1225ac"),
-    "web_agent": (995, "7f53fbd66d61d1424d97b768401862e40b40ee711723678f61981e9113da32c5"),
+    "web_agent": (2153, "c1b643022f9ac845e5f835e8acd8311951bca09108152a57f059604025a13061"),
     "lap_lich_tu_do_agent": (2872, "f39a212511224f6de32797e06a350d37625f4f331b9a2a2e0195ae0ce07b6baf"),
 }
 
@@ -161,14 +161,14 @@ EXPECTED_GOD_PUBLIC_SYMBOLS: dict[str, tuple[str, ...]] = {
 }
 
 EXPECTED_OUTPUT_SCHEMA_SHA256: dict[str, str] = {
-    "HanhDong": "17f53a820888088fee4db6e4b3c490a6e5ff252df670b861c6d0a4a57d37ec52",
-    "HanhDongCHT": "5afbe9461f4fb2cbaa35accc21318797e1f1e7e027611b7fa8939f6d6de2d5dd",
-    "HanhDongToi": "4c316720521cd15ab2f4cc9f67061753e1533f8c26f62a571eb92f92a04ecfa1",
-    "HanhDongHoi": "e6e6a03012f12a48eeaa9c958eb483cf964b7a3202ab806ea61869993d3fcc27",
-    "HanhDongToiHoi": "947b0dbff8064e0a8409aae2c12a69f61f818530835aefb5f98afa16cd98ac15",
-    "HanhDongToiHoiBo": "8a67a9b5403a510a6225375517d07798a464d14b58595cbec2e83567cb4715b2",
+    "HanhDong": "dfdb444f8ce943fbf8452b437f1e050d164ba827294f17d3c308eacbfbdc8c34",
+    "HanhDongCHT": "07f4ded4eeb52285ecd87e3601d79e166493ef4a5a54af8c096958f9d71cf5ef",
+    "HanhDongToi": "5b5350a895054bfec0669bfc8998f5e186b5002f997dd4dd1664be288e5d4929",
+    "HanhDongHoi": "3b7c3c094f3c1ed8ad6eb99c6272e6f9769ed4254866b6e5fa6f6829b8cf5c0d",
+    "HanhDongToiHoi": "87d889230c5b757696eca1284469ac6b58df3728955c727fe2e00c0d6c5c68fb",
+    "HanhDongToiHoiBo": "a3f130cc1c68dd70ce5ca5caa8bf4282fc59b9f48b45cfdd48d047f3ac803521",
     "AnswerOutput": "23064a38bcd731655ee822a56868fa2bb1ad7d912d44186e1eb04d01f383c668",
-    "WebSectionOutput": "fdb8fa33611b9975abc7611db551f927831f4e94c5b79a5375a338ba43fd68fb",
+    "WebSectionOutput": "ecc9b82521d76b205b8e044409e27b467a6420231ad8d041c127d59d45dfa79b",
     "CauMuc": "f1914f0785c56ecfefd5b1d1c5574bcf723233b3da80299d897bedfd622f981d",
     "CauLichOutput": "27ba59f79fec3aacbf89db1413bad5d6a842cf51f3e2bf095b6395af78bebfc3",
     "RouteOutput": "3dcb1b27dbafc9a8e69f13683391153e75aae8ff0d719e3cd33f6bec3eab337f",
@@ -180,12 +180,12 @@ EXPECTED_OUTPUT_SCHEMA_SHA256: dict[str, str] = {
     "MucDanYHoSo": "9913aeddc6245949b6295e2b9c8b9a47f658274086a8f949c45c7b685e2bfdd6",
     "DanYHoSoOutput": "849e5804ffc9e0e373b8a51fd9403030c96b0f796b09deeb9e61ce2953f9b785",
     "MucHoSoOutput": "604c8b97e0b89a66e20f4440a210317e178dc3233934721fb7f1476867e08c5a",
-    "SuaLichOutput": "93027d7a1033ab2679d752870ec345f8dd6eb28659ea1b667eb001c13a80a230",
-    "SuaLichOutputCHT": "7846675afe8dfd3054d359a5e97678f6be609bfcba0ea1b9531ed0101a06df7c",
-    "SuaLichOutputToi": "75aa5afd1901c9997972432c18cdc57d4e6646babada8c4bd74e9ab25cbc073f",
-    "SuaLichOutputHoi": "cfe4bea52a9d96e009d4be22a62165933eaf31bde402bdde4dbf0da2c7b0a97b",
-    "SuaLichOutputToiHoi": "f01e0c8448fe6b9c0d169f1631b6ee0fa51e7b1b9e8e2d6bc228d45388c131f1",
-    "SuaLichOutputToiHoiBo": "7cddd8cb8b3752b13555e3404dbddf1760fa5029d6665146c23a0b2b83f7421b",
+    "SuaLichOutput": "dba425a7b5d309ea40ef814228a5a5e5705da5250ddec0d67dcba5c8ccd9ec7b",
+    "SuaLichOutputCHT": "01a2df04280496f6676bfc0c411421e7cfeed6cdae2b4ece8e51e12705b8671f",
+    "SuaLichOutputToi": "b4116220a1761b99cad44d8e0598f88482d3196e295fc8d3b4c6ac27770b0c67",
+    "SuaLichOutputHoi": "07a992620017efdbd52fb58c45285e2c265559ba1cb2d0fc5c3e559c26cda2cb",
+    "SuaLichOutputToiHoi": "ef5a0322e5cc26e35cf2b024a89495a2ed77f98b49a59645a4b3aed9b311c7fe",
+    "SuaLichOutputToiHoiBo": "44db9d1c4c318e8a14b3c4943f24bc6da13207d568060cfe2f22bf18973324a7",
     "LapLichTuDoOutput": "26c62869c1acd9e6f4704563c9067f8a89b19e27d8ce28936fe5954d1bd41740",
 }
 
@@ -280,7 +280,7 @@ def test_generator_instructions_byte_identical_sha256_offline(monkeypatch):
     asst = settings["assistant"]
     on_count = sum(1 for v in asst.values() if isinstance(v, bool) and v) + (1 if settings["anh"]["bat"] else 0)
     off_count = sum(1 for v in asst.values() if isinstance(v, bool) and not v)
-    assert (on_count, off_count) == (76, 9)
+    assert (on_count, off_count) == (75, 10)
 
     gen = OpenAIFullCorpusGenerator(
         client=AsyncOpenAI(api_key="local-characterization-dummy-key", timeout=45, max_retries=0),

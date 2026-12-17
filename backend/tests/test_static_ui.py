@@ -252,3 +252,61 @@ def test_frontend_ui_batch_fixes():
     # 7. Mobile scroll-padding-bottom & scroll-margin-bottom
     assert "scroll-padding-bottom: 140px" in index_css and "scroll-margin-bottom: 140px" in index_css
     assert "scroll-padding-bottom: 140px" in tl_css and "scroll-margin-bottom: 140px" in tl_css
+
+
+def test_son_mai_media_assets_exist_and_match_manifest():
+    """Mọi media trong `ANH_SON_MAI` (.jpg/.mp4/.webm) phải tồn tại trong `public/anh/son_mai/` (đủ 58 tệp)."""
+    anh_js = (REPO_ROOT / "frontend/src/anh.js").read_text(encoding="utf-8")
+    block = anh_js[anh_js.index("export const ANH_SON_MAI"):]
+    refs = re.findall(r"\$\{SM\}([^\"`]+)", block)
+    assert refs
+    for name in refs:
+        assert name.endswith((".jpg", ".mp4", ".webm")), name
+    referenced = sorted(set(refs))
+    assert len(referenced) == 58
+
+    son_mai_dir = REPO_ROOT / "frontend/public/anh/son_mai"
+    assert son_mai_dir.is_dir()
+    missing = [name for name in referenced if not (son_mai_dir / name).is_file()]
+    assert not missing, f"Thiếu file media Sơn Mài: {missing}"
+
+    on_disk = sorted(p.name for p in son_mai_dir.iterdir() if p.is_file())
+    extra = sorted(set(on_disk) - set(referenced))
+    print(f"[son_mai] referenced={len(referenced)} on_disk={len(on_disk)} extra={extra}")
+
+
+def test_son_mai_css_effects_and_no_view_transition():
+    """`index.css` và bản build `dist/assets/*.css` giữ 4 token hiệu ứng Sơn Mài, reduced-motion, và không có `@view-transition`."""
+    index_css = (REPO_ROOT / "frontend/src/index.css").read_text(encoding="utf-8")
+    required_tokens = (
+        ".shimmer-border",
+        "@keyframes shimmerSweep",
+        ".timeline-glow",
+        "@keyframes spinePulse",
+    )
+    for token in required_tokens:
+        assert token in index_css, token
+    assert "@media (prefers-reduced-motion: reduce)" in index_css
+    assert "@view-transition" not in index_css
+
+    assets_dir = FRONTEND_DIR / "assets"
+    if assets_dir.is_dir():
+        css_files = sorted(assets_dir.glob("*.css"))
+        assert css_files
+        built_css = "\n".join(p.read_text(encoding="utf-8") for p in css_files)
+        for token in required_tokens:
+            assert token in built_css, token
+        assert "@view-transition" not in built_css
+
+
+def test_son_mai_video_components_are_muted():
+    """Các thẻ `<video>` trong `HueTrailerModal.jsx` và `AmbientVideo.jsx` phải có thuộc tính `muted`."""
+    for rel in (
+        "frontend/src/components/HueTrailerModal.jsx",
+        "frontend/src/components/AmbientVideo.jsx",
+    ):
+        src = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        video_tags = re.findall(r"<video\b[\s\S]*?(?<!=)>", src)
+        assert video_tags, f"Không tìm thấy thẻ <video> trong {rel}"
+        for tag in video_tags:
+            assert re.search(r"\bmuted\b", tag), f"Thẻ <video> thiếu `muted` trong {rel}: {tag}"

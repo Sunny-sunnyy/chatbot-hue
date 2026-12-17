@@ -140,19 +140,42 @@ def keyword_mrr(keyword: str, texts: list[str]) -> float:
     return 0.0
 
 
-def keyword_ndcg(keyword: str, texts: list[str], k: int = RETRIEVAL_K) -> float:
+def keyword_ndcg(
+    keyword: str,
+    texts: list[str],
+    k: int = RETRIEVAL_K,
+    total_relevant: int | None = None,
+) -> float:
+    """Tính `nDCG@k` nhị phân cho một từ khóa; truyền `total_relevant` toàn kho để tránh IDCG bị cắt theo `texts[:k]`."""
     keyword = _fold(keyword)
     relevance = [int(keyword in _fold(text)) for text in texts[:k]]
     dcg = sum(value / math.log2(rank + 2) for rank, value in enumerate(relevance))
-    ideal = sum(value / math.log2(rank + 2) for rank, value in enumerate(sorted(relevance, reverse=True)))
+    hits = sum(relevance)
+    total_hits = sum(int(keyword in _fold(text)) for text in texts) if total_relevant is None else max(hits, total_relevant)
+    ideal = sum(1.0 / math.log2(rank + 2) for rank in range(min(k, total_hits)))
     return dcg / ideal if ideal else 0.0
 
 
-def score_retrieval(keywords: list[str], texts: list[str], k: int = RETRIEVAL_K) -> dict:
+def score_retrieval(
+    keywords: list[str],
+    texts: list[str],
+    k: int = RETRIEVAL_K,
+    total_relevant: dict[str, int] | None = None,
+) -> dict:
     """Cùng công thức `evaluation/eval.py` `score_retrieval`: trung bình đều trên keyword."""
-    texts = texts[:k]
-    mrr_values = [keyword_mrr(keyword, texts) for keyword in keywords]
-    ndcg_values = [keyword_ndcg(keyword, texts, k) for keyword in keywords]
+    top_texts = texts[:k]
+    mrr_values = [keyword_mrr(keyword, top_texts) for keyword in keywords]
+    ndcg_values = [
+        keyword_ndcg(
+            keyword,
+            texts,
+            k,
+            total_relevant=(
+                None if total_relevant is None else total_relevant.get(keyword, total_relevant.get(_fold(keyword)))
+            ),
+        )
+        for keyword in keywords
+    ]
     found = sum(value > 0 for value in mrr_values)
     total = len(keywords)
     return {

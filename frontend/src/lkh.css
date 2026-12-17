@@ -118,14 +118,19 @@ html[data-theme="light"] .date-in { color-scheme: light; }
 .interest-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 .form-footer { grid-column: span 12; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
-.form-summary { margin: 0; font-size: var(--text-nho); color: var(--accent); font-weight: 500; }
+.form-summary { margin: 0; flex: 1 1 260px; font-size: var(--text-nho); color: var(--accent); font-weight: 500; }
 
 /* Lịch mẫu & Chờ */
 .lkh-trong { padding: 28px; border: 2px dashed var(--line); border-radius: var(--radius-l); color: var(--muted); background: var(--bg-surface); }
 .lkh-trong-h { font-family: var(--font-serif); font-size: var(--text-tieu-de-nho); color: var(--ink); margin-bottom: 8px; }
 .lkh-trong ul { padding-left: 20px; }
 .lkh-mau-dau { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 14px; font-size: var(--text-phu); color: var(--muted); }
-.lkh-mau-dau p { margin: 0; }
+.lkh-mau-dau p { margin: 0; flex: 1 1 300px; }
+/* Chừa vùng an toàn cho nút tròn nổi .noi (dùng --noi-safe ở index.css, đã bù +16px thanh cuộn dọc) */
+@media (min-width: 821px) {
+  .form-footer { padding-right: max(0px, calc(var(--noi-safe, 0px) - 23px)); }
+  .lkh-mau-dau { padding-right: var(--noi-safe, 0px); }
+}
 .lkh-mau-nhan { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
   font-size: var(--text-chu-thich); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .lkh-mau-nut { flex-shrink: 0; }
@@ -150,6 +155,9 @@ html[data-theme="light"] .date-in { color-scheme: light; }
   background: var(--bg-surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
+}
+@media (min-width: 821px) {
+  .lkh-topbar { padding-right: max(16px, calc(var(--noi-safe, 0px) - 1px)); }
 }
 .lkh-topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lkh-xuat { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }

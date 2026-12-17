@@ -159,12 +159,12 @@ function anhMucSoTay(d) {
   return null;
 }
 
-function Muc({ d, muc, dang, i, onZoom }) {
+function Muc({ d, muc, dang, onZoom }) {
   const [anhLoi, setAnhLoi] = useState(false);
   const anhSrc = anhMucSoTay(d);
   const anh = !anhLoi && anhSrc ? anhSrc : null;
   return (
-    <article id={`st-${d.id}`} className={`st-muc st-muc-${d.loai}${anh ? " st-co-anh" : ""} hien`} style={{ "--n": i % 4 }} data-muc={d.id}
+    <article id={`st-${d.id}`} className={`st-muc st-muc-${d.loai}${anh ? " st-co-anh" : ""}`} data-muc={d.id}
              aria-busy={!muc && dang ? "true" : undefined}>
       {anh && (
         <figure className="st-anh">
@@ -408,7 +408,7 @@ export function SoTay({ soTay, lichRevHienHanh = null }) {
                     <small>{g.muc.filter(d => d.loai === "diem").map(d => d.ten).join(" → ")}</small>
                   </h2>
                 )}
-                {g.muc.map((d, i) => <Muc key={d.id} d={d} muc={muc[d.id]} dang={dang} i={i} onZoom={setZoom} />)}
+                {g.muc.map(d => <Muc key={d.id} d={d} muc={muc[d.id]} dang={dang} onZoom={setZoom} />)}
               </section>
             ))}
             {baiDung.length > 0 && !dang && (

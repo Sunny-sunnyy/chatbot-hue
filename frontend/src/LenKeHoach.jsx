@@ -103,7 +103,7 @@ function LichMau({ onXep, pending }) {
         <ul>
           <li>Mỗi ngày chia sáng · chiều · tối kèm khung giờ hợp lý</li>
           <li>Mỗi điểm có mô tả ngắn và nguồn tham khảo</li>
-          <li>Đồng bộ trực tiếp với bản đồ lộ trình theo từng ngày</li>
+          <li>Kèm bản đồ lộ trình cho từng ngày</li>
         </ul>
       </div>
     );
@@ -227,7 +227,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
             <div>
               <h1 className="trang-h vao" style={{ "--n": 1 }}>Lên kế hoạch chuyến đi</h1>
               <p className="khoi-p vao" style={{ "--n": 2 }}>
-                Dù bạn chỉ có một ngày ghé ngang hay cả tuần thong thả, hãy để chúng tôi gợi ý cung đường hợp lý nhất cho bạn.
+                Chọn số ngày, thành phần đoàn và sở thích để nhận lịch trình từng buổi kèm bản đồ đường đi.
               </p>
             </div>
             {lichTurn && (
@@ -305,7 +305,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
 
           {hien.has("so_thich") && (
             <fieldset className="lc-nhom f-group f-col-8">
-              <legend className="lc-ten"><Compass size={15} aria-hidden="true" /> Điều bạn mong chờ ở chuyến đi <small>{cauHinh.so_thich_toi_da >= cauHinh.so_thich_hien.length ? "(chọn tuỳ thích)" : cauHinh.so_thich_toi_da > 1 ? `(chọn tối đa ${cauHinh.so_thich_toi_da})` : "(chọn một)"}</small></legend>
+              <legend className="lc-ten"><Compass size={15} aria-hidden="true" /> Sở thích chuyến đi <small>{cauHinh.so_thich_toi_da >= cauHinh.so_thich_hien.length ? "(chọn tuỳ thích)" : cauHinh.so_thich_toi_da > 1 ? `(chọn tối đa ${cauHinh.so_thich_toi_da})` : "(chọn một)"}</small></legend>
               <div className="lc-chip lc-thich-row">
                 {SO_THICH.filter(([v]) => cauHinh.so_thich_hien.includes(v)).map(([v, nhan]) => (
                   <button key={v} type="button" className="interest-chip" aria-pressed={chon.so_thich.includes(v)} onClick={() => bamSoThich(v)}>
@@ -319,7 +319,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
 
           {hien.has("ngan_sach") && (
             <fieldset className="lc-nhom f-group f-col-12">
-              <legend className="lc-ten">Phong cách lưu trú <small>(tuỳ chọn)</small></legend>
+              <legend className="lc-ten">Hạng chỗ ở <small>(tuỳ chọn)</small></legend>
               <div className="lc-chip">
                 {NGAN_SACH.map(([v, nhan]) => (
                   <button key={v} type="button" className="chip chip-sm" aria-pressed={chon.ngan_sach === v}

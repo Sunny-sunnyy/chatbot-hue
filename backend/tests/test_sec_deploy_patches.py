@@ -1,6 +1,7 @@
 """Regression tests (0 USD) for Security, Rate-Limit, Export, Monitoring & Deploy patches (Gói Vá A2)."""
 import asyncio
 import copy
+import dataclasses
 import datetime as dt
 import json
 import logging
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,7 +51,7 @@ def _make_doc(rel: str, idx: int, text: str):
 
 def _handbook_app(per_ip_limit: int = 12):
     settings = load_settings(validate_private_paths=False)
-    flags = AssistantFlags.from_settings(settings)
+    flags = dataclasses.replace(AssistantFlags.from_settings(settings), ho_so_chu_de=True)
     app = FastAPI()
     app.include_router(r_handbook.router)
     app.add_middleware(rl.RateLimitMiddleware, limiter=rl.DailyRateLimiter(per_ip_limit))
@@ -128,7 +130,7 @@ def test_m_p1_18b_handbook_f5_replays_cache_at_zero_usd_and_zero_quota():
 
 def _profiles_app(*, per_ip_limit: int = 50, fail_outline: bool = False, gate: asyncio.Event | None = None):
     settings = load_settings(validate_private_paths=False)
-    flags = AssistantFlags.from_settings(settings)
+    flags = dataclasses.replace(AssistantFlags.from_settings(settings), ho_so_chu_de=True)
     app = FastAPI()
     app.include_router(r_profiles.router)
     app.add_middleware(rl.RateLimitMiddleware, limiter=rl.DailyRateLimiter(per_ip_limit))
@@ -270,7 +272,7 @@ def test_m_p1_21_monitoring_runs_in_thread_with_no_store_and_vn_tz(tmp_path, mon
         return orig_read(tmp_path)
 
     monkeypatch.setattr(td, "read_rotated_logs", _read_with_tid)
-    monkeypatch.setattr(td, "_failed_attempts", {})
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
     monkeypatch.setenv(td.MONITORING_KEY_ENV, "khoa-test-monitoring-0123")
     app = FastAPI()
     app.include_router(td.router)
@@ -291,6 +293,17 @@ def test_m_p1_23_p1_24_p2_01_deploy_configs_and_docs():
     compose = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/compose.yml").read_text(encoding="utf-8")
     assert '"--limit-concurrency", "64"' in dockerfile
     assert "--limit-concurrency 64" in compose
+    assert '"--forwarded-allow-ips", "172.16.0.0/12,127.0.0.1"' in dockerfile
+    assert '"--forwarded-allow-ips", "*"' not in dockerfile
+    assert "--forwarded-allow-ips '172.16.0.0/12,127.0.0.1'" in compose
+    assert "--forwarded-allow-ips '*'" not in compose
+    import yaml
+
+    compose_cfg = yaml.safe_load(compose)
+    assert compose_cfg["services"]["qdrant"]["stop_grace_period"] == "20s"
+    dockerignore = (REPO_ROOT / ".dockerignore").read_text(encoding="utf-8")
+    for entry in (".git", ".env", "data", "tài liệu viêt bao cao", "frontend/node_modules", ".venv"):
+        assert entry in dockerignore
 
     dong_goi = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/dong_goi.sh").read_text(encoding="utf-8")
     thu_o_may = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/thu_o_may.sh").read_text(encoding="utf-8")
@@ -533,3 +546,35 @@ def test_frontend_static_cache_control_and_csp(tmp_path, monkeypatch):
     r_img = c.get("/static/anh/hue.jpg")
     assert r_img.status_code == 200
     assert r_img.headers.get("cache-control") == "public, max-age=86400"
+
+
+def test_b03_proxy_headers_trusts_only_docker_bridge_and_loopback():
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    seen: list[str] = []
+
+    async def inner(scope, receive, send):
+        seen.append(scope["client"][0])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    mw = ProxyHeadersMiddleware(inner, trusted_hosts="172.16.0.0/12,127.0.0.1")
+
+    async def _run():
+        async def recv():
+            return {"type": "http.request", "body": b""}
+
+        async def send(_msg):
+            pass
+
+        for peer in ("203.0.113.5", "172.18.0.2", "127.0.0.1"):
+            scope = {
+                "type": "http",
+                "scheme": "http",
+                "client": (peer, 1234),
+                "headers": [(b"x-forwarded-for", b"9.9.9.9")],
+            }
+            await mw(scope, recv, send)
+
+    asyncio.run(_run())
+    assert seen == ["203.0.113.5", "9.9.9.9", "9.9.9.9"]

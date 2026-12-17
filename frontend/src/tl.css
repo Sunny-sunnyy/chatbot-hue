@@ -47,6 +47,23 @@
 .new-chat:disabled { opacity: .55; cursor: not-allowed; }
 
 .tl-chat .chat-turns { flex: 1; padding: 22px; background: var(--bg-page); }
+.chat-chao-art {
+  display: block;
+  width: 210px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: 60% center;
+  margin: 0 auto 14px;
+  border-radius: var(--radius-m);
+  background: #0D0B0A;
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+  mix-blend-mode: normal;
+}
+html[data-theme="light"] .chat-chao-art {
+  border-color: var(--line-accent);
+}
 .tro-ly-trang .tl-chat .chat-form { position: sticky; bottom: 0; z-index: 20; background: var(--bg-alt); border-top: 1px solid var(--line); padding: 12px 18px 14px; }
 .tro-ly-trang .tl-chat .chat-turns { margin-top: 0; }
 .tro-ly-trang .turn { scroll-margin-top: 85px; }
