@@ -61,6 +61,7 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
   const goc = useRef(null);
   const khung = useRef(null);
   const mapRef = useRef(null);
+  const aliveRef = useRef(false);
   const tileGroupRef = useRef(null);
   const overlayGroupRef = useRef(null);
   const polylineRef = useRef(null);
@@ -86,16 +87,16 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
       }
       return n;
     };
-    let truoc = dangDoc(), cho = 0;
+    let truoc = dangDoc(), cho = 0, alive = true;
     const xet = () => {
       cho = 0;
-      if (!goc.current || getComputedStyle(goc.current).position !== "sticky") return;
+      if (!alive || !goc.current || !goc.current.isConnected || getComputedStyle(goc.current).position !== "sticky") return;
       const n = dangDoc();
       if (n != null && n !== truoc) { truoc = n; setNgay(n); }
     };
-    const nghe = () => { if (!cho) cho = requestAnimationFrame(xet); };
+    const nghe = () => { if (alive && !cho) cho = requestAnimationFrame(xet); };
     window.addEventListener("scroll", nghe, { passive: true });
-    return () => { window.removeEventListener("scroll", nghe); cancelAnimationFrame(cho); };
+    return () => { alive = false; window.removeEventListener("scroll", nghe); cancelAnimationFrame(cho); };
   }, [turnKey, khoaNgay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cuaNgay = items.filter(i => i.ngay === ngay);
@@ -104,14 +105,29 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
   const nguon = nguonBanDo();
   const coKhung = coToaDo.length > 0 && !!nguon;
 
-  // Khởi tạo cố định 1 instance L.map
+  function mapGanVaoDom(map, alive = aliveRef.current) {
+    return Boolean(alive && map && mapRef.current === map && map._mapPane && map.getContainer?.()?.isConnected);
+  }
+
+  function mapConSong(map, alive = aliveRef.current) {
+    return Boolean(alive && map && mapRef.current === map && map._loaded && map._mapPane && map.getContainer?.()?.isConnected);
+  }
+
+  // Khởi tạo cố định 1 instance L.map (tắt zoom/fade animation để tránh timer 250 ms của Leaflet 1.9.4 sau unmount)
   useEffect(() => {
     if (!coKhung || !khung.current) return undefined;
-    const map = L.map(khung.current, TUY_CHON_BAN_DO);
+    aliveRef.current = true;
+    const map = L.map(khung.current, {
+      ...TUY_CHON_BAN_DO,
+      zoomAnimation: false,
+      fadeAnimation: false,
+      markerZoomAnimation: false,
+    });
     mapRef.current = map;
     tileGroupRef.current = L.layerGroup().addTo(map);
     overlayGroupRef.current = L.layerGroup().addTo(map);
     return () => {
+      aliveRef.current = false;
       bayXongRef.current?.();
       bayXongRef.current = null;
       markersRef.current.clear();
@@ -119,7 +135,11 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
       overlayGroupRef.current = null;
       polylineRef.current = null;
       mapRef.current = null;
-      map.remove();
+      try { map._animatingZoom = false; } catch { /* ignore */ }
+      try { map.off(); } catch { /* ignore */ }
+      try { map.stop(); } catch { /* ignore */ }
+      try { map.closePopup(); } catch { /* ignore */ }
+      try { if (map._container) map.remove(); } catch { /* ignore */ }
     };
   }, [Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -127,7 +147,7 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
   useEffect(() => {
     const map = mapRef.current;
     const group = tileGroupRef.current;
-    if (!map || !group || !nguon) return;
+    if (!mapGanVaoDom(map) || !group || !nguon) return;
     group.clearLayers();
     for (const lop of chonLopTile(nguon, isDark)) {
       L.tileLayer(lop.url, { maxZoom: lop.maxZoom, maxNativeZoom: lop.maxNativeZoom }).addTo(group);
@@ -138,33 +158,47 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
     const map = mapRef.current;
     const key = `${item.ngay}-${item.thu_tu}`;
     const marker = markersRef.current.get(key);
-    if (!map || !marker) return false;
+    if (!mapConSong(map) || !marker) return false;
     bayXongRef.current?.();
     bayXongRef.current = null;
-    const targetZoom = Math.max(map.getZoom(), 15);
-    if (giamChuyenDong()) {
-      map.setView(item.toa_do, targetZoom, { animate: false });
-      marker.openPopup();
-    } else if (map.getZoom() >= 15 && map.getCenter().distanceTo(L.latLng(item.toa_do)) < 5) {
-      marker.openPopup();
-    } else {
-      const onMoveEnd = () => {
-        if (bayXongRef.current === huy) bayXongRef.current = null;
-        if (mapRef.current === map) marker.openPopup();
-      };
-      const huy = () => map.off("moveend", onMoveEnd);
-      bayXongRef.current = huy;
-      map.once("moveend", onMoveEnd);
-      map.flyTo(item.toa_do, targetZoom, { duration: 0.45 });
+    try {
+      const targetZoom = Math.max(map.getZoom(), 15);
+      if (giamChuyenDong()) {
+        map.setView(item.toa_do, targetZoom, { animate: false });
+        marker.openPopup();
+      } else if (map.getZoom() >= 15 && map.getCenter().distanceTo(L.latLng(item.toa_do)) < 5) {
+        marker.openPopup();
+      } else {
+        const onMoveEnd = () => {
+          if (bayXongRef.current === huy) bayXongRef.current = null;
+          if (!mapConSong(map)) return;
+          try { marker.openPopup(); } catch { /* ignore */ }
+        };
+        const huy = () => {
+          try { map.off("moveend", onMoveEnd); } catch { /* ignore */ }
+          try { if (map._mapPane) map.stop(); } catch { /* ignore */ }
+        };
+        bayXongRef.current = huy;
+        map.once("moveend", onMoveEnd);
+        try {
+          map.flyTo(item.toa_do, targetZoom, { duration: 0.45 });
+        } catch {
+          huy();
+          if (bayXongRef.current === huy) bayXongRef.current = null;
+        }
+      }
+    } catch {
+      return false;
     }
     return true;
   }
 
   // Cập nhật marker + polyline nét đứt khi đổi ngày hoặc danh sách điểm
   useEffect(() => {
+    let alive = true;
     const map = mapRef.current;
     const group = overlayGroupRef.current;
-    if (!map || !group || !coKhung) return undefined;
+    if (!mapGanVaoDom(map, alive) || !group || !coKhung) return undefined;
     group.clearLayers();
     markersRef.current.clear();
     polylineRef.current = null;
@@ -197,54 +231,72 @@ export default function BanDoLich({ items, turnKey, activeItemKey = null, onSele
         autoPanPaddingTopLeft: laManHep ? [16, 72] : [16, 20],
         autoPanPaddingBottomRight: [16, 20],
       });
-      m.on("click", () => onSelectRef.current?.(item));
+      m.on("click", () => {
+        if (!alive || !aliveRef.current) return;
+        onSelectRef.current?.(item);
+      });
       m.addTo(group);
       markersRef.current.set(`${item.ngay}-${item.thu_tu}`, m);
       return m;
     });
 
     function tachGhim() {
+      if (!alive || !aliveRef.current || !map || mapRef.current !== map || !map._loaded || !map._mapPane || !map.getContainer()?.isConnected) return;
       const GOC_VANG = 2.399963229728653;
       const MAX_BUOC = 36;
       const daVe = [];
-      coToaDo.forEach((item, i) => {
-        const p = map.latLngToContainerPoint(item.toa_do);
-        let lechX = 0, lechY = 0;
-        for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
-          const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
-          const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
-          const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
-          if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 24 && Math.abs(q.y - (p.y + dy)) < 24)) {
-            lechX = dx;
-            lechY = dy;
-            break;
+      try {
+        for (let i = 0; i < coToaDo.length; i += 1) {
+          if (!alive || !aliveRef.current || !map._mapPane || !map.getContainer()?.isConnected) return;
+          const item = coToaDo[i];
+          const p = map.latLngToContainerPoint(item.toa_do);
+          let lechX = 0, lechY = 0;
+          for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
+            const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
+            const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
+            const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
+            if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 24 && Math.abs(q.y - (p.y + dy)) < 24)) {
+              lechX = dx;
+              lechY = dy;
+              break;
+            }
           }
+          daVe.push({ x: p.x + lechX, y: p.y + lechY });
+          markers[i].setIcon(bieuTuong(item, lechX, lechY));
         }
-        daVe.push({ x: p.x + lechX, y: p.y + lechY });
-        markers[i].setIcon(bieuTuong(item, lechX, lechY));
-      });
+      } catch {
+        // Bỏ qua nếu bản đồ bị gỡ khỏi DOM giữa khung zoom/chuyển trang.
+      }
     }
 
     map.on("zoomend", tachGhim);
-    map.fitBounds(L.latLngBounds(coToaDo.map(i => i.toa_do)), { padding: [28, 28], maxZoom: 15 });
+    try {
+      map.fitBounds(L.latLngBounds(coToaDo.map(i => i.toa_do)), { padding: [28, 28], maxZoom: 15, animate: false });
+    } catch {
+      return () => {
+        alive = false;
+        try { map.off("zoomend", tachGhim); } catch { /* ignore */ }
+      };
+    }
     tachGhim();
 
     if (pendingFocusRef.current) {
       const target = coToaDo.find(i => `${i.ngay}-${i.thu_tu}` === pendingFocusRef.current);
       pendingFocusRef.current = null;
-      if (target) focusMarker(target);
+      if (target && mapConSong(map, alive)) focusMarker(target);
     }
 
     return () => {
-      map.off("zoomend", tachGhim);
+      alive = false;
+      try { map.off("zoomend", tachGhim); } catch { /* ignore */ }
     };
   }, [ngay, khoa, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đổi màu đường nối khi đổi Sáng↔Tối mà giữ nguyên zoom, tâm bản đồ và popup đang mở
   useEffect(() => {
-    if (!polylineRef.current) return;
+    if (!polylineRef.current || !mapGanVaoDom(mapRef.current)) return;
     const mauTuyen = (isDark ? MAU_TUYEN_NGAY : MAU_TUYEN_NGAY_SANG)[(ngay - 1) % 5];
-    polylineRef.current.setStyle({ color: mauTuyen });
+    try { polylineRef.current.setStyle({ color: mauTuyen }); } catch { /* ignore */ }
   }, [isDark, Boolean(coKhung)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Đồng bộ từ bên ngoài (`NgayLich` bấm điểm -> bay tới ghim và bật popup)

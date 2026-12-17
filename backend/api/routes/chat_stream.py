@@ -64,6 +64,7 @@ from api.routes.chat_metrics import (
     set_outcome_metrics,
     write_chat_debug_trace,
 )
+from api.ui_cards import build_ui_cards, is_ui_cards_enabled
 
 logger = logging.getLogger("chat")
 router = APIRouter()
@@ -110,13 +111,25 @@ def notice_event(trace: AnswerTrace) -> bytes:
 class StreamEvents:
     """Build SSE event frames for a streamed turn while updating `metrics` timestamps."""
 
-    def __init__(self, metrics: dict, started: float, new_turn_id=None, lich=None, bai_ids=(), sua_loi=None) -> None:
+    def __init__(
+        self,
+        metrics: dict,
+        started: float,
+        new_turn_id=None,
+        lich=None,
+        bai_ids=(),
+        sua_loi=None,
+        flags=None,
+        query: str = "",
+    ) -> None:
         self.metrics = metrics
         self.fix_error = sua_loi or (lambda message: message)
         self.article_ids = bai_ids
         self.started = started
         self.new_turn_id = new_turn_id
         self.itinerary_fn = lich
+        self.flags = flags
+        self.query = query
         self.seq = 0
         self.shown: list[str] = []
 
@@ -177,6 +190,23 @@ class StreamEvents:
         payload = web_payload(trace)
         return [] if payload is None else [sse_event("web", payload)]
 
+    def _ui_cards(self, trace: AnswerTrace, sources: list[dict] | None = None) -> list[bytes]:
+        if not is_ui_cards_enabled() or self.metrics.get("refusal"):
+            return []
+        try:
+            cards = build_ui_cards(
+                trace,
+                flags=self.flags,
+                enabled=True,
+                sources=sources,
+                article_ids=self.article_ids,
+                query=self.query,
+            )
+            return [sse_event("ui_card", card) for card in cards]
+        except Exception as exc:
+            logger.warning("ui_card build skipped: %s", type(exc).__name__)
+            return []
+
     def _catchup_events(self, final: str, has_citation_error: bool) -> list[bytes]:
         shown_raw = "".join(self.shown)
         if has_citation_error or not final.strip():
@@ -215,6 +245,7 @@ class StreamEvents:
             if lodging is not None:
                 events.append(sse_event("luu_tru", lodging))
             events += self._web(trace)
+            events += self._ui_cards(trace, sources=sources)
         return events + [self.done(answered=trace.citation_error is None)]
 
     def failure(self, exc: Exception) -> list[bytes]:
@@ -261,10 +292,12 @@ async def stream_answer_events(
     state_db=None,
     gen_ai_system: str | None = None,
     request_model: str | None = None,
+    flags=None,
+    query: str = "",
 ):
     """Yield SSE bytes from core stream while shielding cleanup and logging `chat_metrics`."""
     metrics["status_code"] = 200
-    stream = StreamEvents(metrics, started, new_turn_id, lich, bai_ids, sua_loi)
+    stream = StreamEvents(metrics, started, new_turn_id, lich, bai_ids, sua_loi, flags=flags, query=query)
     committed = False
 
     def _commit_once() -> None:
@@ -409,6 +442,8 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
             state_db=getattr(state, "state_db", None),
             gen_ai_system=getattr(generator, "provider", None),
             request_model=getattr(generator, "model", None),
+            flags=flags,
+            query=raw_query,
         )
         response = ClosingStreamingResponse(
             sse_gen,

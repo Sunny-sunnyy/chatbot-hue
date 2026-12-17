@@ -20,6 +20,7 @@ import { CAU_TU_CHOI, moDauWeb } from "./moDauWeb.js";
 import "./tl.css";
 
 const BanDoLich = lazy(() => import("./BanDoLich.jsx"));
+const UiCardRenderer = lazy(() => import("./components/ui_cards/UiCardRenderer.jsx"));
 
 const STATUS_TEXT = {
   routing: "Đang hiểu câu hỏi…",
@@ -62,7 +63,7 @@ function newTurn(key, question, truong, summary, bieuMau, hienThi = null) {
   return {
     key, question, phase: bieuMau ? "lich_trinh" : "routing", text: "", sources: null, numbers: null, nSources: null,
     notice: "", outcome: null, error: "", clarify: null, lapLichNhap: null, truong, summary, bieuMau, hienThi,
-    progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [],
+    progress: [], lich: null, luuTru: null, web: null, tuChoiKho: false, buoc: [], uiCards: [],
   };
 }
 
@@ -163,6 +164,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
     const update = patch => setTurns(all => all.map(turn => (turn.key === key ? { ...turn, ...patch } : turn)));
     const progress = [];
     const buoc = [];
+    const uiCards = [];
     const themBuoc = (stage, n) => {
       const cuoi = buoc[buoc.length - 1];
       if (cuoi && cuoi.stage === stage) { if (n != null) cuoi.n = n; } else buoc.push({ stage, n });
@@ -189,10 +191,10 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
           } else if (name === "status") {
             const stage = data.stage in STATUS_TEXT ? data.stage : "searched";
             const reset = stage === "routing" && buoc.length > 0;
-            if (reset) { buoc.length = 0; progress.length = 0; }
+            if (reset) { buoc.length = 0; progress.length = 0; uiCards.length = 0; }
             update({
               phase: stage,
-              ...(reset && { daTim: [], nSources: null, progress: [] }),
+              ...(reset && { daTim: [], nSources: null, progress: [], uiCards: [] }),
               ...(data.n_sources != null && { nSources: data.n_sources }),
               buoc: themBuoc(stage, data.n_sources),
               ...(Array.isArray(data.bai) && { daTim: data.bai }),
@@ -213,7 +215,8 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
             if (!data.text) {
               buoc.length = 0;
               progress.length = 0;
-              update({ text: "", daTim: [], nSources: null, buoc: [], progress: [] });
+              uiCards.length = 0;
+              update({ text: "", daTim: [], nSources: null, buoc: [], progress: [], uiCards: [] });
             } else {
               update({ text: data.text });
             }
@@ -241,6 +244,9 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
             update({ luuTru: data });
           } else if (name === "web") {
             update({ web: data });
+          } else if (name === "ui_card" && data && typeof data === "object" && uiCards.length < 2) {
+            uiCards.push(data);
+            update({ uiCards: [...uiCards] });
           } else if (name === "done") {
             update({ outcome: data.outcome, tuChoiKho: data.tu_choi_kho === true });
           }
@@ -253,7 +259,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
           stopFrame();
           update({
             phase: "stopped", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "",
-            web: null, clarify: null, lapLichNhap: null, lich: null, luuTru: null, progress: [], lichV2: null, cauV2: null,
+            web: null, clarify: null, lapLichNhap: null, lich: null, luuTru: null, progress: [], lichV2: null, cauV2: null, uiCards: [],
           });
         }
         return true;
@@ -261,7 +267,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
       stopFrame();
       update({
         phase: "error", text: "", sources: null, numbers: null, notice: "", noticeAnToan: "",
-        web: null, clarify: null, lapLichNhap: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null,
+        web: null, clarify: null, lapLichNhap: null, luuTru: null, error: failure.message, lichV2: null, cauV2: null, uiCards: [],
       });
     }
     return true;
@@ -711,6 +717,9 @@ function Turn({
   }, [html, pending]);
 
   const followUps = useMemo(() => (laCuoi ? goiYHoiTiep(turn) : []), [laCuoi, turn]);
+  const uiCards = Array.isArray(turn.uiCards) ? turn.uiCards : [];
+  const showUiCards = turn.phase === "done" && turn.outcome !== "out_of_scope" && !turn.tuChoiKho && uiCards.length > 0;
+  const hasVisualTray = showUiCards && uiCards.some(c => c?.kind === "visual_evidence_tray");
 
   return (
     <article className="turn" ref={turnRef} data-turn={turn.key} data-phase={turn.phase}>
@@ -765,8 +774,11 @@ function Turn({
           {coBongBong && !turn.lichV2 && !turn.suaThe && turn.phase !== "error" && (
             <div className={`bubble${turn.outcome === "out_of_scope" || turn.tuChoiKho ? " bubble-tu-choi" : ""}`}>
               <div className={`answer${pending ? " is-streaming" : ""}`} ref={answerRef} dangerouslySetInnerHTML={{ __html: html }} />
-              <AnhTraLoi turn={turn} />
+              {!hasVisualTray && <AnhTraLoi turn={turn} />}
               <ChatKhachSan turn={turn} onZoom={onZoom} />
+              {showUiCards && (
+                <Suspense fallback={null}><UiCardRenderer cards={uiCards} /></Suspense>
+              )}
               {turn.sources?.length > 0 && <SourceLine turn={turn} />}
               {turn.noticeAnToan && <p className="notice notice-an-toan" role="note"><Info size={15} aria-hidden="true" /><span>{turn.noticeAnToan}</span></p>}
               {noticeHien && (
