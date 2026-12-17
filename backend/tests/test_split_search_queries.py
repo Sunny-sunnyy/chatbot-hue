@@ -64,3 +64,112 @@ def test_first_search_of_the_code_is_not_touched(deps):
     tat, _ = _luot(deps, MOT_PHAN, TAT)
     mo, _ = _luot(deps, MOT_PHAN, MO)
     assert tat.context_parts[0] == mo.context_parts[0]
+
+
+def test_a3_append_clause_sources_batches_embed_queries_only_when_enabled(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from core.schema import RetrievedDocument
+    from llm.assistant import AnswerTrace, search_into_trace
+
+    def _doc(cid: str) -> RetrievedDocument:
+        return RetrievedDocument(
+            id=cid, score=0.9, text=cid,
+            metadata={"source": "heritages/a.md", "title": cid, "heading_path": [], "evidence_parts": [], "domain": "heritages"},
+        )
+
+    def _res(cids: list[str]):
+        return SimpleNamespace(documents=[_doc(c) for c in cids], trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+    class _RecordingService:
+        def __init__(self):
+            self.single_calls: list[str] = []
+            self.batch_calls: list[tuple[list[str], bool | None]] = []
+            self.many_calls: list[tuple[list[str], bool | None]] = []
+
+        def search(self, query: str):
+            self.single_calls.append(query)
+            return _res([f"{query}#0", f"{query}#1"])
+
+        def search_batch(self, queries, *, batch_embed=None):
+            self.batch_calls.append((list(queries), batch_embed))
+            return [_res([f"{q}#0", f"{q}#1"]) for q in queries]
+
+        def search_many(self, queries, *, batch_embed=None):
+            self.many_calls.append((list(queries), batch_embed))
+            return _res(["m#0"])
+
+    class _RecordingBuilder:
+        def __init__(self):
+            self.seen_docs: list[list[str]] = []
+
+        def build(self, _cau, docs, *, first_id=1, **_kw):
+            ids = [d.id for d in docs]
+            self.seen_docs.append(ids)
+            sources = tuple(SimpleNamespace(id=first_id + i, source="heritages/a.md", title=cid, heading_path=()) for i, cid in enumerate(ids))
+            return SimpleNamespace(text="\n".join(ids), sources=sources, input_tokens=len(ids), document_ids=tuple(ids))
+
+    monkeypatch.delenv("HUE_RETRIEVAL_BATCH_EMBED", raising=False)
+    ve = ["vế 1", "vế 2", "vế 3"]
+
+    # Mặc định TẮT: gọi search tuần tự từng vế
+    svc_off, bld_off = _RecordingService(), _RecordingBuilder()
+    asyncio.run(search_into_trace(["q0"], cau_hoi="q0", retrieval_service=svc_off, context_builder=bld_off, trace=AnswerTrace(), ve_them=ve))
+    assert svc_off.single_calls == ["q0", *ve] and svc_off.batch_calls == []
+
+    # Bật qua env: gom ve_them vào 1 lần search_batch(..., batch_embed=True), giữ thứ tự xen kẽ vòng tròn
+    monkeypatch.setenv("HUE_RETRIEVAL_BATCH_EMBED", "1")
+    svc_on, bld_on = _RecordingService(), _RecordingBuilder()
+    asyncio.run(search_into_trace(["q0"], cau_hoi="q0", retrieval_service=svc_on, context_builder=bld_on, trace=AnswerTrace(), ve_them=ve))
+    assert svc_on.single_calls == ["q0"] and svc_on.batch_calls == [(ve, True)]
+    assert bld_on.seen_docs[1] == bld_off.seen_docs[1] == ["vế 1#0", "vế 2#0", "vế 3#0", "vế 1#1", "vế 2#1", "vế 3#1"]
+
+    # search_many hỗ trợ cả service mới (có batch_embed) lẫn stub cũ (chỉ nhận queries)
+    svc_many = _RecordingService()
+    asyncio.run(search_into_trace(["q1", "q2"], cau_hoi="q", retrieval_service=svc_many, context_builder=_RecordingBuilder(), trace=AnswerTrace()))
+    assert svc_many.many_calls == [(["q1", "q2"], True)]
+
+    class _LegacyService:
+        def __init__(self):
+            self.many_calls = []
+
+        def search_many(self, queries):
+            self.many_calls.append(list(queries))
+            return _res(["m#0"])
+
+    legacy = _LegacyService()
+    asyncio.run(search_into_trace(["q1", "q2"], cau_hoi="q", retrieval_service=legacy, context_builder=_RecordingBuilder(), trace=AnswerTrace()))
+    assert legacy.many_calls == [["q1", "q2"]]
+
+
+def test_a3_rw3_clause_batch_preserves_comparative_split(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from llm.assistant import AnswerTrace, search_into_trace
+    from test_full_corpus_retrieval import _make_memory_hybrid_service
+
+    class _RecordingBuilder:
+        def __init__(self):
+            self.seen_docs: list[list[str]] = []
+
+        def build(self, _cau, docs, *, first_id=1, **_kw):
+            ids = [d.id for d in docs]
+            self.seen_docs.append(ids)
+            sources = tuple(SimpleNamespace(id=first_id + i, source="foods/a.md", title=cid, heading_path=()) for i, cid in enumerate(ids))
+            return SimpleNamespace(text="\n".join(ids), sources=sources, input_tokens=len(ids), document_ids=tuple(ids))
+
+    monkeypatch.delenv("HUE_RETRIEVAL_BATCH_EMBED", raising=False)
+    ve = ["So sánh CỦI Coffee và RÚ Coffee về giá?", "Cà phê Huế"]
+    svc_off, _, dense_off = _make_memory_hybrid_service(comparative_split=True, batch_embed=False)
+    svc_on, _, dense_on = _make_memory_hybrid_service(comparative_split=True, batch_embed=True)
+    try:
+        bld_off, bld_on = _RecordingBuilder(), _RecordingBuilder()
+        asyncio.run(search_into_trace(["Cà phê Huế"], cau_hoi="q", retrieval_service=svc_off, context_builder=bld_off, trace=AnswerTrace(), ve_them=ve))
+        asyncio.run(search_into_trace(["Cà phê Huế"], cau_hoi="q", retrieval_service=svc_on, context_builder=bld_on, trace=AnswerTrace(), ve_them=ve))
+        assert len(bld_on.seen_docs) == 2 and bld_on.seen_docs[1] == bld_off.seen_docs[1]
+        assert {"foods/cui.md#0", "foods/ru.md#0"}.issubset(bld_on.seen_docs[1])
+        assert dense_on.batches == [["Cà phê Huế"], ["CỦI Coffee giá", "RÚ Coffee giá", "Cà phê Huế"]]
+        assert [len(b) for b in dense_off.batches] == [1, 1, 1, 1]
+    finally:
+        svc_off.close()
+        svc_on.close()

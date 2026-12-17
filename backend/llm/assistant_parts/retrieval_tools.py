@@ -1,6 +1,8 @@
 """Corpus retrieval tools, context packing, place cards, and itinerary source selection."""
 
 import asyncio
+import inspect
+import os
 import re
 import time
 from collections.abc import Sequence
@@ -31,6 +33,22 @@ from llm.full_corpus_prompt import (
 SO_DOAN_MOI_VE = 2  # cờ `tim_theo_ve`: số đoạn đầu lấy từ lần tìm riêng của mỗi vế hỏi
 TRAN_PHAN_CAU_TIM = 3  # nhiều nhất bấy nhiêu phần được tìm riêng cho một câu tìm của model
 _NOI_CAU_TIM = re.compile(r"\s*;\s*|\s+và\s+|\s*\+\s*")
+RETRIEVAL_BATCH_EMBED_ENV = "HUE_RETRIEVAL_BATCH_EMBED"
+
+
+def _should_batch_embed(retrieval_service, batch_embed: bool | None) -> bool:
+    if batch_embed is not None:
+        return bool(batch_embed)
+    if getattr(retrieval_service, "batch_embed", False) is True:
+        return True
+    return os.getenv(RETRIEVAL_BATCH_EMBED_ENV, "").strip().lower() in ("1", "true", "yes")
+
+
+def _search_many_queries(retrieval_service, queries: list[str], use_batch: bool):
+    search_many = retrieval_service.search_many
+    if use_batch and "batch_embed" in inspect.signature(search_many).parameters:
+        return search_many(queries, batch_embed=True)
+    return search_many(queries)
 
 
 async def _append_clause_sources(
@@ -47,11 +65,19 @@ async def _append_clause_sources(
     first: bool,
     search_ms: float,
     context_ms: float,
+    batch_embed: bool | None = None,
 ) -> tuple[PackedContext, int, float]:
     started = time.perf_counter()
-    theo_ve = await asyncio.to_thread(
-        lambda: [retrieval_service.search(ve).documents[:SO_DOAN_MOI_VE] for ve in ve_them]
-    )
+    use_batch = _should_batch_embed(retrieval_service, batch_embed)
+    search_batch = getattr(retrieval_service, "search_batch", None) if use_batch else None
+    if len(ve_them) > 1 and callable(search_batch):
+        theo_ve = await asyncio.to_thread(
+            lambda: [r.documents[:SO_DOAN_MOI_VE] for r in search_batch(ve_them, batch_embed=True)]
+        )
+    else:
+        theo_ve = await asyncio.to_thread(
+            lambda: [retrieval_service.search(ve).documents[:SO_DOAN_MOI_VE] for ve in ve_them]
+        )
     delta_search = elapsed_ms(started)
     if first:
         trace.search_ms = round(search_ms + delta_search, 1)
@@ -136,6 +162,7 @@ async def search_into_trace(
     instructions: str | None = None,
     by: str = "code",
     ve_them: Sequence[str] = (),
+    batch_embed: bool | None = None,
 ) -> PackedContext:
     """Một lần tìm của lượt: tìm `queries` → dựng ngữ cảnh → nối sổ nguồn."""
     tool_started = time.perf_counter()
@@ -143,12 +170,13 @@ async def search_into_trace(
     packed = result = None
     n_them = None
     search_ms = dense_ms = None
+    use_batch = _should_batch_embed(retrieval_service, batch_embed)
     try:
         started = time.perf_counter()
         if len(queries) == 1:
             result = await asyncio.to_thread(retrieval_service.search, queries[0])
         else:
-            result = await asyncio.to_thread(retrieval_service.search_many, queries)
+            result = await asyncio.to_thread(_search_many_queries, retrieval_service, queries, use_batch)
         search_ms = elapsed_ms(started)
         raw_dense = result.trace.timings_ms.get("dense_ms")
         dense_ms = None if raw_dense is None else round(raw_dense, 1)
@@ -187,6 +215,7 @@ async def search_into_trace(
                 first=first,
                 search_ms=search_ms,
                 context_ms=context_ms,
+                batch_embed=batch_embed,
             )
         if first:
             trace.packed, trace.context_ms = packed, context_ms

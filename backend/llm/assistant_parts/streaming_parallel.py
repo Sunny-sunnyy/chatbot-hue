@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import dataclasses
+import os
 import sys
 
 import anyio
@@ -23,11 +24,48 @@ from llm.assistant_parts.trace import (
     TEN_CHAY_LAI,
     AnswerTrace,
 )
-from llm.assistant_parts.web_gate import web_stream
+from llm.assistant_parts.web_gate import WebPrefetch, nen_early_exit_luu_tru, nen_prefetch_web, web_stream
 from llm.freeform_planning import doc_so_ngay_tiep
 from llm.pricing import cost_usd
 
 _SPEC_END = object()
+WEB_SPECULATIVE_ENV = "HUE_WEB_SPECULATIVE"
+WEB_EARLY_EXIT_LUU_TRU_ENV = "HUE_WEB_EARLY_EXIT_LUU_TRU"
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in ("1", "true", "yes")
+
+
+def _prepare_web_opt(
+    query: str,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    tim_web,
+    speculative_web: bool | None,
+    early_exit_luu_tru: bool | None,
+) -> tuple[AssistantFlags, WebPrefetch | None]:
+    use_spec = _env_flag(WEB_SPECULATIVE_ENV) if speculative_web is None else bool(speculative_web)
+    use_early = _env_flag(WEB_EARLY_EXIT_LUU_TRU_ENV) if early_exit_luu_tru is None else bool(early_exit_luu_tru)
+    prefetch = (
+        WebPrefetch.bat_dau(query, tim_web)
+        if use_spec and tim_web is not None and nen_prefetch_web(query, trace, flags)
+        else None
+    )
+    run_flags = flags
+    if use_early and tim_web is not None and flags.so_lan_tim_kho > 0 and nen_early_exit_luu_tru(query, trace, flags):
+        run_flags = dataclasses.replace(flags, so_lan_tim_kho=0)
+        trace.vet["web_early_exit_luu_tru"] = True
+    return run_flags, prefetch
+
+
+async def _cleanup_prefetch(prefetch: WebPrefetch | None, trace: AnswerTrace) -> None:
+    if prefetch is None:
+        return
+    if prefetch.da_dung:
+        trace.vet["web_prefetch_hit"] = prefetch.da_dung
+    with anyio.CancelScope(shield=True):
+        await prefetch.huy()
 
 
 def _merge_retry_trace(
@@ -314,33 +352,19 @@ async def _cancel_spec_task(
         trace.usd_bo = usd
 
 
-async def answer_core(
+async def _run_parallel_core(
     query: str,
     retrieval_service,
     context_builder,
     generator,
     trace: AnswerTrace,
     flags: AssistantFlags,
-    recorder=None,
-    tim_web=None,
+    run_flags: AssistantFlags,
+    recorder,
+    tim_web,
+    prefetch: WebPrefetch | None,
 ):
-    """Đường trả lời thường (có hoặc không chạy song song định tuyến)."""
-    if thu_thoat_som_dat_cho(query, trace, flags):
-        yield "delta", trace.answer
-        return
-    no_parallel = trace.bieu_mau or not (
-        flags.song_song_tra_loi and flags.router and generator is not None and flags.lan_tim_dau == "v0"
-    )
-    if no_parallel:
-        async with contextlib.aclosing(
-            answer_turn_stream(
-                query, retrieval_service, context_builder, generator, trace, flags, recorder, tim_web
-            )
-        ) as events:
-            async for event in events:
-                yield event
-        return
-    without_router = dataclasses.replace(flags, router=False, tra_web=False)
+    without_router = dataclasses.replace(run_flags, router=False, tra_web=False)
     spec = AnswerTrace(**{name: getattr(trace, name) for name in ROUTE_INPUTS})
     if flags.lich_vao_hoi_thuong:
         spec.lich_luu = trace.lich_luu
@@ -371,21 +395,72 @@ async def answer_core(
             await task
             merge_spec(trace, spec, recorder, flags)
             merged = True
-            async with contextlib.aclosing(web_stream(query, generator, trace, flags, tim_web)) as events:
+            web_fn = prefetch.tim_web if prefetch is not None else tim_web
+            async with contextlib.aclosing(web_stream(query, generator, trace, flags, web_fn)) as events:
                 async for event in events:
                     yield event
             return
         finished_before_route = task.done()
         task.cancel()
+        trace.vet.pop("web_early_exit_luu_tru", None)
+        await _cleanup_prefetch(prefetch, trace)
         if trace.fixed_outcome is not None:
             yield "delta", trace.answer
             return
+        fallback_flags = dataclasses.replace(flags, router=False, tra_web=False)
         async with contextlib.aclosing(
             answer_turn_stream(
-                query, retrieval_service, context_builder, generator, trace, without_router, recorder, tim_web
+                query, retrieval_service, context_builder, generator, trace, fallback_flags, recorder, tim_web
             )
         ) as events:
             async for event in events:
                 yield event
     finally:
         await _cancel_spec_task(task, keep, merged, trace, spec, recorder, flags, generator, finished_before_route)
+
+
+async def answer_core(
+    query: str,
+    retrieval_service,
+    context_builder,
+    generator,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    recorder=None,
+    tim_web=None,
+    *,
+    speculative_web: bool | None = None,
+    early_exit_luu_tru: bool | None = None,
+):
+    """Đường trả lời thường (có hoặc không chạy song song định tuyến)."""
+    if thu_thoat_som_dat_cho(query, trace, flags):
+        yield "delta", trace.answer
+        return
+    run_flags, prefetch = _prepare_web_opt(query, trace, flags, tim_web, speculative_web, early_exit_luu_tru)
+    early_exit_applied = run_flags is not flags
+    web_fn = prefetch.tim_web if prefetch is not None else tim_web
+    no_parallel = trace.bieu_mau or not (
+        flags.song_song_tra_loi and flags.router and generator is not None and flags.lan_tim_dau == "v0"
+    )
+    try:
+        if no_parallel:
+            async with contextlib.aclosing(
+                answer_turn_stream(
+                    query, retrieval_service, context_builder, generator, trace, run_flags, recorder, web_fn
+                )
+            ) as events:
+                async for event in events:
+                    yield event
+            return
+        async with contextlib.aclosing(
+            _run_parallel_core(
+                query, retrieval_service, context_builder, generator,
+                trace, flags, run_flags, recorder, tim_web, prefetch,
+            )
+        ) as events:
+            async for event in events:
+                yield event
+    finally:
+        if early_exit_applied and (trace.route != ROUTE_TRO_LY_HUE or trace.fixed_outcome is not None):
+            trace.vet.pop("web_early_exit_luu_tru", None)
+        await _cleanup_prefetch(prefetch, trace)

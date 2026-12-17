@@ -18,7 +18,8 @@ from llm.assistant_parts.trace import (
     record_llm_calls,
     vet_tool,
 )
-from llm.freeform_planning import LIEN_TU, la_ve_hoi
+from llm.delegated_action_guard import nho_lam_thay
+from llm.freeform_planning import HOI_DU_KIEN_CHUNG, KHAN_CAP_TU_DO, LIEN_TU, la_ve_hoi, so_y, so_y_gpt6
 from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER
 from llm.generator_openai_full_corpus import CallLog
 
@@ -93,6 +94,77 @@ def _cac_cau_tim_web(cau_web: str) -> list[str]:
         if len(ds) >= 2:
             return ds[:2]
     return [chuan]
+
+
+def _la_luot_luu_tru_co_gia_hop_le(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    if not query:
+        return False
+    norm = unicodedata.normalize("NFC", query)
+    return (
+        flags.tra_web
+        and flags.goi_y_luu_tru
+        and not trace.bieu_mau
+        and trace.truong is None
+        and trace.emergency_by is None
+        and not trace.bao_lu_lan_dau
+        and trace.clarify is None
+        and trace.lich is None
+        and _co_ngan_sach_luu_tru(norm)
+        and not tw.la_cau_cam_tra_web(norm)
+        and not tw.la_cau_thien_tai(norm)
+        and not luot_bao_lu(norm, trace.history)
+        and not KHAN_CAP_TU_DO.search(norm)
+        and not (flags.noi_that_lam_thay and nho_lam_thay(norm) is not None)
+    )
+
+
+def nen_prefetch_web(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """True khi câu lưu trú có ngân sách đủ điều kiện bắn trước Serper song song từ đầu lượt."""
+    if not _la_luot_luu_tru_co_gia_hop_le(query, trace, flags):
+        return False
+    return not (flags.web_cau_noi_tiep and trace.history and not trace.nhieu_y)
+
+
+def nen_early_exit_luu_tru(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
+    """True khi câu lưu trú có ngân sách đơn ý (không nối tiếp) nên bỏ vòng `tim_kho` phụ để chuyển web sớm."""
+    if not _la_luot_luu_tru_co_gia_hop_le(query, trace, flags):
+        return False
+    if trace.nhieu_y or (flags.web_cau_noi_tiep and trace.history):
+        return False
+    if (so_y_gpt6(query) if flags.dinh_tuyen_gpt6 else so_y(query)) >= 2:
+        return False
+    khong_ngan_sach = _NGAN_SACH_LUU_TRU.sub(" ", unicodedata.normalize("NFC", query))
+    return not HOI_DU_KIEN_CHUNG.search(khong_ngan_sach)
+
+
+class WebPrefetch:
+    """Chạy trước Serper song song (tối đa 2 query khách sạn + homestay); dùng 1 lần và hủy nếu không mở web."""
+
+    def __init__(self, tim_web, queries: tuple[str, ...]) -> None:
+        self._base_tim_web = tim_web
+        self.queries = queries
+        self.da_dung = 0
+        self._tasks: dict[str, asyncio.Task] = {cau: asyncio.create_task(tim_web(cau)) for cau in queries}
+
+    @classmethod
+    def bat_dau(cls, query: str, tim_web) -> "WebPrefetch":
+        return cls(tim_web, tuple(dict.fromkeys(_cac_cau_tim_web(query))))
+
+    async def tim_web(self, cau: str):
+        task = self._tasks.pop(cau, None)
+        if task is None or task.cancelled():
+            return await self._base_tim_web(cau)
+        self.da_dung += 1
+        return await task
+
+    async def huy(self) -> None:
+        pending = list(self._tasks.values())
+        self._tasks.clear()
+        for task in pending:
+            if not task.done():
+                task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
 
 def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web, query: str = "") -> bool:
@@ -201,7 +273,15 @@ def cau_cho_web(query: str, trace: AnswerTrace, flags: AssistantFlags | None) ->
     return query
 
 
-async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: AssistantFlags | None = None) -> None:
+async def cong_web(
+    query: str,
+    generator,
+    trace: AnswerTrace,
+    tim_web,
+    flags: AssistantFlags | None = None,
+    *,
+    spotlighting: bool | None = None,
+) -> None:
     """Tra web 1 lần, gọi model viết mục web và kiểm cuối khi cổng web mở."""
     cau_web = cau_cho_web(query, trace, flags)
     tu_model = cau_web != query
@@ -234,6 +314,7 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
             ms=round(max(x.ms for x in ds_kq), 1),
             loi=None if gop else next((x.loi for x in ds_kq if x.loi), None),
             usd=round(sum(x.usd for x in ds_kq), 6),
+            tu_cache=all(getattr(x, "tu_cache", False) for x in ds_kq),
         )
     trace.vet["web"] = {"cau_gui_tra_web": cau_serper, "so_web": list(kq.so_web)}
     trace.tools.append({
@@ -244,6 +325,7 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
         "n_ket_qua": len(kq.so_web),
         "usd": kq.usd,
         **({"cau_tu_model": True} if tu_model else {}),
+        **({"tu_cache": True} if getattr(kq, "tu_cache", False) else {}),
     })
     vet_tool(
         trace, "tra_web", tham_so={"cau": cau_serper},
@@ -266,17 +348,27 @@ async def cong_web(query: str, generator, trace: AnswerTrace, tim_web, flags: As
     if tw.la_cau_thien_tai(xet) or luot_bao_lu(xet, trace.history) or (trace.thoi_tiet_ctx or {}).get("bao_lu_model"):
         web.update(outcome="thien_tai", text=tw.THIEN_TAI_TEXT, nguon=NGUON_CHINH_THUC + list(kq.so_web))
         return
-    await _generate_web_section(query, cau_web, xet, kq, generator, trace, web)
+    await _generate_web_section(query, cau_web, xet, kq, generator, trace, web, spotlighting=spotlighting)
 
 
 async def _generate_web_section(
-    query: str, cau_web: str, xet: str, kq, generator, trace: AnswerTrace, web: dict
+    query: str,
+    cau_web: str,
+    xet: str,
+    kq,
+    generator,
+    trace: AnswerTrace,
+    web: dict,
+    *,
+    spotlighting: bool | None = None,
 ) -> None:
     call_log = CallLog()
     ve = ve_y_thieu(query, trace.answer or "") if trace.nhieu_y else ""
     hoi_web = f"{cau_web} (chỉ viết cho phần: {ve} — phần còn lại đã có câu trả lời từ kho)" if ve else cau_web
     try:
-        generated = await generator.generate_web_section(tw.dau_vao_model(hoi_web, kq.so_web), call_log)
+        generated = await generator.generate_web_section(
+            tw.dau_vao_model(hoi_web, kq.so_web, spotlighting=spotlighting), call_log
+        )
     except GenerationError:
         web["kiem"] = ["model_loi"]
         return
@@ -307,8 +399,16 @@ async def _generate_web_section(
         web.update(text=f"{web['text']}\n\n{tw.SUC_KHOE_TEXT}", suc_khoe=True)
 
 
-async def web_stream(query: str, generator, trace: AnswerTrace, flags: AssistantFlags, tim_web):
+async def web_stream(
+    query: str,
+    generator,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    tim_web,
+    *,
+    spotlighting: bool | None = None,
+):
     """Đường stream của cổng web: phát `tra_web` status rồi gọi `cong_web`."""
     if web_gate_open(trace, flags, tim_web, query=query):
         yield "status", {"stage": "tra_web"}
-        await cong_web(query, generator, trace, tim_web, flags)
+        await cong_web(query, generator, trace, tim_web, flags, spotlighting=spotlighting)
