@@ -216,3 +216,253 @@ def test_b5_answer_now_on_parallel_path_does_not_ask_twice(deps):
     ask = AnswerTrace()  # cùng câu, không bấm nút ⇒ code hỏi số ngày (đối chứng: trường quyết định kết quả)
     _run(deps, answer_turn_stream_parallel, flags, ask, CAU, scripted(script))
     assert ask.fixed_outcome == "hoi_lai" and [t["ten"] for t in ask.clarify["truong"]] == ["so_ngay"]
+
+
+def _offline_lodging_flags():
+    return AssistantFlags(
+        router=True,
+        tim_them=True,
+        tra_web=True,
+        song_song_tra_loi=True,
+        goi_y_luu_tru=True,
+        luu_tru_bang={"co_so": [], "cum_ve_khu": {}},
+        noi_that_lam_thay=True,
+        so_lan_tim_kho=2,
+        canh_bao_vong_con_lai=True,
+    )
+
+
+def _offline_stub_deps():
+    from types import SimpleNamespace
+    from core.schema import RetrievedDocument
+    from retrieval.full_corpus_context import PackedContext, PackedSource
+
+    doc = RetrievedDocument(
+        id="travel/services/luu-tru.md#0", score=0.9, text="Lưu trú Huế gần Đại Nội.",
+        metadata={"source": "travel/services/luu-tru.md", "title": "Lưu trú Huế", "heading_path": [], "evidence_parts": [], "domain": "travel"},
+    )
+    src = PackedSource(id=1, title="Lưu trú Huế", heading_path=(), excerpts=("Lưu trú Huế gần Đại Nội.",), source="travel/services/luu-tru.md")
+
+    class _Ret:
+        def __init__(self):
+            self.queries: list[str] = []
+
+        def search(self, query: str):
+            self.queries.append(query)
+            return SimpleNamespace(documents=[doc], trace=SimpleNamespace(timings_ms={"dense_ms": 1.0}))
+
+    class _Builder:
+        def build(self, *_a, **_kw):
+            return PackedContext("[Nguồn 1]\nLưu trú Huế gần Đại Nội.", (src,), 20, (doc.id,))
+
+    return _Ret(), _Builder()
+
+
+def test_a2a_speculative_prefetch_overlaps_and_cancels_on_discard(monkeypatch):
+    from llm import web_fallback as tw
+    from llm.assistant_parts.streaming_parallel import WEB_EARLY_EXIT_LUU_TRU_ENV, WEB_SPECULATIVE_ENV, answer_core
+    from llm.assistant_parts.web_gate import nen_early_exit_luu_tru, nen_prefetch_web
+    from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, TU_WEB_LUAT
+    from test_b2_tool_loop import answer, generator as scripted, tool_call
+
+    monkeypatch.delenv(WEB_SPECULATIVE_ENV, raising=False)
+    monkeypatch.delenv(WEB_EARLY_EXIT_LUU_TRU_ENV, raising=False)
+    flags = _offline_lodging_flags()
+    cau = "Gợi ý khách sạn hoặc homestay ở Huế tầm 500k đến 1 triệu gần Đại Nội"
+
+    # Kiểm predicate prefetch & early-exit
+    assert nen_prefetch_web(cau, AnswerTrace(), flags) is True
+    assert nen_early_exit_luu_tru(cau, AnswerTrace(), flags) is True
+    assert nen_early_exit_luu_tru("Gợi ý khách sạn tầm 500k ở Huế", AnswerTrace(), flags) is True
+    assert nen_early_exit_luu_tru("Gợi ý khách sạn 500k và cho biết Đại Nội mở mấy giờ?", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Khách sạn ở Huế có hồ bơi không?", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Gợi ý khách sạn 500k, đừng tra web", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Đặt giúp mình phòng khách sạn 500k", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Huế đang bão, khách sạn 500k nào an toàn?", AnswerTrace(), flags) is False
+    flags_nt = dataclasses.replace(flags, web_cau_noi_tiep=True)
+    assert nen_prefetch_web(cau, AnswerTrace(history=(("Huế", "ok"),)), flags_nt) is False
+
+    # Case 1: bật speculative_web -> 2 query khách sạn + homestay chạy TRƯỚC khi router xong, không gọi trùng, xen kẽ zip_longest
+    async def _run_case(*, route: str, spec_on: bool, delay: float = 0.01):
+        router_done = False
+        serper_events: list[tuple[str, bool]] = []
+        cancelled = []
+
+        async def _fake_tim_web(q: str):
+            serper_events.append((q, router_done))
+            try:
+                await asyncio.sleep(delay)
+            except asyncio.CancelledError:
+                cancelled.append(q)
+                raise
+            tag = "ks" if "khách sạn" in q.lower() else "hs"
+            return tw.KetQuaWeb(
+                trang_thai="ok",
+                so_web=[
+                    {"id": i + 1, "title": f"{tag}-{i}", "snippet": f"Giá 600.000đ {tag}", "link": f"https://{tag}.example.vn/{i}", "domain": f"{tag}.example.vn", "ngay": None}
+                    for i in range(6)
+                ],
+                ms=5.0,
+                usd=0.001,
+            )
+
+        class _SlowRouteResponses:
+            async def create(self, **kwargs):
+                nonlocal router_done
+                ins = str(kwargs.get("instructions") or "")
+                if ins.startswith(ROUTER_INSTRUCTIONS[:80]):
+                    await asyncio.sleep(0.08)
+                    router_done = True
+                    out = [message({"route": route})]
+                elif ins == TU_WEB_LUAT:
+                    out = [message({"answer": "Giá tham khảo khoảng 600.000đ [w1][w2]."})]
+                else:
+                    out = [message({"answer": INSUFFICIENT_ANSWER})]
+                resp = Response.model_validate({
+                    "id": f"resp_{next(_ids)}", "created_at": 0, "model": "probe", "object": "response",
+                    "output": out, "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
+                    "usage": USAGE, "status": "completed",
+                })
+                if not kwargs.get("stream"):
+                    return resp
+
+                async def _evs():
+                    yield ResponseCreatedEvent.model_validate({"type": "response.created", "response": resp.model_dump(), "sequence_number": 0})
+                    yield ResponseTextDeltaEvent.model_validate({"type": "response.output_text.delta", "item_id": out[0]["id"], "output_index": 0, "content_index": 0, "delta": out[0]["content"][0]["text"], "sequence_number": 1, "logprobs": []})
+                    yield ResponseCompletedEvent.model_validate({"type": "response.completed", "response": resp.model_dump(), "sequence_number": 2})
+
+                return _evs()
+
+        ret, bld = _offline_stub_deps()
+        trace = AnswerTrace()
+        gen = OpenAIFullCorpusGenerator(client=Client(_SlowRouteResponses()), model="probe")
+        events = [e async for e in answer_core(cau, ret, bld, gen, trace, flags, None, _fake_tim_web, speculative_web=spec_on)]
+        return trace, events, serper_events, cancelled
+
+    # Mặc định TẮT: chỉ gọi Serper sau khi router xong
+    tr_off, _, ev_off, _ = asyncio.run(_run_case(route="tro_ly_hue", spec_on=False))
+    assert len(ev_off) == 2 and all(done for _, done in ev_off)
+    assert "web_prefetch_hit" not in tr_off.vet
+
+    # Bật speculative_web: gọi trước khi router xong, tổng đúng 2 lần (không trùng), xen kẽ ks/hs
+    tr_on, _, ev_on, _ = asyncio.run(_run_case(route="tro_ly_hue", spec_on=True))
+    assert len(ev_on) == 2 and all(not done for _, done in ev_on)
+    assert tr_on.vet.get("web_prefetch_hit") == 2 and tr_on.web["outcome"] == "co_muc"
+    titles = [s["title"] for s in tr_on.vet["web"]["so_web"]]
+    assert len(titles) == 8 and titles[:4] == ["ks-0", "hs-0", "ks-1", "hs-1"]
+
+    # Route ngoai_pham_vi: hủy task prefetch đang chạy, không gán trace.web
+    tr_disc, _, ev_disc, cancelled = asyncio.run(_run_case(route="ngoai_pham_vi", spec_on=True, delay=2.0))
+    assert tr_disc.web is None and tr_disc.answer == OUT_OF_SCOPE_ANSWER
+    assert len(ev_disc) == 2 and len(cancelled) == 2
+
+    # Case 2: early_exit_luu_tru chặn tim_kho phụ (model gọi tim_kho -> trả TOOL_LIMIT_TEXT, không gọi retrieval_service lần 2)
+    ret, bld = _offline_stub_deps()
+    trace_ee = AnswerTrace()
+    seen_tool_out = []
+
+    def _ee_script(_n, kw):
+        ins = kw.get("instructions") or ""
+        if ins.startswith(ROUTER_INSTRUCTIONS[:80]):
+            return [message({"route": "tro_ly_hue"})]
+        outs = [item["output"] for item in kw["input"] if isinstance(item, dict) and item.get("type") == "function_call_output"]
+        if outs:
+            seen_tool_out.extend(outs)
+            return [answer("Bạn có thể tham khảo lưu trú gần Đại Nội [1].")]
+        return [tool_call("giá phòng khách sạn 500k Huế")]
+
+    async def _noop_web(_q):
+        return tw.KetQuaWeb(trang_thai="rong")
+
+    async def _run_ee():
+        return [
+            e async for e in answer_core(
+                "Gợi ý khách sạn tầm 500k ở Huế", ret, bld, scripted(_ee_script),
+                trace_ee, dataclasses.replace(flags, song_song_tra_loi=False), None, _noop_web,
+                early_exit_luu_tru=True,
+            )
+        ]
+
+    asyncio.run(_run_ee())
+    assert len(ret.queries) == 1  # chỉ lần tìm đầu của before_model; vòng tim_kho phụ bị chặn
+    assert trace_ee.vet.get("web_early_exit_luu_tru") is True
+    assert any(t.get("name") == "tim_kho" and t.get("het_luot") is True for t in trace_ee.tools)
+    assert seen_tool_out and "Đã hết lượt tìm kho" in seen_tool_out[0]
+
+
+def test_a2a_rw1_rw2_followup_emergency_and_discard_route_flags(monkeypatch):
+    from llm import web_fallback as tw
+    from llm.assistant_parts import streaming_parallel as sp
+    from llm.assistant_parts.web_gate import nen_early_exit_luu_tru, nen_prefetch_web
+    from test_b2_tool_loop import generator as scripted
+
+    monkeypatch.delenv(sp.WEB_SPECULATIVE_ENV, raising=False)
+    monkeypatch.delenv(sp.WEB_EARLY_EXIT_LUU_TRU_ENV, raising=False)
+    flags = _offline_lodging_flags()
+    flags_nt = dataclasses.replace(flags, web_cau_noi_tiep=True)
+    hist = (("Gợi ý vài quán cà phê gần Đại Nội", "Có quán A."),)
+
+    # RW-1: chặn câu nối tiếp (kể cả khi nhieu_y=False/True), chặn khẩn cấp tự do & bao_lu_lan_dau
+    for q in ("còn khách sạn 500k gần đó thì sao?", "Tóm tắt lại gợi ý khách sạn 500k nãy giờ"):
+        assert nen_early_exit_luu_tru(q, AnswerTrace(history=hist), flags_nt) is False, q
+        assert nen_prefetch_web(q, AnswerTrace(history=hist), flags_nt) is False, q
+    assert nen_early_exit_luu_tru("Gợi ý khách sạn 500k ở Huế", AnswerTrace(nhieu_y=True), flags) is False
+    assert nen_early_exit_luu_tru("Gợi ý khách sạn 500k ở Huế", AnswerTrace(bao_lu_lan_dau=True), flags) is False
+    assert nen_prefetch_web("Gợi ý khách sạn 500k ở Huế", AnswerTrace(bao_lu_lan_dau=True), flags) is False
+    cau_kc = "Cấp cứu 115! Cháy khách sạn 500k Huế"
+    assert nen_prefetch_web(cau_kc, AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru(cau_kc, AnswerTrace(), flags) is False
+
+    async def _noop_web(_q):
+        return tw.KetQuaWeb(trang_thai="rong")
+
+    # RW-2a: parallel nhánh `not keep` (route="tro_chuyen") phải trả lại flags.so_lan_tim_kho gốc và gỡ dấu vet
+    real_stream = sp.answer_turn_stream
+    captured_fallback_flags: list[AssistantFlags] = []
+
+    async def _spy_stream(query, retrieval_service, context_builder, generator, trace, f, recorder=None, tim_web=None):
+        if trace.route == "tro_chuyen":
+            captured_fallback_flags.append(f)
+            trace.answer = "Chào bạn."
+            yield "delta", trace.answer
+            return
+        async for ev in real_stream(query, retrieval_service, context_builder, generator, trace, f, recorder, tim_web):
+            yield ev
+
+    monkeypatch.setattr(sp, "answer_turn_stream", _spy_stream)
+    ret_p, bld_p = _offline_stub_deps()
+    tr_p = AnswerTrace()
+    gen_chat = scripted(lambda _n, kw: [message({"route": "tro_chuyen"})] if str(kw.get("instructions") or "").startswith(ROUTER_INSTRUCTIONS[:80]) else [message({"answer": "Chào bạn."})])
+    asyncio.run(
+        asyncio.wait_for(
+            _collect_async(sp.answer_core("Gợi ý khách sạn tầm 500k ở Huế", ret_p, bld_p, gen_chat, tr_p, flags, None, _noop_web, early_exit_luu_tru=True)),
+            timeout=10,
+        )
+    )
+    assert tr_p.route == "tro_chuyen"
+    assert len(captured_fallback_flags) == 1 and captured_fallback_flags[0].so_lan_tim_kho == flags.so_lan_tim_kho
+    assert captured_fallback_flags[0].router is False and captured_fallback_flags[0].tra_web is False
+    assert "web_early_exit_luu_tru" not in tr_p.vet
+
+    # RW-2b: no_parallel rẽ sang ngoai_pham_vi hoặc tro_chuyen phải gỡ web_early_exit_luu_tru khỏi trace.vet
+    monkeypatch.setattr(sp, "answer_turn_stream", real_stream)
+    flags_np = dataclasses.replace(flags, song_song_tra_loi=False)
+    for route in ("ngoai_pham_vi", "tro_chuyen"):
+        ret_np, bld_np = _offline_stub_deps()
+        tr_np = AnswerTrace()
+        gen_r = scripted(
+            lambda _n, kw, _r=route: [message({"route": _r})]
+            if str(kw.get("instructions") or "").startswith(ROUTER_INSTRUCTIONS[:80])
+            else [message({"answer": "Chào bạn."})]
+        )
+        asyncio.run(
+            _collect_async(
+                sp.answer_core("Gợi ý khách sạn tầm 500k ở Huế", ret_np, bld_np, gen_r, tr_np, flags_np, None, _noop_web, early_exit_luu_tru=True)
+            )
+        )
+        assert tr_np.route == route
+        assert "web_early_exit_luu_tru" not in tr_np.vet
+
+
+async def _collect_async(aiter):
+    return [item async for item in aiter]

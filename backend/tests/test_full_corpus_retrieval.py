@@ -750,3 +750,305 @@ def test_trace_contains_only_point_id_chunk_id_domain_rank_score_allowlist():
     for k in forbidden_keys:
         assert f'"{k}":' not in serialized
     assert "/home/" not in serialized
+
+
+def _make_memory_hybrid_service(
+    *,
+    retrieval_treatment: RetrievalTreatment = "native_hybrid_rrf",
+    rrf_k: int = 60,
+    server_side_rrf: bool = False,
+    comparative_split: bool = False,
+    batch_embed: bool = False,
+):
+    from qdrant_client import QdrantClient, models
+    from core.schema import point_id_for_chunk_id
+    from ingestion.full_corpus_pipeline import candidate_by_id
+    from retrieval.full_corpus import FullCorpusRetrievalService
+
+    candidate = candidate_by_id("e5-small-384")
+    items = [
+        ("foods/cui.md", "foods/cui.md#0", "CỦI Coffee", "CỦI Coffee giá 40k không gian sân vườn", [1.0, 0.0]),
+        ("foods/ru.md", "foods/ru.md#0", "RÚ Coffee", "RÚ Coffee BBQ bungalow edufarm giá 55k", [0.0, 1.0]),
+        ("foods/ca_phe.md", "foods/ca_phe.md#0", "Cà phê Huế", "Cà phê Huế ngon giá rẻ buổi sáng", [0.7, 0.7]),
+    ]
+    chunks = [
+        FullCorpusChunk(chunk_id=cid, source=src, title=title, heading_path=[], evidence_parts=[], search_text=text)
+        for src, cid, title, text, _ in items
+    ]
+    state = fit_sparse_state(chunks)
+    vocab = build_vocabulary_index(state)
+
+    client = QdrantClient(":memory:")
+    client.create_collection(
+        candidate.collection_name,
+        vectors_config={"dense": models.VectorParams(size=2, distance=models.Distance.COSINE)},
+        sparse_vectors_config={"sparse": models.SparseVectorParams()},
+    )
+    points = []
+    for src, cid, title, text, dvec in items:
+        sp = encode_sparse_document(text, state, vocab)
+        points.append(
+            models.PointStruct(
+                id=point_id_for_chunk_id(cid),
+                vector={"dense": dvec, "sparse": models.SparseVector(indices=list(sp.indices), values=list(sp.values))},
+                payload={
+                    "search_text": text,
+                    "source": src,
+                    "title": title,
+                    "heading_path": [],
+                    "evidence_parts": [{"role": "body", "start": 0, "end": len(text), "text": text}],
+                    "chunk_id": cid,
+                    "domain": "foods",
+                },
+            )
+        )
+    client.upsert(candidate.collection_name, points)
+
+    class _CountingClient:
+        def __init__(self, inner):
+            self._inner = inner
+            self.calls: list[dict] = []
+            self.fail_next = False
+
+        def query_points(self, *args, **kwargs):
+            self.calls.append({"args": args, "kwargs": kwargs})
+            if self.fail_next:
+                raise RuntimeError("qdrant boom")
+            return self._inner.query_points(*args, **kwargs)
+
+        def close(self):
+            self._inner.close()
+
+    class _StubDense:
+        def __init__(self):
+            self.batches: list[list[str]] = []
+
+        def embed_queries(self, queries):
+            batch = list(queries)
+            self.batches.append(batch)
+            out = []
+            for q in batch:
+                low = q.casefold()
+                if "củi" in low and "rú" not in low:
+                    out.append([1.0, 0.0])
+                elif "rú" in low and "củi" not in low:
+                    out.append([0.0, 1.0])
+                else:
+                    out.append([0.7, 0.7])
+            return out
+
+        def close(self):
+            return None
+
+    proxy = _CountingClient(client)
+    dense = _StubDense()
+    svc = FullCorpusRetrievalService(
+        candidate=candidate,
+        retrieval_treatment=retrieval_treatment,
+        reranker="none",
+        dense_runner=dense,
+        sparse_state=state,
+        vocabulary_index=vocab,
+        client=proxy,
+        candidate_pool=10,
+        rrf_k=rrf_k,
+        server_side_rrf=server_side_rrf,
+        comparative_split=comparative_split,
+        batch_embed=batch_embed,
+    )
+    return svc, proxy, dense
+
+
+def test_a3_native_hybrid_rrf_two_rpc_default_vs_single_prefetch_rpc():
+    from qdrant_client import models
+    from core.schema import RetrievalDependencyError
+
+    svc_2rpc, proxy_2rpc, _ = _make_memory_hybrid_service(rrf_k=60, server_side_rrf=False)
+    svc_1rpc, proxy_1rpc, _ = _make_memory_hybrid_service(rrf_k=60, server_side_rrf=True)
+    svc_k1_2, _, _ = _make_memory_hybrid_service(rrf_k=1, server_side_rrf=False)
+    svc_k1_1, proxy_k1_1, _ = _make_memory_hybrid_service(rrf_k=1, server_side_rrf=True)
+    try:
+        res_2 = svc_2rpc.search("CỦI Coffee sân vườn")
+        res_1 = svc_1rpc.search("CỦI Coffee sân vườn")
+        assert len(proxy_2rpc.calls) == 2
+        assert len(proxy_1rpc.calls) == 1
+        kw = proxy_1rpc.calls[0]["kwargs"]
+        assert [p.using for p in kw["prefetch"]] == ["dense", "sparse"]
+        assert kw["query"] == models.RrfQuery(rrf=models.Rrf(k=61))
+        assert [d.id for d in res_1.documents] == [d.id for d in res_2.documents]
+        assert [pytest.approx(d.score, rel=1e-5) for d in res_1.documents] == [d.score for d in res_2.documents]
+        assert res_2.trace.stages["dense"] and res_2.trace.stages["sparse"]
+        assert res_1.trace.stages["rrf"] and res_1.trace.stages["dense"] == [] and res_1.trace.stages["sparse"] == []
+
+        # rrf_k=1 khớp FusionQuery(Fusion.RRF) mặc định của Qdrant (k=2 0-based)
+        rk1_2 = svc_k1_2.search("RÚ Coffee BBQ")
+        rk1_1 = svc_k1_1.search("RÚ Coffee BBQ")
+        assert proxy_k1_1.calls[0]["kwargs"]["query"] == models.FusionQuery(fusion=models.Fusion.RRF)
+        assert [d.id for d in rk1_1.documents] == [d.id for d in rk1_2.documents]
+        assert [pytest.approx(d.score, rel=1e-5) for d in rk1_1.documents] == [d.score for d in rk1_2.documents]
+
+        # Câu OOV: chỉ prefetch dense (1 nhánh) và ghi anomaly
+        proxy_1rpc.calls.clear()
+        oov = svc_1rpc.search("zzzzunknown")
+        assert len(proxy_1rpc.calls) == 1
+        assert [p.using for p in proxy_1rpc.calls[0]["kwargs"]["prefetch"]] == ["dense"]
+        assert "sparse_query_no_vocabulary_tokens" in oov.trace.anomalies
+        assert oov.trace.classification == "REVIEW_REQUIRED"
+
+        # Lỗi Qdrant nâng RetrievalDependencyError (không che lỗi)
+        proxy_1rpc.fail_next = True
+        with pytest.raises(RetrievalDependencyError, match="Qdrant native hybrid query failed"):
+            svc_1rpc.search("CỦI Coffee")
+    finally:
+        for svc in (svc_2rpc, svc_1rpc, svc_k1_2, svc_k1_1):
+            svc.close()
+
+
+def test_a3_split_comparative_query_and_round_robin_merge():
+    from retrieval.full_corpus import round_robin_merge, split_comparative_query
+
+    r33 = "So sánh CỦI Coffee và RÚ - COFFEE, BBQ, BUNGALOW & EDUFARM về giờ mở cửa, khoảng giá và mô hình không gian?"
+    assert split_comparative_query(r33) == (
+        "CỦI Coffee giờ mở cửa, khoảng giá và mô hình không gian",
+        "RÚ - COFFEE, BBQ, BUNGALOW & EDUFARM giờ mở cửa, khoảng giá và mô hình không gian",
+    )
+    r36 = "So sánh Lễ hội Diều Huế, Lễ hội Thanh Trà Huế và Lễ hội Cầu ngư về mùa tổ chức?"
+    assert split_comparative_query(r36) == (
+        "Lễ hội Diều Huế mùa tổ chức",
+        "Lễ hội Thanh Trà Huế mùa tổ chức",
+        "Lễ hội Cầu ngư mùa tổ chức",
+    )
+    # 4 thực thể vượt trần 3 -> không cắt ngầm thực thể thứ 4
+    assert split_comparative_query(
+        "So sánh Lăng Gia Long, Lăng Minh Mạng, Lăng Tự Đức và Lăng Khải Định về kiến trúc?"
+    ) == ()
+    assert split_comparative_query("So sánh giữa CỦI Coffee vs RÚ Coffee về giá") == (
+        "CỦI Coffee giá",
+        "RÚ Coffee giá",
+    )
+    assert split_comparative_query("Lăng Thiệu Trị và Lăng Khải Định, lăng nào lâu đời hơn?") == (
+        "Lăng Thiệu Trị lăng nào lâu đời hơn?",
+        "Lăng Khải Định lăng nào lâu đời hơn?",
+    )
+    assert split_comparative_query("Lăng Tự Đức và Lăng Khải Định khác nhau gì về kiến trúc?") == (
+        "Lăng Tự Đức kiến trúc",
+        "Lăng Khải Định kiến trúc",
+    )
+    assert split_comparative_query("Giá vé Đại Nội Huế là bao nhiêu?") == ()
+    assert split_comparative_query(
+        "Mua vé gộp lăng Tự Đức và lăng Đồng Khánh thì người lớn rẻ hơn mua lẻ bao nhiêu?"
+    ) == ()
+
+    def _doc(cid: str) -> RetrievedDocument:
+        return RetrievedDocument(id=cid, score=1.0, text=cid, metadata={})
+
+    merged = round_robin_merge(
+        [[_doc("a#0"), _doc("a#1"), _doc("s#0")], [_doc("b#0"), _doc("s#0"), _doc("b#1")]],
+        limit=10,
+    )
+    assert [d.id for d in merged] == ["a#0", "b#0", "a#1", "s#0", "b#1"]
+    assert [d.id for d in round_robin_merge([[_doc("a#0"), _doc("a#1")], [_doc("b#0")]], limit=2)] == ["a#0", "b#0"]
+    with pytest.raises(ValueError, match="limit must be positive"):
+        round_robin_merge([[_doc("a#0")]], limit=0)
+
+
+def test_a3_comparative_split_and_batch_embed_flags():
+    from core.schema import RetrievalConfigurationError
+
+    svc_off, _, dense_off = _make_memory_hybrid_service(comparative_split=False, batch_embed=False)
+    svc_on, _, dense_on = _make_memory_hybrid_service(comparative_split=True, batch_embed=True)
+    try:
+        q = "So sánh CỦI Coffee và RÚ Coffee về giá?"
+        res_off = svc_off.search(q)
+        assert len(dense_off.batches) == 1 and dense_off.batches[0] == [q]
+        assert "comparative_split" not in res_off.trace.counts
+
+        res_on = svc_on.search(q)
+        assert len(dense_on.batches) == 1 and len(dense_on.batches[0]) == 2
+        assert res_on.documents[0].id != res_on.documents[1].id
+        assert {res_on.documents[0].id, res_on.documents[1].id} == {"foods/cui.md#0", "foods/ru.md#0"}
+        assert len({d.id for d in res_on.documents}) == len(res_on.documents)
+        assert res_on.trace.counts["comparative_split"] == 1 and res_on.trace.counts["n_queries"] == 2
+        assert "CỦI" not in json.dumps(asdict(res_on.trace), ensure_ascii=False)
+
+        # search_many: mặc định không batch; bật batch_embed gom 1 lần embed_queries
+        dense_off.batches.clear()
+        svc_off.search_many(["CỦI Coffee", "RÚ Coffee"])
+        assert [len(b) for b in dense_off.batches] == [1, 1]
+
+        dense_on.batches.clear()
+        rr = svc_on.search_many(["CỦI Coffee", "RÚ Coffee"], merge="round_robin", limit=2)
+        assert [len(b) for b in dense_on.batches] == [2]
+        assert len(rr.documents) == 2
+
+        with pytest.raises(InvalidQueryError):
+            svc_off.search_many([])
+        with pytest.raises(RetrievalConfigurationError):
+            svc_off.search_many(["a", "b"], merge="unknown")  # type: ignore[arg-type]
+    finally:
+        svc_off.close()
+        svc_on.close()
+
+
+def test_a3_rw3_batch_embed_preserves_comparative_split():
+    queries = ["So sánh CỦI Coffee và RÚ Coffee về giá?", "Cà phê Huế"]
+    svc_off, _, dense_off = _make_memory_hybrid_service(comparative_split=True, batch_embed=False)
+    svc_on, _, dense_on = _make_memory_hybrid_service(comparative_split=True, batch_embed=True)
+    try:
+        batch_off = svc_off.search_batch(queries, batch_embed=False)
+        batch_on = svc_on.search_batch(queries, batch_embed=True)
+        assert [[d.id for d in r.documents] for r in batch_on] == [[d.id for d in r.documents] for r in batch_off]
+        assert batch_on[0].trace.counts["comparative_split"] == 1
+        assert {d.id for d in batch_on[0].documents[:2]} == {"foods/cui.md#0", "foods/ru.md#0"}
+        assert dense_on.batches == [["CỦI Coffee giá", "RÚ Coffee giá", "Cà phê Huế"]]
+        assert [len(b) for b in dense_off.batches] == [1, 1, 1]
+
+        for merge_mode in ("rrf", "round_robin"):
+            dense_off.batches.clear()
+            dense_on.batches.clear()
+            many_off = svc_off.search_many(queries, merge=merge_mode, batch_embed=False)
+            many_on = svc_on.search_many(queries, merge=merge_mode, batch_embed=True)
+            assert [d.id for d in many_on.documents] == [d.id for d in many_off.documents]
+            assert dense_on.batches == [["CỦI Coffee giá", "RÚ Coffee giá", "Cà phê Huế"]]
+            assert [len(b) for b in dense_off.batches] == [1, 1, 1]
+
+        dense_on.batches.clear()
+        no_split = svc_on.search_batch(queries, apply_comparative_split=False)
+        assert "comparative_split" not in no_split[0].trace.counts
+        assert dense_on.batches == [queries]
+    finally:
+        svc_off.close()
+        svc_on.close()
+
+
+def test_a3_rw4_batch_embed_total_ms_includes_embed_ms():
+    import time
+
+    for server_side_rrf in (False, True):
+        svc, _, dense = _make_memory_hybrid_service(
+            server_side_rrf=server_side_rrf,
+            comparative_split=True,
+            batch_embed=True,
+        )
+        orig_embed = dense.embed_queries
+
+        def _slow_embed(qs, _orig=orig_embed):
+            time.sleep(0.03)
+            return _orig(qs)
+
+        dense.embed_queries = _slow_embed
+        try:
+            batch_res = svc.search_batch(["CỦI Coffee", "RÚ Coffee"])
+            for r in batch_res:
+                assert r.trace.timings_ms["dense_ms"] >= 10.0
+                assert r.trace.timings_ms["total_ms"] >= r.trace.timings_ms["dense_ms"]
+
+            many_res = svc.search_many(["CỦI Coffee", "RÚ Coffee"])
+            assert many_res.trace.timings_ms["dense_ms"] >= 25.0
+            assert many_res.trace.timings_ms["total_ms"] >= many_res.trace.timings_ms["dense_ms"]
+
+            comp_res = svc.search("So sánh CỦI Coffee và RÚ Coffee về giá?")
+            assert comp_res.trace.timings_ms["dense_ms"] >= 25.0
+            assert comp_res.trace.timings_ms["total_ms"] >= comp_res.trace.timings_ms["dense_ms"]
+        finally:
+            svc.close()
