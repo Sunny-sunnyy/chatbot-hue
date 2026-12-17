@@ -10,4 +10,5 @@ alert_topic_arn = "DIEN-ARN-CHU-DE-SNS-TANG-01"
 # aws_region           = "ap-southeast-1"
 # project_name         = "hue-rag"
 # ssm_parameter_prefix = "/hue-rag/prod"
-# log_retention_days   = 14
+# log_retention_days              = 14
+# status_check_treat_missing_data = "notBreaching"  # Tránh nổ báo động giả khi auto_stop_enabled = true ở Pha 1 (Pha 2 24/7 đổi sang "breaching")

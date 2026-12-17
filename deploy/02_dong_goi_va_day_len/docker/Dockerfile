@@ -11,19 +11,17 @@ RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# --- 2. Cài đặt môi trường Python (.venv CPU-only; tách stage để không để lại nhị phân uv 56,8 MB trong ảnh cuối) ---
+# --- 2. Cài đặt môi trường Python (.venv production ONNX, không mang torch/ml và không để lại nhị phân uv 56,8 MB trong ảnh cuối) ---
 FROM python:3.13-slim AS pydeps
 # cùng bản uv tạo ra uv.lock trên máy chủ dự án (`uv --version` 0.12.5, kiểm 23/11/2026)
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy
-# Phụ thuộc theo uv.lock, riêng torch lấy bản CPU: uv.lock khoá torch nguồn PyPI (bản Linux kéo theo gói CUDA vài GB) ⇒ bỏ dòng nvidia-* / cuda-* /
-# triton rồi cài với `--torch-backend cpu`. `--no-cache`: cache uv ~1,9 GB trùng .venv sẽ nằm lại trong ảnh (đo 10/11: 6,12 ⇒ 3,57 GB).
+# Phụ thuộc production theo uv.lock (đã tách torch/sentence-transformers/onnx sang nhóm `ml`). `--no-cache`: tránh giữ cache uv trong ảnh.
 COPY pyproject.toml uv.lock ./
-RUN uv export --frozen --no-dev --no-hashes --no-emit-project -o /tmp/req.all.txt \
- && grep -vE '^(nvidia-|cuda-|triton)' /tmp/req.all.txt > /tmp/req.txt \
- && rm -f /tmp/req.all.txt \
- && uv venv /app/.venv && uv pip install --no-cache --python /app/.venv --torch-backend cpu -r /tmp/req.txt \
+RUN uv export --frozen --no-dev --no-group ml --no-group evaluation --no-hashes --no-emit-project -o /tmp/req.txt \
+ && ! grep -qE '^(torch|transformers|sentence-transformers|nvidia-|cuda-|triton|sympy)([=<>!~ ;]|$)' /tmp/req.txt \
+ && uv venv /app/.venv && uv pip install --no-cache --python /app/.venv -r /tmp/req.txt \
  && rm -f /tmp/req.txt
 
 # --- 3. Ảnh chạy thực tế (không mang uv, không nhân đôi layer chown trên model 497 MB) ---
@@ -35,14 +33,11 @@ RUN groupadd -r -g 10001 hue && useradd -r -u 10001 -g hue -d /app -s /sbin/nolo
 
 COPY --from=pydeps /app/.venv /app/.venv
 
-# Model nhúng e5-small đúng revision runtime kiểm (`backend/embedding/full_corpus.py`) + bảng mã đếm token, tải LÚC BUILD ⇒ lúc chạy không cần mạng
-# tới Hugging Face. Giữ quyền đọc root:root (a+rX) — KHÔNG chown sang hue để tránh OverlayFS copy-up nhân đôi 497 MB mỗi lần sửa code.
-# Xoá `trees/`: huggingface_hub lưu danh sách file của repo, có danh sách thì `snapshot_download(local_files_only=True)` của runtime báo thiếu 30 file ⇒ app trả 503.
-RUN python -c "from huggingface_hub import snapshot_download as s; s('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3', \
-    allow_patterns=['*.json','model.safetensors','sentencepiece.bpe.model','1_Pooling/*'])" \
- && rm -rf /app/hf/hub/models--intfloat--multilingual-e5-small/trees /app/hf/xet \
+# Bảng mã đếm token tải LÚC BUILD ⇒ lúc chạy không cần mạng tới internet.
+# Model ONNX e5-small (~448 MiB FP32) KHÔNG nướng vào ảnh ECR (giữ ảnh < 1,0 GB); gắn chỉ-đọc lúc chạy vào /app/models/e5-small (compose.yml).
+RUN mkdir -p /app/hf /app/tiktoken /app/models \
  && python -c "import tiktoken; tiktoken.get_encoding('o200k_base')" \
- && chmod -R a+rX /app/hf /app/tiktoken
+ && chmod -R a+rX /app/hf /app/tiktoken /app/models
 ENV HF_HUB_OFFLINE=1
 
 # Code + kho + bảng dữ liệu. Ngữ cảnh chỉ có đúng file cần (dung_ngu_canh.py) ⇒ chép cả thư mục, không kê từng file ở đây.

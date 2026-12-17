@@ -2,7 +2,7 @@
 # Dựng ảnh app bằng MỘT lệnh:  deploy/02_dong_goi_va_day_len/docker/dung_anh.sh <commit>
 #   1. dựng thư mục ngữ cảnh tạm từ đúng commit đó + file bảng riêng tư của `data/` (dung_ngu_canh.py — dừng nếu kho ở commit khác chỉ mục)
 #   2. docker build ⇒ ảnh hue-rag-app:<7 ký tự sha>
-#   3. kiểm trong ảnh: 0 file cấm ở phần dữ liệu, số bài kho = số bài của bản ghi dựng, smoke không mạng (PIL, tiktoken, pptx, torch, encode e5-small, xuất .pptx)
+#   3. kiểm trong ảnh: 0 file cấm ở phần dữ liệu, số bài kho = số bài của bản ghi dựng, smoke không mạng (PIL, tiktoken, pptx, docx, onnxruntime, sentencepiece, ortools, import api.app, xuất .pptx/.docx; không có torch/transformers và không nướng e5-small)
 #   4. xoá thư mục ngữ cảnh tạm (nó có bản chép file riêng tư)
 # File gói (Dockerfile, lam_moi_khoa.py) lấy từ CÂY ĐANG ĐỨNG, code + kho lấy từ <commit>.
 # Thư mục data/: mặc định của cây chính (cây đầu trong `git worktree list`); chỗ khác thì đặt HUE_DU_LIEU=<đường dẫn>.
@@ -26,27 +26,33 @@ read -r CAM CO < <(docker run --rm --network none --entrypoint bash "hue-rag-app
   'cd /app && echo "$(find data knowledge-base-hue frontend/dist -type f | grep -ciE "sealed|\.env$|/rieng/|_source-dumps|/evaluation/") $(find knowledge-base-hue -name "*.md" | wc -l)"')
 [ "$CAM" = 0 ] || { echo "DỪNG: ảnh có $CAM file cấm ở phần dữ liệu — không dùng ảnh này"; exit 1; }
 [ "$CO" = "$MONG" ] || { echo "DỪNG: ảnh có $CO bài kho, bản ghi dựng có $MONG"; exit 1; }
-# Smoke không mạng: import module native (PIL, tiktoken, pptx, docx, torch), kiểm anh_bai_map.json, khởi tạo + encode 1 câu bằng e5-small và tạo .pptx + .docx tối thiểu trong /tmp
+# Smoke không mạng: import module native (PIL, tiktoken, pptx, docx, onnxruntime, sentencepiece, ortools), xác nhận 0 torch/transformers, kiểm `import api.app`, anh_bai_map.json và tạo .pptx + .docx tối thiểu trong /tmp (model e5-small ONNX gắn :ro lúc chạy, không nằm trong ảnh).
 docker run --rm --network none --entrypoint python "hue-rag-app:$SHA" -c "
 import json
+import sys
+from importlib.util import find_spec
 from pathlib import Path
 import PIL.Image
 import tiktoken
 import pptx
 import docx
-import torch
-from huggingface_hub import snapshot_download
-from sentence_transformers import SentenceTransformer
+import onnxruntime
+import sentencepiece
+import ortools
+from ortools.sat.python import cp_model
+
+for banned in ('torch', 'sentence_transformers', 'transformers'):
+    assert find_spec(banned) is None, f'goi cam co trong anh prod: {banned}'
+assert 'CPUExecutionProvider' in onnxruntime.get_available_providers()
+assert sentencepiece.SentencePieceProcessor is not None
+assert cp_model.CpModel is not None
+
+sys.path.insert(0, '/app/backend')
+import api.app
+assert api.app.app is not None
+assert not ({'torch', 'sentence_transformers', 'transformers'} & set(sys.modules))
 
 assert len(tiktoken.get_encoding('o200k_base').encode('Huế')) > 0
-snap = snapshot_download(
-    'intfloat/multilingual-e5-small',
-    revision='614241f622f53c4eeff9890bdc4f31cfecc418b3',
-    local_files_only=True,
-)
-model = SentenceTransformer(snap, device='cpu', model_kwargs={'torch_dtype': torch.float32})
-vec = model.encode(['query: Vé Đại Nội Huế'], normalize_embeddings=True)
-assert vec.shape == (1, 384), vec.shape
 
 prs = pptx.Presentation()
 prs.slides.add_slide(prs.slide_layouts[6])
@@ -67,6 +73,6 @@ assert isinstance(anh_map, dict) and len(anh_map) >= 200, len(anh_map)
 pub_root = Path('/app/frontend/public')
 missing = [src for src in anh_map.values() if not (pub_root / src.lstrip('/')).is_file()]
 assert not missing, f'thieu anh_bai_map: {missing[:5]}'
-" || { echo "DỪNG: ảnh không vượt qua smoke không mạng (PIL / tiktoken / pptx / docx / anh_bai_map / torch / e5-small)" >&2; exit 1; }
+" || { echo "DỪNG: ảnh không vượt qua smoke không mạng (PIL / tiktoken / pptx / docx / onnxruntime / sentencepiece / ortools / api.app / anh_bai_map)" >&2; exit 1; }
 echo "XONG: hue-rag-app:$SHA · $(docker images "hue-rag-app:$SHA" --format '{{.Size}}') · $CO bài kho · 0 file cấm · smoke không mạng OK"
 echo "Chạy thử ở máy này: HUE_IMAGE=hue-rag-app:$SHA $GOI/thu_o_may.sh len"

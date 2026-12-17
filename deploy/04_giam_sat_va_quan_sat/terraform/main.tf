@@ -248,6 +248,7 @@ resource "aws_cloudwatch_dashboard" "overview" {
           }
         }
       },
+      # Thay widget CPUCreditBalance (chỉ phát sinh ở họ t*, luôn trống trên m7i-flex/c7i-flex) bằng đỉnh CPU/RAM/Swap/Disk 5 phút.
       {
         type   = "metric"
         x      = 0
@@ -255,17 +256,26 @@ resource "aws_cloudwatch_dashboard" "overview" {
         width  = 24
         height = 5
         properties = {
-          title   = "EC2 CPUCreditBalance (Standard)"
+          title   = "EC2 CPU & RAM Peak (%, 5 phút — m7i-flex)"
           region  = var.aws_region
           view    = "timeSeries"
           stacked = false
-          stat    = "Average"
+          stat    = "Maximum"
           period  = 300
           metrics = [
-            ["AWS/EC2", "CPUCreditBalance", "InstanceId", var.instance_id, { label = "CPUCreditBalance (t3a Standard)" }]
+            ["AWS/EC2", "CPUUtilization", "InstanceId", var.instance_id, { label = "CPUUtilization (Max)" }],
+            ["CWAgent", "mem_used_percent", "InstanceId", var.instance_id, { label = "RAM mem_used_percent (Max)" }],
+            ["CWAgent", "swap_used_percent", "InstanceId", var.instance_id, { label = "Swap swap_used_percent (Max)" }],
+            ["CWAgent", "disk_used_percent", "InstanceId", var.instance_id, { label = "Disk / disk_used_percent (Max)" }]
           ]
           yAxis = {
-            left = { min = 0 }
+            left = { min = 0, max = 100 }
+          }
+          annotations = {
+            horizontal = [
+              { label = "Ngưỡng cảnh báo Disk (80%)", value = 80 },
+              { label = "Ngưỡng cảnh báo CPU/RAM (85%)", value = 85 }
+            ]
           }
         }
       },

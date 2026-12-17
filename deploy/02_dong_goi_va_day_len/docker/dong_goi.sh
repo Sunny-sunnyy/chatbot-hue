@@ -4,6 +4,9 @@
 #   --mode ecr (mặc định): không nén app_<sha>.tar.gz; đóng qdrant.snapshot, compose.yml, Caddyfile, nap_chi_muc.sh,
 #                          keo_bi_mat_ssm.sh, cau_hinh/, SHA256SUMS (ảnh đẩy qua Amazon ECR bằng day_ecr.sh).
 #   --mode tar (dự phòng): đóng thêm app_<sha>.tar.gz để chuyển ngoại tuyến.
+#   HUE_MODELS_SRC (tuỳ chọn): thư mục local chứa artifact ONNX (vd e5-small/model.onnx + sentencepiece.bpe.model);
+#                              nếu tồn tại sẽ chép (giải symlink `-L`) vào `models/` và ghi vào SHA256SUMS.
+#                              Không bắt buộc: ảnh ECR không nướng model.onnx (~448 MiB), có thể đồng bộ riêng lên /srv/hue/models/.
 set -euo pipefail
 GOI=$(cd "$(dirname "$0")" && pwd)
 
@@ -96,7 +99,27 @@ else:
     assert isinstance(asst.get('so_tay'), bool) and isinstance(asst.get('ho_so_chu_de'), bool)
 " || { echo "DỪNG: kiểm tra cấu hình YAML cau_hinh/*.yaml thất bại" >&2; exit 1; }
 
-sha256sum ${TAR_FILE:+"$TAR_FILE"} qdrant.snapshot compose.yml $PHU Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh cau_hinh/* > SHA256SUMS
+MODELS_FILES=()
+if [ -n "${HUE_MODELS_SRC:-}" ]; then
+  if [ -d "$HUE_MODELS_SRC" ]; then
+    # Dùng -L để giải symlink (ví dụ từ HuggingFace cache) vì day_ecr.sh từ chối symlink trong SHA256SUMS.
+    mkdir -p models
+    cp -aL "$HUE_MODELS_SRC"/. models/
+    mapfile -t MODELS_FILES < <(find models -type f | LC_ALL=C sort)
+    if [ "${#MODELS_FILES[@]}" -eq 0 ]; then
+      rmdir models 2>/dev/null || true
+      echo "LƯU Ý: HUE_MODELS_SRC ($HUE_MODELS_SRC) không có tệp model — bỏ qua models/"
+    else
+      echo "đã đóng gói ${#MODELS_FILES[@]} tệp model từ $HUE_MODELS_SRC vào models/"
+    fi
+  else
+    echo "LƯU Ý: chưa thấy thư mục model $HUE_MODELS_SRC — bỏ qua models/ (đồng bộ riêng vào /srv/hue/models/ trên máy đích)"
+  fi
+else
+  echo "LƯU Ý: không đặt HUE_MODELS_SRC — gói không kèm models/ (đồng bộ riêng /srv/hue/models/e5-small/ trên máy đích; ảnh ECR không nướng model.onnx)"
+fi
+
+sha256sum ${TAR_FILE:+"$TAR_FILE"} qdrant.snapshot compose.yml $PHU Caddyfile nap_chi_muc.sh keo_bi_mat_ssm.sh cau_hinh/* ${MODELS_FILES[@]+"${MODELS_FILES[@]}"} > SHA256SUMS
 ls -la "$RA"
 echo "chế độ: $MODE · model viết của gói: $PROVIDER$([ "$PROVIDER" = openai ] && echo ' — máy đích kéo bí mật từ SSM bằng keo_bi_mat_ssm.sh')"
 if [ "$MODE" = "ecr" ]; then

@@ -1,7 +1,15 @@
+import copy
 import os
 import pytest
 
-from core.settings_loader import load_settings
+from core.settings_loader import (
+    VALID_IMAGE_REJECTION_MODES,
+    VALID_PLANNER_ENGINES,
+    VALID_RERANKERS,
+    VALID_RETRIEVAL_TREATMENTS,
+    load_settings,
+    validate_phase6_settings,
+)
 
 
 def test_phase6_settings_are_exact():
@@ -77,3 +85,66 @@ def test_openai_api_key_exists_without_leaking():
 def test_load_settings_deferred_private_paths():
     settings = load_settings(validate_private_paths=False)
     assert "full_corpus_generation" in settings
+
+
+def test_g2_feature_flag_defaults_remain_off():
+    settings = load_settings(validate_private_paths=False)
+    assert settings["full_corpus_runtime"]["retrieval_treatment"] == "dense_bm25_rrf"
+    assert settings["full_corpus_runtime"]["reranker"] == "none"
+    assert settings["assistant"]["planner_engine"] == "greedy_v2"
+    assert settings["anh"]["che_do_tu_choi"] == "mac_dinh"
+
+
+def test_g2_enum_validation_accepts_allowed_and_rejects_invalid():
+    base = load_settings(validate_private_paths=False)
+
+    assert set(VALID_RETRIEVAL_TREATMENTS) == {"dense_bm25_rrf", "native_hybrid_rrf"}
+    assert set(VALID_RERANKERS) == {"none", "onnx_minilm"}
+    assert set(VALID_PLANNER_ENGINES) == {"greedy_v2", "cpsat"}
+    assert "conformal_cascade" in VALID_IMAGE_REJECTION_MODES
+
+    for value in VALID_RETRIEVAL_TREATMENTS:
+        cfg = copy.deepcopy(base)
+        cfg["full_corpus_runtime"]["retrieval_treatment"] = value
+        validate_phase6_settings(cfg)
+
+    for value in VALID_RERANKERS:
+        cfg = copy.deepcopy(base)
+        cfg["full_corpus_runtime"]["reranker"] = value
+        validate_phase6_settings(cfg)
+
+    for value in (*VALID_PLANNER_ENGINES, None):
+        cfg = copy.deepcopy(base)
+        if value is None:
+            cfg["assistant"].pop("planner_engine", None)
+        else:
+            cfg["assistant"]["planner_engine"] = value
+        validate_phase6_settings(cfg)
+
+    for value in (*VALID_IMAGE_REJECTION_MODES, None):
+        cfg = copy.deepcopy(base)
+        if value is None:
+            cfg["anh"].pop("che_do_tu_choi", None)
+        else:
+            cfg["anh"]["che_do_tu_choi"] = value
+        validate_phase6_settings(cfg)
+
+    for section, key, bad in (
+        ("full_corpus_runtime", "retrieval_treatment", "invalid_rrf"),
+        ("full_corpus_runtime", "reranker", "bge_m3"),
+        ("assistant", "planner_engine", "gurobi"),
+        ("assistant", "planner_engine", ""),
+        ("anh", "che_do_tu_choi", "unknown_mode"),
+        ("anh", "che_do_tu_choi", 123),
+    ):
+        cfg = copy.deepcopy(base)
+        cfg[section][key] = bad
+        with pytest.raises(ValueError, match=f"{section}\\.{key}"):
+            validate_phase6_settings(cfg)
+
+    # `forbidden_keys` vẫn khoá `fallback`, `retry`, `base_url` (A5 dùng env var)
+    for forbidden in ("fallback", "retry", "base_url"):
+        cfg = copy.deepcopy(base)
+        cfg["full_corpus_generation"][forbidden] = "x"
+        with pytest.raises(ValueError, match="forbidden keys"):
+            validate_phase6_settings(cfg)
