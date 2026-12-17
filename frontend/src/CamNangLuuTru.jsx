@@ -329,6 +329,7 @@ export function CamNangLuuTru({ ma = null, tuQr = false }) {
   const shareUrl = urlChiaSeHopLe(duLieu.url_chia_se, coSo.ma || ma);
   const quanGan = Array.isArray(duLieu.quan_gan) ? duLieu.quan_gan.slice(0, 5) : [];
   const diemGan = Array.isArray(duLieu.diem_gan) ? duLieu.diem_gan.slice(0, 4) : [];
+  const loiChaoDoiTac = typeof duLieu.loi_chao_doi_tac === "string" ? duLieu.loi_chao_doi_tac.trim() : "";
 
   const xepHang = typeof coSo.xep_hang === "string" ? coSo.xep_hang.trim() : "";
   const loaiHinh = typeof coSo.loai_hinh === "string" ? coSo.loai_hinh.trim() : "";
@@ -461,6 +462,16 @@ export function CamNangLuuTru({ ma = null, tuQr = false }) {
             <p className="cn-qr-cap">Quét để mở trên điện thoại — không cần tải app</p>
           </aside>
         </section>
+
+        {loiChaoDoiTac && (
+          <aside className="cn-loi-chao" aria-label="Lời nhắn từ cơ sở lưu trú">
+            <p className="cn-loi-chao-nhan">
+              <MessageCircle size={13} aria-hidden="true" />
+              <span>Lời nhắn từ cơ sở lưu trú</span>
+            </p>
+            <p className="cn-loi-chao-chu">{loiChaoDoiTac}</p>
+          </aside>
+        )}
 
         <section className="cn-sec" aria-labelledby="cn-quan-h">
           <div className="cn-sec-head">
