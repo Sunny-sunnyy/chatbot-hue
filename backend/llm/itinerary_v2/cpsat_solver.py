@@ -859,33 +859,39 @@ def _add_mus_assumptions(
 
 def _solve_with_monotonic_cap(solver: Any, model: Any, max_wall_s: float) -> int:
     """Chạy `solver.solve` với trần `CLOCK_MONOTONIC` qua `selectors` (tránh `CLOCK_REALTIME` của OR-Tools/Timer)."""
-    if not math.isfinite(max_wall_s):
+    if math.isinf(max_wall_s) and max_wall_s > 0:
         return solver.solve(model)
     r_fd, w_fd = os.pipe()
-    sel = selectors.DefaultSelector()
-    sel.register(r_fd, selectors.EVENT_READ)
-    end_mono = time.perf_counter() + max_wall_s
+    sel: selectors.BaseSelector | None = None
+    watcher: threading.Thread | None = None
+    end_mono = time.perf_counter() + (0.0 if math.isnan(max_wall_s) else max_wall_s)
 
     def _watch() -> None:
+        assert sel is not None
         while True:
             rem = end_mono - time.perf_counter()
             if rem <= 0.0:
+                # Lặp nhẹ 2 ms tới khi pipe báo xong: OR-Tools chỉ gán `__solve_wrapper` bên trong `solve()`,
+                # nên một lần `stop_search()` bắn sớm hơn `solve()` sẽ là no-op.
                 solver.stop_search()
-                return
-            if sel.select(timeout=rem):
+                if sel.select(timeout=0.002):
+                    return
+            elif sel.select(timeout=rem):
                 return
 
-    watcher = threading.Thread(target=_watch, daemon=True)
-    started = False
     try:
-        watcher.start()
-        started = True
+        sel = selectors.DefaultSelector()
+        sel.register(r_fd, selectors.EVENT_READ)
+        t = threading.Thread(target=_watch, daemon=True)
+        t.start()
+        watcher = t
         return solver.solve(model)
     finally:
         os.write(w_fd, b"\x00")
-        if started:
+        if watcher is not None:
             watcher.join()
-        sel.close()
+        if sel is not None:
+            sel.close()
         os.close(r_fd)
         os.close(w_fd)
 

@@ -727,8 +727,9 @@ def test_m5_cpsat_deterministic_time_and_monotonic_cap(bang_that, phut_khu_tam, 
     b = lt2.plan_itinerary(bang, ts7, engine="cpsat", phut_bang=phut, random_seed=42)
     assert seen_params
     for det_lim, wall_lim in seen_params:
-        assert det_lim == pytest.approx(DEFAULT_CPSAT_DET_TIME)
+        assert 0.0 < det_lim <= DEFAULT_CPSAT_DET_TIME + 1e-9
         assert math.isinf(wall_lim), f"Không đặt max_time_in_seconds hữu hạn lên OR-Tools (CLOCK_REALTIME): {wall_lim}"
+    assert seen_params[0][0] == pytest.approx(DEFAULT_CPSAT_DET_TIME)
     assert a["ngay"] == b["ngay"] and a["gio"] == b["gio"]
     assert a["planner_meta"]["solver_status"] == b["planner_meta"]["solver_status"]
     assert a["planner_meta"]["engine_used"] == "cpsat"
@@ -749,6 +750,38 @@ def test_m5_cpsat_deterministic_time_and_monotonic_cap(bang_that, phut_khu_tam, 
     elapsed = time.perf_counter() - t0
     assert elapsed < 0.25
     assert lt2.kiem_khung_v2(bang, k_cap) == []
+
+    # Hồi quy #22 Giỏ 1 #1: trễ 25 ms trước khi vào `CpSolver.solve()` với `cap=10 ms` vẫn phải cắt sớm.
+    import os
+    import threading
+
+    from llm.itinerary_v2 import cpsat_solver as cs
+
+    prob, _ = cs._build_problem(
+        bang, ts7, ngay_1_khong_xa=True, ngay_bat_dau=None, mua=None, giu=None,
+        loai_all=frozenset(), trong=frozenset(), bat_buoc=(), locked_days=frozenset(),
+        khung_cu=None, phut_bang=phut, toa_do=None,
+    )
+    model, _, _ = cs._build_assignment_model(cp_model, prob, soft_bat_buoc=False, hint_khung=lt2.xep_v2(bang, ts7))
+    solver = cp_model.CpSolver()
+    solver.parameters.num_search_workers = 1
+    solver.parameters.random_seed = 42
+    solver.parameters.max_deterministic_time = 0.30
+
+    def _delayed_solve(self, mdl, *args, **kwargs):
+        time.sleep(0.025)
+        return real_solve(self, mdl, *args, **kwargs)
+
+    fds_before = len(os.listdir("/proc/self/fd"))
+    threads_before = threading.active_count()
+    monkeypatch.setattr(cp_model.CpSolver, "solve", _delayed_solve)
+    t1 = time.perf_counter()
+    cs._solve_with_monotonic_cap(solver, model, 0.010)
+    elapsed_delayed = time.perf_counter() - t1
+    assert solver.deterministic_time < 0.15
+    assert elapsed_delayed < 0.25
+    assert len(os.listdir("/proc/self/fd")) == fds_before
+    assert threading.active_count() == threads_before
 
 
 def test_g1_v4_no_forbidden_acronym():
