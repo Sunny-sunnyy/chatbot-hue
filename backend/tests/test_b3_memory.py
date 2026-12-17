@@ -87,6 +87,18 @@ def test_stored_answer_drops_citation_marks():
     assert stored_answer("Mở cửa 7 giờ [1], giá 200.000 đồng [Nguồn 2].") == "Mở cửa 7 giờ, giá 200.000 đồng."
 
 
+def test_g1_v2_tra_web_is_excluded_from_retained_answers():
+    """Phòng thủ chiều sâu G1-V2/G3: `tra_web` nằm trong `CONG_CU_KHONG_NHO_DAP` ở cả hai chế độ lịch."""
+    from api.conversations import CONG_CU_KHONG_NHO_DAP, should_retain_answer
+
+    assert "tra_web" in CONG_CU_KHONG_NHO_DAP
+    with_web = AnswerTrace(answer="Đáp [1].", tools=[{"name": "tim_kho"}, {"name": "tra_web"}])
+    corpus_only = AnswerTrace(answer="Đáp [1].", tools=[{"name": "tim_kho"}])
+    assert should_retain_answer(with_web, "success", mo_cho_cuoc_co_lich=False) is False
+    assert should_retain_answer(with_web, "success", mo_cho_cuoc_co_lich=True) is False
+    assert should_retain_answer(corpus_only, "success", mo_cho_cuoc_co_lich=False) is True
+
+
 def test_with_history_empty_is_the_b2_string_and_items_keep_order():
     assert with_history("Câu hỏi:\nx", ()) == "Câu hỏi:\nx"
     items = with_history("lượt này", (("q1", "a1"), ("q2", "")))

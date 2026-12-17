@@ -68,6 +68,25 @@ def test_kho_trung_dung_chu_het_han_tran_va_phien_ban():
     assert dau_phien_ban("ab", "c") != dau_phien_ban("a", "bc") and dau_phien_ban("x", b"y") == dau_phien_ban("x", "y")
 
 
+def test_lru_keeps_recently_read_entry_and_does_not_extend_ttl():
+    clock = Clock()
+    kho = CacheTraLoi("kho-1", ttl_seconds=10, max_entries=2, clock=clock)
+    kho.put("Câu 1?", ban("1"))
+    clock.now = 4.0
+    kho.put("Câu 2?", ban("2"))
+    # Đọc lại "Câu 1?" (khác hoa thường/khoảng trắng) phải đẩy nó sang MRU; "Câu 2?" trở thành LRU và bị đuổi.
+    assert kho.get("  câu   1? ").answer == "1"
+    kho.put("Câu 3?", ban("3"))
+    assert kho.get("Câu 2?") is None
+    assert kho.get("Câu 1?").answer == "1"
+    assert kho.get("Câu 3?").answer == "3"
+    assert len(kho) == 2
+    # LRU hit không tự kéo dài TTL gốc của "Câu 1?" (đã lưu ở t=0, hết hạn ở t=10).
+    clock.now = 10.0
+    assert kho.get("Câu 1?") is None
+    assert kho.get("Câu 3?").answer == "3"
+
+
 def luot_kho() -> AnswerTrace:
     return AnswerTrace(answer=CHU, cited=("nguồn",), tools=[{"name": "tim_kho", "ms": 1.0}, {"name": "tim_kho", "ms": 1.0, "by": "model"}])
 
