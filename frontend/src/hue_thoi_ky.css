@@ -135,7 +135,6 @@
 
 @media (min-width: 900px) {
   .hieu-ung .tk-cot .tk-buoc:not(.tk-dang) { opacity: .52; }
-  .hieu-ung .tk-cot .tk-buoc.hien { animation: none; }
 }
 
 @media (max-width: 899px) {

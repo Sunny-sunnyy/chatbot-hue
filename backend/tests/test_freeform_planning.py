@@ -814,3 +814,21 @@ def test_b02a_ho_chi_minh_hue_not_outside_hue():
         "Lên lịch đi TP.HCM và Bảo tàng Hồ Chí Minh",
     ):
         assert co_dia_danh_ngoai_hue(q_out) is True, q_out
+
+
+def test_b09_departure_prefix_with_tp_or_tinh_not_blocked():
+    from llm.freeform_planning import co_dia_danh_ngoai_hue
+
+    for q_ok in (
+        "Từ TP Hồ Chí Minh ra Huế 3 ngày",
+        "Từ TP. Hồ Chí Minh ra Huế",
+        "Từ TP.Hồ Chí Minh bay ra Huế",
+        "Từ thành phố Hồ Chí Minh bay ra Huế",
+        "Từ tỉnh Quảng Nam đi Huế cuối tuần",
+    ):
+        assert co_dia_danh_ngoai_hue(q_ok) is False, q_ok
+    for q_out in (
+        "Từ TP Hồ Chí Minh đi Đà Nẵng",
+        "Lên lịch đi TP Hồ Chí Minh và Huế",
+    ):
+        assert co_dia_danh_ngoai_hue(q_out) is True, q_out

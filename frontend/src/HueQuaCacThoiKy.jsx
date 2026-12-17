@@ -142,7 +142,7 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
                 key={m.id}
                 ref={el => { buoc.current[i] = el; }}
                 data-i={i}
-                className={`tk-buoc hien${i === dang ? " tk-dang" : ""}`}
+                className={`tk-buoc${i === dang ? " tk-dang" : ""}`}
               >
                 <button
                   type="button"

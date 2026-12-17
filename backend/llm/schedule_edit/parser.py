@@ -526,7 +526,9 @@ _NGHI_PHU_DINH = re.compile(
     re.I,
 )
 _NGHI_Y_DINH = re.compile(
-    r"(?<!\w)(?:nghỉ(?:\s+ngơi)?(?:\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng|nhà))?"
+    r"(?<!\w)(?:(?:(?<!khu )(?<!nhà )nghỉ(?!\s+dưỡng(?!\w))|nghỉ\s+ngơi"
+    r"|nghỉ\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng))"
+    r"(?:\s+(?:ở|tại|về)\s+(?:khách\s*sạn|homestay|phòng|nhà))?"
     r"|(?:ở|về)\s+(?:khách\s*sạn|homestay|phòng)\s+nghỉ(?:\s+ngơi)?"
     r"|không\s+đi\s+(?:đâu|tham\s+quan)"
     r"|để\s+trống(?:\s+để\s+nghỉ)?)(?!\w)",

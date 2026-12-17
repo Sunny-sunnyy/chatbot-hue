@@ -28,10 +28,10 @@ export const ANH_LINH_VUC = {
 
 // Ảnh đại diện dùng chung theo nhóm cho mục chưa có ảnh thật (chỉ cần đặt file vào `frontend/public/anh/mac_dinh/`).
 export const ANH_DAI_DIEN_NHOM = {
-  khach_san: `${GOC}mac_dinh/khach_san.jpg`,
-  homestay: `${GOC}mac_dinh/homestay.jpg`,
-  quan_an: `${GOC}mac_dinh/quan_an.jpg`,
-  ca_phe: `${GOC}mac_dinh/ca_phe.jpg`,
+  khach_san: `${GOC}mac_dinh/khach_san.svg`,
+  homestay: `${GOC}mac_dinh/homestay.svg`,
+  quan_an: `${GOC}mac_dinh/quan_an.svg`,
+  ca_phe: `${GOC}mac_dinh/ca_phe.svg`,
 };
 
 const SM = `${GOC}son_mai/`;

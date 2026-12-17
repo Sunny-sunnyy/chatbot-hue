@@ -12,7 +12,8 @@ class StreamError extends Error {}
 export function createSseParser(onEvent) {
   let pendingText = "";
   return chunk => {
-    pendingText += chunk;
+    // Chuẩn hoá CRLF sau khi nối chunk để không bỏ sót cặp `\r` + `\n` bị tách qua hai lần read().
+    pendingText = (pendingText + chunk).replace(/\r\n/g, "\n");
     let end;
     while ((end = pendingText.indexOf("\n\n")) !== -1) {
       const block = pendingText.slice(0, end);

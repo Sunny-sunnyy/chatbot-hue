@@ -3,6 +3,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from core.constants import TILE_TEMPLATE
 from core.logging_setup import setup_logging
@@ -45,6 +46,7 @@ from api.routes.portal import load_explore_articles
 from api.routes.portal import router as portal_router
 from api.routes.profiles import router as profiles_router
 from api.routes.undo import router as undo_router
+from api.share_link import PUBLIC_BASE_URL_ENV
 from api.state_sqlite import open_state_db
 
 logger = logging.getLogger("api")
@@ -67,29 +69,74 @@ def frontend_csp(app_state) -> str:
     return FRONTEND_CSP_BAN_DO if flags is not None and flags.ban_do_lich else FRONTEND_CSP
 
 
+def _origin_tuple(raw: str) -> tuple[str, str, int | None] | None:
+    """Chuẩn hoá origin `http(s)` thành `(scheme, hostname, port_hoac_none_neu_mac_dinh)`."""
+    try:
+        parsed = urlsplit(raw.strip())
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    default_port = 80 if scheme == "http" else 443
+    return scheme, parsed.hostname.lower(), None if port == default_port else port
+
+
 class CrossSitePostGuardMiddleware:
-    """Reject cross-site state-changing `POST /api/*` requests (`Sec-Fetch-Site: cross-site`) with 403."""
+    """Reject cross-site `POST /api/*` requests (`Sec-Fetch-Site: cross-site`, or foreign `Origin` when absent)."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope["method"] == "POST" and scope["path"].startswith("/api/"):
+            sec_fetch_site = ""
+            origins: list[str] = []
+            host = ""
+            blocked = False
             for raw_key, raw_val in scope.get("headers") or ():
-                if raw_key.lower() == b"sec-fetch-site":
-                    if raw_val.decode("latin-1").strip().lower() == "cross-site":
-                        resp = JSONResponse(
-                            status_code=403,
-                            content={
-                                "error": {
-                                    "code": "cross_site",
-                                    "message": "Yêu cầu từ nguồn bên ngoài không được phép.",
-                                }
-                            },
-                        )
-                        await resp(scope, receive, send)
-                        return
-                    break
+                key = raw_key.lower()
+                if key == b"sec-fetch-site":
+                    val = raw_val.decode("latin-1").strip().lower()
+                    if val == "cross-site":
+                        blocked = True
+                        break
+                    if val and not sec_fetch_site:
+                        sec_fetch_site = val
+                elif key == b"origin":
+                    origins.append(raw_val.decode("latin-1").strip())
+                elif key == b"host" and not host:
+                    host = raw_val.decode("latin-1").strip()
+            if not blocked and not sec_fetch_site and origins:
+                allowed = set()
+                if host:
+                    scheme = (scope.get("scheme") or "http").lower()
+                    host_origin = _origin_tuple(f"{scheme}://{host}")
+                    if host_origin is not None:
+                        allowed.add(host_origin)
+                configured = os.getenv(PUBLIC_BASE_URL_ENV, "").strip()
+                if configured:
+                    pub_origin = _origin_tuple(configured)
+                    if pub_origin is not None:
+                        allowed.add(pub_origin)
+                if any((parsed := _origin_tuple(o)) is None or parsed not in allowed for o in origins):
+                    blocked = True
+            if blocked:
+                resp = JSONResponse(
+                    status_code=403,
+                    content={
+                        "error": {
+                            "code": "cross_site",
+                            "message": "Yêu cầu từ nguồn bên ngoài không được phép.",
+                        }
+                    },
+                )
+                await resp(scope, receive, send)
+                return
         await self.app(scope, receive, send)
 
 

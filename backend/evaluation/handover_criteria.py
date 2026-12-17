@@ -48,7 +48,7 @@ def evaluate_handover_criteria(metrics: dict | None = None) -> list[dict]:
     tc5_ok = settings_lines < 60 and has_check_fast and raw_cfg.get("preset") == "v1"
 
     def _status(ok: bool, keys: tuple[str, ...]) -> str:
-        if keys and not any(k in m for k in keys):
+        if keys and not all(k in m for k in keys):
             return "CHUA_DO_LIVE"
         return "PASS" if ok else "FAIL"
 
@@ -56,10 +56,14 @@ def evaluate_handover_criteria(metrics: dict | None = None) -> list[dict]:
         {
             "ma": "TC1",
             "ten": "Trung thực tuyệt đối & Có nguồn kiểm chứng",
-            "trang_thai": _status(tc1_ok, ("citation_error_pct", "safety_32_violations")),
+            "trang_thai": _status(
+                tc1_ok,
+                ("citation_error_pct", "safety_32_violations", "hallucinated_hotel_price"),
+            ),
             "chi_tiet": (
                 f"citation_error={m.get('citation_error_pct', 'n/a')}%, "
-                f"safety_32_vi_pham={m.get('safety_32_violations', 'n/a')}"
+                f"safety_32_vi_pham={m.get('safety_32_violations', 'n/a')}, "
+                f"hallucinated_hotel_price={m.get('hallucinated_hotel_price', 'n/a')}"
             ),
         },
         {

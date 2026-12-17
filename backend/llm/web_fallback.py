@@ -340,7 +340,7 @@ def _chuan_hoa_khoang_tien(text: str) -> str:
     return _KHOANG_TIEN.sub(_doi, unicodedata.normalize("NFC", text))
 
 
-def _so_tien_chuan(text: str) -> set:
+def so_tien_chuan(text: str) -> set:
     """Khoá so của mọi số tiền trong `text`: ('gia_tri', đồng) hoặc ('chuoi', chuẩn hoá)."""
     norm = _chuan_hoa_khoang_tien(text)
     out = set()
@@ -394,7 +394,7 @@ def _co_khang_dinh_mien_phi(text: str) -> bool:
 
 
 def _nguon_co_tien_duong(so: dict) -> bool:
-    tien = _so_tien_chuan(f"{so.get('title', '')}\n{so.get('snippet', '')}")
+    tien = so_tien_chuan(f"{so.get('title', '')}\n{so.get('snippet', '')}")
     return any(k == "chuoi" or (k == "gia_tri" and v > 0) for k, v in tien)
 
 
@@ -405,17 +405,17 @@ def _nguon_co_mien_phi(so: dict) -> bool:
 
 def _check_web_prices(doan: list[str], so_theo_id: dict[int, dict], text: str, luu_tru: bool, loi: list[str]) -> None:
     del luu_tru  # Phần 2: cho phép nêu giá tham khảo lưu trú nếu con số có thật trong snippet web
-    tien = _so_tien_chuan(text)
+    tien = so_tien_chuan(text)
     if not tien:
         return
     for p in doan:
-        tien_p = _so_tien_chuan(p)
+        tien_p = so_tien_chuan(p)
         if not tien_p:
             continue
         ids_p = [int(m) for m in _WEB_CODE.findall(p) if int(m) in so_theo_id]
         if not ids_p:
             continue
-        nguon_tien_p = set().union(*(_so_tien_chuan(so_theo_id[i][k]) for i in ids_p for k in ("title", "snippet")))
+        nguon_tien_p = set().union(*(so_tien_chuan(so_theo_id[i][k]) for i in ids_p for k in ("title", "snippet")))
         if tien_p - nguon_tien_p:
             loi.append("tien_ngoai_trich")
             return

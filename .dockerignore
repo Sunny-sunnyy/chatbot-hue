@@ -1,0 +1,28 @@
+# Lớp phòng vệ khi chạy `docker build .` trực tiếp từ gốc repo.
+# Quy trình đóng gói chuẩn là `deploy/02_dong_goi_va_day_len/docker/dung_anh.sh` (dựng ngữ cảnh tạm qua `dung_ngu_canh.py`, không đọc file này).
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+.aws
+.venv
+data
+gửi chatgpt
+tài liệu viêt bao cao
+tài liệu viết báo cáo
+knowledge-base-hue/**/*sealed*
+knowledge-base-hue/**/*Sealed*
+knowledge-base-hue/_source-dumps
+frontend/node_modules
+frontend/dist
+frontend/public/anh/rieng
+__pycache__
+**/__pycache__
+*.py[cod]
+**/*.py[cod]
+report_agent
+session_prompt
+bai_hoc
+.pytest_cache
+.ruff_cache

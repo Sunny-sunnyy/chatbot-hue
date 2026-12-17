@@ -117,7 +117,16 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
   const frameRef = useRef(0);
   const abortRef = useRef(null);
   const stoppedRef = useRef(null);
+  // Giữ vòng đời blob: URL ảnh đã gửi theo cuộc trò chuyện (useChat sống ở App, không vỡ khi ChatView unmount).
+  const blobUrlsRef = useRef(new Set());
   const pending = turns.length > 0 && PENDING.has(turns[turns.length - 1].phase);
+
+  function thuHoiAnhLuot() {
+    for (const u of blobUrlsRef.current) {
+      try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+    }
+    blobUrlsRef.current.clear();
+  }
 
   useEffect(() => {
     const abort = () => abortRef.current?.abort();
@@ -125,6 +134,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
     return () => {
       window.removeEventListener("pagehide", abort);
       abort();
+      thuHoiAnhLuot();
     };
   }, []);
 
@@ -135,7 +145,14 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
 
   async function ask(value, { retryKey = null, truong = null, summary = "", bieuMau = false, suaChon = null, hienThi = null } = {}) {
     const query = value.trim();
-    if (!query || pending || resetting) return false;
+    const anhBlob = typeof hienThi?.anh === "string" && hienThi.anh.startsWith("blob:") ? hienThi.anh : null;
+    if (!query || pending || resetting) {
+      if (anhBlob && !blobUrlsRef.current.has(anhBlob)) {
+        try { URL.revokeObjectURL(anhBlob); } catch { /* ignore */ }
+      }
+      return false;
+    }
+    if (anhBlob) blobUrlsRef.current.add(anhBlob);
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -264,6 +281,7 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
       const response = await fetch("/api/conversation/new", { method: "POST" });
       if (!response.ok) throw new Error(String(response.status));
       needsResetRef.current = false;
+      thuHoiAnhLuot();
       setTurns([]);
       setDraft("");
       onNew?.();
@@ -534,7 +552,7 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
                 webmSrc={ANH_SON_MAI.emptyStateVideo.webm}
                 mp4Src={ANH_SON_MAI.emptyStateVideo.mp4}
                 poster={ANH_SON_MAI.emptyStateVideo.poster}
-                alt="Minh họa thuyền Huế và hoa sen"
+                alt="Minh họa chén trà sứ xanh, hoa sen hồng và nón lá trên khay sơn mài"
                 className="chat-chao-art"
               />
             )}
@@ -1068,7 +1086,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
 function ClarifyCard({ clarify, onAsk, initial = {} }) {
   const [chosen, setChosen] = useState(initial);
   const ready = clarify.bat_buoc.every(ten => chosen[ten]);
-  const summary = clarify.truong.filter(t => chosen[t.ten]).map(t => t.lua_chon.find(c => c.gia_tri === chosen[t.ten]).nhan).join(" · ");
+  const summary = clarify.truong.filter(t => chosen[t.ten]).map(t => t.lua_chon.find(c => c.gia_tri === chosen[t.ten])?.nhan).filter(Boolean).join(" · ");
   return (
     <div className="clarify bubble">
       <p className="clarify-title">Để gợi ý sát hơn, bạn chọn thêm:</p>

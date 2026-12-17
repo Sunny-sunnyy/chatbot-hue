@@ -65,7 +65,7 @@ USER hue
 WORKDIR /app/backend
 EXPOSE 8000
 # MỘT tiến trình: kho cuộc trò chuyện (kèm ghi xuyên thấu SQLite WAL khi bật HUE_STATE_DB_PATH) và sổ đếm lượt chạy 1 worker ⇒ không `--workers` > 1.
-# `--forwarded-allow-ips '*'`: app không mở cổng ra máy, chỉ Caddy (hộp khác cùng mạng compose) gọi tới; cần để giới hạn lượt đếm theo địa chỉ thật.
+# `--forwarded-allow-ips '172.16.0.0/12,127.0.0.1'`: chỉ tin proxy nội bộ Docker/loopback (Caddy) để tránh giả mạo `X-Forwarded-For` nếu cổng 8000 bị lộ.
 # `--no-access-log`: nhật ký truy cập của uvicorn in địa chỉ IP người gọi ra log Docker; số đo từng lượt đã có ở log của app, không có IP.
 # compose.yml chạy cùng lệnh này sau khi chờ Qdrant — sửa ở đây thì sửa cả ở đó.
-CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log", "--limit-concurrency", "64", "--timeout-graceful-shutdown", "30", "--timeout-keep-alive", "75"]
+CMD ["uvicorn", "api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "172.16.0.0/12,127.0.0.1", "--no-access-log", "--limit-concurrency", "64", "--timeout-graceful-shutdown", "30", "--timeout-keep-alive", "75"]

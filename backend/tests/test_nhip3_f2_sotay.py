@@ -177,3 +177,79 @@ def test_b05_muc_luu_tru_maps_khu_code_to_ten_khu_capitalized():
     chu = blocks[0]["chu"]
     assert "loi_do_thi_hai_bo_song_huong" not in chu
     assert chu.startswith("Trung tâm, hai bờ sông Hương")
+
+
+def test_b06_decode_share_token_rejects_zlib_bomb_and_enforces_limit():
+    import base64
+    import zlib
+
+    from api.share_link import MAX_DECOMPRESSED_BYTES
+
+    def _wrap(raw: bytes) -> str:
+        return base64.urlsafe_b64encode(zlib.compress(raw, level=9)).decode("ascii").rstrip("=")
+
+    assert decode_share_token(_wrap(b"A" * 500_000)) is None
+    prefix = b'{"v":1,"g":[],"p":"'
+    suffix = b'"}'
+    exact = prefix + b"a" * (MAX_DECOMPRESSED_BYTES - len(prefix) - len(suffix)) + suffix
+    assert len(exact) == MAX_DECOMPRESSED_BYTES
+    assert decode_share_token(_wrap(exact)) is not None
+    over = prefix + b"a" * (MAX_DECOMPRESSED_BYTES - len(prefix) - len(suffix) + 1) + suffix
+    assert len(over) == MAX_DECOMPRESSED_BYTES + 1
+    assert decode_share_token(_wrap(over)) is None
+
+
+def test_b13_export_and_handbook_qr_url_prefer_public_base_url(monkeypatch):
+    from types import SimpleNamespace
+
+    from api.routes import export as r_export
+    from api.routes import handbook as r_handbook
+    from api.share_link import PUBLIC_BASE_URL_ENV, public_base_url
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv(PUBLIC_BASE_URL_ENV, "https://hue.id.vn")
+    assert public_base_url("http://evil.invalid/") == "https://hue.id.vn"
+    lich = _sample_itinerary()
+    seen: list[str] = []
+
+    def _fake_pptx(deck, _assets):
+        seen.append(deck["slides"][0]["qr_url"])
+        return b"PK-pptx"
+
+    def _fake_docx(payload, _assets):
+        seen.append(payload["qr_url"])
+        return b"PK-docx"
+
+    monkeypatch.setattr(r_export, "build_pptx_v2", _fake_pptx)
+    monkeypatch.setattr(r_export, "build_saved_itinerary", lambda _s, _f: (lich, {}))
+    monkeypatch.setattr(r_handbook, "build_handbook_docx", _fake_docx)
+    monkeypatch.setattr(r_handbook, "build_saved_itinerary", lambda _s, _f: (lich, {}))
+
+    class _Store:
+        def get_itinerary_and_rev(self, _cid):
+            return {"khung": {}}, "rev1"
+
+        def get_handbook_cache(self, _cid, _rev):
+            return {"muc": []}
+
+    app = FastAPI()
+    app.include_router(r_export.router)
+    app.include_router(r_handbook.router)
+    app.state.conversations = _Store()
+    app.state.assistant_flags = SimpleNamespace(
+        xuat_pptx=True,
+        slide_designer=True,
+        slide_designer_cfg={"use_llm": False},
+        so_tay=True,
+        lich_trinh_v2=True,
+    )
+    with TestClient(app, base_url="http://evil.invalid") as client:
+        client.cookies.set("conversation_id", "cid1")
+        assert client.get("/api/lich/pptx?rev=rev1").status_code == 200
+        assert client.get("/api/so_tay/docx?rev=rev1").status_code == 200
+        monkeypatch.delenv(PUBLIC_BASE_URL_ENV, raising=False)
+        assert client.get("/api/lich/pptx?rev=rev1").status_code == 200
+    assert seen[0].startswith("https://hue.id.vn/#s=")
+    assert seen[1].startswith("https://hue.id.vn/#s=")
+    assert seen[2].startswith("http://evil.invalid/#s=")

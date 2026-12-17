@@ -4,11 +4,25 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import zlib
+from urllib.parse import urlsplit
 
 import segno
 
+PUBLIC_BASE_URL_ENV = "HUE_PUBLIC_BASE_URL"
+MAX_DECOMPRESSED_BYTES = 65_536
 _DEFAULT_BASE_URL = "https://hue-rag.local/"
+
+
+def public_base_url(fallback: str | None = None) -> str:
+    """Ưu tiên `HUE_PUBLIC_BASE_URL` hợp lệ (`http`/`https`) nếu được đặt (tránh tin `Host` header khi dựng URL QR)."""
+    configured = os.getenv(PUBLIC_BASE_URL_ENV, "").strip()
+    if configured:
+        parsed = urlsplit(configured)
+        if parsed.scheme.lower() in ("http", "https") and parsed.netloc:
+            return configured
+    return (fallback or "").strip() or _DEFAULT_BASE_URL
 
 
 def compact_itinerary_payload(lich: dict) -> dict:
@@ -43,7 +57,15 @@ def decode_share_token(token: str) -> dict | None:
     s = token.strip()
     pad = "=" * (-len(s) % 4)
     try:
-        raw = zlib.decompress(base64.urlsafe_b64decode(s + pad))
+        decompressor = zlib.decompressobj()
+        raw = decompressor.decompress(base64.urlsafe_b64decode(s + pad), MAX_DECOMPRESSED_BYTES + 1)
+        if (
+            len(raw) > MAX_DECOMPRESSED_BYTES
+            or decompressor.unconsumed_tail
+            or decompressor.unused_data
+            or not decompressor.eof
+        ):
+            return None
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, zlib.error, UnicodeDecodeError):
         return None

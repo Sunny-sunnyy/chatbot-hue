@@ -23,6 +23,7 @@ from evaluation.full_corpus_eval import (
     error_case_indexes,
     is_refusal,
     judge_input_rows,
+    keyword_ndcg,
     mean_by_category,
     merge_retried,
     refusal_rates,
@@ -49,6 +50,18 @@ def test_score_retrieval_keyword_rank_casefold_and_nfc():
 def test_score_retrieval_only_counts_top_k():
     texts = ["x"] * 10 + ["keyword"]
     assert score_retrieval(["keyword"], texts)["keywords_found"] == 0
+
+
+def test_g1_10_keyword_ndcg_uses_total_relevant_not_only_top_k():
+    top_10 = ["huế"] + ["khác"] * 9
+    expected = 1.0 / sum(1.0 / math.log2(r + 2) for r in range(10))
+    got = keyword_ndcg("huế", top_10, k=10, total_relevant=10)
+    assert got < 1.0 and math.isclose(got, expected)
+    # Khi truyền danh sách chưa cắt quá `k`, IDCG tự tính đủ các đoạn liên quan nằm sau top-k.
+    got_full = keyword_ndcg("huế", top_10 + ["huế"] * 9, k=10)
+    assert math.isclose(got_full, expected)
+    scored = score_retrieval(["huế"], top_10, k=10, total_relevant={"huế": 10})
+    assert math.isclose(scored["ndcg"], expected)
 
 
 def test_refusal_is_exact_fallback_sentence():

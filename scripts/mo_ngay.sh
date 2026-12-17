@@ -32,7 +32,7 @@ kiem_duong_dan() {  # $1 = nhãn file · stdin = nội dung cần quét ⇒ in c
     case "$p" in ""|*'<'*|*'>'*|*'*'*|*'…'*|*'$'*|*'{'*|*'://'*|*.env*|'~'*|origin/*) continue ;; esac
     case "$p" in "$root"/*) p=${p#"$root"/} ;; /*) continue ;; esac
     dau=${p%%/*}
-    case "$dau" in data|knowledge-base-hue|"gửi chatgpt") [ -e "$dau" ] || { rieng=$((rieng + 1)); continue; } ;; esac
+    case "$dau" in data|knowledge-base-hue|"gửi chatgpt"|"tài liệu viêt bao cao"|"tài liệu viết báo cáo") [ -e "$dau" ] || { rieng=$((rieng + 1)); continue; } ;; esac
     case "$p" in frontend/dist|frontend/dist/*|frontend/node_modules*) [ -e "$p" ] || { rieng=$((rieng + 1)); continue; } ;; esac  # bản dựng, không vào git
     [ -e "$dau" ] || [ -e "$SP/$dau" ] || continue          # thư mục đầu không có ở gốc repo / session_prompt ⇒ không phải đường dẫn của repo
     [ -e "$p" ] || [ -e "$SP/$p" ] || [ -e "$SP/sessions/$p" ] && continue

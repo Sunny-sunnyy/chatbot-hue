@@ -28,7 +28,7 @@ fi
 added=$(git diff --cached -U0 --no-color --diff-filter=ACMR -- . \
   | awk '/^diff --git /{h=0; next} /^@@/{h=1; next} h && /^\+/' || true)
 
-secret=$(printf '%s\n' "$added" | grep -nE 'sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|BEGIN[A-Z ]*PRIVATE KEY' || true)
+secret=$(printf '%s\n' "$added" | grep -nE 'sk-[A-Za-z0-9_-]{20,}|(AKIA|ASIA)[0-9A-Z]{16}|BEGIN[A-Z ]*PRIVATE KEY' || true)
 if [ -n "$secret" ]; then
   echo "pre-commit: CHẶN — dòng thêm mới có dạng secret (không in nội dung):" >&2
   printf '%s\n' "$secret" | cut -d: -f1 | sed 's/^/  dòng diff #/' >&2

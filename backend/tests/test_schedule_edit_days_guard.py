@@ -205,7 +205,7 @@ def test_trace_keeps_what_the_model_returned_before_filtering():  # review E: s�
         async def hieu_sua(self, prompt, call_log, **kw):
             return [sl.HanhDongCHT(loai="chua_ho_tro")]
     asyncio.run(lkh.hieu_va_ap("Dời cả lịch sớm lên 2 tiếng", Gen(), tr, f))
-    assert tr.vet["sua"]["hanh_dong"] == [] and tr.vet["sua"]["model_ra"] == [{"loai": "chua_ho_tro"}]
+    assert tr.vet["sua"]["hanh_dong"] == [] and tr.vet["sua"]["model_ra"] == [{"loai": "chua_ho_tro", "ly_do_ngan": ""}]
 
 
 # ---------- cờ `sua_lich_doi_cho_code`: model trả "chưa hỗ trợ" cho câu DỜI HAI ĐIỂM (mỗi vế một điểm đang có + một buổi) ⇒ code đọc câu ----------
@@ -318,3 +318,18 @@ def test_co_doi_cho_code_can_co_chua_ho_tro():
     from test_portal_routes import flags_from
     with pytest.raises(ValueError, match="sua_lich_doi_cho_code"):
         flags_from(lich_trinh_bieu_mau=True, len_ke_hoach_v2=True, sua_lich_v2=True, sua_lich_chua_ho_tro=False, sua_lich_doi_cho_code=True)
+
+
+def test_b08_nghi_buoi_ignores_resort_and_guesthouse_nouns():
+    from llm.schedule_edit.parser import nghi_buoi_tu_cau
+
+    luu = {"khung": {"tham_so": {"so_ngay": 3}}}
+    for cau in (
+        "Chiều ngày 2 đi khu nghỉ dưỡng Thuận An",
+        "Sáng ngày 1 nhận phòng nhà nghỉ gần cầu",
+        "Tối ngày 2 ghé nhà nghỉ ở Huế lấy đồ",
+    ):
+        assert nghi_buoi_tu_cau(luu, cau) is None, cau
+    assert nghi_buoi_tu_cau(luu, "Chiều ngày 2 cho bà nghỉ ở khách sạn") == (2, "chieu")
+    assert nghi_buoi_tu_cau(luu, "Chiều ngày 2 về nhà nghỉ ngơi") == (2, "chieu")
+    assert nghi_buoi_tu_cau(luu, "Chiều ngày 2 cả nhà nghỉ ở khách sạn") == (2, "chieu")

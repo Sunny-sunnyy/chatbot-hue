@@ -647,7 +647,7 @@ picture { display: contents; }
 .stay-card:hover .stay-media img { transform: scale(1.04); }
 .stay-zoom-hint {
   position: absolute;
-  right: 8px;
+  left: 8px;
   bottom: 8px;
   width: 28px;
   height: 28px;
@@ -787,18 +787,45 @@ dialog.lightbox-dialog::backdrop {
 .ft a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 820px) { .ft { padding-bottom: 92px; } }
 
+/* Đệm an toàn bên phải .khung cho nút tròn .noi (52×52px, right: 20px + 12px đệm = 84px; 84 + 632 + 16px bù thanh cuộn = 732px). */
+@media (min-width: 821px) {
+  :root { --noi-safe: clamp(0px, calc(732px - 50vw), 56px); }
+  .ft-in { padding-right: calc(28px + var(--noi-safe)); }
+}
+
 /* ── Nút trợ lý nổi & Khung chat nổi ── */
 .noi {
-  position: fixed; right: 24px; bottom: 24px; z-index: 45;
-  display: inline-flex; align-items: center; gap: 9px;
-  min-height: 52px; padding: 0 20px 0 16px; border-radius: var(--radius-pill);
-  background: var(--coral); color: var(--coral-ink); border: 0;
-  font-weight: 600; font-size: 14.5px; cursor: pointer;
+  position: fixed; right: 20px; bottom: 20px; z-index: 45;
+  display: inline-grid; place-items: center;
+  width: 52px; height: 52px; padding: 0; border-radius: 50%;
+  background: var(--coral); color: var(--coral-ink);
+  border: 1px solid rgba(252, 211, 133, 0.32);
+  cursor: pointer;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
-  transition: transform 180ms var(--ease-mau3), filter 180ms var(--ease-mau3);
+  transition: transform 180ms var(--ease-mau3), filter 180ms var(--ease-mau3), box-shadow 180ms var(--ease-mau3);
 }
-.noi:hover { filter: brightness(1.07); transform: translateY(-2px); }
-.noi-cham { width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: nhay 1s ease-in-out infinite alternate; }
+.noi:hover, .noi:focus-visible { filter: brightness(1.07); transform: translateY(-2px); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42); }
+.noi-nhan {
+  position: absolute; right: calc(100% + 10px); top: 50%;
+  transform: translateY(-50%) translateX(4px);
+  padding: 6px 12px; border-radius: var(--radius-pill);
+  background: var(--bg-glass-strong); color: var(--ink);
+  border: 1px solid var(--line-accent);
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+  box-shadow: var(--nav-shadow);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 150ms var(--ease-mau3), transform 150ms var(--ease-mau3), visibility 150ms;
+}
+.noi:hover .noi-nhan, .noi:focus-visible .noi-nhan {
+  opacity: 1; visibility: visible; transform: translateY(-50%);
+}
+.noi-cham {
+  position: absolute; top: 8px; right: 8px;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px var(--coral);
+  animation: nhay 1s ease-in-out infinite alternate;
+}
 @keyframes nhay { to { opacity: 0.3; } }
 
 .chat {
@@ -1394,4 +1421,76 @@ dialog.lightbox-dialog::backdrop {
   color: #FAF6EE;
   font-size: 14px;
   text-align: center;
+}
+
+/* ── Trang chia sẻ lịch trình (#s=...) ── */
+.noi-dung > .khung.cs-trang {
+  padding-top: 96px;
+  padding-bottom: 56px;
+}
+.cs-the {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 32px 36px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--line-accent);
+  box-shadow: var(--card-shadow);
+}
+html[data-theme="light"] .cs-the {
+  background-color: #FFFFFF;
+  border-color: var(--line);
+}
+.cs-nhan {
+  margin: 0 0 6px;
+  font-size: var(--text-chu-thich);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+}
+.cs-the h1 {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--ink);
+}
+.cs-meta {
+  margin: 0;
+  font-size: var(--text-phu);
+  color: var(--muted);
+}
+.cs-ngay {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.cs-the h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-size: var(--text-tieu-de-nho);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--accent);
+}
+.cs-the ul {
+  list-style: disc;
+  margin: 0;
+  padding-left: 1.35rem;
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-phu);
+  line-height: 1.6;
+  color: var(--ink);
+}
+.cs-the li::marker { color: var(--accent); }
+.cs-actions {
+  margin: 26px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .noi-dung > .khung.cs-trang { padding-top: 84px; padding-bottom: 40px; }
+  .cs-the { padding: 22px 18px; }
 }

@@ -171,6 +171,10 @@ class StateSQLite:
             if not self._closed:
                 self._closed = True
                 try:
+                    self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")
+                except Exception:
+                    logger.warning("Error checkpointing SQLite WAL before close")
+                try:
                     self._conn.close()
                 except Exception:
                     logger.warning("Error closing SQLite state database")

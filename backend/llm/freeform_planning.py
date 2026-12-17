@@ -185,7 +185,7 @@ _DI_TICH_BAC_TAI_HUE = re.compile(
     r"|làng\s+dương\s+nỗ)(?!\w)",
     re.I,
 )
-_TU_XUA_PHAT = re.compile(r"(?<!\w)từ\s+$", re.I)
+_TU_XUA_PHAT = re.compile(r"(?<!\w)từ\s+(?:tp\.\s*|(?:tp|thành\s+phố|tỉnh)\s+)?$", re.I)
 _TOI_HUE = re.compile(
     r"^\s+(?:(?:đi|vào|đến|tới|ra|bay|chạy|về)\s+){1,2}(?:thành\s+phố\s+|tp\.?\s*)?huế(?:\b|$)",
     re.I,

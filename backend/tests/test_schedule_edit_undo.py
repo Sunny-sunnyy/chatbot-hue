@@ -130,7 +130,18 @@ def test_duong_hoan_tac_tra_lich_ve_dung_ban_truoc_roi_tu_choi_lan_bam_lai():
         # thẻ trả về là đúng thẻ của lịch trước lần sửa — cả quán ăn, ghi chú, giờ (cùng hàm dựng với sổ tay / file tải), kèm `lich_rev` mới
         assert du["trang_thai"] == "da_hoan_tac" and du["cau_muc"] == cau_truoc
         assert du.get("lich_rev") and du["lich"].get("lich_rev") == kho.get_itinerary_rev(cid) == du["lich_rev"]
-        assert {k: v for k, v in du["lich"].items() if k != "lich_rev"} == lich_truoc
+        # Route hoàn tác khôi phục thêm chỉ số `nguon` khớp `du["nguon"]` (khác `lich_tu_luu` gốc để `None`).
+        def _bo_nguon(lich):
+            ban = copy.deepcopy({k: v for k, v in lich.items() if k != "lich_rev"})
+            for ng in ban["ngay"]:
+                for muc in ng["muc"]:
+                    muc.pop("nguon", None)
+            return ban
+
+        assert _bo_nguon(du["lich"]) == _bo_nguon(lich_truoc)
+        source_ids = {s["id"] for s in du["nguon"]}
+        item_nguons = [m["nguon"] for ng in du["lich"]["ngay"] for m in ng["muc"]]
+        assert item_nguons and all(gid in source_ids for gid in item_nguons)
         assert "hoan_tac" not in du["lich"] and "thay_doi" not in du["lich"]                # lịch trở lại không mang nút nào ⇒ chỉ một bước
         assert du["cau"].startswith("Đã hoàn tác") and all(c in du["cau"] for c in dong)    # nói rõ đã trả lại gì, bằng dòng do code viết
         assert kho.get_itinerary(cid) == a

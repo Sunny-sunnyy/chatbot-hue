@@ -173,7 +173,7 @@ def test_p29_copy_clean_direct_image_chat_and_footer_guard():
     for rel in ui_files:
         cleaned = _strip_js_comments((REPO_ROOT / rel).read_text(encoding="utf-8")).lower()
         for phrase in ("có thể sai", "kho tư liệu", "trong kho", "từ kho", "bài kho"):
-            assert phrase not in cleaned, f"{rel} still contains {phrase!r}"
+            assert not re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", cleaned), f"{rel} still contains {phrase!r}"
 
     hoi_anh = (REPO_ROOT / "frontend/src/HoiBangAnh.jsx").read_text(encoding="utf-8")
     for old_piece in ("Hỏi lại với:", "chọn đúng tên", 'phase: "doan"', 'phase: "xong"', 'phase === "doan"', 'phase === "xong"'):

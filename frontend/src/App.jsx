@@ -386,10 +386,19 @@ export default function App() {
       )}
 
       {!onTroLy && !panelOpen && (
-        <button ref={noiRef} type="button" className="noi" aria-expanded="false" aria-controls="khung-tro-ly" onClick={moKhungChat}>
-          <MessageCircle size={20} aria-hidden="true" />
-          {TEN_TRO_LY}
-          {chat.pending && <span className="noi-cham" aria-label="đang trả lời" />}
+        <button
+          ref={noiRef}
+          type="button"
+          className="noi"
+          aria-label={chat.pending ? `${TEN_TRO_LY} — đang trả lời` : TEN_TRO_LY}
+          title={TEN_TRO_LY}
+          aria-expanded="false"
+          aria-controls="khung-tro-ly"
+          onClick={moKhungChat}
+        >
+          <MessageCircle size={22} aria-hidden="true" />
+          <span className="noi-nhan" aria-hidden="true">{TEN_TRO_LY}</span>
+          {chat.pending && <span className="noi-cham" aria-hidden="true" />}
         </button>
       )}
 

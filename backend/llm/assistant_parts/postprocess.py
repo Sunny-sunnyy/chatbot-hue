@@ -402,7 +402,7 @@ _TR_TO_TRIEU = re.compile(r"(?<=\d)\s*tr\b", re.IGNORECASE)
 def _khoa_tien_luu_tru(text: str) -> set:
     """Chuẩn hoá các mốc tiền (VND, `tr`, USD) để miễn trừ đúng mức ngân sách khách nêu."""
     norm = _TR_TO_TRIEU.sub(" triệu", unicodedata.normalize("NFC", text or ""))
-    keys = set(tw._so_tien_chuan(norm))
+    keys = set(tw.so_tien_chuan(norm))
     for g in _GIA_TIEN_LUU_TRU.finditer(norm):
         raw_match = g.group(0).casefold()
         if "usd" in raw_match or "$" in raw_match:

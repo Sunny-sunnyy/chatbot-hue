@@ -41,6 +41,9 @@
 .kp2-thoi-ky strong { display: block; font-family: var(--font-serif); font-size: 20px; font-weight: 600; color: var(--ink); }
 .kp2-thoi-ky small { display: block; font-size: var(--text-nho); color: var(--muted); }
 .kp2-thoi-ky-link { margin-left: auto; font-size: var(--text-nho); font-weight: 600; color: var(--accent); white-space: nowrap; }
+@media (min-width: 821px) {
+  .kp2-thoi-ky { padding-right: max(18px, calc(var(--noi-safe, 0px) - 1px)); }
+}
 
 /* Lọc */
 .kp2-than { padding-bottom: 48px; }
