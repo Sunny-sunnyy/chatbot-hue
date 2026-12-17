@@ -73,9 +73,9 @@ variable "log_retention_days" {
 }
 
 variable "status_check_treat_missing_data" {
-  description = "Cách xử lý mất dữ liệu cho cảnh báo EC2 StatusCheckFailed. Mặc định 'breaching' khi chạy 24/7; đặt 'notBreaching' nếu bật auto_stop tắt máy ban đêm."
+  description = "Cách xử lý mất dữ liệu cho cảnh báo EC2 StatusCheckFailed. Mặc định 'notBreaching' để tránh nổ báo động giả khi auto_stop_enabled = true ở Pha 1; đặt 'breaching' ở Pha 2 khi chạy 24/7."
   type        = string
-  default     = "breaching"
+  default     = "notBreaching"
 
   validation {
     condition     = contains(["breaching", "notBreaching", "ignore", "missing"], var.status_check_treat_missing_data)

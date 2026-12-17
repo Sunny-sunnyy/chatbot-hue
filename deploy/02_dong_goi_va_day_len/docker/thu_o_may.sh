@@ -9,6 +9,7 @@
 #            liên kết tới file đó, không chép, không in, và KHÔNG đọc `.env` của dự án. Không đặt biến ⇒ lượt thử là ca "thiếu khoá": app phải KHÔNG
 #            sẵn sàng và lệnh phải báo đỏ — đó là kết quả ĐÚNG của ca này.
 #   bedrock  model Claude qua file phủ compose.thu.yml.
+#   Model ONNX e5-small (ảnh ECR không nướng model.onnx): lấy từ HUE_MODELS_SRC (chứa e5-small/ hoặc trực tiếp) hoặc HuggingFace cache local SHA 614241f622f53c4eeff9890bdc4f31cfecc418b3, chép giải symlink (`cp -L`) vào /tmp/hue_thu_goi/models/e5-small/.
 set -euo pipefail
 GOI=$(cd "$(dirname "$0")" && pwd)
 CAY_CHINH=$(git -C "$GOI" worktree list --porcelain | head -n 1 | cut -d' ' -f2-)
@@ -35,7 +36,39 @@ len)
     case "$(basename "$HUE_KHOA_ENV")" in .env|.env.*) dung "HUE_KHOA_ENV không được là file .env của dự án — tạo một file riêng chỉ có dòng OPENAI_API_KEY=…" ;; esac
   fi
   ss -ltn | grep -q ":$CONG " && dung "cổng $CONG đang có người dùng"
-  mkdir -p "$THU/logs" "$THU/state" && chmod 700 "$THU/state" && cp "$GOI"/compose.yml "$GOI"/Caddyfile "$GOI"/nap_chi_muc.sh "$THU/"
+  # Định vị artifact ONNX e5-small trước khi tạo $THU (tránh để lại thư mục rỗng nếu thiếu).
+  E5_REV="614241f622f53c4eeff9890bdc4f31cfecc418b3"
+  HF_CACHE_ROOT="${HF_HUB_CACHE:-${HF_HOME:+$HF_HOME/hub}}"
+  HF_CACHE_ROOT="${HF_CACHE_ROOT:-$HOME/.cache/huggingface/hub}"
+  E5_MODEL_SRC=""
+  E5_TOK_SRC=""
+  E5_CANDIDATES=()
+  if [ -n "${HUE_MODELS_SRC:-}" ]; then
+    E5_CANDIDATES+=("$HUE_MODELS_SRC/e5-small" "$HUE_MODELS_SRC")
+  else
+    E5_CANDIDATES+=("$HF_CACHE_ROOT/models--intfloat--multilingual-e5-small/snapshots/$E5_REV")
+  fi
+  for dir in "${E5_CANDIDATES[@]}"; do
+    E5_MODEL_SRC=""
+    E5_TOK_SRC=""
+    for rel in "model.onnx" "onnx/model.onnx"; do
+      if [ -f "$dir/$rel" ]; then E5_MODEL_SRC="$dir/$rel"; break; fi
+    done
+    for rel in "sentencepiece.bpe.model" "onnx/sentencepiece.bpe.model"; do
+      if [ -f "$dir/$rel" ]; then E5_TOK_SRC="$dir/$rel"; break; fi
+    done
+    [ -n "$E5_MODEL_SRC" ] && [ -n "$E5_TOK_SRC" ] && break
+  done
+  [ -n "$E5_MODEL_SRC" ] && [ -n "$E5_TOK_SRC" ] || dung "thiếu model.onnx hoặc sentencepiece.bpe.model cho e5-small (đã tìm trong: ${E5_CANDIDATES[*]}). Đặt HUE_MODELS_SRC=<thư mục> hoặc đảm bảo có HF cache SHA $E5_REV."
+
+  mkdir -p "$THU/logs" "$THU/state" "$THU/models/e5-small" \
+    && chmod 755 "$THU" "$THU/models" "$THU/models/e5-small" \
+    && chmod 700 "$THU/state" \
+    && cp "$GOI"/compose.yml "$GOI"/Caddyfile "$GOI"/nap_chi_muc.sh "$THU/"
+  # Dùng `cp -L` vì container gắn ./models:/app/models:ro không theo được symlink ra ngoài $THU/models.
+  cp -L "$E5_MODEL_SRC" "$THU/models/e5-small/model.onnx"
+  cp -L "$E5_TOK_SRC" "$THU/models/e5-small/sentencepiece.bpe.model"
+  chmod 0644 "$THU/models/e5-small/model.onnx" "$THU/models/e5-small/sentencepiece.bpe.model"
   # Hộp app chạy dưới USER hue (UID 10001) ⇒ trao quyền thư mục logs & state gắn từ máy trước khi `up`.
   docker run --rm --network none -v "$THU":/x -u 0 --entrypoint chown "$HUE_IMAGE" 10001:10001 /x/logs /x/state
   PHU=""; [ "$DUONG" = bedrock ] && { cp "$GOI"/compose.thu.yml "$THU/"; PHU=compose.thu.yml; }

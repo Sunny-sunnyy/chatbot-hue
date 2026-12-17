@@ -126,6 +126,7 @@ _PRESET_V1: dict = {
         "tim_theo_ve": True,
         "tim_ve_bo_cut": True,
         "len_ke_hoach_v2": True,
+        "planner_engine": "greedy_v2",
         "len_ke_hoach_o_hien": [
             "so_ngay", "nguoi_lon", "tre_em",
             "kieu_di", "so_thich", "ngay_di", "ngan_sach",
@@ -232,6 +233,20 @@ def apply_env_overrides(settings: dict, env) -> None:
         settings["assistant"]["so_vet"] = so_vet == "true"
 
 
+VALID_RETRIEVAL_TREATMENTS = ("dense_bm25_rrf", "native_hybrid_rrf")
+VALID_RERANKERS = ("none", "onnx_minilm")
+VALID_PLANNER_ENGINES = ("greedy_v2", "cpsat")
+# Khớp `llm.image_recognition.CHE_DO_TU_CHOI` + `"conformal_cascade"` (Nhịp 3 `g2-ai-wire`; tránh import `llm` vào `core`).
+VALID_IMAGE_REJECTION_MODES = (
+    "mac_dinh",
+    "confidence_gate",
+    "doi_chieu_mau",
+    "doi_chieu_canh_tranh",
+    "tu_do_truoc",
+    "conformal_cascade",
+)
+
+
 def validate_phase6_settings(settings: dict) -> None:
     """Validate Phase 6 full-corpus runtime and generation settings fail-closed."""
     if not isinstance(settings, dict):
@@ -242,16 +257,23 @@ def validate_phase6_settings(settings: dict) -> None:
         raise ValueError("full_corpus_runtime configuration must be a dictionary")
     if runtime.get("candidate_id") != "e5-small-384":
         raise ValueError(f"Invalid full_corpus_runtime.candidate_id: {runtime.get('candidate_id')!r}")
-    if runtime.get("retrieval_treatment") != "dense_bm25_rrf":
+    if runtime.get("retrieval_treatment") not in VALID_RETRIEVAL_TREATMENTS:
         raise ValueError(f"Invalid full_corpus_runtime.retrieval_treatment: {runtime.get('retrieval_treatment')!r}")
-    if runtime.get("reranker") != "none":
+    if runtime.get("reranker") not in VALID_RERANKERS:
         raise ValueError(f"Invalid full_corpus_runtime.reranker: {runtime.get('reranker')!r}")
 
     # Bậc 1b (21/11/2026): hai con số của vòng công cụ là khoá cấu hình ⇒ kiểm kiểu ở rìa (thiếu khoá = dùng giá trị mặc định trong code)
+    assistant = settings.get("assistant") or {}
     for key in ("so_vong_cong_cu", "so_lan_tim_kho"):
-        value = (settings.get("assistant") or {}).get(key)
+        value = assistant.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
             raise ValueError(f"Invalid assistant.{key}: {value!r}")
+    planner_engine = assistant.get("planner_engine")
+    if planner_engine is not None and planner_engine not in VALID_PLANNER_ENGINES:
+        raise ValueError(f"Invalid assistant.planner_engine: {planner_engine!r}")
+    rejection_mode = (settings.get("anh") or {}).get("che_do_tu_choi")
+    if rejection_mode is not None and rejection_mode not in VALID_IMAGE_REJECTION_MODES:
+        raise ValueError(f"Invalid anh.che_do_tu_choi: {rejection_mode!r}")
 
     generation = settings.get("full_corpus_generation")
     if not isinstance(generation, dict):

@@ -5,10 +5,12 @@ import dataclasses
 import datetime as dt
 import json
 import logging
+import re
 import subprocess
 import sys
 import threading
 import time
+import tomllib
 from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
@@ -578,3 +580,143 @@ def test_b03_proxy_headers_trusts_only_docker_bridge_and_loopback():
 
     asyncio.run(_run())
     assert seen == ["203.0.113.5", "9.9.9.9", "9.9.9.9"]
+
+
+def test_g2_iam_policies_valid_size_and_unique_sids():
+    iam_dir = REPO_ROOT / "deploy/01_nen_tang_va_bi_mat/iam"
+    policy_files = sorted(iam_dir.glob("*.json"))
+    assert policy_files, f"Không tìm thấy tệp IAM policy trong {iam_dir}"
+    for path in policy_files:
+        raw = path.read_text(encoding="utf-8")
+        policy = json.loads(raw)
+        non_ws_len = len("".join(raw.split()))
+        assert non_ws_len <= 6144, f"{path.name}: {non_ws_len} > 6144 ký tự (trần AWS managed policy)"
+        sids: list[str] = []
+        for idx, stmt in enumerate(policy["Statement"]):
+            sid = stmt.get("Sid")
+            assert isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9]+", sid), (
+                f"{path.name} Statement[{idx}] Sid không hợp lệ: {sid!r}"
+            )
+            sids.append(sid)
+        assert len(sids) == len(set(sids)), f"{path.name} trùng Sid: {sids}"
+
+
+def test_g2_guards_g1_v1_g1_v5_and_pyproject_deps():
+    # G1-V1: cấm đơn giá us-east-1 (0.192) và vùng us-east-1 trong deploy/
+    # (trừ đúng 1 lệnh kiểm thử âm xác nhận bị chặn UnauthorizedOperation trong guide IAM).
+    allowed_neg_test = (
+        "deploy/01_nen_tang_va_bi_mat/guide/0_chuan_bi_tai_khoan_iam.md",
+        "aws ec2 describe-vpcs --region us-east-1",
+    )
+    deploy_dir = REPO_ROOT / "deploy"
+    for path in sorted(deploy_dir.rglob("*")):
+        if not path.is_file() or ".terraform" in path.parts:
+            continue
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        assert "0.192" not in text, f"G1-V1: phát hiện 0.192 trong {rel}"
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if "us-east-1" in line and not (rel == allowed_neg_test[0] and allowed_neg_test[1] in line):
+                raise AssertionError(f"G1-V1: phát hiện us-east-1 tại {rel}:{lineno}: {line}")
+
+    # G1-V5: giữ geolocation=(), /health trước auth.caddy, không file_server
+    caddy = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/Caddyfile").read_text(encoding="utf-8")
+    assert "geolocation=()" in caddy
+    assert "file_server" not in caddy
+    assert caddy.index("@health path /health") < caddy.index("import /etc/caddy/auth.caddy")
+
+    # G1-V5: cấm duckdb/umami/postgres trong pyproject.toml, backend/api/ và tệp cấu hình deploy/
+    banned_stack = re.compile(r"duckdb|umami|postgres", re.IGNORECASE)
+    py_raw = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert not banned_stack.search(py_raw)
+    for path in sorted((REPO_ROOT / "backend/api").rglob("*.py")):
+        assert not banned_stack.search(path.read_text(encoding="utf-8")), path
+    for path in sorted(deploy_dir.rglob("*")):
+        if not path.is_file() or ".terraform" in path.parts:
+            continue
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"duckdb|umami", text, re.IGNORECASE), rel
+        if rel != "deploy/00_KIEN_TRUC_VA_CHON_CONG_NGHE.md":
+            assert not re.search(r"postgres", text, re.IGNORECASE), rel
+
+    # pyproject.toml: tách torch/sentence-transformers/onnx sang nhóm `ml`, giữ onnxruntime + ortools + sentencepiece
+    py = tomllib.loads(py_raw)
+    prod_names = {re.split(r"[\[<>=!~; ]", d, maxsplit=1)[0].lower() for d in py["project"]["dependencies"]}
+    ml_names = {re.split(r"[\[<>=!~; ]", d, maxsplit=1)[0].lower() for d in py["dependency-groups"]["ml"]}
+    assert {"onnxruntime", "ortools", "sentencepiece", "httpx"} <= prod_names
+    assert prod_names.isdisjoint(
+        {"torch", "sentence-transformers", "transformers", "fastembed", "opentelemetry-sdk", "opentelemetry-api"}
+    )
+    assert {"torch", "sentence-transformers", "onnx"} <= ml_names
+
+
+def test_g2_deploy_two_phase_docker_and_terraform_invariants():
+    import yaml
+
+    dockerfile = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/Dockerfile").read_text(encoding="utf-8")
+    assert "--no-dev --no-group ml --no-group evaluation" in dockerfile
+    assert "model.safetensors" not in dockerfile and "snapshot_download" not in dockerfile
+
+    compose_raw = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/compose.yml").read_text(encoding="utf-8")
+    compose = yaml.safe_load(compose_raw)
+    assert compose["services"]["app"]["mem_limit"] == "${HUE_APP_MEM_LIMIT:-4500m}"
+    assert compose["services"]["qdrant"]["mem_limit"] == "${HUE_QDRANT_MEM_LIMIT:-1536m}"
+    assert compose["services"]["caddy"]["mem_limit"] == "${HUE_CADDY_MEM_LIMIT:-256m}"
+    app_env = compose["services"]["app"]["environment"]
+    assert "HUE_OMP_THREADS" in app_env
+    assert "/app/models/e5-small" in str(app_env.get("HUE_EMBED_ONNX_DIR", ""))
+    assert "./models:/app/models:ro" in compose["services"]["app"]["volumes"]
+    for svc in ("qdrant", "app", "caddy"):
+        assert "no-new-privileges:true" in compose["services"][svc].get("security_opt", []), svc
+
+    ssm = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/keo_bi_mat_ssm.sh").read_text(encoding="utf-8")
+    assert 'lay_va_ghi "OPENAI_API_KEY" "1"' in ssm
+    for opt_key in ("OPENROUTER_API_KEY", "HUE_FALLBACK_MODEL", "HUE_CB_ENABLED"):
+        assert f'lay_va_ghi "{opt_key}" "0"' in ssm
+
+    dong_goi = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/dong_goi.sh").read_text(encoding="utf-8")
+    assert "HUE_MODELS_SRC" in dong_goi
+
+    vars_tf = (REPO_ROOT / "deploy/03_mang_va_may_chu/terraform/variables.tf").read_text(encoding="utf-8")
+    tfvars_ex = (REPO_ROOT / "deploy/03_mang_va_may_chu/terraform/terraform.tfvars.example").read_text(
+        encoding="utf-8"
+    )
+    assert 'default     = "m7i-flex.large"' in vars_tf
+    assert "default     = 50" in vars_tf
+    assert vars_tf.count("default     = true") >= 2
+    for token in ("m7i-flex.large", "m7i-flex.xlarge", "root_volume_gb       = 50", "auto_stop_enabled    = true",
+                  "auto_start_enabled   = true"):
+        assert token in tfvars_ex
+
+    obs_tf = (REPO_ROOT / "deploy/04_giam_sat_va_quan_sat/terraform/main.tf").read_text(encoding="utf-8")
+    obs_code = "\n".join(line for line in obs_tf.splitlines() if not line.lstrip().startswith("#"))
+    assert "CPUCreditBalance" not in obs_code
+    assert "mem_used_percent" in obs_code and "CPUUtilization" in obs_code
+
+    dung_anh = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/dung_anh.sh").read_text(encoding="utf-8")
+    for token in ("import onnxruntime", "import sentencepiece", "import ortools", "import api.app"):
+        assert token in dung_anh
+    for forbidden in ("import torch", "SentenceTransformer", "snapshot_download"):
+        assert forbidden not in dung_anh
+
+    thu_o_may = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/thu_o_may.sh").read_text(encoding="utf-8")
+    for token in (
+        "HUE_MODELS_SRC",
+        "models/e5-small",
+        "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "model.onnx",
+        "sentencepiece.bpe.model",
+        "cp -L",
+    ):
+        assert token in thu_o_may
+
+    user_data = (REPO_ROOT / "deploy/03_mang_va_may_chu/terraform/user_data.sh.tftpl").read_text(encoding="utf-8")
+    assert "install -d -m 0755 -o root -g root /srv/hue/models" in user_data
+
+    obs_vars = (REPO_ROOT / "deploy/04_giam_sat_va_quan_sat/terraform/variables.tf").read_text(encoding="utf-8")
+    obs_ex = (REPO_ROOT / "deploy/04_giam_sat_va_quan_sat/terraform/terraform.tfvars.example").read_text(
+        encoding="utf-8"
+    )
+    assert 'default     = "notBreaching"' in obs_vars
+    assert 'status_check_treat_missing_data = "notBreaching"' in obs_ex

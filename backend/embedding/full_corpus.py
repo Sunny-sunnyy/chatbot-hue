@@ -1,19 +1,21 @@
 """Khai báo hợp đồng dense model, tiền xử lý vai trò và runner local/OpenRouter cho full-corpus."""
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 import gc
+from importlib.util import find_spec
 import logging
 import math
 import os
 from pathlib import Path
+import re
+import sys
 import threading
 from typing import Any, Literal
 import httpx
-from huggingface_hub import snapshot_download
 import numpy as np
-from sentence_transformers import SentenceTransformer
-import torch
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +117,10 @@ def validate_snapshot_path(snapshot_path: Path, expected_revision: str) -> Path:
 
 def resolve_snapshot(spec: DenseModelSpec, allow_download: bool) -> Path:
     """Phân giải snapshot từ Hugging Face cache hoặc tải về ở đúng exact revision."""
+    if not spec.revision:
+        raise ValueError(f"Dense spec {spec.key!r} does not define a pinned revision")
+    from huggingface_hub import snapshot_download
+
     raw_path = snapshot_download(
         repo_id=spec.model_id,
         revision=spec.revision,
@@ -188,12 +194,14 @@ def validate_vector_matrix(
 
 
 class FullCorpusDenseRunner:
-    """Runner local chạy SentenceTransformer cho một dense candidate."""
+    """Runner local chạy SentenceTransformer (nhóm `ml` tuỳ chọn) cho một dense candidate."""
 
     def __init__(self, spec: DenseModelSpec, snapshot_path: Path) -> None:
+        if not spec.revision:
+            raise ValueError(f"Dense spec {spec.key!r} does not define a pinned revision")
         self.spec = spec
         self.snapshot_path = validate_snapshot_path(snapshot_path, spec.revision)
-        self._model: SentenceTransformer | None = None
+        self._model: Any | None = None
         # SentenceTransformer/PyTorch CPU không cam kết thread-safe và oversubscribe luồng khi nhiều thread encode() cùng lúc ⇒ khoá quanh model.
         self._lock = threading.RLock()
 
@@ -202,6 +210,14 @@ class FullCorpusDenseRunner:
         with self._lock:
             if self._model is not None:
                 return
+
+            try:
+                import torch
+                from sentence_transformers import SentenceTransformer
+            except ImportError as exc:
+                raise ImportError(
+                    "FullCorpusDenseRunner requires optional dependency group 'ml' (torch, sentence-transformers)."
+                ) from exc
 
             # Tải SentenceTransformer trực tiếp từ đường dẫn snapshot đã xác thực revision
             self._model = SentenceTransformer(
@@ -273,12 +289,278 @@ class FullCorpusDenseRunner:
         return validate_vectors(raw_vectors, expected_count=len(queries), expected_dim=self.spec.dimension)
 
     def close(self) -> None:
-        """Giải phóng mô hình khỏi bộ nhớ RAM/VRAM và dọn dẹp cache CUDA."""
+        """Giải phóng mô hình khỏi bộ nhớ RAM/VRAM và dọn dẹp cache CUDA (không import `torch` nếu chưa nạp)."""
         with self._lock:
+            had_model = self._model is not None
             self._model = None
             gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            if had_model:
+                torch_mod = sys.modules.get("torch")
+                if torch_mod is not None and torch_mod.cuda.is_available():
+                    torch_mod.cuda.empty_cache()
+
+
+# Ánh xạ fairseq của XLM-RoBERTa / multilingual-e5-small (khớp `AutoTokenizer` + `tokenizer.json` trong Cổng G0).
+# Chú ý: `pad_token_id = 1` (`<pad>`), khác `0` trong `config.json`; `sp_id 0 -> 3 (<unk>)`, `1 -> 0`, `2 -> 2`, còn lại `+ 1`.
+XLMR_BOS_ID = 0
+XLMR_PAD_ID = 1
+XLMR_EOS_ID = 2
+XLMR_UNK_ID = 3
+XLMR_MASK_ID = 250001
+XLMR_SPECIAL_TOKENS: dict[str, int] = {
+    "<s>": XLMR_BOS_ID,
+    "<pad>": XLMR_PAD_ID,
+    "</s>": XLMR_EOS_ID,
+    "<unk>": XLMR_UNK_ID,
+    "<mask>": XLMR_MASK_ID,
+}
+_XLMR_SPECIAL_RE = re.compile("(" + "|".join(re.escape(tok) for tok in XLMR_SPECIAL_TOKENS) + ")")
+
+DEFAULT_ONNX_MODEL_DIR = Path("/app/models/e5-small")
+# Cổng G0: dùng mặc định `upstream_fp32` (`onnx/model.onnx`, ΔR60 = 0.000000) hoặc đổi qua `HUE_EMBED_ONNX_FILE`
+# (ví dụ `e5_int8_gather_only.onnx`, ΔR60 = +0.001324). CẤM `quantize_dynamic` INT8 `MatMul` (tụt nDCG@10 -0.011..-0.035).
+DEFAULT_ONNX_MODEL_FILE = "model.onnx"
+DEFAULT_SENTENCEPIECE_FILE = "sentencepiece.bpe.model"
+VALID_EMBED_BACKENDS = ("auto", "onnx", "torch")
+
+
+def _map_sp_id_to_xlmr(sp_id: int) -> int:
+    if sp_id == 0:
+        return XLMR_UNK_ID
+    if sp_id == 1:
+        return XLMR_BOS_ID
+    if sp_id == 2:
+        return XLMR_EOS_ID
+    return sp_id + 1
+
+
+def _encode_single_xlmr(sp: Any, text: str, max_length: int) -> list[int]:
+    budget = max_length - 2
+    ids: list[int] = []
+    for part in _XLMR_SPECIAL_RE.split(text):
+        if not part:
+            continue
+        special_id = XLMR_SPECIAL_TOKENS.get(part)
+        if special_id is not None:
+            ids.append(special_id)
+        else:
+            ids.extend(_map_sp_id_to_xlmr(sp_id) for sp_id in sp.encode(part, out_type=int))
+        if len(ids) >= budget:
+            del ids[budget:]
+            break
+    return [XLMR_BOS_ID, *ids, XLMR_EOS_ID]
+
+
+def encode_xlmr_sentencepiece(
+    sp: Any, texts: Sequence[str], max_length: int = 512
+) -> tuple[np.ndarray, np.ndarray]:
+    """Tokenize batch theo XLM-R/E5 bằng `sentencepiece`, cắt `<= max_length` (gồm `<s>`/`</s>`) và pad bằng `pad_id=1`."""
+    if max_length < 2:
+        raise ValueError(f"max_length must be >= 2 for BOS/EOS tokens, got {max_length}")
+    if not texts:
+        return np.empty((0, 0), dtype=np.int64), np.empty((0, 0), dtype=np.int64)
+
+    sequences = [_encode_single_xlmr(sp, text, max_length) for text in texts]
+    width = max(len(seq) for seq in sequences)
+    input_ids = np.full((len(sequences), width), XLMR_PAD_ID, dtype=np.int64)
+    attention_mask = np.zeros((len(sequences), width), dtype=np.int64)
+    for row, seq in enumerate(sequences):
+        length = len(seq)
+        input_ids[row, :length] = seq
+        attention_mask[row, :length] = 1
+    return input_ids, attention_mask
+
+
+def mean_pool_and_normalize(last_hidden_state: np.ndarray, attention_mask: np.ndarray) -> np.ndarray:
+    """Mean-pool theo `attention_mask` ở `float32` và chuẩn hoá L2 từng hàng."""
+    lhs = np.asarray(last_hidden_state, dtype=np.float32)
+    mask = np.asarray(attention_mask, dtype=np.float32)[..., None]
+    pooled = (lhs * mask).sum(axis=1) / np.clip(mask.sum(axis=1), 1e-9, None)
+    norms = np.clip(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12, None)
+    return (pooled / norms).astype(np.float32, copy=False)
+
+
+def _validated_onnx_filename(raw_name: str | None) -> str:
+    name = (raw_name if raw_name is not None else os.getenv("HUE_EMBED_ONNX_FILE", "")).strip() or DEFAULT_ONNX_MODEL_FILE
+    rel = Path(name)
+    if rel.is_absolute() or "\\" in name or ".." in rel.parts:
+        raise ValueError(f"Invalid HUE_EMBED_ONNX_FILE (must be a safe relative path): {name!r}")
+    return name
+
+
+def _locate_onnx_pair(base_dir: Path, model_file: str) -> tuple[Path, Path] | None:
+    if not base_dir.is_dir():
+        return None
+    model_candidates = (base_dir / model_file, base_dir / "onnx" / model_file)
+    model_path = next((p for p in model_candidates if p.is_file()), None)
+    if model_path is None:
+        return None
+    tok_candidates = (
+        base_dir / DEFAULT_SENTENCEPIECE_FILE,
+        base_dir / "onnx" / DEFAULT_SENTENCEPIECE_FILE,
+        model_path.parent / DEFAULT_SENTENCEPIECE_FILE,
+    )
+    tok_path = next((p for p in tok_candidates if p.is_file()), None)
+    if tok_path is None:
+        return None
+    return model_path, tok_path
+
+
+def find_onnx_e5_paths(
+    spec: DenseModelSpec,
+    *,
+    onnx_dir: str | Path | None = None,
+    model_file: str | None = None,
+) -> tuple[Path, Path] | None:
+    """Tìm cặp `(model.onnx, sentencepiece.bpe.model)` theo thứ tự: `HUE_EMBED_ONNX_DIR` → `/app/models/e5-small` → HF cache exact SHA."""
+    rel_file = _validated_onnx_filename(model_file)
+    explicit_dir = str(onnx_dir).strip() if onnx_dir is not None else os.getenv("HUE_EMBED_ONNX_DIR", "").strip()
+    if explicit_dir:
+        explicit_path = Path(explicit_dir)
+        pair = _locate_onnx_pair(explicit_path, rel_file)
+        if pair is None:
+            raise FileNotFoundError(
+                f"ONNX E5 artifacts not found under HUE_EMBED_ONNX_DIR={explicit_path} "
+                f"(expected {rel_file} and {DEFAULT_SENTENCEPIECE_FILE})"
+            )
+        return pair
+
+    if spec.key == "e5-small-384":
+        pair = _locate_onnx_pair(DEFAULT_ONNX_MODEL_DIR, rel_file)
+        if pair is not None:
+            return pair
+
+    if spec.revision:
+        try:
+            snapshot = resolve_snapshot(spec, allow_download=False)
+        except (FileNotFoundError, ImportError, OSError, ValueError):
+            return None
+        return _locate_onnx_pair(snapshot, rel_file)
+    return None
+
+
+def _read_omp_threads(explicit: int | None) -> int:
+    if explicit is not None:
+        value = explicit
+    else:
+        raw = os.getenv("HUE_OMP_THREADS", "").strip() or "2"
+        try:
+            value = int(raw)
+        except ValueError as exc:
+            raise ValueError(f"Invalid HUE_OMP_THREADS (expected positive integer): {raw!r}") from exc
+    if isinstance(value, bool) or value < 1:
+        raise ValueError(f"intra_op_num_threads must be a positive integer, got {value!r}")
+    return value
+
+
+class OnnxE5Embedder:
+    """Runner local chạy `onnxruntime` thuần + `sentencepiece` cho `e5-small` (0 phụ thuộc `torch`/`transformers`)."""
+
+    def __init__(
+        self,
+        spec: DenseModelSpec,
+        model_path: Path,
+        tokenizer_path: Path,
+        *,
+        intra_op_num_threads: int | None = None,
+    ) -> None:
+        self.spec = spec
+        self.model_path = Path(model_path)
+        self.tokenizer_path = Path(tokenizer_path)
+        self.intra_op_num_threads = _read_omp_threads(intra_op_num_threads)
+        self._session: Any | None = None
+        self._input_names: frozenset[str] = frozenset()
+        self._output_name: str = "last_hidden_state"
+        self._sp: Any | None = None
+        self._lock = threading.RLock()
+
+    def load(self) -> None:
+        """Nạp `InferenceSession` TRƯỚC `SentencePieceProcessor` để không chồng đỉnh RAM protobuf tạm lúc khởi động (Cổng G0)."""
+        with self._lock:
+            if self._session is not None and self._sp is not None:
+                return
+            if not self.model_path.is_file():
+                raise FileNotFoundError(f"ONNX model file not found: {self.model_path}")
+            if not self.tokenizer_path.is_file():
+                raise FileNotFoundError(f"SentencePiece model file not found: {self.tokenizer_path}")
+
+            import onnxruntime as ort
+            import sentencepiece as spm
+
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = self.intra_op_num_threads
+            opts.inter_op_num_threads = 1
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+
+            session = ort.InferenceSession(
+                str(self.model_path), sess_options=opts, providers=["CPUExecutionProvider"]
+            )
+            input_names = frozenset(inp.name for inp in session.get_inputs())
+            if not {"input_ids", "attention_mask"} <= input_names:
+                raise ValueError(f"ONNX model {self.model_path} missing required inputs; got {sorted(input_names)}")
+            outputs = session.get_outputs()
+            out_info = next((o for o in outputs if o.name == "last_hidden_state"), outputs[0] if outputs else None)
+            if out_info is None:
+                raise ValueError(f"ONNX model {self.model_path} defines no outputs")
+            if out_info.shape and isinstance(out_info.shape[-1], int) and out_info.shape[-1] != self.spec.dimension:
+                raise ValueError(
+                    f"ONNX model dimension mismatch for {self.spec.key}: "
+                    f"actual {out_info.shape[-1]} != expected {self.spec.dimension}"
+                )
+
+            sp = spm.SentencePieceProcessor(model_file=str(self.tokenizer_path))
+            self._session = session
+            self._input_names = input_names
+            self._output_name = out_info.name
+            self._sp = sp
+
+    def _encode_prepared(self, prepared: Sequence[str]) -> np.ndarray:
+        if not prepared:
+            return np.empty((0, self.spec.dimension), dtype=np.float32)
+        with self._lock:
+            if self._session is None or self._sp is None:
+                self.load()
+            assert self._session is not None and self._sp is not None
+            size = self.spec.batch_size
+            outs: list[np.ndarray] = []
+            for start in range(0, len(prepared), size):
+                chunk = prepared[start : start + size]
+                input_ids, attention_mask = encode_xlmr_sentencepiece(self._sp, chunk, self.spec.max_tokens)
+                feed: dict[str, np.ndarray] = {"input_ids": input_ids, "attention_mask": attention_mask}
+                if "token_type_ids" in self._input_names:
+                    feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+                lhs = self._session.run([self._output_name], feed)[0]
+                outs.append(mean_pool_and_normalize(lhs, attention_mask))
+        return np.vstack(outs).astype(np.float32, copy=False)
+
+    def embed_documents_matrix(self, texts: Sequence[str]) -> np.ndarray:
+        """Encode passages (`"passage: "`) thành ma trận NumPy `float32` đã chuẩn hoá L2."""
+        if not texts:
+            return np.empty((0, self.spec.dimension), dtype=np.float32)
+        prepared = [prepare_document(self.spec, text) for text in texts]
+        return validate_vector_matrix(self._encode_prepared(prepared), len(texts), self.spec.dimension)
+
+    def embed_passages(self, passages: Sequence[str]) -> list[list[float]]:
+        """Encode danh sách đoạn văn với tiền tố `"passage: "` và kiểm chuẩn L2."""
+        if not passages:
+            return []
+        matrix = self.embed_documents_matrix(passages)
+        return validate_vectors(matrix, expected_count=len(passages), expected_dim=self.spec.dimension)
+
+    def embed_queries(self, queries: Sequence[str]) -> list[list[float]]:
+        """Encode danh sách câu hỏi với tiền tố `"query: "` và kiểm chuẩn L2."""
+        if not queries:
+            return []
+        prepared = [prepare_query(self.spec, q) for q in queries]
+        return validate_vectors(self._encode_prepared(prepared), expected_count=len(queries), expected_dim=self.spec.dimension)
+
+    def close(self) -> None:
+        """Giải phóng session ONNX và tokenizer khỏi RAM."""
+        with self._lock:
+            self._session = None
+            self._sp = None
+            self._input_names = frozenset()
+            gc.collect()
 
 
 OPENROUTER_EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings"
@@ -383,8 +665,54 @@ class OpenRouterDenseRunner:
             self._client = None
 
 
-def create_dense_runner(spec: DenseModelSpec) -> FullCorpusDenseRunner | OpenRouterDenseRunner:
-    """Chọn runner theo provider của spec; dùng chung cho build và runtime."""
+def _has_onnx_runtime() -> bool:
+    return find_spec("onnxruntime") is not None and find_spec("sentencepiece") is not None
+
+
+def _has_torch_runtime() -> bool:
+    return find_spec("torch") is not None and find_spec("sentence_transformers") is not None
+
+
+def create_dense_runner(spec: DenseModelSpec) -> FullCorpusDenseRunner | OnnxE5Embedder | OpenRouterDenseRunner:
+    """Chọn runner theo provider của spec và biến `HUE_EMBED_BACKEND` (`auto` | `onnx` | `torch`)."""
     if spec.provider == "openrouter":
         return OpenRouterDenseRunner(spec)
-    return FullCorpusDenseRunner(spec, resolve_snapshot(spec, allow_download=False))
+
+    backend = (os.getenv("HUE_EMBED_BACKEND") or "auto").strip().lower()
+    if backend not in VALID_EMBED_BACKENDS:
+        raise ValueError(f"Invalid HUE_EMBED_BACKEND: {backend!r} (expected one of {VALID_EMBED_BACKENDS})")
+
+    if backend == "onnx":
+        if spec.input_contract != "e5":
+            raise ValueError(f"HUE_EMBED_BACKEND=onnx only supports 'e5' contract, got {spec.input_contract!r}")
+        if not _has_onnx_runtime():
+            raise ImportError("HUE_EMBED_BACKEND=onnx requires 'onnxruntime' and 'sentencepiece'.")
+        pair = find_onnx_e5_paths(spec)
+        if pair is None:
+            raise FileNotFoundError(
+                f"ONNX E5 artifacts not found for {spec.key} (checked {DEFAULT_ONNX_MODEL_DIR} and HF cache {spec.revision})."
+            )
+        return OnnxE5Embedder(spec, *pair)
+
+    if backend == "torch":
+        if not _has_torch_runtime():
+            raise ImportError(
+                "HUE_EMBED_BACKEND=torch requires optional dependency group 'ml' (torch, sentence-transformers)."
+            )
+        return FullCorpusDenseRunner(spec, resolve_snapshot(spec, allow_download=False))
+
+    # `auto`: ưu tiên ONNX thuần + sentencepiece khi có runtime và tệp model; lùi `torch` nếu đã cài nhóm `[ml]`.
+    if spec.input_contract == "e5" and _has_onnx_runtime():
+        pair = find_onnx_e5_paths(spec)
+        if pair is not None:
+            return OnnxE5Embedder(spec, *pair)
+    if _has_torch_runtime():
+        return FullCorpusDenseRunner(spec, resolve_snapshot(spec, allow_download=False))
+    if spec.input_contract == "e5" and _has_onnx_runtime():
+        raise FileNotFoundError(
+            f"ONNX E5 artifacts not found for {spec.key} (checked {DEFAULT_ONNX_MODEL_DIR} and HF cache {spec.revision}), "
+            "and optional 'ml' group (torch) is not installed."
+        )
+    raise ImportError(
+        f"No local embedding backend available for {spec.key}: install 'onnxruntime'+'sentencepiece' or optional group 'ml'."
+    )

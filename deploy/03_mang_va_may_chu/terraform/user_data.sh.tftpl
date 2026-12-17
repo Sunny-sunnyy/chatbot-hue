@@ -3,7 +3,7 @@
 #   1) Swap (${swap_gb} GB, idempotent) + zram-tools + múi giờ Asia/Ho_Chi_Minh + sysctl + giới hạn journald 200M
 #   2) Docker Engine + Docker Compose plugin
 #   3) AWS CLI v2 (.zip chính thức, không dùng snap) + Amazon CloudWatch Agent (deb amd64 qua apt-get)
-#   4) Thư mục /srv/hue, /srv/hue/config, /srv/hue/logs (10001:10001), /srv/hue/state (0700, 10001:10001) và /srv/hue/may.env
+#   4) Thư mục /srv/hue, /srv/hue/config, /srv/hue/models (0755, root:root — gắn :ro vào /app/models), /srv/hue/logs (10001:10001), /srv/hue/state (0700, 10001:10001) và /srv/hue/may.env
 #   5) Timer systemd sao lưu góp ý 0 PII (`feedback_events.jsonl`) lên S3 lúc 22:55 mỗi tối
 #   6) Tệp đánh dấu /var/log/hue-may-chu-san-sang
 set -euxo pipefail
@@ -76,6 +76,7 @@ rm -f /tmp/amazon-cloudwatch-agent.deb
 # 4) Thư mục làm việc + cấu hình ngoài gói + logs + state SQLite (0700, 10001:10001) + may.env
 install -d -m 0750 /srv/hue
 install -d -m 0750 /srv/hue/config
+install -d -m 0755 -o root -g root /srv/hue/models
 install -d -m 0755 -o 10001 -g 10001 /srv/hue/logs
 install -d -m 0700 -o 10001 -g 10001 /srv/hue/state
 cat > /srv/hue/may.env <<'MAYENV'

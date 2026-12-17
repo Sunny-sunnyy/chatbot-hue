@@ -31,9 +31,9 @@ variable "project_name" {
 }
 
 variable "instance_type" {
-  description = "Loại máy EC2 x86_64. Paid Plan: t3a.medium/t3a.large; AWS Free Plan: c7i-flex.large (4 GiB) hoặc m7i-flex.large (8 GiB)."
+  description = "Loại máy EC2 x86_64. Pha 1 (mặc định): m7i-flex.large (2 vCPU, 8 GiB, $0,1197/h ap-southeast-1); Pha 2 bảo vệ 24/7: m7i-flex.xlarge (4 vCPU, 16 GiB, $0,2394/h)."
   type        = string
-  default     = "t3a.medium"
+  default     = "m7i-flex.large"
 
   validation {
     condition     = !can(regex("^[a-z]+[0-9]+g", var.instance_type)) && can(regex("^[a-z0-9-]+\\.[a-z0-9]+$", var.instance_type))
@@ -44,7 +44,7 @@ variable "instance_type" {
 variable "root_volume_gb" {
   description = "Dung lượng đĩa gốc gp3 mã hoá (GB)."
   type        = number
-  default     = 40
+  default     = 50
 
   validation {
     condition     = var.root_volume_gb >= 30
@@ -116,9 +116,9 @@ variable "scheduler_role_arn" {
 }
 
 variable "auto_stop_enabled" {
-  description = "Mặc định false (chạy 24/7 trong giai đoạn chấm điểm). Đặt true để bật EventBridge Scheduler tự dừng máy ban đêm."
+  description = "Mặc định true cho Pha 1 (EventBridge Scheduler tự dừng máy ban đêm 23:30). Đặt false ở Pha 2 để chạy 24/7."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "auto_stop_schedule" {
@@ -133,9 +133,9 @@ variable "auto_stop_schedule" {
 }
 
 variable "auto_start_enabled" {
-  description = "Mặc định false. Đặt true đi cặp với auto_stop_enabled để tự bật máy buổi sáng."
+  description = "Mặc định true cho Pha 1 (đi cặp với auto_stop_enabled để tự bật máy buổi sáng 07:00). Đặt false ở Pha 2 để chạy 24/7."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "auto_start_schedule" {

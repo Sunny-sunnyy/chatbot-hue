@@ -61,6 +61,10 @@ lay_va_ghi() {
 lay_va_ghi "OPENAI_API_KEY" "1"
 lay_va_ghi "SERPER_API_KEY" "0"
 lay_va_ghi "HUE_KHOA_THEO_DOI" "0"
+# Tuỳ chọn cho Circuit Breaker / failover A5 (không dừng nếu chưa đặt trên SSM).
+lay_va_ghi "OPENROUTER_API_KEY" "0"
+lay_va_ghi "HUE_FALLBACK_MODEL" "0"
+lay_va_ghi "HUE_CB_ENABLED" "0"
 
 chmod 600 "$TMP"
 mv -f "$TMP" "$DICH"
