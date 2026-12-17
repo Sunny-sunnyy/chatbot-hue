@@ -303,3 +303,85 @@ def test_doan_ten_and_anh_route_hide_internal_confidence_fields(caplog):
     metric_obj = json.loads(metric_line.split("anh_metrics ", 1)[1])
     assert tuple(metric_obj.keys()) == ANH_FIELDS
     assert metric_obj["outcome"] == "ok" and metric_obj["n_ung_vien"] == 1
+
+
+# ---------- Phần C — Chặng 3.2a (`tu_do_truoc` + đảo `ly_do_ngan` lên đầu + dòng 108) ----------
+
+
+def test_disabled_schemas_put_ly_do_ngan_first_and_neutral_cg_prompt():
+    gen = SimpleNamespace(responses_model="gpt-6-luna")
+    assert next(iter(na.DoiChieuCanhTranhOutput.model_fields)) == "ly_do_ngan"
+    assert next(iter(na.kieu_dau_ra(DS_ANH, che_do_tu_choi="confidence_gate").model_fields)) == "ly_do_ngan"
+    ag_dc = na.tao_agent_doi_chieu(gen, DS_ANH)
+    assert next(iter(ag_dc.output_type.model_fields)) == "ly_do_ngan"
+    assert "chụp ở huế" not in na.NHAN_ANH_INSTRUCTIONS_CONFIDENCE_GATE.casefold()
+    assert na.NHAN_ANH_INSTRUCTIONS_CONFIDENCE_GATE.startswith("Ảnh có thể ở bất cứ đâu.")
+    assert na.NHAN_ANH_CACHE_KEY_MD == "hue_nhan_anh_a0_v1"
+    assert na.NHAN_ANH_CACHE_KEY_CG == "hue_nhan_anh_cg_v2"
+    assert na.NHAN_ANH_CACHE_KEY_DC == "hue_nhan_anh_dc_v2"
+    assert na.NHAN_ANH_CACHE_KEY_CT == "hue_nhan_anh_ct_v2"
+    assert list(na.kieu_dau_ra(DS_ANH).model_fields) == ["ung_vien", "khong_nhan_ra"]
+
+
+def test_tu_do_truoc_schema_order_cache_key_and_pruned_variants():
+    gen = SimpleNamespace(responses_model="gpt-6-luna")
+    OutTD = na.kieu_dau_ra(DS_ANH, che_do_tu_choi="tu_do_truoc")
+    assert list(OutTD.model_fields) == ["nhan_dien_tu_do", "doi_chieu_ngan", "ung_vien", "khong_nhan_ra"]
+    ag = na.tao_agent(gen, DS_ANH, che_do_tu_choi="tu_do_truoc")
+    assert ag.instructions == na.NHAN_ANH_INSTRUCTIONS_TU_DO
+    key = (ag.model_settings.extra_args or {}).get("prompt_cache_key")
+    assert key == na.NHAN_ANH_CACHE_KEY_TD and key != na.NHAN_ANH_CACHE_KEY_MD
+
+    # H2a/H2b đã được tỉa bỏ sau thực nghiệm 3.2a (lịch sử nằm ở commit 2e603df9).
+    for removed in ("tu_do_neglabel", "tu_do_neglabel_cue"):
+        assert removed not in na.CHE_DO_TU_CHOI
+        with pytest.raises(ValueError, match="che_do_tu_choi"):
+            na.kieu_dau_ra(DS_ANH, che_do_tu_choi=removed)
+        with pytest.raises(ValueError, match="che_do_tu_choi"):
+            na.tao_agent(gen, DS_ANH, che_do_tu_choi=removed)
+    assert not hasattr(na, "NHAN_AM_NGOAI_DANH_SACH")
+    assert not hasattr(na, "DAU_HIEU_PHAN_BIET_55")
+
+    assert na.kiem_lai(OutTD(nhan_dien_tu_do="x", doi_chieu_ngan="y", ung_vien=["dai_noi"], khong_nhan_ra=True), DS_ANH, che_do_tu_choi="tu_do_truoc") == []
+    assert na.kiem_lai(OutTD(nhan_dien_tu_do="x", doi_chieu_ngan="y", ung_vien=[], khong_nhan_ra=False), DS_ANH, che_do_tu_choi="tu_do_truoc") == []
+    assert na.kiem_lai(OutTD(nhan_dien_tu_do="Đại Nội", doi_chieu_ngan="Khớp", ung_vien=["dai_noi"], khong_nhan_ra=False), DS_ANH, che_do_tu_choi="tu_do_truoc") == [{"id": "dai_noi", "ten": "Đại Nội Huế"}]
+
+
+def test_tu_do_truoc_route_hides_internal_fields():
+    OutTD = na.kieu_dau_ra(DS_ANH, che_do_tu_choi="tu_do_truoc")
+    seen_items = []
+
+    class FakeGen:
+        async def _run(self, agent, items, call_log, timeout):
+            seen_items.append(items)
+            call_log.calls.append({"input_tokens": 300, "output_tokens": 40, "reasoning_tokens": 0, "usd": 0.00005})
+            return SimpleNamespace(
+                final_output=OutTD(
+                    nhan_dien_tu_do="Đại Nội Huế",
+                    doi_chieu_ngan="Khớp Ngọ Môn",
+                    ung_vien=["dai_noi"],
+                    khong_nhan_ra=False,
+                )
+            )
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (80, 90, 100)).save(buf, format="JPEG")
+    raw_jpg = buf.getvalue()
+    app = create_app()
+    app.state.generator = FakeGen()
+    app.state.anh = {
+        "danh_sach": DS_ANH,
+        "agent": SimpleNamespace(),
+        "che_do_tu_choi": "tu_do_truoc",
+        "max_bytes": 100_000,
+        "max_pixels": 1_000_000,
+        "canh_dai": 1024,
+        "timeout": 10,
+    }
+    resp = TestClient(app).post("/api/anh/ung_vien", content=raw_jpg, headers={"content-type": "image/jpeg"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {"ung_vien": [{"id": "dai_noi", "ten": "Đại Nội Huế"}], "khong_nhan_ra": False}
+    assert "nhan_dien_tu_do" not in json.dumps(body) and "doi_chieu_ngan" not in json.dumps(body)
+    assert seen_items[0][0]["role"] == "developer"
+    assert seen_items[0][0]["content"].startswith("Danh sách:\n")

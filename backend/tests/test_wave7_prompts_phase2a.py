@@ -89,7 +89,13 @@ def test_mui_2_3_slide_designer_low_timeout_30_va_h23b_separate_retry():
 def test_cum_3_a0_static_first_va_doi_chieu_canh_tranh():
     s = load_settings(validate_private_paths=False)
     assert s["anh"]["che_do_tu_choi"] == "mac_dinh"
-    assert set(na.CHE_DO_TU_CHOI) == {"mac_dinh", "confidence_gate", "doi_chieu_mau", "doi_chieu_canh_tranh"}
+    assert set(na.CHE_DO_TU_CHOI) == {
+        "mac_dinh",
+        "confidence_gate",
+        "doi_chieu_mau",
+        "doi_chieu_canh_tranh",
+        "tu_do_truoc",
+    }
 
     ds = [
         {"id": "dai_noi", "ten": "Đại Nội Huế", "ten_khac": ["Hoàng Thành Huế"]},

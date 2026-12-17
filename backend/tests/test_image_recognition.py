@@ -161,15 +161,19 @@ def test_t6_xac_nhan_truoc_di_theo_ung_vien():
 
 
 def test_t7_danh_sach_that():
-    """Danh sách ĐANG CHẠY (đường dẫn ở `settings.yaml`) nạp được — id / khoá tên không trùng — và 42 tên chủ dự án duyệt 05/11 còn nguyên ở đầu."""
+    """Danh sách ĐANG CHẠY (đường dẫn ở `settings.yaml`) nạp được — id / khoá tên không trùng — và 42 tên duyệt 05/11 còn nguyên (trừ sửa nhãn `dai_noi`/`kinh_thanh` duyệt 17/12/2026)."""
     import yaml
     duong = yaml.safe_load((BACKEND_DIR / "config" / "settings.yaml").read_text(encoding="utf-8"))["anh"]["danh_sach"]
     p, goc = (BACKEND_DIR / duong).resolve(), (BACKEND_DIR / "../data/phase_10/anh/danh_sach_ten.json").resolve()
     if not (p.exists() and goc.exists()):  # bản clone / worktree không có data/ (private)
         pytest.skip("không có data/phase_10/anh/")
     ds = nap_danh_sach(p)
+    goc_ds = nap_danh_sach(goc)
     assert len(ds) >= 40 and kieu_dau_ra(ds)
-    assert ds[:42] == nap_danh_sach(goc)
+    assert [m["id"] for m in ds[:42]] == [m["id"] for m in goc_ds]
+    assert ds[2:42] == goc_ds[2:]
+    assert ds[0] == {**goc_ds[0], "ten_khac": [*goc_ds[0]["ten_khac"], "Ngọ Môn"]}
+    assert ds[1] == {**goc_ds[1], "ten": "Kinh thành Huế (Kỳ Đài – tường thành)"}
 
 
 # Mức route (không lifespan ⇒ không generator, không model): rào chạy trước khi đọc thân / gọi model
