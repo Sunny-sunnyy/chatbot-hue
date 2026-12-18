@@ -1,4 +1,4 @@
-# Tầng 03 — Mạng & Máy chủ (bắt đầu tính tiền): VPC, Subnet, SG (TCP 80/443 + UDP 443), EIP, EC2 t3a, Scheduler tuỳ chọn.
+# Tầng 03 — Mạng & Máy chủ (bắt đầu tính tiền): VPC, Subnet, SG (TCP 80/443 + UDP 443), EIP, EC2 m7i-flex.large, Scheduler tuỳ chọn.
 terraform {
   required_version = ">= 1.17.0, < 2.0.0"
 

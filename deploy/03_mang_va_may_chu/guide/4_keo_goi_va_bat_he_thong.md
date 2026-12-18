@@ -10,7 +10,7 @@
 ### Mục tiêu
 Biến máy chủ EC2 trống ở Guide 3 thành trang web trợ lý Huế chạy thật qua HTTPS & HTTP/3 QUIC, mặc định bật **1 mật khẩu chung ở cửa vào** bảo vệ toàn bộ trang web:
 1. Tải gói cấu hình + `qdrant.snapshot` từ S3 vào thư mục tạm theo SHA (`/srv/hue/stage/$SHA`), kiểm khớp bảng kê `SHA256SUMS` trước khi đưa vào `/srv/hue`.
-2. Kéo 3 bí mật từ **SSM Parameter Store** xuống `/srv/hue/hue.khoa.env` (`chmod 600`) bằng `keo_bi_mat_ssm.sh` (tuyệt đối không gõ tay hay lộ bí mật ra shell history).
+2. Kéo các tham số bí mật từ **SSM Parameter Store** (`1` bắt buộc + `2` cơ bản tuỳ chọn + `3` tuỳ chọn A5) xuống `/srv/hue/hue.khoa.env` (`chmod 600`) bằng `keo_bi_mat_ssm.sh` (tuyệt đối không gõ tay hay lộ bí mật ra shell history).
 3. Tạo tệp mật khẩu cửa vào mặc định tại `/srv/hue/config/auth.caddy` (`chmod 600`, nằm tách ngoài thư mục gói nâng cấp) bằng `caddy hash-password` nhập qua prompt.
 4. Đăng nhập Amazon ECR Private bằng IAM Role của máy EC2 và `docker pull` ảnh `hue-rag-app:<sha>` (hoặc nạp từ `app_<sha>.tar.gz` nếu dùng gói dự phòng `--mode tar`).
 5. Nạp đủ `9.540` điểm chỉ mục vào Qdrant qua `nap_chi_muc.sh`.
@@ -111,7 +111,7 @@ bash /srv/hue/keo_bi_mat_ssm.sh
 ls -l /srv/hue/hue.khoa.env
 ```
 
-- *Vì sao:* script dùng quyền IAM của máy EC2 lấy `/hue-rag/prod/OPENAI_API_KEY` (bắt buộc) và `SERPER_API_KEY`, `HUE_KHOA_THEO_DOI` (nếu đã nạp ở Guide 1), ghi nguyên tử ra file quyền `-rw-------` (`600`) mà không in nội dung bí mật ra màn hình.
+- *Vì sao:* script dùng quyền IAM của máy EC2 lấy `/hue-rag/prod/OPENAI_API_KEY` (bắt buộc), cùng các tham số tuỳ chọn đã nạp ở Guide 1 (`SERPER_API_KEY`, `HUE_KHOA_THEO_DOI` và bộ A5 `OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL`, `HUE_CB_ENABLED`), ghi nguyên tử ra file quyền `-rw-------` (`600`) mà không in nội dung bí mật ra màn hình (chỉ bỏ qua `ParameterNotFound`, dừng ngay nếu gặp lỗi quyền/mạng).
 
 ### Bước 4 — Tạo mật khẩu cửa vào mặc định tại `/srv/hue/config/auth.caddy` (`chmod 600`, fail-closed)
 Caddy đọc tệp `/srv/hue/config/auth.caddy` (nằm **ngoài** thư mục gói nâng cấp, gắn vào `/etc/caddy/auth.caddy:ro`) để bảo vệ toàn bộ trang web bằng 1 mật khẩu chung mặc định (chặn người lạ / bot tự động gọi tốn tiền OpenAI; sát ngày demo bạn có thể gỡ tạm trong ~1 phút theo Guide 6).
@@ -165,7 +165,7 @@ echo "HUE_IMAGE=$HUE_IMAGE"
 
 - *Vì sao:* mặc định ảnh nằm sẵn trong Amazon ECR Private cùng vùng Singapore nên kéo về máy EC2 rất nhanh và miễn phí lưu lượng; nhánh `if [ -f ...tar.gz ]` tự động phục vụ khi bạn dùng gói dự phòng `--mode tar`.
 
-### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env`
+### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env` (Pha 1 · `m7i-flex.large`)
 
 ```bash
 read -r -p "Nhap ten mien SITE (vd ten-cua-ban.id.vn hoac 13-250-1-2.sslip.io): " HUE_SITE_IN
@@ -177,13 +177,39 @@ HUE_SITE=${HUE_SITE_IN}
 HUE_GIT_SHA=${SHA}
 HUE_LUOT_MOI_NGAY=200
 HUE_LUOT_TONG_MOI_NGAY=1000
+# Doi HUE_TRA_WEB=true neu da nap SERPER_API_KEY vao SSM o Guide 1 va muon bat muc Tham khao them tu web.
 HUE_TRA_WEB=false
 HUE_OMP_THREADS=2
+HUE_APP_MEM_LIMIT=4500m
+HUE_QDRANT_MEM_LIMIT=1536m
+HUE_CADDY_MEM_LIMIT=256m
+# Nhip 3 - cac muc da duyet (mac dinh trong settings.yaml & compose.yml giu TAT; doi tai day roi chay dc up -d app, khong can rebuild).
+# Giu reranker: none trong cau_hinh/settings.yaml vinh vien (doi sang onnx_minilm khi HUE_RERANK_ENABLED=false se fail-closed).
+HUE_SQLITE_ASYNC_WRITES=1
+HUE_PLANNER_ENGINE=cpsat
+HUE_RETRIEVAL_TREATMENT=native_hybrid_rrf
+HUE_RETRIEVAL_SERVER_RRF=true
+HUE_RETRIEVAL_COMPARATIVE_SPLIT=true
+HUE_RERANK_ENABLED=true
+HUE_RERANK_MODE=all
+HUE_RERANK_POOL=12
+HUE_RERANK_ONNX_DIR=/app/models/reranker
+HUE_VISION_CASCADE_ENABLED=true
+HUE_VISION_ONNX_DIR=/app/models/vision-ood
+HUE_UI_CARDS_ENABLED=true
+# A2a - 4 co an toan da duyet 09:04 18/12 (chi co hieu luc khi HUE_TRA_WEB=true; mac dinh compose.yml giu 0; giu HUE_WEB_EARLY_EXIT_LUU_TRU ngoai compose).
+HUE_WEB_HTTP_POOL=1
+HUE_SERPER_CACHE=1
+HUE_WEB_SPOTLIGHTING=1
+HUE_WEB_SPECULATIVE=1
 EOF
 cat /srv/hue/hue.env
 ```
 
-*(Mẹo tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
+*Lưu ý:*
+- *Tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.*
+- *Điều kiện ONNX: trước khi bật `HUE_RERANK_ENABLED=true` và `HUE_VISION_CASCADE_ENABLED=true`, `/srv/hue/models/{e5-small,reranker,vision-ood}/` phải có đủ `7` tệp từ Bước 2 (hoặc đồng bộ riêng). Thiếu `reranker/` làm `/health` trả `503` fail-closed; thiếu `vision-ood/` tắt route ảnh (`/api/tinh_nang` trả `"anh": false`) trong khi `/health` vẫn `200`.*
+- *Reranker PA1, tầng ảnh & A5 / A2a: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Bộ failover **A5** (`OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL=qwen/qwen4-35b-a3b`, `HUE_CB_ENABLED=true`) đã duyệt bật từ Pha 1 và đi qua `/srv/hue/hue.khoa.env` từ Bước 3 (không ghi vào `hue.env`, không nằm trong `compose.yml` `environment:` để tránh ghi đè; chỉ bật `HUE_CB_ENABLED=true` sau 1 lượt smoke OpenRouter thật). `4` biến **A2a** an toàn (`HUE_WEB_HTTP_POOL`, `HUE_SERPER_CACHE`, `HUE_WEB_SPOTLIGHTING`, `HUE_WEB_SPECULATIVE`) đã duyệt bật (`09:04 18/12`, nới `p95_web` `8,5 → 11,5s`) trong mẫu `hue.env` trên (mặc định `compose.yml` vẫn giữ `0`); `HUE_WEB_EARLY_EXIT_LUU_TRU` và `HUE_RETRIEVAL_BATCH_EMBED` giữ tắt/ngoài `compose.yml`.*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 
@@ -267,6 +293,7 @@ AUTH_USER=${AUTH_USER:-demo}
 curl -s -o /dev/null -w 'Khong dang nhap /: %{http_code} (mong 401)\n' "https://$SITE/"
 curl -s -o /dev/null -w 'Co dang nhap /:    %{http_code} (mong 200)\n' -u "$AUTH_USER" "https://$SITE/"
 curl -s -u "$AUTH_USER" "https://$SITE/health"; echo
+curl -s -u "$AUTH_USER" "https://$SITE/api/tinh_nang"; echo   # kiem "anh": true khi bat HUE_VISION_CASCADE_ENABLED=true
 curl -s -o /dev/null -w '/docs status: %{http_code} (mong 404)\n' -u "$AUTH_USER" "https://$SITE/docs"
 
 # 2. Kiểm tra phản hồi HTTPS, HSTS, Alt-Svc (quảng bá HTTP/3) và nén/Cache-Control trên file tĩnh thật

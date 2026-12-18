@@ -6,12 +6,22 @@
 #   HUE_LUOT_MOI_NGAY    lượt gọi model mỗi địa chỉ mỗi ngày (mặc định 200) · HUE_LUOT_TONG_MOI_NGAY trần tổng cả máy mỗi ngày (mặc định 1000)
 #   HUE_GIT_SHA          mã commit ghi vào log (ảnh không có git)
 #   HUE_TRA_WEB          "true" để bật mục tra web (khi đó phải có SERPER_API_KEY trong hue.khoa.env); mặc định tắt
+#   HUE_WEB_HTTP_POOL    "1" để dùng chung HTTP/2 pool khi gọi Serper (A2a, mặc định 0 = tắt)
+#   HUE_SERPER_CACHE     "1" để bật cache RAM Serper 6h/500 mục (A2a, mặc định 0 = tắt)
+#   HUE_WEB_SPOTLIGHTING "1" để bọc đoạn trích web bằng thẻ <web_data_<hex16>> (A2a, mặc định 0 = tắt)
+#   HUE_WEB_SPECULATIVE  "1" để bắn trước Serper cho câu lưu trú có giá tại Huế (A2a, mặc định 0 = tắt; giữ HUE_WEB_EARLY_EXIT_LUU_TRU ngoài compose)
 #   HUE_OMP_THREADS      số luồng CPU cho ONNX Runtime / OpenMP / MKL (mặc định 2, Pha 1 m7i-flex.large; Pha 2 xlarge đặt 4)
 #   HUE_EMBED_ONNX_DIR   thư mục chứa model.onnx + sentencepiece.bpe.model (mặc định /app/models/e5-small, gắn :ro từ ./models)
-#   HUE_RERANK_ENABLED   "true" để bật reranker ONNX cục bộ (mặc định false); HUE_RERANK_MODE (off|all|complex_only); HUE_RERANK_POOL (12)
+#   HUE_RERANK_ENABLED   "true" để bật reranker ONNX cục bộ (mặc định false; giữ `reranker: none` trong settings.yaml); HUE_RERANK_MODE (off|all|complex_only); HUE_RERANK_POOL (12 Pha 1 / 20 Pha 2)
 #   HUE_RERANK_ONNX_DIR  thư mục chứa reranker_int8_all_pc.onnx + sentencepiece.bpe.model (mặc định /app/models/reranker)
-#   HUE_VISION_CASCADE_ENABLED "true" để bật tầng lọc ảnh ONNX trước VLM (mặc định false)
+#   HUE_VISION_CASCADE_ENABLED "true" để bật tầng lọc ảnh ONNX trước VLM (mặc định false; d2_v3_dinov3b_ft6_336_p121)
 #   HUE_VISION_ONNX_DIR  thư mục chứa model_fp32.onnx + gallery.npz + calibration.json (mặc định /app/models/vision-ood)
+#   HUE_SQLITE_ASYNC_WRITES "1" để bật ghi SQLite WAL bất đồng bộ 1 luồng (mặc định 0)
+#   HUE_PLANNER_ENGINE   bộ xếp lịch: greedy_v2 | b1_lite | cpsat (mặc định greedy_v2)
+#   HUE_RETRIEVAL_TREATMENT cách tìm kho: dense_bm25_rrf | native_hybrid_rrf (mặc định dense_bm25_rrf)
+#   HUE_RETRIEVAL_SERVER_RRF "true" để gộp RRF 1-RPC phía Qdrant khi dùng native_hybrid_rrf (mặc định false)
+#   HUE_RETRIEVAL_COMPARATIVE_SPLIT "true" để bật tách câu so sánh H3 (mặc định false)
+#   HUE_UI_CARDS_ENABLED "true" để bật 4 thẻ Generative UI đóng qua SSE (mặc định false)
 #   HUE_APP_MEM_LIMIT    trần RAM container app (mặc định 4500m Pha 1; Pha 2 đặt 9000m)
 #   HUE_QDRANT_MEM_LIMIT trần RAM container qdrant (mặc định 1536m Pha 1; Pha 2 đặt 3072m)
 #   HUE_CADDY_MEM_LIMIT  trần RAM container caddy (mặc định 256m)
@@ -50,11 +60,16 @@ services:
       HUE_QDRANT_URL: http://qdrant:6333
       TZ: Asia/Ho_Chi_Minh
       HUE_TRA_WEB: ${HUE_TRA_WEB:-false}
+      HUE_WEB_HTTP_POOL: ${HUE_WEB_HTTP_POOL:-0}
+      HUE_SERPER_CACHE: ${HUE_SERPER_CACHE:-0}
+      HUE_WEB_SPOTLIGHTING: ${HUE_WEB_SPOTLIGHTING:-0}
+      HUE_WEB_SPECULATIVE: ${HUE_WEB_SPECULATIVE:-0}
       HUE_LUOT_MOI_NGAY: ${HUE_LUOT_MOI_NGAY:-200}
       HUE_LUOT_TONG_MOI_NGAY: ${HUE_LUOT_TONG_MOI_NGAY:-1000}
       HUE_COOKIE_SECURE: ${HUE_COOKIE_SECURE:-1}
       HUE_TAT_DOCS: "1"
       HUE_STATE_DB_PATH: ${HUE_STATE_DB_PATH:-/app/state/hue_state.sqlite3}
+      HUE_SQLITE_ASYNC_WRITES: ${HUE_SQLITE_ASYNC_WRITES:-0}
       HUE_GIT_SHA: ${HUE_GIT_SHA:-}
       HUE_PUBLIC_BASE_URL: ${HUE_PUBLIC_BASE_URL:-}
       MALLOC_ARENA_MAX: "2"
@@ -68,6 +83,11 @@ services:
       HUE_RERANK_ONNX_DIR: ${HUE_RERANK_ONNX_DIR:-/app/models/reranker}
       HUE_VISION_CASCADE_ENABLED: ${HUE_VISION_CASCADE_ENABLED:-false}
       HUE_VISION_ONNX_DIR: ${HUE_VISION_ONNX_DIR:-/app/models/vision-ood}
+      HUE_PLANNER_ENGINE: ${HUE_PLANNER_ENGINE:-greedy_v2}
+      HUE_RETRIEVAL_TREATMENT: ${HUE_RETRIEVAL_TREATMENT:-dense_bm25_rrf}
+      HUE_RETRIEVAL_SERVER_RRF: ${HUE_RETRIEVAL_SERVER_RRF:-false}
+      HUE_RETRIEVAL_COMPARATIVE_SPLIT: ${HUE_RETRIEVAL_COMPARATIVE_SPLIT:-false}
+      HUE_UI_CARDS_ENABLED: ${HUE_UI_CARDS_ENABLED:-false}
     command:
       - sh
       - -c
@@ -97,7 +117,7 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 35s
+    stop_grace_period: 45s
     restart: unless-stopped
     <<: *log
 

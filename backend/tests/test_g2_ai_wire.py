@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import math
+import re
 import subprocess
 import sys
 import time
@@ -20,7 +21,12 @@ from api.app import _init_image_route, _reset_app_state, create_app
 from api.routes.chat_metrics import METRIC_FIELDS, copy_trace_metrics, new_metrics_dict
 from api.routes.images import IMAGE_METRIC_FIELDS
 from core.schema import ComponentNotReadyError, RetrievalConfigurationError, RetrievalDependencyError, RetrievedDocument
-from core.settings_loader import VALID_IMAGE_REJECTION_MODES, load_settings
+from core.settings_loader import (
+    VALID_IMAGE_REJECTION_MODES,
+    apply_env_overrides,
+    load_settings,
+    validate_phase6_settings,
+)
 from embedding.full_corpus import (
     XLMR_BOS_ID,
     XLMR_EOS_ID,
@@ -879,7 +885,8 @@ def test_settings_yaml_and_compose_keep_new_toggles_off():
         and rt["rerank_mode"] == "off"
         and rt["rerank_pool"] == 12
     )
-    assert raw["anh"]["vision_cascade_enabled"] is False and raw["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert raw["anh"]["vision_cascade_enabled"] is False and raw["anh"]["che_do_tu_choi"] == "tu_do_truoc"
+    assert raw["anh"]["timeout"] == 30
     assert "../data/" not in json.dumps(rt)
     assert "vision_onnx_dir" not in raw["anh"]
 
@@ -893,3 +900,70 @@ def test_settings_yaml_and_compose_keep_new_toggles_off():
     assert env["HUE_RERANK_ONNX_DIR"] == "${HUE_RERANK_ONNX_DIR:-/app/models/reranker}"
     assert env["HUE_VISION_CASCADE_ENABLED"] == "${HUE_VISION_CASCADE_ENABLED:-false}"
     assert env["HUE_VISION_ONNX_DIR"] == "${HUE_VISION_ONNX_DIR:-/app/models/vision-ood}"
+    assert env["HUE_SQLITE_ASYNC_WRITES"] == "${HUE_SQLITE_ASYNC_WRITES:-0}"
+    assert env["HUE_PLANNER_ENGINE"] == "${HUE_PLANNER_ENGINE:-greedy_v2}"
+    assert env["HUE_RETRIEVAL_TREATMENT"] == "${HUE_RETRIEVAL_TREATMENT:-dense_bm25_rrf}"
+    assert env["HUE_RETRIEVAL_SERVER_RRF"] == "${HUE_RETRIEVAL_SERVER_RRF:-false}"
+    assert env["HUE_RETRIEVAL_COMPARATIVE_SPLIT"] == "${HUE_RETRIEVAL_COMPARATIVE_SPLIT:-false}"
+    assert env["HUE_UI_CARDS_ENABLED"] == "${HUE_UI_CARDS_ENABLED:-false}"
+    # 4 biến A2a an toàn giữ mặc định 0 trong compose.yml (Guide 4 bật = 1); EARLY_EXIT giữ ngoài compose.
+    for a2a_var in ("HUE_WEB_HTTP_POOL", "HUE_SERPER_CACHE", "HUE_WEB_SPOTLIGHTING", "HUE_WEB_SPECULATIVE"):
+        assert env[a2a_var] == f"${{{a2a_var}:-0}}"
+    assert compose["services"]["app"]["stop_grace_period"] == "45s"
+
+    # Không chèn đè cờ tắt vĩnh viễn/chưa duyệt và bí mật A5 (nạp qua env_file hue.khoa.env).
+    for unapproved_or_secret in (
+        "HUE_WEB_EARLY_EXIT_LUU_TRU",
+        "HUE_RETRIEVAL_BATCH_EMBED",
+        "OPENROUTER_API_KEY",
+        "HUE_FALLBACK_MODEL",
+        "HUE_CB_ENABLED",
+    ):
+        assert unapproved_or_secret not in env
+
+
+def test_guide4_hue_env_template_keys_are_consumed_by_compose_and_valid():
+    compose_raw = (REPO_ROOT / "deploy/02_dong_goi_va_day_len/docker/compose.yml").read_text(encoding="utf-8")
+    compose_vars = set(re.findall(r"\$\{([A-Z0-9_]+)(?::[?-][^}]*)?\}", compose_raw))
+    guide4 = (REPO_ROOT / "deploy/03_mang_va_may_chu/guide/4_keo_goi_va_bat_he_thong.md").read_text(encoding="utf-8")
+    match = re.search(r"cat > /srv/hue/hue\.env <<EOF\n(.*?)\nEOF", guide4, re.DOTALL)
+    assert match is not None, "Không tìm thấy khối mẫu /srv/hue/hue.env trong Guide 4"
+    # Heredoc `<<EOF` không bọc nháy: cấm backtick / `$(...)` để tránh bash thực thi khi copy-paste.
+    assert "`" not in match.group(1) and "$(" not in match.group(1)
+    template_env: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, val = stripped.split("=", 1)
+        template_env[key] = val
+    extra = sorted(set(template_env) - compose_vars)
+    assert not extra, f"Biến thừa không được compose.yml đọc: {extra}"
+    expected_nhip3 = {
+        "HUE_SQLITE_ASYNC_WRITES": "1",
+        "HUE_PLANNER_ENGINE": "cpsat",
+        "HUE_RETRIEVAL_TREATMENT": "native_hybrid_rrf",
+        "HUE_RETRIEVAL_SERVER_RRF": "true",
+        "HUE_RETRIEVAL_COMPARATIVE_SPLIT": "true",
+        "HUE_RERANK_ENABLED": "true",
+        "HUE_RERANK_MODE": "all",
+        "HUE_RERANK_POOL": "12",
+        "HUE_RERANK_ONNX_DIR": "/app/models/reranker",
+        "HUE_VISION_CASCADE_ENABLED": "true",
+        "HUE_VISION_ONNX_DIR": "/app/models/vision-ood",
+        "HUE_UI_CARDS_ENABLED": "true",
+        "HUE_WEB_HTTP_POOL": "1",
+        "HUE_SERPER_CACHE": "1",
+        "HUE_WEB_SPOTLIGHTING": "1",
+        "HUE_WEB_SPECULATIVE": "1",
+    }
+    for key, expected in expected_nhip3.items():
+        assert template_env.get(key) == expected, f"Guide 4 {key}={template_env.get(key)!r} != {expected!r}"
+    # Mọi biến literal trong mẫu hue.env phải qua apply_env_overrides + validate_phase6_settings (fail-closed).
+    cfg = copy.deepcopy(load_settings(validate_private_paths=False))
+    literal_env = {k: v for k, v in template_env.items() if not v.startswith("${")}
+    apply_env_overrides(cfg, literal_env)
+    validate_phase6_settings(cfg)
+    assert cfg["full_corpus_runtime"]["reranker"] == "none"
+    assert cfg["full_corpus_runtime"]["retrieval_treatment"] == "native_hybrid_rrf"
+    assert cfg["assistant"]["planner_engine"] == "cpsat"

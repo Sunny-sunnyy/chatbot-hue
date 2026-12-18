@@ -96,7 +96,9 @@ echo
    rm -f doi_may.tfplan
    aws ec2 wait instance-status-ok --instance-ids "$ID"
    ```
-   - *Lưu ý:* `m7i-flex.large` dùng `2 vCPU, 8 GiB` (đặt `HUE_OMP_THREADS=2`), còn `m7i-flex.xlarge` dùng `4 vCPU, 16 GiB` (có thể giữ `HUE_OMP_THREADS=2` hoặc nâng lên `4` trong `hue.env` rồi chạy `dc up -d app`; nhớ đồng bộ `auto_stop_enabled = false`, `auto_start_enabled = false` khi chạy Pha 2 24/7).
+   - *Lưu ý:* sau khi đổi phần cứng, cập nhật đồng bộ `/srv/hue/hue.env` trên EC2 rồi chạy **`dc up -d`** (áp lại cả `app` lẫn `qdrant`, vì `restart` không nạp lại `hue.env` và `HUE_QDRANT_MEM_LIMIT` thuộc hộp `qdrant`):
+     - **Pha 1 (`m7i-flex.large`, `2 vCPU, 8 GiB`):** `hue.env` đặt `HUE_OMP_THREADS=2`, `HUE_APP_MEM_LIMIT=4500m`, `HUE_QDRANT_MEM_LIMIT=1536m`, `HUE_RERANK_POOL=12` (PA1, nới `p95` `260 → ~400 ms`); `terraform.tfvars` giữ `auto_stop_enabled = true`, `auto_start_enabled = true`.
+     - **Pha 2 (`m7i-flex.xlarge`, `4 vCPU, 16 GiB`, chạy 24/7):** `hue.env` đặt `HUE_OMP_THREADS=4`, `HUE_APP_MEM_LIMIT=9000m`, `HUE_QDRANT_MEM_LIMIT=3072m`, `HUE_RERANK_POOL=20`; `terraform.tfvars` đặt `auto_stop_enabled = false`, `auto_start_enabled = false`.
 
 ---
 
@@ -193,7 +195,7 @@ print(f"DU: {len(set(paths))} tep rieng tu")
   dc exec -T app python -m ops.preflight --profile aws --strict-demo --json
 )
 ```
-*(Sau khi preflight đạt `7/7 OK`, quay ra WSL kiểm lại HTTP `401`/`200` và gửi 1 câu SSE thật qua `https://$SITE/api/chat/stream` để xác nhận không bị lỗi "xanh giả" sau nâng cấp.)*
+*(Sau khi preflight đạt `7/7 OK`, quay ra WSL kiểm lại HTTP `401`/`200`, `/api/tinh_nang` có `"anh": true` nếu bật Vision Cascade, và gửi 1 câu SSE thật qua `https://$SITE/api/chat/stream` để xác nhận không bị lỗi "xanh giả" sau nâng cấp. Lưu ý: lệnh `cp -a "$STAGE"/models/. /srv/hue/models/` gộp tệp; nếu đổi tên tệp mô hình trong `reranker/` sang bản khác, xoá tệp `reranker_int8_all_pc.onnx` cũ trong `/srv/hue/models/reranker/` vì mã mặc định ưu tiên tên đó trước và `compose.yml` không truyền `HUE_RERANK_ONNX_FILE`.)*
 
 ---
 
@@ -334,7 +336,7 @@ AUTH_USER=${AUTH_USER:-demo}
 
 ### 3.7 Đổi nhanh cấu hình trên máy chủ & Lưu ý khi chấm Bộ B qua web
 - **Đổi `cau_hinh/settings.yaml`** (ví dụ tắt/bật 1 tính năng): sửa file rồi chạy `dc restart app` (~15s). *Lưu ý:* nếu bật lại `so_tay` hoặc `ho_so_chu_de`, kiểm tra lại `Caddyfile` vẫn còn dòng `@nen not path /api/chat/stream /api/so_tay /api/ho_so`.
-- **Đổi biến trong `hue.env` hoặc đổi khoá trong `hue.khoa.env`** (sau khi cập nhật SSM và chạy `bash keo_bi_mat_ssm.sh`): bắt buộc dùng **`dc up -d app`** (lệnh `restart` KHÔNG nạp lại `env_file`).
+- **Đổi biến trong `hue.env` hoặc đổi khoá trong `hue.khoa.env`** (sau khi cập nhật SSM và chạy `bash keo_bi_mat_ssm.sh`): bắt buộc dùng **`dc up -d app`** (hoặc `dc up -d` nếu đổi `HUE_QDRANT_MEM_LIMIT`/`HUE_CADDY_MEM_LIMIT`; lệnh `restart` KHÔNG nạp lại `env_file`). Tắt khẩn cấp từng mục Nhịp 3 (`HUE_RERANK_ENABLED=false`, `HUE_VISION_CASCADE_ENABLED=false`, `HUE_PLANNER_ENGINE=greedy_v2`, `HUE_RETRIEVAL_TREATMENT=dense_bm25_rrf`, `HUE_RETRIEVAL_SERVER_RRF=false`, `HUE_RETRIEVAL_COMPARATIVE_SPLIT=false`, `HUE_SQLITE_ASYNC_WRITES=0`, `HUE_UI_CARDS_ENABLED=false`) ngay trong `hue.env` không cần rebuild; luôn giữ `reranker: none` trong `cau_hinh/settings.yaml`.
 - **Nếu chấm Bộ B (`54` lượt chat / 1 IP) qua web AWS:** mặc định `HUE_LUOT_MOI_NGAY=50` sẽ chặn 4 lượt cuối bằng `429`. Trước khi chạy, nâng **`HUE_LUOT_MOI_NGAY=80`** trong `/srv/hue/hue.env` rồi chạy `dc up -d app` (và nếu runner chấm không có tham số Basic Auth, hãy tạm mở cửa tự do theo mục 3.6A rồi bật khoá lại ở 3.6B sau khi chấm xong).
 
 ---

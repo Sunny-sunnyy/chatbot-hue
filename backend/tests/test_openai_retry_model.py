@@ -719,7 +719,7 @@ def test_from_environment_wiring_and_no_secret_leak(monkeypatch, caplog):
 
     # 3. Chỉ có HUE_FALLBACK_MODEL hoặc chuỗi trắng -> không fallback
     monkeypatch.setenv("OPENROUTER_API_KEY", "   ")
-    monkeypatch.setenv("HUE_FALLBACK_MODEL", "qwen/qwen-4-35b-a3b")
+    monkeypatch.setenv("HUE_FALLBACK_MODEL", "qwen/qwen4-35b-a3b")
     g2 = OpenAIFullCorpusGenerator.from_environment(settings)
     assert g2.fallback_client is None and g2.responses_model.circuit_state()["fallback_configured"] is False
     asyncio.run(g2.aclose())
@@ -734,7 +734,7 @@ def test_from_environment_wiring_and_no_secret_leak(monkeypatch, caplog):
     assert g3.fallback_client is not None and g3.fallback_client.max_retries == 0
     assert str(g3.fallback_client.base_url).rstrip("/") == OPENROUTER_BASE_URL
     assert isinstance(g3.responses_model._fallback_model, OpenAIChatCompletionsModel)
-    assert g3.responses_model._fallback_model.model == "qwen/qwen-4-35b-a3b"
+    assert g3.responses_model._fallback_model.model == "qwen/qwen4-35b-a3b"
 
     closed_clients = []
     orig_close = g3.client.close
@@ -893,3 +893,220 @@ def test_cb1_run_timeout_counts_failure_and_distinguishes_client_cancel(monkeypa
     assert gen.responses_model.circuit_state()["state"] == "CLOSED"
     assert gen.responses_model.circuit_state()["failures"] == 0
     asyncio.run(gen.aclose())
+
+
+def test_fallback_sanitizes_openrouter_settings_and_preserves_primary(monkeypatch):
+    from agents import ModelSettings
+    from openai.types.shared import Reasoning
+
+    primary_seen: list[ModelSettings | None] = []
+    primary_stream_seen: list[ModelSettings | None] = []
+    fb_seen: list[ModelSettings | None] = []
+    fb_outcomes: list[object] = ["fb-kw", "fb-pos", _msg_response("tin不太好")]
+    fb_stream_outcomes: list[list[object]] = [["fb-stream"], [_delta_ev("tin"), _delta_ev("不太好")]]
+
+    async def fake_primary_get(self, *args, **kwargs):
+        ms = kwargs["model_settings"] if "model_settings" in kwargs else args[2]
+        primary_seen.append(ms)
+        return "primary-ok"
+
+    async def fake_primary_stream(self, *args, **kwargs):
+        ms = kwargs["model_settings"] if "model_settings" in kwargs else args[2]
+        primary_stream_seen.append(ms)
+        yield "primary-stream-ok"
+
+    advance_clock = [False]
+
+    class _RecordFallback:
+        async def get_response(self, *args, **kwargs):
+            ms = kwargs["model_settings"] if "model_settings" in kwargs else args[2]
+            fb_seen.append(ms)
+            if advance_clock[0]:
+                now[0] += 60.0
+            return fb_outcomes.pop(0)
+
+        async def stream_response(self, *args, **kwargs):
+            ms = kwargs["model_settings"] if "model_settings" in kwargs else args[2]
+            fb_seen.append(ms)
+            if advance_clock[0]:
+                now[0] += 60.0
+            for ev in fb_stream_outcomes.pop(0):
+                yield ev
+
+    monkeypatch.setattr(OpenAIResponsesModel, "get_response", fake_primary_get)
+    monkeypatch.setattr(OpenAIResponsesModel, "stream_response", fake_primary_stream)
+    now = [10.0]
+    model = _model(cb_enabled=True, failure_threshold=1, fallback_model=_RecordFallback(), clock=lambda: now[0])
+
+    orig_extra_args = {"prompt_cache_key": "hue_k", "store": False, "parallel_tool_calls": True, "seed": 7}
+    orig_provider = {"order": ["fireworks"], "data_collection": "allow"}
+    orig_extra_body = {
+        "transforms": ["middle-out"],
+        "provider": orig_provider,
+        "store": False,
+        "prompt_cache_key": "eb_k",
+        "parallel_tool_calls": True,
+    }
+    ms = ModelSettings(
+        include_usage=True,
+        store=False,
+        parallel_tool_calls=True,
+        reasoning=Reasoning(effort="low"),
+        extra_args=orig_extra_args,
+        extra_body=orig_extra_body,
+    )
+
+    # 1. Nhánh OpenAI chính giữ nguyên 100%
+    assert asyncio.run(model.get_response(model_settings=ms)) == "primary-ok"
+    assert primary_seen[-1] is ms
+
+    # 2. Mở mạch -> nhánh fallback (keyword, positional args[2], stream) lọc 3 khoá & merge provider an toàn
+    model._breaker.record_failure(False)
+    assert asyncio.run(model.get_response(None, "hi", model_settings=ms)) == "fb-kw"
+    assert asyncio.run(model.get_response(None, "hi", ms)) == "fb-pos"
+
+    async def collect_stream():
+        return [ev async for ev in model.stream_response(None, "hi", model_settings=ms)]
+
+    assert asyncio.run(collect_stream()) == ["fb-stream"]
+    assert len(fb_seen) == 3
+    for got in fb_seen:
+        assert got.store is None and got.parallel_tool_calls is None
+        assert got.extra_args == {"seed": 7}
+        assert got.reasoning == Reasoning(effort="low")
+        assert got.extra_body == {
+            "transforms": ["middle-out"],
+            "provider": {"order": ["fireworks"], "require_parameters": True, "data_collection": "deny"},
+        }
+
+    # Bản gốc caller không bị mutate
+    assert ms.store is False and ms.parallel_tool_calls is True
+    assert orig_extra_args == {"prompt_cache_key": "hue_k", "store": False, "parallel_tool_calls": True, "seed": 7}
+    assert orig_provider == {"order": ["fireworks"], "data_collection": "allow"}
+    assert orig_extra_body == {
+        "transforms": ["middle-out"],
+        "provider": orig_provider,
+        "store": False,
+        "prompt_cache_key": "eb_k",
+        "parallel_tool_calls": True,
+    }
+
+    # 3. CJKGuardError (sau khi hết recovery_timeout lúc fallback đang chạy) quay lại primary vẫn giữ nguyên ModelSettings gốc
+    advance_clock[0] = True
+    assert asyncio.run(model.get_response(model_settings=ms)) == "primary-ok"
+    assert len(primary_seen) == 2
+    assert primary_seen[-1].store is False
+    assert primary_seen[-1].parallel_tool_calls is True
+    assert primary_seen[-1].extra_args == orig_extra_args
+    assert primary_seen[-1].extra_body == orig_extra_body
+
+    # 3b. stream_response retry sau CJKGuardError cũng giữ nguyên ModelSettings gốc của caller
+    model._breaker.record_failure(False)
+    assert asyncio.run(collect_stream()) == ["primary-stream-ok"]
+    assert len(primary_stream_seen) == 1
+    assert primary_stream_seen[-1].store is False
+    assert primary_stream_seen[-1].parallel_tool_calls is True
+    assert primary_stream_seen[-1].extra_args == orig_extra_args
+    assert primary_stream_seen[-1].extra_body == orig_extra_body
+
+    # 4. extra_args chỉ chứa prompt_cache_key -> extra_args=None (không để dict rỗng)
+    advance_clock[0] = False
+    model._breaker.record_failure(False)
+    fb_outcomes.append("fb-only-pck")
+    ms_only = ModelSettings(store=False, parallel_tool_calls=False, extra_args={"prompt_cache_key": "only"})
+    assert asyncio.run(model.get_response(model_settings=ms_only)) == "fb-only-pck"
+    assert fb_seen[-1].extra_args is None and fb_seen[-1].parallel_tool_calls is None
+    assert fb_seen[-1].extra_body == {"provider": {"require_parameters": True, "data_collection": "deny"}}
+
+    # 5. model_settings=None không crash trên cả get_response lẫn stream_response
+    fb_outcomes.append("fb-none")
+    fb_stream_outcomes.append(["fb-stream-none"])
+    assert asyncio.run(model.get_response(model_settings=None)) == "fb-none"
+    assert fb_seen[-1] is None
+
+    async def collect_stream_none():
+        return [ev async for ev in model.stream_response(model_settings=None)]
+
+    assert asyncio.run(collect_stream_none()) == ["fb-stream-none"]
+    assert fb_seen[-1] is None
+
+
+def test_fallback_openrouter_wire_payload_omits_unsupported_keys_and_sets_provider():
+    import json
+
+    from agents import ModelSettings, ModelTracing, function_tool
+    from openai.types.shared import Reasoning
+
+    captured_bodies: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content.decode("utf-8"))
+        captured_bodies.append(body)
+        if body.get("stream"):
+            chunk = {
+                "id": "chatcmpl-s",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "qwen/qwen4-35b-a3b",
+                "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Xin chào Huế"}, "finish_reason": None}],
+            }
+            done_chunk = {
+                "id": "chatcmpl-s",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "qwen/qwen4-35b-a3b",
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            }
+            payload = f"data: {json.dumps(chunk)}\n\ndata: {json.dumps(done_chunk)}\n\ndata: [DONE]\n\n"
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=payload.encode("utf-8"))
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-1",
+                "object": "chat.completion",
+                "created": 1,
+                "model": "qwen/qwen4-35b-a3b",
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": "Xin chào Huế"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8},
+            },
+        )
+
+    @function_tool
+    def tim_mau(tu_khoa: str) -> str:
+        """Tra cứu mẫu."""
+        return tu_khoa
+
+    async def run():
+        fb_client = AsyncOpenAI(
+            base_url=OPENROUTER_BASE_URL,
+            api_key="khong-dung-key-that",
+            max_retries=0,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        )
+        try:
+            fb_model = OpenAIChatCompletionsModel(model="qwen/qwen4-35b-a3b", openai_client=fb_client)
+            model = _model(cb_enabled=True, failure_threshold=1, fallback_model=fb_model)
+            model._breaker.record_failure(False)
+            ms = ModelSettings(
+                include_usage=True,
+                store=False,
+                parallel_tool_calls=True,
+                reasoning=Reasoning(effort="low"),
+                extra_args={"prompt_cache_key": "hue_asst_v1"},
+                extra_body={"provider": {"order": ["fireworks"]}},
+            )
+            await model.get_response("Bạn là trợ lý.", "Chào", ms, [tim_mau], None, [], ModelTracing.DISABLED)
+            async for _ in model.stream_response("Bạn là trợ lý.", "Chào", ms, [tim_mau], None, [], ModelTracing.DISABLED):
+                pass
+        finally:
+            await fb_client.close()
+
+    asyncio.run(run())
+    assert len(captured_bodies) == 2
+    for body in captured_bodies:
+        assert "store" not in body
+        assert "prompt_cache_key" not in body
+        assert "parallel_tool_calls" not in body
+        assert body["provider"] == {"order": ["fireworks"], "require_parameters": True, "data_collection": "deny"}
+        assert body["reasoning_effort"] == "low"
+        assert body["tools"]

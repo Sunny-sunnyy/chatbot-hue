@@ -6,7 +6,9 @@ Nhiệm vụ:
   hoặc 429 `insufficient_quota` / `billing_hard_limit_reached`.
 - Circuit breaker 3 trạng thái (`CLOSED` → `OPEN` → `HALF-OPEN`, mặc định **tắt** `cb_enabled=False`) bảo vệ
   khỏi lỗi hạ tầng liên tiếp, tùy chọn failover sang `fallback_model` (ví dụ OpenRouter `OpenAIChatCompletionsModel`).
-- `CJK Guard` chỉ áp cho phản hồi từ `fallback_model` (không cản trích dẫn Hán-Nôm từ model chính `gpt-6-luna`).
+- `CJK Guard` chỉ áp cho phản hồi từ `fallback_model` (không cản trích dẫn Hán-Nôm từ model chính `gpt-6-luna`);
+  riêng nhánh gọi `fallback_model` lọc bỏ `store`, `prompt_cache_key`, `parallel_tool_calls` và gắn
+  `extra_body.provider = {"require_parameters": True, "data_collection": "deny"}` (không mutate tham số gốc).
 
 Lý do chọn ngưỡng `CJK_MIN_COUNT = 3` (trên dải `[\\u3400-\\u4dbf\\u4e00-\\u9fff]`):
 - Không dùng `cjk >= 3 or (total >= 20 and ratio >= 0.02)` vì câu trích dẫn lịch sử Huế 1–2 chữ Hán như
@@ -20,16 +22,17 @@ Lý do chọn ngưỡng `CJK_MIN_COUNT = 3` (trên dải `[\\u3400-\\u4dbf\\u4e0
 import asyncio
 import contextlib
 import contextvars
+import dataclasses
 import logging
 import math
 import random
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from agents import OpenAIResponsesModel
+from agents import ModelSettings, OpenAIResponsesModel
 from core.schema import GenerationError
 from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
 
@@ -50,6 +53,9 @@ _MODE_PROBE = "probe"
 _MODE_FALLBACK = "fallback"
 
 _NON_RETRYABLE_429_CODES = frozenset({"insufficient_quota", "billing_hard_limit_reached"})
+_MODEL_SETTINGS_ARG_INDEX = 2
+_FALLBACK_STRIP_EXTRA_ARGS = frozenset({"store", "prompt_cache_key", "parallel_tool_calls"})
+_OPENROUTER_PROVIDER_DEFAULTS: dict[str, Any] = {"require_parameters": True, "data_collection": "deny"}
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 _TIMEOUT_FLAG: contextvars.ContextVar[list[bool] | None] = contextvars.ContextVar(
     "openai_cb_timeout_flag", default=None
@@ -311,6 +317,41 @@ class _CircuitBreaker:
             }
 
 
+def _chuan_hoa_model_settings_fallback(settings: ModelSettings) -> ModelSettings:
+    """Bỏ 3 khoá OpenAI 0/16 endpoint OpenRouter khai báo và ép `provider` routing an toàn (không mutate bản gốc)."""
+    extra_args: dict[str, Any] | None = None
+    if settings.extra_args:
+        cleaned = {k: v for k, v in settings.extra_args.items() if k not in _FALLBACK_STRIP_EXTRA_ARGS}
+        extra_args = cleaned or None
+    extra_body = (
+        {k: v for k, v in settings.extra_body.items() if k not in _FALLBACK_STRIP_EXTRA_ARGS}
+        if isinstance(settings.extra_body, Mapping)
+        else {}
+    )
+    raw_provider = extra_body.get("provider")
+    provider = dict(raw_provider) if isinstance(raw_provider, Mapping) else {}
+    provider.update(_OPENROUTER_PROVIDER_DEFAULTS)
+    extra_body["provider"] = provider
+    return dataclasses.replace(
+        settings, store=None, parallel_tool_calls=None, extra_args=extra_args, extra_body=extra_body
+    )
+
+
+def _chuan_hoa_tham_so_fallback(
+    args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    if "model_settings" in kwargs:
+        ms = kwargs["model_settings"]
+        if isinstance(ms, ModelSettings):
+            return args, {**kwargs, "model_settings": _chuan_hoa_model_settings_fallback(ms)}
+        return args, kwargs
+    if len(args) > _MODEL_SETTINGS_ARG_INDEX and isinstance(args[_MODEL_SETTINGS_ARG_INDEX], ModelSettings):
+        new_args = list(args)
+        new_args[_MODEL_SETTINGS_ARG_INDEX] = _chuan_hoa_model_settings_fallback(args[_MODEL_SETTINGS_ARG_INDEX])
+        return tuple(new_args), kwargs
+    return args, kwargs
+
+
 class OpenAIGoiLaiModel(OpenAIResponsesModel):
     def __init__(
         self,
@@ -396,8 +437,9 @@ class OpenAIGoiLaiModel(OpenAIResponsesModel):
     async def _call_fallback_get(self, args: tuple[Any, ...], kwargs: dict[str, Any], *, state_label: str) -> Any:
         calls = self._breaker.record_fallback_call()
         logger.warning("openai_cb_fallback state=%s fallback_calls=%d", state_label, calls)
+        fb_args, fb_kwargs = _chuan_hoa_tham_so_fallback(args, kwargs)
         try:
-            resp = await self._fallback_model.get_response(*args, **kwargs)
+            resp = await self._fallback_model.get_response(*fb_args, **fb_kwargs)
         except Exception as exc:
             _ghi("openai_cb_fallback_loi", exc)
             raise
@@ -459,8 +501,9 @@ class OpenAIGoiLaiModel(OpenAIResponsesModel):
         cjk_count = 0
         total_chars = 0
         completed_resp = None
+        fb_args, fb_kwargs = _chuan_hoa_tham_so_fallback(args, kwargs)
         try:
-            async with contextlib.aclosing(self._fallback_model.stream_response(*args, **kwargs)) as inner:
+            async with contextlib.aclosing(self._fallback_model.stream_response(*fb_args, **fb_kwargs)) as inner:
                 async for su_kien in inner:
                     buffered.append(su_kien)
                     delta = _trich_chu_su_kien_delta(su_kien)

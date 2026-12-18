@@ -11,7 +11,7 @@
 Gỡ bỏ triệt để **100%** tài nguyên đã tạo ở bộ `01 → 05` để tài khoản AWS trở về trạng thái `$0/tháng`, có bằng chứng kiểm chứng bằng lệnh AWS CLI (`kiem_tra_sach_tai_nguyen.sh` thoát mã `0`, không có dòng `[CON SOT]` hay `[UNKNOWN]`) và đối chiếu lại hoá đơn Cost Explorer ngày hôm sau. **Hệ thống chạy local trên máy WSL hoàn toàn không bị đụng tới.**
 
 ### Thứ tự phá NGƯỢC BẮT BUỘC
-**`Dừng CW Agent trên EC2 → Tầng 04 (Giám sát) → Tầng 03 (Máy chủ & Mạng) → Làm rỗng S3 & ECR → Tầng 01 (Nền tảng) → Xoá 3 tham số SSM → Kiểm sạch bằng script → Dọn IAM, khoá OpenAI & đối chiếu Billing`**
+**`Dừng CW Agent trên EC2 → Tầng 04 (Giám sát) → Tầng 03 (Máy chủ & Mạng) → Làm rỗng S3 & ECR → Tầng 01 (Nền tảng) → Xoá tham số SSM → Kiểm sạch bằng script → Dọn IAM, khoá OpenAI & đối chiếu Billing`**
 
 - *Vì sao tuyệt đối không phá ngược thứ tự này:*
   - Nếu chưa dừng CloudWatch Agent trên EC2 trước khi phá tầng `04`, agent vẫn giữ quyền `logs:CreateLogGroup` và có thể **tự tạo lại** Log Group `/hue-rag/prod/application` ngay sau khi Terraform vừa xoá!
@@ -142,10 +142,10 @@ terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" plan -destroy
 terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" destroy
 ```
 
-### Bước 5 — Xoá 3 tham số bí mật SSM theo đúng `$HUE_SSM_PREFIX` (chỉ bỏ qua `ParameterNotFound`, không nuốt lỗi mạng/quyền)
+### Bước 5 — Xoá các tham số bí mật SSM theo đúng `$HUE_SSM_PREFIX` (`3` cơ bản + `3` tuỳ chọn A5; chỉ bỏ qua `ParameterNotFound`, không nuốt lỗi mạng/quyền)
 ```bash
 SSM_BASE=${HUE_SSM_PREFIX%/}
-for KEY in OPENAI_API_KEY SERPER_API_KEY HUE_KHOA_THEO_DOI; do
+for KEY in OPENAI_API_KEY SERPER_API_KEY HUE_KHOA_THEO_DOI OPENROUTER_API_KEY HUE_FALLBACK_MODEL HUE_CB_ENABLED; do
   P="${SSM_BASE}/${KEY}"
   if ERR=$(aws ssm delete-parameter --name "$P" 2>&1); then
     echo "Da xoa: $P"
@@ -174,7 +174,7 @@ EXPECTED_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" HUE_SSM_PREFIX="$HUE_SSM_PREFIX" \
 
 ### Bước 7 — Dọn thứ ngoài AWS CLI & Đối chiếu Billing sau 24 giờ
 *(Lưu ý: xoá AWS Budgets chỉ là xoá cảnh báo ngân sách, không xoá chi phí đã phát sinh trước đó; đối chiếu Cost Explorer sau cửa sổ cập nhật 24 giờ là phép kiểm độc lập cuối cùng.)*
-1. **Thu hồi khoá OpenAI của bản deploy:** vào `https://platform.openai.com` → project `hue-rag-deploy` → **API Keys** → xoá khoá (không cần xoá số dư trả trước chung của tài khoản OpenAI).
+1. **Thu hồi khoá OpenAI (và OpenRouter nếu đã bật A5) của bản deploy:** vào `https://platform.openai.com` → project `hue-rag-deploy` → **API Keys** → xoá khoá (không cần xoá số dư trả trước chung của tài khoản OpenAI); nếu từng nạp `OPENROUTER_API_KEY`, vào `https://openrouter.ai/settings/keys` thu hồi luôn khoá OpenRouter của bản deploy.
 2. **Dọn người dùng IAM `hue-rag-deploy` (bằng Root user trên AWS Console — CHỈ làm sau khi Bước 6 thoát mã `0`):**
    - IAM → Users → `hue-rag-deploy` → Security credentials → **Deactivate** (và **Delete** sau khi kiểm tra hoá đơn sạch) Access Key.
    - Xoá User `hue-rag-deploy` → Group `HueRagDeploy` → 2 Policy `HueRagDeployAccess` và `HueRagBootstrapIAMAccess`.

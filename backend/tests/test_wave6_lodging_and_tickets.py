@@ -192,7 +192,7 @@ def test_default_off_flags_and_tinh_nang_slide_designer_ai():
     s = load_settings(validate_private_paths=False)
     assert s["assistant"]["tinh_ve_tham_quan"] is False
     assert s["assistant"]["goi_y_luu_tru"] is True
-    assert s["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert s["anh"]["che_do_tu_choi"] == "tu_do_truoc"
     assert max_turns_for(None) == max_turns_for(None, tinh_ve_fn=None, goi_y_luu_tru_fn=None)
 
     # Kiểm /api/tinh_nang: slide_designer_ai chỉ True khi cả slide_designer và use_llm đều True

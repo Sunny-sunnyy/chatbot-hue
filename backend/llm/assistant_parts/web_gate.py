@@ -19,7 +19,16 @@ from llm.assistant_parts.trace import (
     vet_tool,
 )
 from llm.delegated_action_guard import nho_lam_thay
-from llm.freeform_planning import HOI_DU_KIEN_CHUNG, KHAN_CAP_TU_DO, LIEN_TU, la_ve_hoi, so_y, so_y_gpt6
+from llm.freeform_planning import (
+    HOI_DU_KIEN_CHUNG,
+    KHAN_CAP_TU_DO,
+    LIEN_TU,
+    co_dia_danh_ngoai_hue,
+    co_nhac_hue,
+    la_ve_hoi,
+    so_y,
+    so_y_gpt6,
+)
 from llm.full_corpus_prompt import CAU_Y_THIEU, INSUFFICIENT_ANSWER
 from llm.generator_openai_full_corpus import CallLog
 
@@ -114,6 +123,7 @@ def _la_luot_luu_tru_co_gia_hop_le(query: str, trace: AnswerTrace, flags: Assist
         and not tw.la_cau_thien_tai(norm)
         and not luot_bao_lu(norm, trace.history)
         and not KHAN_CAP_TU_DO.search(norm)
+        and not (co_dia_danh_ngoai_hue(norm) and not co_nhac_hue(norm))
         and not (flags.noi_that_lam_thay and nho_lam_thay(norm) is not None)
     )
 

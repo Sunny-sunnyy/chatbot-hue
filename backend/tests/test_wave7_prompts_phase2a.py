@@ -88,7 +88,7 @@ def test_mui_2_3_slide_designer_low_timeout_30_va_h23b_separate_retry():
 
 def test_cum_3_a0_static_first_va_doi_chieu_canh_tranh():
     s = load_settings(validate_private_paths=False)
-    assert s["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert s["anh"]["che_do_tu_choi"] == "tu_do_truoc"
     assert set(na.CHE_DO_TU_CHOI) == {
         "mac_dinh",
         "confidence_gate",

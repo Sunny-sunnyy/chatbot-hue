@@ -12,9 +12,12 @@ export AWS_REGION="$REGION"
 export AWS_DEFAULT_REGION="$REGION"
 
 install -d -m 0750 "$(dirname "$DICH")"
+TMP=""
+ERR_FILE=""
+trap 'rm -f ${TMP:+"$TMP"} ${ERR_FILE:+"$ERR_FILE"}' EXIT
 TMP=$(mktemp "$(dirname "$DICH")/.hue.khoa.env.XXXXXX")
-chmod 600 "$TMP"
-trap 'rm -f "$TMP"' EXIT
+ERR_FILE=$(mktemp "$(dirname "$DICH")/.hue.ssm.err.XXXXXX")
+chmod 600 "$TMP" "$ERR_FILE"
 
 DA_GHI=()
 
@@ -23,20 +26,30 @@ lay_va_ghi() {
   local bat_buoc=$2
   local param_name="${PREFIX}/${ten}"
   local val=""
+  local err=""
 
   if ! val=$(aws ssm get-parameter \
     --region "$REGION" \
     --name "$param_name" \
     --with-decryption \
     --query 'Parameter.Value' \
-    --output text 2>/dev/null); then
+    --output text 2>"$ERR_FILE"); then
+    err=$(tr '\n' ' ' < "$ERR_FILE" | sed 's/  */ /g; s/^ //; s/ $//')
+    : > "$ERR_FILE"
     if [ "$bat_buoc" = "1" ]; then
-      echo "DỪNG: không đọc được tham số bắt buộc $param_name từ SSM ($REGION)" >&2
+      echo "DỪNG: không đọc được tham số bắt buộc $param_name từ SSM ($REGION): ${err:-lỗi không rõ}" >&2
       exit 1
     fi
-    echo "bỏ qua tham số tuỳ chọn chưa đặt: $param_name"
-    return 0
+    case "$err" in
+      *ParameterNotFound*)
+        echo "bỏ qua tham số tuỳ chọn chưa đặt: $param_name"
+        return 0
+        ;;
+    esac
+    echo "DỪNG: lỗi đọc tham số tuỳ chọn $param_name từ SSM ($REGION): ${err:-lỗi không rõ}" >&2
+    exit 1
   fi
+  : > "$ERR_FILE"
 
   if [ -z "$val" ] || [ "$val" = "None" ]; then
     if [ "$bat_buoc" = "1" ]; then

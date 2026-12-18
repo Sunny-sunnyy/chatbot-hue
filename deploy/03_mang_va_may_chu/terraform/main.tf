@@ -171,7 +171,7 @@ resource "aws_eip" "app" {
 }
 
 # ---------------------------------------------------------------------------
-# (Tuỳ chọn, mặc định false) Cặp lịch Tự dừng đêm 23:30 & Tự bật sáng 07:00 qua EventBridge Scheduler
+# (Tuỳ chọn, mặc định true) Cặp lịch Tự dừng đêm 23:30 & Tự bật sáng 07:00 qua EventBridge Scheduler
 # Dùng sẵn vai IAM `hue-rag-scheduler-role` tạo ở tầng 01 ⇒ bật/tắt không cần quyền Root.
 # ---------------------------------------------------------------------------
 

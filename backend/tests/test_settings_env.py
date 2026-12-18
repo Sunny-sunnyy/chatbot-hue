@@ -17,6 +17,7 @@ def test_no_env_keeps_file_values(monkeypatch):
         "HUE_TRA_WEB",
         "HUE_SO_VET",
         "HUE_PLANNER_ENGINE",
+        "HUE_RETRIEVAL_TREATMENT",
         "HUE_RERANK_ENABLED",
         "HUE_RERANK_MODE",
         "HUE_RERANK_POOL",
@@ -66,6 +67,24 @@ def test_planner_engine_env_overrides_settings_via_load_settings(monkeypatch):
 def test_bad_planner_engine_env_fails_closed(value):
     with pytest.raises(ValueError, match="HUE_PLANNER_ENGINE"):
         apply_env_overrides(from_file(), {"HUE_PLANNER_ENGINE": value})
+
+
+@pytest.mark.parametrize("treatment", ["dense_bm25_rrf", "native_hybrid_rrf"])
+def test_retrieval_treatment_env_override_accepts_valid(treatment):
+    base = from_file()
+    got = copy.deepcopy(base)
+    apply_env_overrides(got, {"HUE_RETRIEVAL_TREATMENT": treatment})
+    assert got["full_corpus_runtime"]["retrieval_treatment"] == treatment
+    got["full_corpus_runtime"]["retrieval_treatment"] = base["full_corpus_runtime"]["retrieval_treatment"]
+    assert got == base
+
+
+def test_retrieval_treatment_env_overrides_via_load_settings_and_fails_closed(monkeypatch):
+    monkeypatch.setenv("HUE_RETRIEVAL_TREATMENT", "native_hybrid_rrf")
+    assert load_settings(validate_private_paths=False)["full_corpus_runtime"]["retrieval_treatment"] == "native_hybrid_rrf"
+    for bad in ("bm25_only", "NATIVE_HYBRID_RRF", "dense_only", "", " "):
+        with pytest.raises(ValueError, match="HUE_RETRIEVAL_TREATMENT"):
+            apply_env_overrides(from_file(), {"HUE_RETRIEVAL_TREATMENT": bad})
 
 
 def test_ai_wire_env_overrides_accept_valid_and_fail_closed():

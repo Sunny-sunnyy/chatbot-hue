@@ -412,6 +412,23 @@ def test_a2a_rw1_rw2_followup_emergency_and_discard_route_flags(monkeypatch):
     cau_kc = "Cấp cứu 115! Cháy khách sạn 500k Huế"
     assert nen_prefetch_web(cau_kc, AnswerTrace(), flags) is False
     assert nen_early_exit_luu_tru(cau_kc, AnswerTrace(), flags) is False
+    # G-A3: chặn prefetch ngoài Huế (giữ nguyên câu Huế, câu so sánh có nhắc Huế và di tích Bác tại Huế).
+    from llm.freeform_planning import co_nhac_hue
+
+    assert nen_prefetch_web("Khách sạn 500k ở Đà Nẵng", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Homestay Hội An dưới 1 triệu", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Khách sạn 500k ở Đà Nẵng", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Khách sạn 500k ở Đà Nẵng - thuế VAT", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Homestay Đà Nẵng 500k đã gồm thuế chưa", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Khách sạn 500k ở Huế", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("So sánh khách sạn 500k ở Đà Nẵng và Huế", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("homestay 500k da nang va hue", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("Khách sạn 500k ở Đà Nẵng và Hue", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("Khách sạn 500k ở Đà Nẵng và Hu\u200bế", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("Khách sạn 500k gần Bảo tàng Hồ Chí Minh", AnswerTrace(), flags) is True
+    # LUU_TRU_TU không chứa "khach san" không dấu; kiểm riêng co_nhac_hue nhận đúng "hue" và loại "thuế".
+    assert co_nhac_hue("khach san 500k da nang va hue") is True
+    assert co_nhac_hue("Khách sạn 500k ở Đà Nẵng - thuế VAT") is False
 
     async def _noop_web(_q):
         return tw.KetQuaWeb(trang_thai="rong")

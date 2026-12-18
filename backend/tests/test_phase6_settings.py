@@ -100,7 +100,8 @@ def test_g2_feature_flag_defaults_remain_off():
     assert settings["full_corpus_runtime"]["rerank_pool"] == 12
     assert settings["full_corpus_runtime"]["rerank_timeout_seconds"] == 1.5
     assert settings["assistant"]["planner_engine"] == "greedy_v2"
-    assert settings["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert settings["anh"]["che_do_tu_choi"] == "tu_do_truoc"
+    assert settings["anh"]["timeout"] == 30
     assert settings["anh"]["vision_cascade_enabled"] is False
 
 

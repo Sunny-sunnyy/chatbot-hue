@@ -158,7 +158,7 @@ class OpenAIFullCorpusGenerator:
         client = AsyncOpenAI(api_key=api_key, timeout=timeout, max_retries=0)
         cb_enabled = os.getenv("HUE_CB_ENABLED", "").strip().lower() in _TRUTHY_ENV
         openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-        # Chỉ bật adapter OpenRouter khi đặt rõ cả OPENROUTER_API_KEY lẫn HUE_FALLBACK_MODEL (vd. qwen/qwen-4-35b-a3b).
+        # Chỉ bật adapter OpenRouter khi đặt rõ cả OPENROUTER_API_KEY lẫn HUE_FALLBACK_MODEL (vd. qwen/qwen4-35b-a3b).
         fallback_model_name = os.getenv("HUE_FALLBACK_MODEL", "").strip()
         fallback_client = fallback_model = None
         if openrouter_key and fallback_model_name:

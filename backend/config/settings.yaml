@@ -47,5 +47,6 @@ assistant:
 anh:
   bat: true
   danh_sach: ../data/phase_10/anh/danh_sach_ten_55.json
-  che_do_tu_choi: mac_dinh
+  che_do_tu_choi: tu_do_truoc    # tầng VLM dự phòng (không đặt conformal_cascade vì _che_do_vlm ép về mac_dinh)
+  timeout: 30
   vision_cascade_enabled: false  # ghi đè bằng HUE_VISION_CASCADE_ENABLED
