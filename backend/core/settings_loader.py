@@ -223,10 +223,12 @@ def load_settings(validate_private_paths: bool = True):
 # Phase 12 (bản deploy chạy Docker): các giá trị đổi theo máy chạy, đọc từ biến môi trường ở rìa — không đặt ⇒ đúng `settings.yaml` (máy User).
 #   HUE_QDRANT_URL     ⇒ vector_database.url (trong compose: http://qdrant:6333 — cổng gốc của Qdrant — thay vì localhost:6335)
 #   HUE_TRA_WEB        ⇒ assistant.tra_web ("true" / "false"; bản công khai tắt tới khi User quyết — review spec Phase 9 v10 M-1)
-#   HUE_PLANNER_ENGINE ⇒ assistant.planner_engine (thuộc VALID_PLANNER_ENGINES; M-7, fail-closed ở rìa)
-#   HUE_RERANK_*       ⇒ full_corpus_runtime.{rerank_enabled, rerank_mode, rerank_pool, rerank_onnx_dir} (mặc định tắt)
-#   HUE_VISION_*       ⇒ anh.{vision_cascade_enabled, vision_onnx_dir} (mặc định tắt)
+#   HUE_PLANNER_ENGINE      ⇒ assistant.planner_engine (thuộc VALID_PLANNER_ENGINES; M-7, fail-closed ở rìa)
+#   HUE_RETRIEVAL_TREATMENT ⇒ full_corpus_runtime.retrieval_treatment (thuộc VALID_RETRIEVAL_TREATMENTS, fail-closed ở rìa)
+#   HUE_RERANK_*            ⇒ full_corpus_runtime.{rerank_enabled, rerank_mode, rerank_pool, rerank_onnx_dir} (mặc định tắt)
+#   HUE_VISION_*            ⇒ anh.{vision_cascade_enabled, vision_onnx_dir} (mặc định tắt)
 PLANNER_ENGINE_ENV = "HUE_PLANNER_ENGINE"
+RETRIEVAL_TREATMENT_ENV = "HUE_RETRIEVAL_TREATMENT"
 RERANK_ENABLED_ENV = "HUE_RERANK_ENABLED"
 RERANK_MODE_ENV = "HUE_RERANK_MODE"
 RERANK_POOL_ENV = "HUE_RERANK_POOL"
@@ -257,6 +259,11 @@ def apply_env_overrides(settings: dict, env) -> None:
         if planner_engine not in VALID_PLANNER_ENGINES:
             raise ValueError(f"{PLANNER_ENGINE_ENV} must be one of {VALID_PLANNER_ENGINES}")
         settings["assistant"]["planner_engine"] = planner_engine
+    retrieval_treatment = env.get(RETRIEVAL_TREATMENT_ENV)
+    if retrieval_treatment is not None:
+        if retrieval_treatment not in VALID_RETRIEVAL_TREATMENTS:
+            raise ValueError(f"{RETRIEVAL_TREATMENT_ENV} must be one of {VALID_RETRIEVAL_TREATMENTS}")
+        settings["full_corpus_runtime"]["retrieval_treatment"] = retrieval_treatment
     if (rerank_enabled := _parse_env_bool(env, RERANK_ENABLED_ENV)) is not None:
         settings["full_corpus_runtime"]["rerank_enabled"] = rerank_enabled
     rerank_mode = env.get(RERANK_MODE_ENV)

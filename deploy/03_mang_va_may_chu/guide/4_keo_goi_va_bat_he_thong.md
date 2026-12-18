@@ -165,7 +165,7 @@ echo "HUE_IMAGE=$HUE_IMAGE"
 
 - *Vì sao:* mặc định ảnh nằm sẵn trong Amazon ECR Private cùng vùng Singapore nên kéo về máy EC2 rất nhanh và miễn phí lưu lượng; nhánh `if [ -f ...tar.gz ]` tự động phục vụ khi bạn dùng gói dự phòng `--mode tar`.
 
-### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env`
+### Bước 6 — Tạo file cấu hình không bí mật `/srv/hue/hue.env` (Pha 1 · `m7i-flex.large`)
 
 ```bash
 read -r -p "Nhap ten mien SITE (vd ten-cua-ban.id.vn hoac 13-250-1-2.sslip.io): " HUE_SITE_IN
@@ -179,11 +179,31 @@ HUE_LUOT_MOI_NGAY=200
 HUE_LUOT_TONG_MOI_NGAY=1000
 HUE_TRA_WEB=false
 HUE_OMP_THREADS=2
+HUE_APP_MEM_LIMIT=4500m
+HUE_QDRANT_MEM_LIMIT=1536m
+HUE_CADDY_MEM_LIMIT=256m
+# Nhip 3 - cac muc da duyet (mac dinh trong settings.yaml & compose.yml giu TAT; doi tai day roi chay dc up -d app, khong can rebuild).
+# Giu reranker: none trong cau_hinh/settings.yaml vinh vien (doi sang onnx_minilm khi HUE_RERANK_ENABLED=false se fail-closed).
+HUE_SQLITE_ASYNC_WRITES=1
+HUE_PLANNER_ENGINE=cpsat
+HUE_RETRIEVAL_TREATMENT=native_hybrid_rrf
+HUE_RETRIEVAL_SERVER_RRF=true
+HUE_RETRIEVAL_COMPARATIVE_SPLIT=true
+HUE_RERANK_ENABLED=true
+HUE_RERANK_MODE=all
+HUE_RERANK_POOL=12
+HUE_RERANK_ONNX_DIR=/app/models/reranker
+HUE_VISION_CASCADE_ENABLED=true
+HUE_VISION_ONNX_DIR=/app/models/vision-ood
+HUE_UI_CARDS_ENABLED=true
 EOF
 cat /srv/hue/hue.env
 ```
 
-*(Mẹo tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.)*
+*Lưu ý:*
+- *Tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.*
+- *Điều kiện ONNX: trước khi bật `HUE_RERANK_ENABLED=true` và `HUE_VISION_CASCADE_ENABLED=true`, `/srv/hue/models/{e5-small,reranker,vision-ood}/` phải có đủ `7` tệp từ Bước 2 (hoặc đồng bộ riêng). Thiếu `reranker/` làm `/health` trả `503` fail-closed; thiếu `vision-ood/` tắt route ảnh (`/api/tinh_nang` trả `"anh": false`) trong khi `/health` vẫn `200`.*
+- *Reranker PA1: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Các mục chưa duyệt (`A2a` `HUE_WEB_*`/`HUE_SERPER_CACHE`, `OPENROUTER_API_KEY`, `HUE_RETRIEVAL_BATCH_EMBED`, `che_do_tu_choi: tu_do_truoc`, `anh.timeout: 30`) giữ tắt/nguyên mặc định.*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 
@@ -267,6 +287,7 @@ AUTH_USER=${AUTH_USER:-demo}
 curl -s -o /dev/null -w 'Khong dang nhap /: %{http_code} (mong 401)\n' "https://$SITE/"
 curl -s -o /dev/null -w 'Co dang nhap /:    %{http_code} (mong 200)\n' -u "$AUTH_USER" "https://$SITE/"
 curl -s -u "$AUTH_USER" "https://$SITE/health"; echo
+curl -s -u "$AUTH_USER" "https://$SITE/api/tinh_nang"; echo   # kiem "anh": true khi bat HUE_VISION_CASCADE_ENABLED=true
 curl -s -o /dev/null -w '/docs status: %{http_code} (mong 404)\n' -u "$AUTH_USER" "https://$SITE/docs"
 
 # 2. Kiểm tra phản hồi HTTPS, HSTS, Alt-Svc (quảng bá HTTP/3) và nén/Cache-Control trên file tĩnh thật
