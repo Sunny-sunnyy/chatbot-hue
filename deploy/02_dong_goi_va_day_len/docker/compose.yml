@@ -8,6 +8,10 @@
 #   HUE_TRA_WEB          "true" để bật mục tra web (khi đó phải có SERPER_API_KEY trong hue.khoa.env); mặc định tắt
 #   HUE_OMP_THREADS      số luồng CPU cho ONNX Runtime / OpenMP / MKL (mặc định 2, Pha 1 m7i-flex.large; Pha 2 xlarge đặt 4)
 #   HUE_EMBED_ONNX_DIR   thư mục chứa model.onnx + sentencepiece.bpe.model (mặc định /app/models/e5-small, gắn :ro từ ./models)
+#   HUE_RERANK_ENABLED   "true" để bật reranker ONNX cục bộ (mặc định false); HUE_RERANK_MODE (off|all|complex_only); HUE_RERANK_POOL (12)
+#   HUE_RERANK_ONNX_DIR  thư mục chứa reranker_int8_all_pc.onnx + sentencepiece.bpe.model (mặc định /app/models/reranker)
+#   HUE_VISION_CASCADE_ENABLED "true" để bật tầng lọc ảnh ONNX trước VLM (mặc định false)
+#   HUE_VISION_ONNX_DIR  thư mục chứa model_fp32.onnx + gallery.npz + calibration.json (mặc định /app/models/vision-ood)
 #   HUE_APP_MEM_LIMIT    trần RAM container app (mặc định 4500m Pha 1; Pha 2 đặt 9000m)
 #   HUE_QDRANT_MEM_LIMIT trần RAM container qdrant (mặc định 1536m Pha 1; Pha 2 đặt 3072m)
 #   HUE_CADDY_MEM_LIMIT  trần RAM container caddy (mặc định 256m)
@@ -58,6 +62,12 @@ services:
       OMP_NUM_THREADS: ${HUE_OMP_THREADS:-2}
       MKL_NUM_THREADS: ${HUE_OMP_THREADS:-2}
       HUE_EMBED_ONNX_DIR: ${HUE_EMBED_ONNX_DIR:-/app/models/e5-small}
+      HUE_RERANK_ENABLED: ${HUE_RERANK_ENABLED:-false}
+      HUE_RERANK_MODE: ${HUE_RERANK_MODE:-off}
+      HUE_RERANK_POOL: ${HUE_RERANK_POOL:-12}
+      HUE_RERANK_ONNX_DIR: ${HUE_RERANK_ONNX_DIR:-/app/models/reranker}
+      HUE_VISION_CASCADE_ENABLED: ${HUE_VISION_CASCADE_ENABLED:-false}
+      HUE_VISION_ONNX_DIR: ${HUE_VISION_ONNX_DIR:-/app/models/vision-ood}
     command:
       - sh
       - -c

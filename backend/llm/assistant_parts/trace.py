@@ -51,6 +51,8 @@ class AnswerTrace:
     documents: list[RetrievedDocument] | None = None
     search_ms: float | None = None
     dense_ms: float | None = None
+    rerank_ms: float | None = None
+    rerank_applied: bool | None = None
     packed: PackedContext | None = None
     context_ms: float | None = None
     generated: GeneratedText | None = None

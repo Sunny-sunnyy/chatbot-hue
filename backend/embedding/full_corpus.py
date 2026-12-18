@@ -324,7 +324,8 @@ DEFAULT_SENTENCEPIECE_FILE = "sentencepiece.bpe.model"
 VALID_EMBED_BACKENDS = ("auto", "onnx", "torch")
 
 
-def _map_sp_id_to_xlmr(sp_id: int) -> int:
+def map_sp_id_to_xlmr(sp_id: int) -> int:
+    """Ánh xạ token ID SentencePiece sang ID fairseq XLM-RoBERTa."""
     if sp_id == 0:
         return XLMR_UNK_ID
     if sp_id == 1:
@@ -334,8 +335,10 @@ def _map_sp_id_to_xlmr(sp_id: int) -> int:
     return sp_id + 1
 
 
-def _encode_single_xlmr(sp: Any, text: str, max_length: int) -> list[int]:
-    budget = max_length - 2
+def encode_xlmr_text_ids(sp: Any, text: str, max_tokens: int | None = None) -> list[int]:
+    """Mã hoá một đoạn văn thành danh sách ID XLM-R (chưa gồm `<s>`/`</s>`), dừng sớm ở `max_tokens`."""
+    if max_tokens is not None and max_tokens <= 0:
+        return []
     ids: list[int] = []
     for part in _XLMR_SPECIAL_RE.split(text):
         if not part:
@@ -344,23 +347,16 @@ def _encode_single_xlmr(sp: Any, text: str, max_length: int) -> list[int]:
         if special_id is not None:
             ids.append(special_id)
         else:
-            ids.extend(_map_sp_id_to_xlmr(sp_id) for sp_id in sp.encode(part, out_type=int))
-        if len(ids) >= budget:
-            del ids[budget:]
+            ids.extend(map_sp_id_to_xlmr(sp_id) for sp_id in sp.encode(part, out_type=int))
+        if max_tokens is not None and len(ids) >= max_tokens:
+            del ids[max_tokens:]
             break
-    return [XLMR_BOS_ID, *ids, XLMR_EOS_ID]
+    return ids
 
 
-def encode_xlmr_sentencepiece(
-    sp: Any, texts: Sequence[str], max_length: int = 512
-) -> tuple[np.ndarray, np.ndarray]:
-    """Tokenize batch theo XLM-R/E5 bằng `sentencepiece`, cắt `<= max_length` (gồm `<s>`/`</s>`) và pad bằng `pad_id=1`."""
-    if max_length < 2:
-        raise ValueError(f"max_length must be >= 2 for BOS/EOS tokens, got {max_length}")
-    if not texts:
+def _pad_xlmr_sequences(sequences: Sequence[Sequence[int]]) -> tuple[np.ndarray, np.ndarray]:
+    if not sequences:
         return np.empty((0, 0), dtype=np.int64), np.empty((0, 0), dtype=np.int64)
-
-    sequences = [_encode_single_xlmr(sp, text, max_length) for text in texts]
     width = max(len(seq) for seq in sequences)
     input_ids = np.full((len(sequences), width), XLMR_PAD_ID, dtype=np.int64)
     attention_mask = np.zeros((len(sequences), width), dtype=np.int64)
@@ -369,6 +365,49 @@ def encode_xlmr_sentencepiece(
         input_ids[row, :length] = seq
         attention_mask[row, :length] = 1
     return input_ids, attention_mask
+
+
+def _encode_single_xlmr(sp: Any, text: str, max_length: int) -> list[int]:
+    return [XLMR_BOS_ID, *encode_xlmr_text_ids(sp, text, max_length - 2), XLMR_EOS_ID]
+
+
+def encode_xlmr_sentencepiece(
+    sp: Any, texts: Sequence[str], max_length: int = 512
+) -> tuple[np.ndarray, np.ndarray]:
+    """Tokenize batch theo XLM-R/E5 bằng `sentencepiece`, cắt `<= max_length` (gồm `<s>`/`</s>`) và pad bằng `pad_id=1`."""
+    if max_length < 2:
+        raise ValueError(f"max_length must be >= 2 for BOS/EOS tokens, got {max_length}")
+    return _pad_xlmr_sequences([_encode_single_xlmr(sp, text, max_length) for text in texts])
+
+
+def encode_xlmr_pair_sentencepiece(
+    sp: Any, pairs: Sequence[tuple[str, str]], max_length: int = 256
+) -> tuple[np.ndarray, np.ndarray]:
+    """Tokenize cặp `(query, document)` dạng `<s> q </s></s> d </s>`, cắt `longest_first` (hoà bớt `query` trước)."""
+    if max_length < 4:
+        raise ValueError(f"max_length must be >= 4 for pair special tokens, got {max_length}")
+    if not pairs:
+        return np.empty((0, 0), dtype=np.int64), np.empty((0, 0), dtype=np.int64)
+    budget = max_length - 4
+    sequences: list[list[int]] = []
+    for query, document in pairs:
+        q_ids = encode_xlmr_text_ids(sp, query, budget)
+        d_ids = encode_xlmr_text_ids(sp, document, budget)
+        lq, ld = len(q_ids), len(d_ids)
+        excess = lq + ld - budget
+        if excess > 0:
+            diff = abs(lq - ld)
+            if excess <= diff:
+                if lq > ld:
+                    lq -= excess
+                else:
+                    ld -= excess
+            else:
+                # Khớp HF `longest_first`: khi `lq == ld`, bỏ token từ `query` trước.
+                lq = budget // 2
+                ld = budget - lq
+        sequences.append([XLMR_BOS_ID, *q_ids[:lq], XLMR_EOS_ID, XLMR_EOS_ID, *d_ids[:ld], XLMR_EOS_ID])
+    return _pad_xlmr_sequences(sequences)
 
 
 def mean_pool_and_normalize(last_hidden_state: np.ndarray, attention_mask: np.ndarray) -> np.ndarray:
@@ -380,15 +419,17 @@ def mean_pool_and_normalize(last_hidden_state: np.ndarray, attention_mask: np.nd
     return (pooled / norms).astype(np.float32, copy=False)
 
 
-def _validated_onnx_filename(raw_name: str | None) -> str:
-    name = (raw_name if raw_name is not None else os.getenv("HUE_EMBED_ONNX_FILE", "")).strip() or DEFAULT_ONNX_MODEL_FILE
+def validate_onnx_filename(raw_name: str | None, *, env_var: str, default: str) -> str:
+    """Kiểm tên tệp ONNX là đường dẫn tương đối an toàn (không tuyệt đối, không `\\`, không `..`)."""
+    name = (raw_name if raw_name is not None else os.getenv(env_var, "")).strip() or default
     rel = Path(name)
     if rel.is_absolute() or "\\" in name or ".." in rel.parts:
-        raise ValueError(f"Invalid HUE_EMBED_ONNX_FILE (must be a safe relative path): {name!r}")
+        raise ValueError(f"Invalid {env_var} (must be a safe relative path): {name!r}")
     return name
 
 
-def _locate_onnx_pair(base_dir: Path, model_file: str) -> tuple[Path, Path] | None:
+def locate_onnx_pair(base_dir: Path, model_file: str) -> tuple[Path, Path] | None:
+    """Tìm cặp `(model_file, sentencepiece.bpe.model)` trong `base_dir` (hoặc `base_dir/onnx/`)."""
     if not base_dir.is_dir():
         return None
     model_candidates = (base_dir / model_file, base_dir / "onnx" / model_file)
@@ -413,11 +454,11 @@ def find_onnx_e5_paths(
     model_file: str | None = None,
 ) -> tuple[Path, Path] | None:
     """Tìm cặp `(model.onnx, sentencepiece.bpe.model)` theo thứ tự: `HUE_EMBED_ONNX_DIR` → `/app/models/e5-small` → HF cache exact SHA."""
-    rel_file = _validated_onnx_filename(model_file)
+    rel_file = validate_onnx_filename(model_file, env_var="HUE_EMBED_ONNX_FILE", default=DEFAULT_ONNX_MODEL_FILE)
     explicit_dir = str(onnx_dir).strip() if onnx_dir is not None else os.getenv("HUE_EMBED_ONNX_DIR", "").strip()
     if explicit_dir:
         explicit_path = Path(explicit_dir)
-        pair = _locate_onnx_pair(explicit_path, rel_file)
+        pair = locate_onnx_pair(explicit_path, rel_file)
         if pair is None:
             raise FileNotFoundError(
                 f"ONNX E5 artifacts not found under HUE_EMBED_ONNX_DIR={explicit_path} "
@@ -426,7 +467,7 @@ def find_onnx_e5_paths(
         return pair
 
     if spec.key == "e5-small-384":
-        pair = _locate_onnx_pair(DEFAULT_ONNX_MODEL_DIR, rel_file)
+        pair = locate_onnx_pair(DEFAULT_ONNX_MODEL_DIR, rel_file)
         if pair is not None:
             return pair
 
@@ -435,11 +476,12 @@ def find_onnx_e5_paths(
             snapshot = resolve_snapshot(spec, allow_download=False)
         except (FileNotFoundError, ImportError, OSError, ValueError):
             return None
-        return _locate_onnx_pair(snapshot, rel_file)
+        return locate_onnx_pair(snapshot, rel_file)
     return None
 
 
-def _read_omp_threads(explicit: int | None) -> int:
+def read_omp_threads(explicit: int | None) -> int:
+    """Đọc số luồng `intra_op_num_threads` từ tham số hoặc `HUE_OMP_THREADS` (mặc định `2`)."""
     if explicit is not None:
         value = explicit
     else:
@@ -467,7 +509,7 @@ class OnnxE5Embedder:
         self.spec = spec
         self.model_path = Path(model_path)
         self.tokenizer_path = Path(tokenizer_path)
-        self.intra_op_num_threads = _read_omp_threads(intra_op_num_threads)
+        self.intra_op_num_threads = read_omp_threads(intra_op_num_threads)
         self._session: Any | None = None
         self._input_names: frozenset[str] = frozenset()
         self._output_name: str = "last_hidden_state"

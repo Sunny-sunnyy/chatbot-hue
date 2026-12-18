@@ -12,10 +12,19 @@ def from_file() -> dict:
 
 
 def test_no_env_keeps_file_values(monkeypatch):
-    monkeypatch.delenv("HUE_QDRANT_URL", raising=False)
-    monkeypatch.delenv("HUE_TRA_WEB", raising=False)
-    monkeypatch.delenv("HUE_SO_VET", raising=False)
-    monkeypatch.delenv("HUE_PLANNER_ENGINE", raising=False)
+    for key in (
+        "HUE_QDRANT_URL",
+        "HUE_TRA_WEB",
+        "HUE_SO_VET",
+        "HUE_PLANNER_ENGINE",
+        "HUE_RERANK_ENABLED",
+        "HUE_RERANK_MODE",
+        "HUE_RERANK_POOL",
+        "HUE_RERANK_ONNX_DIR",
+        "HUE_VISION_CASCADE_ENABLED",
+        "HUE_VISION_ONNX_DIR",
+    ):
+        monkeypatch.delenv(key, raising=False)
     assert load_settings(validate_private_paths=False) == from_file()
 
 
@@ -57,3 +66,37 @@ def test_planner_engine_env_overrides_settings_via_load_settings(monkeypatch):
 def test_bad_planner_engine_env_fails_closed(value):
     with pytest.raises(ValueError, match="HUE_PLANNER_ENGINE"):
         apply_env_overrides(from_file(), {"HUE_PLANNER_ENGINE": value})
+
+
+def test_ai_wire_env_overrides_accept_valid_and_fail_closed():
+    got = from_file()
+    apply_env_overrides(
+        got,
+        {
+            "HUE_RERANK_ENABLED": "true",
+            "HUE_RERANK_MODE": "complex_only",
+            "HUE_RERANK_POOL": "20",
+            "HUE_RERANK_ONNX_DIR": "/app/models/reranker",
+            "HUE_VISION_CASCADE_ENABLED": "true",
+            "HUE_VISION_ONNX_DIR": "/app/models/vision-ood",
+        },
+    )
+    rt = got["full_corpus_runtime"]
+    assert rt["rerank_enabled"] is True and rt["rerank_mode"] == "complex_only" and rt["rerank_pool"] == 20
+    assert rt["rerank_onnx_dir"] == "/app/models/reranker"
+    assert got["anh"]["vision_cascade_enabled"] is True and got["anh"]["vision_onnx_dir"] == "/app/models/vision-ood"
+
+    for pool in ("10", "12", "15", "20", "30"):
+        cfg = from_file()
+        apply_env_overrides(cfg, {"HUE_RERANK_POOL": pool})
+        assert cfg["full_corpus_runtime"]["rerank_pool"] == int(pool)
+
+    for env_key, bad_values in (
+        ("HUE_RERANK_ENABLED", ("1", "True", "yes", "")),
+        ("HUE_VISION_CASCADE_ENABLED", ("0", "False", "no", "")),
+        ("HUE_RERANK_MODE", ("on", "ALL", "auto", "")),
+        ("HUE_RERANK_POOL", ("0", "-1", "31", "12.5", "abc", "", " 12")),
+    ):
+        for bad in bad_values:
+            with pytest.raises(ValueError, match=env_key):
+                apply_env_overrides(from_file(), {env_key: bad})

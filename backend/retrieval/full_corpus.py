@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 import hashlib
 from itertools import zip_longest
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -57,13 +58,23 @@ from ingestion.source_state import (
     discover_full_corpus_files,
     verify_full_corpus_record_freshness,
 )
+from reranking.onnx_reranker import (
+    DEFAULT_RERANK_POOL,
+    DEFAULT_RERANK_TIMEOUT_S,
+    VALID_RERANK_MODES,
+    OnnxCrossEncoderReranker,
+    find_onnx_rerank_paths,
+    should_rerank_query,
+)
 from vectorstore.qdrant import (
     client_from_settings,
     validate_full_corpus_collection_info,
 )
 
+logger = logging.getLogger(__name__)
+
 RetrievalTreatment = Literal["dense_bm25_rrf", "native_hybrid_rrf"]
-RerankerMode = Literal["none"]
+RerankerMode = Literal["none", "onnx_minilm"]
 Classification = Literal["PASS", "REVIEW_REQUIRED", "FAIL"]
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -546,11 +557,26 @@ class FullCorpusRetrievalService:
         server_side_rrf: bool = False,
         comparative_split: bool = False,
         batch_embed: bool = False,
+        reranker_runner: Any | None = None,
+        rerank_pool: int = DEFAULT_RERANK_POOL,
+        rerank_mode: str = "off",
+        rerank_timeout_s: float = DEFAULT_RERANK_TIMEOUT_S,
     ) -> None:
         # candidate_pool / rrf_k / search_params: chỉ để harness Phase 8.1 thử; mặc định = runtime.
         # server_side_rrf / comparative_split / batch_embed (A3): mặc định TẮT để giữ hành vi cũ giống byte.
         # candidate_pool là số ứng viên mỗi nhánh Qdrant và số giữ lại sau RRF (runtime: 30 và 30).
         # search_params=None giữ HNSW mặc định; models.SearchParams(exact=True) để so với tìm chính xác.
+        if rerank_mode not in VALID_RERANK_MODES:
+            raise RetrievalConfigurationError(f"Unsupported rerank_mode: {rerank_mode!r}")
+        if isinstance(rerank_pool, bool) or not isinstance(rerank_pool, int) or rerank_pool < 1:
+            raise RetrievalConfigurationError(f"rerank_pool must be a positive integer, got {rerank_pool!r}")
+        if (
+            isinstance(rerank_timeout_s, bool)
+            or not isinstance(rerank_timeout_s, (int, float))
+            or not math.isfinite(float(rerank_timeout_s))
+            or rerank_timeout_s <= 0
+        ):
+            raise RetrievalConfigurationError(f"rerank_timeout_s must be finite positive, got {rerank_timeout_s!r}")
         self.candidate = candidate
         self.retrieval_treatment = retrieval_treatment
         self.reranker = reranker
@@ -564,6 +590,66 @@ class FullCorpusRetrievalService:
         self.server_side_rrf = bool(server_side_rrf)
         self.comparative_split = bool(comparative_split)
         self.batch_embed = bool(batch_embed)
+        self.reranker_runner = reranker_runner
+        self.rerank_pool = rerank_pool
+        self.rerank_mode = rerank_mode
+        self.rerank_timeout_s = float(rerank_timeout_s)
+
+    @property
+    def _rerank_active(self) -> bool:
+        return self.reranker_runner is not None and self.rerank_mode != "off"
+
+    def _rerank_documents(
+        self,
+        query: str,
+        documents: list[RetrievedDocument],
+        *,
+        limit: int = 10,
+        is_comparative: bool = False,
+    ) -> tuple[list[RetrievedDocument], float, str, bool]:
+        """Rerank tối đa `rerank_pool` đoạn đầu bằng runner ONNX; lỗi/timeout runtime ⇒ fail-open giữ thứ tự RRF."""
+        if not self._rerank_active:
+            return documents[:limit], 0.0, "not_applicable", False
+        if not should_rerank_query(query, self.rerank_mode, is_comparative=is_comparative):
+            return documents[:limit], 0.0, "skipped_mode", False
+        if len(documents) <= 1:
+            return documents[:limit], 0.0, "skipped_too_few", False
+        pool = min(self.rerank_pool, len(documents))
+        head, tail = documents[:pool], documents[pool:]
+        t_rr = time.perf_counter()
+        try:
+            assert self.reranker_runner is not None
+            scores = self.reranker_runner.score_documents(query, head, timeout_s=self.rerank_timeout_s)
+            if len(scores) != len(head) or any(not math.isfinite(float(s)) for s in scores):
+                raise RetrievalDependencyError("Reranker returned invalid score list")
+        except TimeoutError:
+            rr_ms = round((time.perf_counter() - t_rr) * 1000.0, 3)
+            logger.warning("rerank_fallback_rrf reason=timeout n_docs=%d ms=%.1f", len(head), rr_ms)
+            return documents[:limit], rr_ms, "timeout_fallback_rrf", False
+        except Exception as exc:
+            rr_ms = round((time.perf_counter() - t_rr) * 1000.0, 3)
+            logger.warning("rerank_fallback_rrf reason=%s n_docs=%d ms=%.1f", type(exc).__name__, len(head), rr_ms)
+            return documents[:limit], rr_ms, "fallback_rrf", False
+        rr_ms = round((time.perf_counter() - t_rr) * 1000.0, 3)
+        ranked = sorted(enumerate(zip(head, scores)), key=lambda item: (-float(item[1][1]), item[0], item[1][0].id))
+        reranked_head = [replace(doc, score=float(score)) for _, (doc, score) in ranked]
+        return (reranked_head + tail)[:limit], rr_ms, "ok", True
+
+    def _finalize_ranked_documents(
+        self,
+        query: str,
+        candidate_docs: Mapping[str, Any],
+        fused_pairs: Sequence[tuple[str, float]],
+        *,
+        apply_rerank: bool = True,
+        doc_limit: int = 10,
+    ) -> tuple[list[RetrievedDocument], float, str, bool]:
+        """Helper duy nhất cho cả 2 nhánh 1-RPC và 2-RPC: ghép đoạn, rerank (nếu bật) và cắt `doc_limit`."""
+        if apply_rerank and self._rerank_active:
+            pool_limit = max(doc_limit, self.rerank_pool)
+            assembled = assemble_final_documents(candidate_docs, fused_pairs[:pool_limit])
+            return self._rerank_documents(query, assembled, limit=doc_limit)
+        return assemble_final_documents(candidate_docs, fused_pairs[:doc_limit]), 0.0, "not_applicable", False
 
     def _search_native_prefetch_rrf(
         self,
@@ -572,6 +658,8 @@ class FullCorpusRetrievalService:
         dense_vec: list[float] | None,
         embed_ms: float | None,
         t0: float,
+        apply_rerank: bool = True,
+        doc_limit: int = 10,
     ) -> RetrievalResult:
         """Gộp dense + sparse bằng 1 RPC `query_points(prefetch=..., query=RrfQuery|FusionQuery)` phía Qdrant."""
         anomalies: list[str] = []
@@ -641,19 +729,25 @@ class FullCorpusRetrievalService:
         if not fused_pairs:
             anomalies.append("dense_zero_hits" if not sparse_q.indices else "hybrid_zero_hits")
 
-        documents = assemble_final_documents(candidate_docs, fused_pairs[:10])
+        documents, rerank_ms, rerank_status, rerank_applied = self._finalize_ranked_documents(
+            query, candidate_docs, fused_pairs, apply_rerank=apply_rerank, doc_limit=doc_limit
+        )
         counts = {
             "sparse_in_vocab": len(sparse_q.indices),
             "rrf_pre_rerank": len(fused_pairs),
             "final": len(documents),
+            "rerank_applied": int(rerank_applied),
         }
         timings = {
             "dense_ms": round(dense_embed_ms, 3),
             "treatment_ms": 0.0,
             "rrf_ms": rpc_ms,
-            "rerank_ms": 0.0,
+            "rerank_ms": rerank_ms,
             "total_ms": round((time.perf_counter() - t0) * 1000.0 + pre_embed_ms, 3),
         }
+        stages: dict[str, list[dict[str, Any]]] = {"dense": [], "sparse": [], "rrf": rrf_stage}
+        if rerank_applied:
+            stages["rerank"] = _format_rerank_stage(documents)
         sorted_anomalies = tuple(sorted(set(anomalies)))
         trace = RetrievalTrace(
             candidate_id=self.candidate.candidate_id,
@@ -662,36 +756,65 @@ class FullCorpusRetrievalService:
             reranker=self.reranker,
             counts=counts,
             timings_ms=timings,
-            stages={"dense": [], "sparse": [], "rrf": rrf_stage},
-            rerank_status="not_applicable",
+            stages=stages,
+            rerank_status=rerank_status,
             anomalies=sorted_anomalies,
             classification="REVIEW_REQUIRED" if sorted_anomalies else "PASS",
         )
         return RetrievalResult(documents=documents, trace=trace)
 
-    def _combine_comparative_results(self, results: Sequence[RetrievalResult]) -> RetrievalResult:
-        docs = round_robin_merge([r.documents for r in results], limit=min(10, self.candidate_pool))
+    def _combine_comparative_results(
+        self, results: Sequence[RetrievalResult], *, query: str | None = None
+    ) -> RetrievalResult:
+        final_limit = min(10, self.candidate_pool)
+        run_rerank = self._rerank_active and query is not None
+        merge_limit = max(final_limit, min(self.rerank_pool, self.candidate_pool)) if run_rerank else final_limit
+        docs = round_robin_merge([r.documents for r in results], limit=merge_limit)
+        if run_rerank and query is not None:
+            docs, rerank_ms, rerank_status, rerank_applied = self._rerank_documents(
+                query, docs, limit=final_limit, is_comparative=True
+            )
+        else:
+            rerank_ms, rerank_status, rerank_applied = 0.0, "not_applicable", False
         timings = {
             key: round(sum(r.trace.timings_ms.get(key, 0.0) for r in results), 3)
             for key in results[0].trace.timings_ms
         }
+        timings["rerank_ms"] = rerank_ms
+        if rerank_ms:
+            timings["total_ms"] = round(timings.get("total_ms", 0.0) + rerank_ms, 3)
         counts = {
             **results[0].trace.counts,
             "n_queries": len(results),
             "final": len(docs),
             "comparative_split": 1,
+            "rerank_applied": int(rerank_applied),
         }
+        stages = dict(results[0].trace.stages)
+        if rerank_applied:
+            stages["rerank"] = _format_rerank_stage(docs)
         anomalies = tuple(sorted({a for r in results for a in r.trace.anomalies}))
         trace = replace(
             results[0].trace,
             timings_ms=timings,
             counts=counts,
+            stages=stages,
+            rerank_status=rerank_status,
             anomalies=anomalies,
             classification="REVIEW_REQUIRED" if anomalies else "PASS",
         )
         return RetrievalResult(documents=docs, trace=trace)
 
-    def _run_flat_queries(self, normalized: Sequence[str], *, use_batch: bool) -> list[RetrievalResult]:
+    def _run_flat_queries(
+        self,
+        normalized: Sequence[str],
+        *,
+        use_batch: bool,
+        rerank_flags: Sequence[bool] | None = None,
+        doc_limits: Sequence[int] | None = None,
+    ) -> list[RetrievalResult]:
+        flags = rerank_flags if rerank_flags is not None else (True,) * len(normalized)
+        limits = doc_limits if doc_limits is not None else (10,) * len(normalized)
         if use_batch and len(normalized) > 1:
             t_emb = time.perf_counter()
             try:
@@ -702,18 +825,28 @@ class FullCorpusRetrievalService:
                 raise RetrievalDependencyError("Dense query embedding count mismatch")
             per_query_ms = (time.perf_counter() - t_emb) * 1000.0 / len(normalized)
             return [
-                self._search_single(query, dense_vec=vec, embed_ms=per_query_ms)
-                for query, vec in zip(normalized, vectors)
+                self._search_single(query, dense_vec=vec, embed_ms=per_query_ms, apply_rerank=flag, doc_limit=lim)
+                for query, vec, flag, lim in zip(normalized, vectors, flags, limits)
             ]
-        return [self._search_single(query) for query in normalized]
+        return [
+            self._search_single(query, apply_rerank=flag, doc_limit=lim)
+            for query, flag, lim in zip(normalized, flags, limits)
+        ]
 
     def search(self, query: str) -> RetrievalResult:
         normalized = normalize_query(query)
         if self.comparative_split:
             subqueries = split_comparative_query(normalized)
             if len(subqueries) >= 2:
+                sub_limit = self.candidate_pool if self._rerank_active else 10
                 return self._combine_comparative_results(
-                    self._run_flat_queries(subqueries, use_batch=self.batch_embed)
+                    self._run_flat_queries(
+                        subqueries,
+                        use_batch=self.batch_embed,
+                        rerank_flags=(False,) * len(subqueries),
+                        doc_limits=(sub_limit,) * len(subqueries),
+                    ),
+                    query=normalized,
                 )
         return self._search_single(normalized)
 
@@ -723,11 +856,15 @@ class FullCorpusRetrievalService:
         *,
         dense_vec: list[float] | None = None,
         embed_ms: float | None = None,
+        apply_rerank: bool = True,
+        doc_limit: int = 10,
     ) -> RetrievalResult:
         query = normalize_query(query)
         t0 = time.perf_counter()
         if self.retrieval_treatment == "native_hybrid_rrf" and self.server_side_rrf:
-            return self._search_native_prefetch_rrf(query, dense_vec=dense_vec, embed_ms=embed_ms, t0=t0)
+            return self._search_native_prefetch_rrf(
+                query, dense_vec=dense_vec, embed_ms=embed_ms, t0=t0, apply_rerank=apply_rerank, doc_limit=doc_limit
+            )
 
         timings: dict[str, float] = {}
         counts: dict[str, int] = {}
@@ -909,10 +1046,14 @@ class FullCorpusRetrievalService:
         t_rrf_end = time.perf_counter()
         timings["rrf_ms"] = round((t_rrf_end - t_rrf_start) * 1000.0, 3)
 
-        # 4. Không rerank: giữ thứ tự RRF, lấy 10 đầu (rerank thử ở harness 8.1 G4, ngoài service).
-        rerank_status = "not_applicable"
-        timings["rerank_ms"] = 0.0
-        documents = assemble_final_documents(candidate_docs, fused[:10])
+        # 4. Rerank (nếu bật) và cắt `doc_limit` qua helper dùng chung với nhánh 1-RPC.
+        documents, rerank_ms, rerank_status, rerank_applied = self._finalize_ranked_documents(
+            query, candidate_docs, fused, apply_rerank=apply_rerank, doc_limit=doc_limit
+        )
+        timings["rerank_ms"] = rerank_ms
+        counts["rerank_applied"] = int(rerank_applied)
+        if rerank_applied:
+            stages["rerank"] = _format_rerank_stage(documents)
 
         counts["final"] = len(documents)
         t_total_end = time.perf_counter()
@@ -990,18 +1131,27 @@ class FullCorpusRetrievalService:
         if not normalized:
             return []
         use_batch = self.batch_embed if batch_embed is None else bool(batch_embed)
-        groups: list[tuple[str, ...]] = []
+        groups: list[tuple[str, tuple[str, ...]]] = []
         for query in normalized:
             subs = split_comparative_query(query) if (apply_comparative_split and self.comparative_split) else ()
-            groups.append(subs if len(subs) >= 2 else (query,))
-        flat = [sub for group in groups for sub in group]
-        flat_results = self._run_flat_queries(flat, use_batch=use_batch)
+            groups.append((query, subs if len(subs) >= 2 else (query,)))
+        flat: list[str] = []
+        flags: list[bool] = []
+        limits: list[int] = []
+        sub_limit = self.candidate_pool if self._rerank_active else 10
+        for _, group in groups:
+            is_comp = len(group) >= 2
+            for sub in group:
+                flat.append(sub)
+                flags.append(not is_comp)
+                limits.append(sub_limit if is_comp else 10)
+        flat_results = self._run_flat_queries(flat, use_batch=use_batch, rerank_flags=flags, doc_limits=limits)
         out: list[RetrievalResult] = []
         cursor = 0
-        for group in groups:
+        for orig_query, group in groups:
             part = flat_results[cursor : cursor + len(group)]
             cursor += len(group)
-            out.append(part[0] if len(part) == 1 else self._combine_comparative_results(part))
+            out.append(part[0] if len(part) == 1 else self._combine_comparative_results(part, query=orig_query))
         return out
 
     def search_many(
@@ -1036,20 +1186,115 @@ class FullCorpusRetrievalService:
         counts = {**results[0].trace.counts, "n_queries": len(queries)}
         if merge == "round_robin":
             counts["final"] = len(documents)
-        trace = replace(results[0].trace, timings_ms=timings, counts=counts)
+        applied_any = any((r.trace.counts or {}).get("rerank_applied") for r in results)
+        counts["rerank_applied"] = int(applied_any)
+        statuses = {r.trace.rerank_status for r in results}
+        if applied_any:
+            rerank_status = "ok"
+        elif "timeout_fallback_rrf" in statuses:
+            rerank_status = "timeout_fallback_rrf"
+        elif "fallback_rrf" in statuses:
+            rerank_status = "fallback_rrf"
+        else:
+            rerank_status = results[0].trace.rerank_status
+        trace = replace(results[0].trace, timings_ms=timings, counts=counts, rerank_status=rerank_status)
         return RetrievalResult(documents=documents, trace=trace)
 
     def close(self) -> None:
-        if self.dense_runner is not None:
-            self.dense_runner.close()
-        if self.client is not None:
-            self.client.close()
+        try:
+            if self.reranker_runner is not None:
+                self.reranker_runner.close()
+        finally:
+            try:
+                if self.dense_runner is not None:
+                    self.dense_runner.close()
+            finally:
+                if self.client is not None:
+                    self.client.close()
+
+
+def _format_rerank_stage(documents: Sequence[RetrievedDocument]) -> list[dict[str, Any]]:
+    return [
+        {
+            "point_id": str(point_id_for_chunk_id(doc.id)),
+            "chunk_id": doc.id,
+            "domain": doc.metadata.get("domain", ""),
+            "rank": rank,
+            "score": round(float(doc.score), 6),
+        }
+        for rank, doc in enumerate(documents, start=1)
+    ]
 
 
 def _repo_relative(path: Path) -> str:
     """Đường dẫn tương đối gốc repo cho thông báo lỗi (không lộ đường tuyệt đối)."""
     root = BACKEND_DIR.parent
     return str(path.relative_to(root)) if path.is_relative_to(root) else path.name
+
+
+def _resolve_rerank_options(
+    reranker: RerankerMode,
+    runtime_cfg: Mapping[str, Any],
+    *,
+    rerank_enabled: bool | None,
+    rerank_mode: str | None,
+    rerank_pool: int | None,
+    rerank_timeout_s: float | None,
+) -> tuple[bool, RerankerMode, str, int, float]:
+    enabled = bool(runtime_cfg.get("rerank_enabled", False)) if rerank_enabled is None else bool(rerank_enabled)
+    # Fail-closed thay vì hạ cấp im lặng về "none" khi caller/cấu hình đặt reranker="onnx_minilm" mà rerank_enabled=False.
+    if reranker == "onnx_minilm" and not enabled:
+        raise RetrievalConfigurationError(
+            "Conflicting reranker='onnx_minilm' with rerank_enabled=False; "
+            "set rerank_enabled=True (or HUE_RERANK_ENABLED=true) or reranker='none'"
+        )
+    mode = str(runtime_cfg.get("rerank_mode", "off")) if rerank_mode is None else str(rerank_mode)
+    raw_pool = runtime_cfg.get("rerank_pool", DEFAULT_RERANK_POOL) if rerank_pool is None else rerank_pool
+    raw_timeout = (
+        runtime_cfg.get("rerank_timeout_seconds", DEFAULT_RERANK_TIMEOUT_S)
+        if rerank_timeout_s is None
+        else rerank_timeout_s
+    )
+    if mode not in VALID_RERANK_MODES:
+        raise RetrievalConfigurationError(f"Unsupported rerank_mode: {mode!r}")
+    if isinstance(raw_pool, bool) or not isinstance(raw_pool, int) or raw_pool < 1:
+        raise RetrievalConfigurationError(f"rerank_pool must be a positive integer, got {raw_pool!r}")
+    if (
+        isinstance(raw_timeout, bool)
+        or not isinstance(raw_timeout, (int, float))
+        or not math.isfinite(float(raw_timeout))
+        or raw_timeout <= 0
+    ):
+        raise RetrievalConfigurationError(f"rerank_timeout_s must be positive, got {raw_timeout!r}")
+    pool, timeout = raw_pool, float(raw_timeout)
+    if enabled:
+        return True, "onnx_minilm", ("all" if mode == "off" else mode), pool, timeout
+    return False, "none", "off", pool, timeout
+
+
+def _init_reranker_runner(
+    runtime_cfg: Mapping[str, Any],
+    reranker_runner: Any | None,
+    dense_runner: Any,
+    owned_client: Any | None = None,
+) -> Any:
+    runner = reranker_runner
+    created_runner = runner is None
+    try:
+        if runner is None:
+            model_path, tok_path = find_onnx_rerank_paths(onnx_dir=runtime_cfg.get("rerank_onnx_dir"))
+            runner = OnnxCrossEncoderReranker(model_path, tok_path)
+        runner.load()
+        runner.warm_up()
+        return runner
+    except Exception as exc:
+        for res in (runner if created_runner else None, dense_runner, owned_client):
+            if res is not None:
+                try:
+                    res.close()
+                except Exception:
+                    pass
+        raise RetrievalDependencyError("ONNX reranker readiness failed") from exc
 
 
 def build_full_corpus_retrieval_service(
@@ -1068,6 +1313,11 @@ def build_full_corpus_retrieval_service(
     server_side_rrf: bool | None = None,
     comparative_split: bool | None = None,
     batch_embed: bool | None = None,
+    rerank_enabled: bool | None = None,
+    rerank_mode: str | None = None,
+    rerank_pool: int | None = None,
+    rerank_timeout_s: float | None = None,
+    reranker_runner: Any | None = None,
 ) -> FullCorpusRetrievalService:
     """Build and strictly validate a canonical Full-corpus retrieval service.
 
@@ -1083,7 +1333,7 @@ def build_full_corpus_retrieval_service(
 
     if retrieval_treatment not in ("dense_bm25_rrf", "native_hybrid_rrf"):
         raise RetrievalConfigurationError(f"Unsupported retrieval treatment: {retrieval_treatment}")
-    if reranker != "none":
+    if reranker not in ("none", "onnx_minilm"):
         raise RetrievalConfigurationError(f"Unsupported reranker mode: {reranker}")
 
     # 1. Validate matching build record and source freshness
@@ -1101,6 +1351,17 @@ def build_full_corpus_retrieval_service(
 
     if settings is None:
         settings = load_settings()
+    runtime_cfg = settings.get("full_corpus_runtime") or {}
+    eff_rerank_enabled, effective_reranker, eff_rerank_mode, eff_rerank_pool, eff_rerank_timeout = (
+        _resolve_rerank_options(
+            reranker,
+            runtime_cfg,
+            rerank_enabled=rerank_enabled,
+            rerank_mode=rerank_mode,
+            rerank_pool=rerank_pool,
+            rerank_timeout_s=rerank_timeout_s,
+        )
+    )
     root, rel_paths = discover_full_corpus_files(settings)
     current_sources = compute_corpus_state(root, rel_paths)
     validate_full_corpus_build_record(record_data, candidate, current_sources)
@@ -1122,6 +1383,7 @@ def build_full_corpus_retrieval_service(
     vocab_index = build_vocabulary_index(sparse_state)
 
     # 3. Validate live Qdrant collection
+    created_client = client is None
     if client is None:
         client = client_from_settings(settings)
 
@@ -1151,10 +1413,17 @@ def build_full_corpus_retrieval_service(
         # Model không nạp được (thiếu HF cache, lỗi tải) là phụ thuộc chưa sẵn sàng (503), không phải index cũ (409) — C-01.
         raise RetrievalDependencyError(f"Dense model readiness failed for {candidate.candidate_id}") from exc
 
+    # 5. Load & warm up ONNX reranker (fail-closed khi công tắc bật; giống C-01 trả 503 RetrievalDependencyError).
+    active_reranker_runner = (
+        _init_reranker_runner(runtime_cfg, reranker_runner, dense_runner, client if created_client else None)
+        if eff_rerank_enabled
+        else None
+    )
+
     return FullCorpusRetrievalService(
         candidate=candidate,
         retrieval_treatment=retrieval_treatment,
-        reranker=reranker,
+        reranker=effective_reranker,
         dense_runner=dense_runner,
         sparse_state=sparse_state,
         vocabulary_index=vocab_index,
@@ -1167,4 +1436,8 @@ def build_full_corpus_retrieval_service(
             _env_flag("HUE_RETRIEVAL_COMPARATIVE_SPLIT") if comparative_split is None else bool(comparative_split)
         ),
         batch_embed=_env_flag("HUE_RETRIEVAL_BATCH_EMBED") if batch_embed is None else bool(batch_embed),
+        reranker_runner=active_reranker_runner,
+        rerank_pool=eff_rerank_pool,
+        rerank_mode=eff_rerank_mode,
+        rerank_timeout_s=eff_rerank_timeout,
     )

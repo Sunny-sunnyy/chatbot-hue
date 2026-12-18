@@ -36,6 +36,8 @@ METRIC_FIELDS = (
     "n_cited_sources",
     "search_ms",
     "dense_ms",
+    "rerank_ms",
+    "rerank_applied",
     "context_ms",
     "generation_ms",
     "citation_ms",
@@ -150,6 +152,8 @@ def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
     metrics.update(
         search_ms=trace.search_ms,
         dense_ms=trace.dense_ms,
+        rerank_ms=trace.rerank_ms,
+        rerank_applied=trace.rerank_applied,
         context_ms=trace.context_ms,
         n_context_sources=None if trace.packed is None else len(trace.packed.sources),
         generation_ms=trace.generation_ms,

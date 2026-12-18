@@ -92,7 +92,7 @@ EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
 EXPECTED_METRIC_FIELDS: tuple[str, ...] = (
     "outcome", "status_code", "refusal", "model", "input_tokens", "output_tokens",
     "reasoning_tokens", "cache_write_tokens", "cached_tokens", "n_context_sources",
-    "n_cited_sources", "search_ms", "dense_ms", "context_ms", "generation_ms",
+    "n_cited_sources", "search_ms", "dense_ms", "rerank_ms", "rerank_applied", "context_ms", "generation_ms",
     "citation_ms", "total_ms", "route", "usd", "n_llm_calls", "llm_calls", "tools",
     "route_error", "emergency_by", "today", "kiem_so_go", "loi_kiem", "routing_ms",
     "n_history_turns", "history_tokens", "hoi_lai", "co_truong", "lich_trinh_ok",

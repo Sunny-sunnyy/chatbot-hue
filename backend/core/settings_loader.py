@@ -1,5 +1,6 @@
 """Load application settings from config/settings.yaml."""
 import copy
+import math
 import os
 from pathlib import Path
 
@@ -44,6 +45,10 @@ _PRESET_V1: dict = {
         "candidate_id": "e5-small-384",
         "retrieval_treatment": "dense_bm25_rrf",
         "reranker": "none",
+        "rerank_enabled": False,
+        "rerank_mode": "off",
+        "rerank_pool": 12,
+        "rerank_timeout_seconds": 1.5,
     },
     "full_corpus_generation": {
         "provider": "openai",
@@ -177,6 +182,7 @@ _PRESET_V1: dict = {
         "canh_dai": 1024,
         "timeout": 20,
         "che_do_tu_choi": "mac_dinh",
+        "vision_cascade_enabled": False,
     },
 }
 
@@ -218,32 +224,69 @@ def load_settings(validate_private_paths: bool = True):
 #   HUE_QDRANT_URL     ⇒ vector_database.url (trong compose: http://qdrant:6333 — cổng gốc của Qdrant — thay vì localhost:6335)
 #   HUE_TRA_WEB        ⇒ assistant.tra_web ("true" / "false"; bản công khai tắt tới khi User quyết — review spec Phase 9 v10 M-1)
 #   HUE_PLANNER_ENGINE ⇒ assistant.planner_engine (thuộc VALID_PLANNER_ENGINES; M-7, fail-closed ở rìa)
+#   HUE_RERANK_*       ⇒ full_corpus_runtime.{rerank_enabled, rerank_mode, rerank_pool, rerank_onnx_dir} (mặc định tắt)
+#   HUE_VISION_*       ⇒ anh.{vision_cascade_enabled, vision_onnx_dir} (mặc định tắt)
 PLANNER_ENGINE_ENV = "HUE_PLANNER_ENGINE"
+RERANK_ENABLED_ENV = "HUE_RERANK_ENABLED"
+RERANK_MODE_ENV = "HUE_RERANK_MODE"
+RERANK_POOL_ENV = "HUE_RERANK_POOL"
+RERANK_ONNX_DIR_ENV = "HUE_RERANK_ONNX_DIR"
+VISION_CASCADE_ENABLED_ENV = "HUE_VISION_CASCADE_ENABLED"
+VISION_ONNX_DIR_ENV = "HUE_VISION_ONNX_DIR"
+
+
+def _parse_env_bool(env, name: str) -> bool | None:
+    raw = env.get(name)
+    if raw is None:
+        return None
+    if raw not in ("true", "false"):
+        raise ValueError(f"{name} must be 'true' or 'false'")
+    return raw == "true"
 
 
 def apply_env_overrides(settings: dict, env) -> None:
     url = env.get("HUE_QDRANT_URL")
     if url:
         settings["vector_database"]["url"] = url
-    tra_web = env.get("HUE_TRA_WEB")
-    if tra_web is not None:
-        if tra_web not in ("true", "false"):
-            raise ValueError("HUE_TRA_WEB must be 'true' or 'false'")
-        settings["assistant"]["tra_web"] = tra_web == "true"
-    so_vet = env.get("HUE_SO_VET")  # sổ vết debug có nội dung (`core/so_vet.py`) — chỉ bật ở máy local
-    if so_vet is not None:
-        if so_vet not in ("true", "false"):
-            raise ValueError("HUE_SO_VET must be 'true' or 'false'")
-        settings["assistant"]["so_vet"] = so_vet == "true"
+    if (tra_web := _parse_env_bool(env, "HUE_TRA_WEB")) is not None:
+        settings["assistant"]["tra_web"] = tra_web
+    if (so_vet := _parse_env_bool(env, "HUE_SO_VET")) is not None:  # sổ vết debug (`core/so_vet.py`) — chỉ máy local
+        settings["assistant"]["so_vet"] = so_vet
     planner_engine = env.get(PLANNER_ENGINE_ENV)
     if planner_engine is not None:
         if planner_engine not in VALID_PLANNER_ENGINES:
             raise ValueError(f"{PLANNER_ENGINE_ENV} must be one of {VALID_PLANNER_ENGINES}")
         settings["assistant"]["planner_engine"] = planner_engine
+    if (rerank_enabled := _parse_env_bool(env, RERANK_ENABLED_ENV)) is not None:
+        settings["full_corpus_runtime"]["rerank_enabled"] = rerank_enabled
+    rerank_mode = env.get(RERANK_MODE_ENV)
+    if rerank_mode is not None:
+        if rerank_mode not in VALID_RERANK_MODES:
+            raise ValueError(f"{RERANK_MODE_ENV} must be one of {VALID_RERANK_MODES}")
+        settings["full_corpus_runtime"]["rerank_mode"] = rerank_mode
+    rerank_pool = env.get(RERANK_POOL_ENV)
+    if rerank_pool is not None:
+        if not (isinstance(rerank_pool, str) and rerank_pool.isascii() and rerank_pool.isdigit()):
+            raise ValueError(f"{RERANK_POOL_ENV} must be an integer in [{RERANK_POOL_MIN}, {RERANK_POOL_MAX}]")
+        pool_val = int(rerank_pool)
+        if not (RERANK_POOL_MIN <= pool_val <= RERANK_POOL_MAX):
+            raise ValueError(f"{RERANK_POOL_ENV} must be an integer in [{RERANK_POOL_MIN}, {RERANK_POOL_MAX}]")
+        settings["full_corpus_runtime"]["rerank_pool"] = pool_val
+    rerank_dir = (env.get(RERANK_ONNX_DIR_ENV) or "").strip()
+    if rerank_dir:
+        settings["full_corpus_runtime"]["rerank_onnx_dir"] = rerank_dir
+    if (vision_enabled := _parse_env_bool(env, VISION_CASCADE_ENABLED_ENV)) is not None:
+        settings["anh"]["vision_cascade_enabled"] = vision_enabled
+    vision_dir = (env.get(VISION_ONNX_DIR_ENV) or "").strip()
+    if vision_dir:
+        settings["anh"]["vision_onnx_dir"] = vision_dir
 
 
 VALID_RETRIEVAL_TREATMENTS = ("dense_bm25_rrf", "native_hybrid_rrf")
 VALID_RERANKERS = ("none", "onnx_minilm")
+VALID_RERANK_MODES = ("off", "all", "complex_only")
+RERANK_POOL_MIN = 1
+RERANK_POOL_MAX = 30
 VALID_PLANNER_ENGINES = ("greedy_v2", "b1_lite", "cpsat")
 # Khớp `llm.image_recognition.CHE_DO_TU_CHOI` + `"conformal_cascade"` (Nhịp 3 `g2-ai-wire`; tránh import `llm` vào `core`).
 VALID_IMAGE_REJECTION_MODES = (
@@ -254,6 +297,33 @@ VALID_IMAGE_REJECTION_MODES = (
     "tu_do_truoc",
     "conformal_cascade",
 )
+
+
+def _validate_ai_wire_settings(runtime: dict, anh: dict) -> None:
+    rerank_enabled = runtime.get("rerank_enabled")
+    if rerank_enabled is not None and not isinstance(rerank_enabled, bool):
+        raise ValueError(f"Invalid full_corpus_runtime.rerank_enabled: {rerank_enabled!r}")
+    rerank_mode = runtime.get("rerank_mode")
+    if rerank_mode is not None and rerank_mode not in VALID_RERANK_MODES:
+        raise ValueError(f"Invalid full_corpus_runtime.rerank_mode: {rerank_mode!r}")
+    rerank_pool = runtime.get("rerank_pool")
+    if rerank_pool is not None and (
+        isinstance(rerank_pool, bool)
+        or not isinstance(rerank_pool, int)
+        or not (RERANK_POOL_MIN <= rerank_pool <= RERANK_POOL_MAX)
+    ):
+        raise ValueError(f"Invalid full_corpus_runtime.rerank_pool: {rerank_pool!r}")
+    rerank_timeout = runtime.get("rerank_timeout_seconds")
+    if rerank_timeout is not None and (
+        isinstance(rerank_timeout, bool)
+        or not isinstance(rerank_timeout, (int, float))
+        or not math.isfinite(float(rerank_timeout))
+        or rerank_timeout <= 0
+    ):
+        raise ValueError(f"Invalid full_corpus_runtime.rerank_timeout_seconds: {rerank_timeout!r}")
+    vision_enabled = anh.get("vision_cascade_enabled")
+    if vision_enabled is not None and not isinstance(vision_enabled, bool):
+        raise ValueError(f"Invalid anh.vision_cascade_enabled: {vision_enabled!r}")
 
 
 def validate_phase6_settings(settings: dict) -> None:
@@ -270,6 +340,7 @@ def validate_phase6_settings(settings: dict) -> None:
         raise ValueError(f"Invalid full_corpus_runtime.retrieval_treatment: {runtime.get('retrieval_treatment')!r}")
     if runtime.get("reranker") not in VALID_RERANKERS:
         raise ValueError(f"Invalid full_corpus_runtime.reranker: {runtime.get('reranker')!r}")
+    _validate_ai_wire_settings(runtime, settings.get("anh") or {})
 
     # Bậc 1b (21/11/2026): hai con số của vòng công cụ là khoá cấu hình ⇒ kiểm kiểu ở rìa (thiếu khoá = dùng giá trị mặc định trong code)
     assistant = settings.get("assistant") or {}
