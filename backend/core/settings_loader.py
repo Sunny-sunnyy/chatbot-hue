@@ -214,9 +214,13 @@ def load_settings(validate_private_paths: bool = True):
     return settings
 
 
-# Phase 12 (bản deploy chạy Docker): hai giá trị đổi theo máy chạy, đọc từ biến môi trường ở rìa — không đặt ⇒ đúng `settings.yaml` (máy User).
-#   HUE_QDRANT_URL  ⇒ vector_database.url (trong compose: http://qdrant:6333 — cổng gốc của Qdrant — thay vì localhost:6335)
-#   HUE_TRA_WEB     ⇒ assistant.tra_web ("true" / "false"; bản công khai tắt tới khi User quyết — review spec Phase 9 v10 M-1)
+# Phase 12 (bản deploy chạy Docker): các giá trị đổi theo máy chạy, đọc từ biến môi trường ở rìa — không đặt ⇒ đúng `settings.yaml` (máy User).
+#   HUE_QDRANT_URL     ⇒ vector_database.url (trong compose: http://qdrant:6333 — cổng gốc của Qdrant — thay vì localhost:6335)
+#   HUE_TRA_WEB        ⇒ assistant.tra_web ("true" / "false"; bản công khai tắt tới khi User quyết — review spec Phase 9 v10 M-1)
+#   HUE_PLANNER_ENGINE ⇒ assistant.planner_engine (thuộc VALID_PLANNER_ENGINES; M-7, fail-closed ở rìa)
+PLANNER_ENGINE_ENV = "HUE_PLANNER_ENGINE"
+
+
 def apply_env_overrides(settings: dict, env) -> None:
     url = env.get("HUE_QDRANT_URL")
     if url:
@@ -231,11 +235,16 @@ def apply_env_overrides(settings: dict, env) -> None:
         if so_vet not in ("true", "false"):
             raise ValueError("HUE_SO_VET must be 'true' or 'false'")
         settings["assistant"]["so_vet"] = so_vet == "true"
+    planner_engine = env.get(PLANNER_ENGINE_ENV)
+    if planner_engine is not None:
+        if planner_engine not in VALID_PLANNER_ENGINES:
+            raise ValueError(f"{PLANNER_ENGINE_ENV} must be one of {VALID_PLANNER_ENGINES}")
+        settings["assistant"]["planner_engine"] = planner_engine
 
 
 VALID_RETRIEVAL_TREATMENTS = ("dense_bm25_rrf", "native_hybrid_rrf")
 VALID_RERANKERS = ("none", "onnx_minilm")
-VALID_PLANNER_ENGINES = ("greedy_v2", "cpsat")
+VALID_PLANNER_ENGINES = ("greedy_v2", "b1_lite", "cpsat")
 # Khớp `llm.image_recognition.CHE_DO_TU_CHOI` + `"conformal_cascade"` (Nhịp 3 `g2-ai-wire`; tránh import `llm` vào `core`).
 VALID_IMAGE_REJECTION_MODES = (
     "mac_dinh",

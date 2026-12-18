@@ -98,9 +98,12 @@ def test_g2_feature_flag_defaults_remain_off():
 def test_g2_enum_validation_accepts_allowed_and_rejects_invalid():
     base = load_settings(validate_private_paths=False)
 
+    from llm import itinerary_v2 as lt2
+
     assert set(VALID_RETRIEVAL_TREATMENTS) == {"dense_bm25_rrf", "native_hybrid_rrf"}
     assert set(VALID_RERANKERS) == {"none", "onnx_minilm"}
-    assert set(VALID_PLANNER_ENGINES) == {"greedy_v2", "cpsat"}
+    assert set(VALID_PLANNER_ENGINES) == {"greedy_v2", "b1_lite", "cpsat"}
+    assert VALID_PLANNER_ENGINES == lt2.VALID_PLANNER_ENGINES
     assert "conformal_cascade" in VALID_IMAGE_REJECTION_MODES
 
     for value in VALID_RETRIEVAL_TREATMENTS:

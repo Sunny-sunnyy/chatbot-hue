@@ -23,6 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
 from llm import distances as kc  # noqa: E402
 from llm import itinerary_v2 as lt2  # noqa: E402
 from llm import schedule_edit as sl  # noqa: E402
+from llm.itinerary_v2.planner import DEFAULT_CPSAT_DET_TIME, DEFAULT_CPSAT_SEED, DEFAULT_CPSAT_TIMEOUT_S  # noqa: E402
 
 # Lưới 108 cấu hình phân biệt hoàn toàn: 6 số ngày × 3 hồ sơ (nhịp/hạn chế) × 6 bộ sở thích = 108.
 # Bao phủ ngày lẻ 1, ngưỡng cụm xa 2->3, dài ngày 5 và trần 7; chứa lát 36 cấu hình (2/3/5 × can_bang/kham_pha × 6).
@@ -213,16 +214,23 @@ def _run_grid(
     bkc: kc.BangKhoangCach,
     phut_bang: dict[str, int],
     km_cum: dict[tuple[str, str], float],
+    *,
+    max_time_s: float = DEFAULT_CPSAT_TIMEOUT_S,
+    max_det_time: float | None = DEFAULT_CPSAT_DET_TIME,
 ) -> tuple[dict[str, list[dict]], dict[str, dict]]:
     results: dict[str, list[dict]] = {eng: [] for eng in lt2.VALID_PLANNER_ENGINES}
     # Warm-up 1 lượt để không tính chi phí import lười `ortools` vào cấu hình đầu tiên.
-    lt2.plan_itinerary(bang, lt2.ThamSoV2(2, kieu_di="can_bang"), engine="cpsat", phut_bang=phut_bang)
+    lt2.plan_itinerary(
+        bang, lt2.ThamSoV2(2, kieu_di="can_bang"), engine="cpsat", phut_bang=phut_bang,
+        max_time_in_seconds=max_time_s, max_deterministic_time=max_det_time, random_seed=DEFAULT_CPSAT_SEED,
+    )
     for n, kieu, te, lt_, st in configs:
         ts = lt2.ThamSoV2(n, tre_em=te, lon_tuoi=lt_, kieu_di=kieu, so_thich=st)
         for eng in lt2.VALID_PLANNER_ENGINES:
             t0 = time.perf_counter()
             khung = lt2.plan_itinerary(
-                bang, ts, engine=eng, phut_bang=phut_bang, max_time_in_seconds=0.15, random_seed=42,
+                bang, ts, engine=eng, phut_bang=phut_bang,
+                max_time_in_seconds=max_time_s, max_deterministic_time=max_det_time, random_seed=DEFAULT_CPSAT_SEED,
             )
             ms = (time.perf_counter() - t0) * 1000.0
             meta = khung.get("planner_meta") or {}
@@ -272,6 +280,9 @@ def _run_sessions_14(
     sessions_path: Path,
     bang: lt2.BangV2,
     phut_bang: dict[str, int],
+    *,
+    max_time_s: float = DEFAULT_CPSAT_TIMEOUT_S,
+    max_det_time: float | None = DEFAULT_CPSAT_DET_TIME,
 ) -> dict:
     if not sessions_path.is_file():
         return {"status": "missing_file", "path": str(sessions_path), "n": 0}
@@ -282,7 +293,8 @@ def _run_sessions_14(
         ts, ngay_di, hard = _session_ts(sess)
         t0 = time.perf_counter()
         k = lt2.plan_itinerary(
-            bang, ts, ngay_bat_dau=ngay_di, engine="cpsat", phut_bang=phut_bang, random_seed=42,
+            bang, ts, ngay_bat_dau=ngay_di, engine="cpsat", phut_bang=phut_bang,
+            max_time_in_seconds=max_time_s, max_deterministic_time=max_det_time, random_seed=DEFAULT_CPSAT_SEED,
         )
         ms = round((time.perf_counter() - t0) * 1000.0, 2)
         loi = lt2.kiem_khung_v2(bang, k)
@@ -292,7 +304,8 @@ def _run_sessions_14(
         d1_before = (list(k["ngay"][0]["buoi"]["sang"]), list(k["ngay"][0]["buoi"]["chieu"]))
         k_lock = lt2.plan_itinerary(
             bang, ts, ngay_bat_dau=ngay_di, engine="cpsat", locked_days={1}, khung_cu=k,
-            phut_bang=phut_bang, random_seed=42,
+            phut_bang=phut_bang, max_time_in_seconds=max_time_s, max_deterministic_time=max_det_time,
+            random_seed=DEFAULT_CPSAT_SEED,
         )
         d1_after = (list(k_lock["ngay"][0]["buoi"]["sang"]), list(k_lock["ngay"][0]["buoi"]["chieu"]))
         lock_ok = d1_before == d1_after and not lt2.kiem_khung_v2(bang, k_lock)
@@ -357,6 +370,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Đo đối chứng $0 bộ lập lịch trên 108 cấu hình.")
     parser.add_argument("--data-dir", type=Path, default=main_repo / "data")
     parser.add_argument("--out", type=Path, default=main_repo / "data/kiem_chung_pa3_2026-12-17/bench_cpsat_108.json")
+    parser.add_argument("--max-deterministic-time", type=float, default=DEFAULT_CPSAT_DET_TIME)
+    parser.add_argument("--max-time-in-seconds", type=float, default=DEFAULT_CPSAT_TIMEOUT_S)
     args = parser.parse_args()
 
     lt_dir = args.data_dir / "phase_9/lich_trinh"
@@ -371,7 +386,10 @@ def main() -> int:
         for n, (kieu, te, lt_), st in itertools.product(DAYS_6, PROFILES_3, INTERESTS_6)
     ]
     assert len(configs_108) == 108
-    rows_108, sum_108 = _run_grid(configs_108, bang, bkc, phut_bang, km_cum)
+    rows_108, sum_108 = _run_grid(
+        configs_108, bang, bkc, phut_bang, km_cum,
+        max_time_s=args.max_time_in_seconds, max_det_time=args.max_deterministic_time,
+    )
 
     # Lát 36 cấu hình gốc (2/3/5 ngày × can_bang/kham_pha × 6 sở thích).
     def _is_36(r: dict) -> bool:
@@ -384,10 +402,16 @@ def main() -> int:
         "b1_lite": _summarize([r for r in rows_108["b1_lite"] if _is_36(r)], base_36),
         "cpsat": _summarize([r for r in rows_108["cpsat"] if _is_36(r)], base_36),
     }
-    _, sum_extra = _run_grid(EXTRA_CONFIGS, bang, bkc, phut_bang, km_cum)
+    _, sum_extra = _run_grid(
+        EXTRA_CONFIGS, bang, bkc, phut_bang, km_cum,
+        max_time_s=args.max_time_in_seconds, max_det_time=args.max_deterministic_time,
+    )
 
     sessions_path = args.data_dir / "thuc_nghiem_chuong4_2026-12-09/truc3_agent/m_sessions_14.json"
-    sessions_14 = _run_sessions_14(sessions_path, bang, phut_bang)
+    sessions_14 = _run_sessions_14(
+        sessions_path, bang, phut_bang,
+        max_time_s=args.max_time_in_seconds, max_det_time=args.max_deterministic_time,
+    )
 
     _print_table("Lưới 108 cấu hình (1/2/3/4/5/7 ngày × 3 hồ sơ × 6 sở thích)", sum_108)
     _print_table("Lát 36 cấu hình (2/3/5 ngày × can_bang/kham_pha × 6 sở thích)", sum_36)
@@ -398,6 +422,12 @@ def main() -> int:
     payload = {
         "generated_at": dt.datetime.now(dt.timezone.utc).astimezone().isoformat(),
         "cost_usd": 0.0,
+        "solver_params": {
+            "max_deterministic_time": args.max_deterministic_time,
+            "max_time_in_seconds": args.max_time_in_seconds,
+            "random_seed": DEFAULT_CPSAT_SEED,
+            "num_search_workers": 1,
+        },
         "grid_108_spec": {
             "so_ngay": list(DAYS_6),
             "profiles": [list(p) for p in PROFILES_3],
