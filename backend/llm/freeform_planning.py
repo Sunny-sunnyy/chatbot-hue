@@ -358,6 +358,12 @@ def co_dia_danh_ngoai_hue(query: str) -> bool:
     return False
 
 
+def co_nhac_hue(text: str) -> bool:
+    """True khi chuỗi nhắc `huế`/`hue` theo ranh giới từ (không khớp `thuế`, đã bỏ ký tự ẩn)."""
+    q = _chuan_hoa_chu_vao(text)
+    return bool(q and _NHAC_HUE.search(q))
+
+
 def co_dau_hieu_chan_tu_do(query: str) -> bool:
     """Chặn khẩn cấp và yêu cầu làm thay ghép trước mọi nhánh lập lịch tự do."""
     q = _chuan_hoa_chu_vao(query)

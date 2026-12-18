@@ -24,6 +24,7 @@ from llm.freeform_planning import (
     KHAN_CAP_TU_DO,
     LIEN_TU,
     co_dia_danh_ngoai_hue,
+    co_nhac_hue,
     la_ve_hoi,
     so_y,
     so_y_gpt6,
@@ -122,7 +123,7 @@ def _la_luot_luu_tru_co_gia_hop_le(query: str, trace: AnswerTrace, flags: Assist
         and not tw.la_cau_thien_tai(norm)
         and not luot_bao_lu(norm, trace.history)
         and not KHAN_CAP_TU_DO.search(norm)
-        and not (co_dia_danh_ngoai_hue(norm) and "huế" not in norm.casefold())
+        and not (co_dia_danh_ngoai_hue(norm) and not co_nhac_hue(norm))
         and not (flags.noi_that_lam_thay and nho_lam_thay(norm) is not None)
     )
 

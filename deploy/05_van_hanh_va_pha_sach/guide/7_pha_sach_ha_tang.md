@@ -174,7 +174,7 @@ EXPECTED_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" HUE_SSM_PREFIX="$HUE_SSM_PREFIX" \
 
 ### Bước 7 — Dọn thứ ngoài AWS CLI & Đối chiếu Billing sau 24 giờ
 *(Lưu ý: xoá AWS Budgets chỉ là xoá cảnh báo ngân sách, không xoá chi phí đã phát sinh trước đó; đối chiếu Cost Explorer sau cửa sổ cập nhật 24 giờ là phép kiểm độc lập cuối cùng.)*
-1. **Thu hồi khoá OpenAI của bản deploy:** vào `https://platform.openai.com` → project `hue-rag-deploy` → **API Keys** → xoá khoá (không cần xoá số dư trả trước chung của tài khoản OpenAI).
+1. **Thu hồi khoá OpenAI (và OpenRouter nếu đã bật A5) của bản deploy:** vào `https://platform.openai.com` → project `hue-rag-deploy` → **API Keys** → xoá khoá (không cần xoá số dư trả trước chung của tài khoản OpenAI); nếu từng nạp `OPENROUTER_API_KEY`, vào `https://openrouter.ai/settings/keys` thu hồi luôn khoá OpenRouter của bản deploy.
 2. **Dọn người dùng IAM `hue-rag-deploy` (bằng Root user trên AWS Console — CHỈ làm sau khi Bước 6 thoát mã `0`):**
    - IAM → Users → `hue-rag-deploy` → Security credentials → **Deactivate** (và **Delete** sau khi kiểm tra hoá đơn sạch) Access Key.
    - Xoá User `hue-rag-deploy` → Group `HueRagDeploy` → 2 Policy `HueRagDeployAccess` và `HueRagBootstrapIAMAccess`.

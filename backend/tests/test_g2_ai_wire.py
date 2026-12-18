@@ -906,7 +906,7 @@ def test_settings_yaml_and_compose_keep_new_toggles_off():
     assert env["HUE_RETRIEVAL_SERVER_RRF"] == "${HUE_RETRIEVAL_SERVER_RRF:-false}"
     assert env["HUE_RETRIEVAL_COMPARATIVE_SPLIT"] == "${HUE_RETRIEVAL_COMPARATIVE_SPLIT:-false}"
     assert env["HUE_UI_CARDS_ENABLED"] == "${HUE_UI_CARDS_ENABLED:-false}"
-    # 4 biến A2a an toàn đã passthrough nhưng mặc định tắt (0) chờ chủ dự án chốt; EARLY_EXIT giữ ngoài compose.
+    # 4 biến A2a an toàn giữ mặc định 0 trong compose.yml (Guide 4 bật = 1); EARLY_EXIT giữ ngoài compose.
     for a2a_var in ("HUE_WEB_HTTP_POOL", "HUE_SERPER_CACHE", "HUE_WEB_SPOTLIGHTING", "HUE_WEB_SPECULATIVE"):
         assert env[a2a_var] == f"${{{a2a_var}:-0}}"
     assert compose["services"]["app"]["stop_grace_period"] == "45s"
@@ -952,6 +952,10 @@ def test_guide4_hue_env_template_keys_are_consumed_by_compose_and_valid():
         "HUE_VISION_CASCADE_ENABLED": "true",
         "HUE_VISION_ONNX_DIR": "/app/models/vision-ood",
         "HUE_UI_CARDS_ENABLED": "true",
+        "HUE_WEB_HTTP_POOL": "1",
+        "HUE_SERPER_CACHE": "1",
+        "HUE_WEB_SPOTLIGHTING": "1",
+        "HUE_WEB_SPECULATIVE": "1",
     }
     for key, expected in expected_nhip3.items():
         assert template_env.get(key) == expected, f"Guide 4 {key}={template_env.get(key)!r} != {expected!r}"

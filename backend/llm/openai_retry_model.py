@@ -323,7 +323,11 @@ def _chuan_hoa_model_settings_fallback(settings: ModelSettings) -> ModelSettings
     if settings.extra_args:
         cleaned = {k: v for k, v in settings.extra_args.items() if k not in _FALLBACK_STRIP_EXTRA_ARGS}
         extra_args = cleaned or None
-    extra_body = dict(settings.extra_body) if isinstance(settings.extra_body, Mapping) else {}
+    extra_body = (
+        {k: v for k, v in settings.extra_body.items() if k not in _FALLBACK_STRIP_EXTRA_ARGS}
+        if isinstance(settings.extra_body, Mapping)
+        else {}
+    )
     raw_provider = extra_body.get("provider")
     provider = dict(raw_provider) if isinstance(raw_provider, Mapping) else {}
     provider.update(_OPENROUTER_PROVIDER_DEFAULTS)

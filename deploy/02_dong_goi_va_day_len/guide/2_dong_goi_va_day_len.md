@@ -116,19 +116,37 @@ rm -f ~/hue_khoa_thu.env
 Lần đẩy đầu (hoặc khi đổi mô hình ONNX), tạo thư mục gom tạm **đúng `7` tệp ONNX cần chạy** (`~911 MiB` / `~955 MB`, nằm **ngoài** repo git; dùng symlink vì `dong_goi.sh` giải symlink bằng `cp -aL` — **không** chép cả thư mục nguồn để tránh mang theo `reranker_fp32.onnx`, các bản INT8 phụ hay `val_preds_xt.npz`/`vim_params.npz`/`subcenters.npy` vì `gallery.npz` đã chứa sẵn `subcenters`):
 
 ```bash
-cd /home/minhhieu/hue_rag
-E5_DIR="$HOME/.cache/huggingface/hub/models--intfloat--multilingual-e5-small/snapshots/614241f622f53c4eeff9890bdc4f31cfecc418b3"
-VAST_DIR="/home/minhhieu/hue_rag/data/anh_huan_luyen_2026-11-24/ket_qua_vast_2026-12-17/models_onnx_v2"
-MODELS_STAGE="$HOME/hue_models_src"
-rm -rf "$MODELS_STAGE" && mkdir -p "$MODELS_STAGE"/{e5-small,reranker,vision-ood}
-ln -s "$E5_DIR/onnx/model.onnx" "$E5_DIR/sentencepiece.bpe.model" "$MODELS_STAGE/e5-small/"
-ln -s "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/reranker_int8_all_pc.onnx" \
-      "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/sentencepiece.bpe.model" "$MODELS_STAGE/reranker/"
-ln -s "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/model_fp32.onnx" \
-      "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/gallery.npz" \
-      "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/calibration.json" "$MODELS_STAGE/vision-ood/"
+(
+  set -euo pipefail
+  cd /home/minhhieu/hue_rag
+  E5_DIR="$HOME/.cache/huggingface/hub/models--intfloat--multilingual-e5-small/snapshots/614241f622f53c4eeff9890bdc4f31cfecc418b3"
+  VAST_DIR="/home/minhhieu/hue_rag/data/anh_huan_luyen_2026-11-24/ket_qua_vast_2026-12-17/models_onnx_v2"
+  MODELS_STAGE=""
+  trap 'rm -rf ${MODELS_STAGE:+"$MODELS_STAGE"}' EXIT
+  MODELS_STAGE=$(mktemp -d "${TMPDIR:-/tmp}/hue_models_src.XXXXXX")
+  mkdir -p "$MODELS_STAGE"/{e5-small,reranker,vision-ood}
 
-HUE_MODELS_SRC="$MODELS_STAGE" deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr
+  for f in \
+    "$E5_DIR/onnx/model.onnx" \
+    "$E5_DIR/sentencepiece.bpe.model" \
+    "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/reranker_int8_all_pc.onnx" \
+    "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/sentencepiece.bpe.model" \
+    "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/model_fp32.onnx" \
+    "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/gallery.npz" \
+    "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/calibration.json"; do
+    test -f "$f" || { echo "THIEU tep ONNX nguon: $f" >&2; exit 1; }
+  done
+
+  ln -s "$E5_DIR/onnx/model.onnx" "$E5_DIR/sentencepiece.bpe.model" "$MODELS_STAGE/e5-small/"
+  ln -s "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/reranker_int8_all_pc.onnx" \
+        "$VAST_DIR/rr_v2_all9887_ens3_kl_mmse_denoise/sentencepiece.bpe.model" "$MODELS_STAGE/reranker/"
+  ln -s "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/model_fp32.onnx" \
+        "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/gallery.npz" \
+        "$VAST_DIR/d2_v3_dinov3b_ft6_336_p121/calibration.json" "$MODELS_STAGE/vision-ood/"
+
+  test "$(find "$MODELS_STAGE" -type l | wc -l)" -eq 7 || { echo "KHONG du 7 symlink ONNX" >&2; exit 1; }
+  HUE_MODELS_SRC="$MODELS_STAGE" deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr
+)
 ```
 
 *(Các lần nâng cấp chỉ đổi code khi `/srv/hue/models/` trên EC2 đã khớp, bỏ `HUE_MODELS_SRC=...` để tránh tải lại `~955 MB`: `deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr`.)*

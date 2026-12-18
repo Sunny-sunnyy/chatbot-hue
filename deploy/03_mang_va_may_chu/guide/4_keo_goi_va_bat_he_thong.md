@@ -197,6 +197,11 @@ HUE_RERANK_ONNX_DIR=/app/models/reranker
 HUE_VISION_CASCADE_ENABLED=true
 HUE_VISION_ONNX_DIR=/app/models/vision-ood
 HUE_UI_CARDS_ENABLED=true
+# A2a - 4 co an toan da duyet 09:04 18/12 (chi co hieu luc khi HUE_TRA_WEB=true; mac dinh compose.yml giu 0; giu HUE_WEB_EARLY_EXIT_LUU_TRU ngoai compose).
+HUE_WEB_HTTP_POOL=1
+HUE_SERPER_CACHE=1
+HUE_WEB_SPOTLIGHTING=1
+HUE_WEB_SPECULATIVE=1
 EOF
 cat /srv/hue/hue.env
 ```
@@ -204,7 +209,7 @@ cat /srv/hue/hue.env
 *Lưu ý:*
 - *Tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.*
 - *Điều kiện ONNX: trước khi bật `HUE_RERANK_ENABLED=true` và `HUE_VISION_CASCADE_ENABLED=true`, `/srv/hue/models/{e5-small,reranker,vision-ood}/` phải có đủ `7` tệp từ Bước 2 (hoặc đồng bộ riêng). Thiếu `reranker/` làm `/health` trả `503` fail-closed; thiếu `vision-ood/` tắt route ảnh (`/api/tinh_nang` trả `"anh": false`) trong khi `/health` vẫn `200`.*
-- *Reranker PA1, tầng ảnh & A5 / A2a: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Bộ failover **A5** (`OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL=qwen/qwen4-35b-a3b`, `HUE_CB_ENABLED=true`) đã duyệt bật từ Pha 1 và đi qua `/srv/hue/hue.khoa.env` từ Bước 3 (không ghi vào `hue.env`, không nằm trong `compose.yml` `environment:` để tránh ghi đè; chỉ bật `HUE_CB_ENABLED=true` sau 1 lượt smoke OpenRouter thật). `4` biến **A2a** an toàn (`HUE_WEB_HTTP_POOL`, `HUE_SERPER_CACHE`, `HUE_WEB_SPOTLIGHTING`, `HUE_WEB_SPECULATIVE`) đã được passthrough trong `compose.yml` nhưng **mặc định `0` (tắt, chờ chủ dự án chốt)**; `HUE_WEB_EARLY_EXIT_LUU_TRU` và `HUE_RETRIEVAL_BATCH_EMBED` giữ tắt/ngoài `compose.yml`.*
+- *Reranker PA1, tầng ảnh & A5 / A2a: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Bộ failover **A5** (`OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL=qwen/qwen4-35b-a3b`, `HUE_CB_ENABLED=true`) đã duyệt bật từ Pha 1 và đi qua `/srv/hue/hue.khoa.env` từ Bước 3 (không ghi vào `hue.env`, không nằm trong `compose.yml` `environment:` để tránh ghi đè; chỉ bật `HUE_CB_ENABLED=true` sau 1 lượt smoke OpenRouter thật). `4` biến **A2a** an toàn (`HUE_WEB_HTTP_POOL`, `HUE_SERPER_CACHE`, `HUE_WEB_SPOTLIGHTING`, `HUE_WEB_SPECULATIVE`) đã duyệt bật (`09:04 18/12`, nới `p95_web` `8,5 → 11,5s`) trong mẫu `hue.env` trên (mặc định `compose.yml` vẫn giữ `0`); `HUE_WEB_EARLY_EXIT_LUU_TRU` và `HUE_RETRIEVAL_BATCH_EMBED` giữ tắt/ngoài `compose.yml`.*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 

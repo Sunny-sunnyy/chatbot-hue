@@ -12,10 +12,12 @@ export AWS_REGION="$REGION"
 export AWS_DEFAULT_REGION="$REGION"
 
 install -d -m 0750 "$(dirname "$DICH")"
+TMP=""
+ERR_FILE=""
+trap 'rm -f ${TMP:+"$TMP"} ${ERR_FILE:+"$ERR_FILE"}' EXIT
 TMP=$(mktemp "$(dirname "$DICH")/.hue.khoa.env.XXXXXX")
 ERR_FILE=$(mktemp "$(dirname "$DICH")/.hue.ssm.err.XXXXXX")
 chmod 600 "$TMP" "$ERR_FILE"
-trap 'rm -f "$TMP" "$ERR_FILE"' EXIT
 
 DA_GHI=()
 

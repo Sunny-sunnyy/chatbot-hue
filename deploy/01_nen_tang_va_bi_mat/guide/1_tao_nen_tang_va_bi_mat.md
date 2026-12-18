@@ -146,59 +146,54 @@ rm -f "$TMP"
 Nếu bạn bật tính năng tra web (`HUE_TRA_WEB=true`), mở trang thống kê `#/theo-doi`, hoặc bật failover A5 sang OpenRouter (đã duyệt từ Pha 1), nạp thêm các tham số tuỳ chọn tương tự (bỏ qua từng mục nếu chưa dùng):
 
 ```bash
-# 2. (Tuỳ chọn) Nạp SERPER_API_KEY nếu bật tra web
-read -rs -p "Dan SERPER_API_KEY (Enter de bo qua): " VAL; echo
-if [ -n "$VAL" ]; then
-  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
-  printf '%s' "$VAL" > "$TMP"
-  unset VAL
-  aws ssm put-parameter --name "/hue-rag/prod/SERPER_API_KEY" --type "SecureString" --value "file://$TMP" --overwrite
-  rm -f "$TMP"
-fi
-unset VAL
+(
+  set -euo pipefail
+  set +x
+  TMP=""
+  VAL=""
+  trap 'rm -f ${TMP:+"$TMP"}; unset VAL' EXIT
 
-# 3. (Tuỳ chọn) Nạp HUE_KHOA_THEO_DOI (>= 16 ký tự) cho trang #/theo-doi
-read -rs -p "Nhap HUE_KHOA_THEO_DOI >=16 ky tu (Enter de bo qua): " VAL; echo
-if [ -n "$VAL" ]; then
-  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
-  printf '%s' "$VAL" > "$TMP"
-  unset VAL
-  aws ssm put-parameter --name "/hue-rag/prod/HUE_KHOA_THEO_DOI" --type "SecureString" --value "file://$TMP" --overwrite
-  rm -f "$TMP"
-fi
-unset VAL
+  put_ssm() {
+    local name=$1
+    local val=$2
+    TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+    printf '%s' "$val" > "$TMP"
+    aws ssm put-parameter --name "$name" --type "SecureString" --value "file://$TMP" --overwrite
+    rm -f "$TMP"
+    TMP=""
+  }
 
-# 4. (Tuỳ chọn A5) Nạp OPENROUTER_API_KEY cho failover dự phòng (Pha 1)
-read -rs -p "Dan OPENROUTER_API_KEY (Enter de bo qua): " VAL; echo
-if [ -n "$VAL" ]; then
-  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
-  printf '%s' "$VAL" > "$TMP"
-  unset VAL
-  aws ssm put-parameter --name "/hue-rag/prod/OPENROUTER_API_KEY" --type "SecureString" --value "file://$TMP" --overwrite
-  rm -f "$TMP"
-fi
-unset VAL
+  # 2. (Tuỳ chọn) Nạp SERPER_API_KEY nếu bật tra web
+  read -rs -p "Dan SERPER_API_KEY (Enter de bo qua): " VAL; echo
+  [ -n "$VAL" ] && put_ssm "/hue-rag/prod/SERPER_API_KEY" "$VAL"
+  VAL=""
 
-# 5. (Tuỳ chọn A5) Nạp HUE_FALLBACK_MODEL (đúng slug qwen/qwen4-35b-a3b; KHÔNG dùng qwen/qwen-4-35b-a3b)
-read -r -p "Nhap HUE_FALLBACK_MODEL (mac dinh qwen/qwen4-35b-a3b, go '-' de bo qua): " VAL
-if [ "$VAL" != "-" ]; then
-  VAL=${VAL:-qwen/qwen4-35b-a3b}
-  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
-  printf '%s' "$VAL" > "$TMP"
-  aws ssm put-parameter --name "/hue-rag/prod/HUE_FALLBACK_MODEL" --type "SecureString" --value "file://$TMP" --overwrite
-  rm -f "$TMP"
-fi
-unset VAL
+  # 3. (Tuỳ chọn) Nạp HUE_KHOA_THEO_DOI (>= 16 ký tự) cho trang #/theo-doi
+  read -rs -p "Nhap HUE_KHOA_THEO_DOI >=16 ky tu (Enter de bo qua): " VAL; echo
+  [ -n "$VAL" ] && put_ssm "/hue-rag/prod/HUE_KHOA_THEO_DOI" "$VAL"
+  VAL=""
 
-# 6. (Tuỳ chọn A5) Nạp HUE_CB_ENABLED=true để mở Circuit Breaker (chỉ bật sau 1 lượt smoke OpenRouter thật)
-read -r -p "Bat HUE_CB_ENABLED=true? (go 'true' de bat, Enter de bo qua): " VAL
-if [ -n "$VAL" ]; then
-  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
-  printf '%s' "$VAL" > "$TMP"
-  aws ssm put-parameter --name "/hue-rag/prod/HUE_CB_ENABLED" --type "SecureString" --value "file://$TMP" --overwrite
-  rm -f "$TMP"
-fi
-unset VAL
+  # 4. (Tuỳ chọn A5) Nạp OPENROUTER_API_KEY cho failover dự phòng (Pha 1)
+  read -rs -p "Dan OPENROUTER_API_KEY (Enter de bo qua): " VAL; echo
+  [ -n "$VAL" ] && put_ssm "/hue-rag/prod/OPENROUTER_API_KEY" "$VAL"
+  VAL=""
+
+  # 5. (Tuỳ chọn A5) Nạp HUE_FALLBACK_MODEL (đúng slug qwen/qwen4-35b-a3b; KHÔNG dùng qwen/qwen-4-35b-a3b)
+  read -r -p "Nhap HUE_FALLBACK_MODEL (mac dinh qwen/qwen4-35b-a3b, go '-' de bo qua): " VAL
+  if [ "$VAL" != "-" ]; then
+    put_ssm "/hue-rag/prod/HUE_FALLBACK_MODEL" "${VAL:-qwen/qwen4-35b-a3b}"
+  fi
+  VAL=""
+
+  # 6. (Tuỳ chọn A5) Nạp HUE_CB_ENABLED — chỉ nhận 'true' (hoặc '1'/'yes'; chỉ bật sau khi smoke OpenRouter đạt)
+  read -r -p "Bat HUE_CB_ENABLED? Chi nhan true/1/yes (Enter de bo qua): " VAL
+  case "${VAL,,}" in
+    "") ;;
+    true|1|yes) put_ssm "/hue-rag/prod/HUE_CB_ENABLED" "${VAL,,}" ;;
+    *) echo "Bo qua: HUE_CB_ENABLED chi nhan true, 1 hoac yes" >&2 ;;
+  esac
+  VAL=""
+)
 ```
 
 ### Bước 7 — Lưu 4 đầu ra ra file ngoài git để truyền sang bước `02`, `03`, `04`
