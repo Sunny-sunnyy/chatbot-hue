@@ -203,7 +203,7 @@ cat /srv/hue/hue.env
 *Lưu ý:*
 - *Tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.*
 - *Điều kiện ONNX: trước khi bật `HUE_RERANK_ENABLED=true` và `HUE_VISION_CASCADE_ENABLED=true`, `/srv/hue/models/{e5-small,reranker,vision-ood}/` phải có đủ `7` tệp từ Bước 2 (hoặc đồng bộ riêng). Thiếu `reranker/` làm `/health` trả `503` fail-closed; thiếu `vision-ood/` tắt route ảnh (`/api/tinh_nang` trả `"anh": false`) trong khi `/health` vẫn `200`.*
-- *Reranker PA1: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Các mục chưa duyệt (`A2a` `HUE_WEB_*`/`HUE_SERPER_CACHE`, `OPENROUTER_API_KEY`, `HUE_RETRIEVAL_BATCH_EMBED`, `che_do_tu_choi: tu_do_truoc`, `anh.timeout: 30`) giữ tắt/nguyên mặc định.*
+- *Reranker PA1: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Các mục chưa duyệt (`A2a` `HUE_WEB_*`/`HUE_SERPER_CACHE`, `OPENROUTER_API_KEY`, `HUE_RETRIEVAL_BATCH_EMBED`) giữ tắt/nguyên mặc định.*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 

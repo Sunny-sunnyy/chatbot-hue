@@ -90,7 +90,7 @@ def test_dot8_flags_default_off_in_code_and_enabled_in_settings():
         assert s["assistant"][key] is True
     assert s["assistant"]["ho_so_muc_reasoning"] == "low"
     assert "dung_developer_prefix" not in s["assistant"]
-    assert s["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert s["anh"]["che_do_tu_choi"] == "tu_do_truoc"
     assert "doi_chieu_canh_tranh_v2" not in na.CHE_DO_TU_CHOI
 
     loaded = AssistantFlags.from_settings(s)

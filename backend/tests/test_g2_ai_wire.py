@@ -885,7 +885,8 @@ def test_settings_yaml_and_compose_keep_new_toggles_off():
         and rt["rerank_mode"] == "off"
         and rt["rerank_pool"] == 12
     )
-    assert raw["anh"]["vision_cascade_enabled"] is False and raw["anh"]["che_do_tu_choi"] == "mac_dinh"
+    assert raw["anh"]["vision_cascade_enabled"] is False and raw["anh"]["che_do_tu_choi"] == "tu_do_truoc"
+    assert raw["anh"]["timeout"] == 30
     assert "../data/" not in json.dumps(rt)
     assert "vision_onnx_dir" not in raw["anh"]
 
