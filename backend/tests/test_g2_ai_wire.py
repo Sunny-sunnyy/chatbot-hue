@@ -906,14 +906,14 @@ def test_settings_yaml_and_compose_keep_new_toggles_off():
     assert env["HUE_RETRIEVAL_SERVER_RRF"] == "${HUE_RETRIEVAL_SERVER_RRF:-false}"
     assert env["HUE_RETRIEVAL_COMPARATIVE_SPLIT"] == "${HUE_RETRIEVAL_COMPARATIVE_SPLIT:-false}"
     assert env["HUE_UI_CARDS_ENABLED"] == "${HUE_UI_CARDS_ENABLED:-false}"
+    # 4 biến A2a an toàn đã passthrough nhưng mặc định tắt (0) chờ chủ dự án chốt; EARLY_EXIT giữ ngoài compose.
+    for a2a_var in ("HUE_WEB_HTTP_POOL", "HUE_SERPER_CACHE", "HUE_WEB_SPOTLIGHTING", "HUE_WEB_SPECULATIVE"):
+        assert env[a2a_var] == f"${{{a2a_var}:-0}}"
+    assert compose["services"]["app"]["stop_grace_period"] == "45s"
 
-    # Không bật / không chèn đè A2a (chờ Q80) và bí mật A5 (nạp qua env_file hue.khoa.env).
+    # Không chèn đè cờ tắt vĩnh viễn/chưa duyệt và bí mật A5 (nạp qua env_file hue.khoa.env).
     for unapproved_or_secret in (
-        "HUE_WEB_SPECULATIVE",
         "HUE_WEB_EARLY_EXIT_LUU_TRU",
-        "HUE_WEB_HTTP_POOL",
-        "HUE_SERPER_CACHE",
-        "HUE_WEB_SPOTLIGHTING",
         "HUE_RETRIEVAL_BATCH_EMBED",
         "OPENROUTER_API_KEY",
         "HUE_FALLBACK_MODEL",

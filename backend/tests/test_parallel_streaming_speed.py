@@ -412,6 +412,13 @@ def test_a2a_rw1_rw2_followup_emergency_and_discard_route_flags(monkeypatch):
     cau_kc = "Cấp cứu 115! Cháy khách sạn 500k Huế"
     assert nen_prefetch_web(cau_kc, AnswerTrace(), flags) is False
     assert nen_early_exit_luu_tru(cau_kc, AnswerTrace(), flags) is False
+    # G-A3: chặn prefetch ngoài Huế (giữ nguyên câu Huế, câu so sánh có nhắc Huế và di tích Bác tại Huế).
+    assert nen_prefetch_web("Khách sạn 500k ở Đà Nẵng", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Homestay Hội An dưới 1 triệu", AnswerTrace(), flags) is False
+    assert nen_early_exit_luu_tru("Khách sạn 500k ở Đà Nẵng", AnswerTrace(), flags) is False
+    assert nen_prefetch_web("Khách sạn 500k ở Huế", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("So sánh khách sạn 500k ở Đà Nẵng và Huế", AnswerTrace(), flags) is True
+    assert nen_prefetch_web("Khách sạn 500k gần Bảo tàng Hồ Chí Minh", AnswerTrace(), flags) is True
 
     async def _noop_web(_q):
         return tw.KetQuaWeb(trang_thai="rong")

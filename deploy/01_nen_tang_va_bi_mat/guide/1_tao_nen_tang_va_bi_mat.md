@@ -8,16 +8,19 @@
 ## 1. Mục tiêu, chi phí & điều kiện vào
 
 ### Mục tiêu
-Dựng bằng Terraform **20 tài nguyên** nền tảng dùng chung lâu dài (kèm `hue-rag-scheduler-role`) và nạp **3 chuỗi bí mật** vào SSM Parameter Store:
+Dựng bằng Terraform **20 tài nguyên** nền tảng dùng chung lâu dài (kèm `hue-rag-scheduler-role`) và nạp tối đa **6 tham số bí mật** (`3` cơ bản + `3` tuỳ chọn failover A5 OpenRouter) vào SSM Parameter Store:
 1. **Ngân sách tháng (`aws_budgets_budget.monthly`):** tên `hue-rag-monthly`, mặc định `$50 USD/tháng`, cảnh báo qua email tại `50%`, `80%`, `100%` chi phí thực tế (*ACTUAL*) và `100%` dự báo (*FORECASTED*) — cấu hình `include_credit = false` để cảnh báo đúng tiền tiêu thật trước khi trừ tín dụng `$100`.
 2. **Chủ đề email cảnh báo (`aws_sns_topic.alerts`):** tên `hue-rag-alerts` + đăng ký email + chính sách cho phép CloudWatch gửi tin nhắn báo động ở Tầng `04`.
 3. **Thùng chứa gói & snapshot (`aws_s3_bucket.artifacts`):** tên `hue-rag-artifacts-<account_id>`, chặn hoàn toàn truy cập công khai (`BlockPublicAccess`), mã hoá AES256, tự huỷ mảnh upload dở sau `3` ngày.
 4. **Kho ảnh Docker riêng (`aws_ecr_repository.app`):** tên `hue-rag-app`, gắn tag bất biến (`IMMUTABLE`), tự quét lỗ hổng khi đẩy ảnh (`scan_on_push = true`), tự dọn ảnh không tag sau `1` ngày và giữ tối đa `ecr_retain_count = 3` ảnh mới nhất.
 5. **Vai & Hồ sơ gắn máy EC2 (`aws_iam_role.instance`, `aws_iam_instance_profile.instance`):** tên `hue-rag-instance-role` / `hue-rag-instance-profile`, chỉ cho phép máy chủ EC2 đọc thùng S3 snapshot, kéo ảnh từ ECR, đọc tham số dưới `/hue-rag/prod/*`, dùng SSM Session Manager và đẩy metric/log CloudWatch.
-6. **3 bí mật trong AWS SSM Parameter Store (`SecureString`, tạo tay bằng AWS CLI — KHÔNG nằm trong Terraform state):**
+6. **Tối đa 6 tham số trong AWS SSM Parameter Store (`SecureString`, tạo tay bằng AWS CLI — KHÔNG nằm trong Terraform state):**
    - `/hue-rag/prod/OPENAI_API_KEY` *(bắt buộc)*
    - `/hue-rag/prod/SERPER_API_KEY` *(tuỳ chọn, chỉ cần nếu bật `HUE_TRA_WEB=true`)*
    - `/hue-rag/prod/HUE_KHOA_THEO_DOI` *(tuỳ chọn, chuỗi ≥ 16 ký tự để mở trang `#/theo-doi`)*
+   - `/hue-rag/prod/OPENROUTER_API_KEY` *(tuỳ chọn A5 — đã duyệt bật từ Pha 1, khoá API OpenRouter dự phòng)*
+   - `/hue-rag/prod/HUE_FALLBACK_MODEL` *(tuỳ chọn A5 — đặt đúng **`qwen/qwen4-35b-a3b`**, KHÔNG ghi `qwen/qwen-4-35b-a3b` vì OpenRouter trả `404`)*
+   - `/hue-rag/prod/HUE_CB_ENABLED` *(tuỳ chọn A5 — đặt `true` khi muốn mở Circuit Breaker sau khi chạy smoke thật)*
 
 ### Chi phí
 - Budgets, SNS topic/email, IAM role/profile, tạo repo ECR & thùng S3 trống, và SSM Parameter Store cấp Standard đều **`$0`**.
@@ -140,7 +143,7 @@ aws ssm put-parameter \
 rm -f "$TMP"
 ```
 
-Nếu bạn có ý định bật tính năng tra web (`HUE_TRA_WEB=true`) hoặc mở trang thống kê `#/theo-doi`, nạp thêm 2 tham số tuỳ chọn tương tự (bỏ qua nếu chưa dùng):
+Nếu bạn bật tính năng tra web (`HUE_TRA_WEB=true`), mở trang thống kê `#/theo-doi`, hoặc bật failover A5 sang OpenRouter (đã duyệt từ Pha 1), nạp thêm các tham số tuỳ chọn tương tự (bỏ qua từng mục nếu chưa dùng):
 
 ```bash
 # 2. (Tuỳ chọn) Nạp SERPER_API_KEY nếu bật tra web
@@ -161,6 +164,38 @@ if [ -n "$VAL" ]; then
   printf '%s' "$VAL" > "$TMP"
   unset VAL
   aws ssm put-parameter --name "/hue-rag/prod/HUE_KHOA_THEO_DOI" --type "SecureString" --value "file://$TMP" --overwrite
+  rm -f "$TMP"
+fi
+unset VAL
+
+# 4. (Tuỳ chọn A5) Nạp OPENROUTER_API_KEY cho failover dự phòng (Pha 1)
+read -rs -p "Dan OPENROUTER_API_KEY (Enter de bo qua): " VAL; echo
+if [ -n "$VAL" ]; then
+  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+  printf '%s' "$VAL" > "$TMP"
+  unset VAL
+  aws ssm put-parameter --name "/hue-rag/prod/OPENROUTER_API_KEY" --type "SecureString" --value "file://$TMP" --overwrite
+  rm -f "$TMP"
+fi
+unset VAL
+
+# 5. (Tuỳ chọn A5) Nạp HUE_FALLBACK_MODEL (đúng slug qwen/qwen4-35b-a3b; KHÔNG dùng qwen/qwen-4-35b-a3b)
+read -r -p "Nhap HUE_FALLBACK_MODEL (mac dinh qwen/qwen4-35b-a3b, go '-' de bo qua): " VAL
+if [ "$VAL" != "-" ]; then
+  VAL=${VAL:-qwen/qwen4-35b-a3b}
+  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+  printf '%s' "$VAL" > "$TMP"
+  aws ssm put-parameter --name "/hue-rag/prod/HUE_FALLBACK_MODEL" --type "SecureString" --value "file://$TMP" --overwrite
+  rm -f "$TMP"
+fi
+unset VAL
+
+# 6. (Tuỳ chọn A5) Nạp HUE_CB_ENABLED=true để mở Circuit Breaker (chỉ bật sau 1 lượt smoke OpenRouter thật)
+read -r -p "Bat HUE_CB_ENABLED=true? (go 'true' de bat, Enter de bo qua): " VAL
+if [ -n "$VAL" ]; then
+  TMP=$(mktemp /tmp/hue_ssm.XXXXXX) && chmod 600 "$TMP"
+  printf '%s' "$VAL" > "$TMP"
+  aws ssm put-parameter --name "/hue-rag/prod/HUE_CB_ENABLED" --type "SecureString" --value "file://$TMP" --overwrite
   rm -f "$TMP"
 fi
 unset VAL
@@ -269,8 +304,14 @@ DIGESTS=$(aws ecr list-images --repository-name hue-rag-app --query 'imageIds[*]
 terraform plan -destroy
 terraform destroy
 
-# 4. Xoá 3 tham số bí mật SSM (nằm ngoài Terraform)
-for P in /hue-rag/prod/OPENAI_API_KEY /hue-rag/prod/SERPER_API_KEY /hue-rag/prod/HUE_KHOA_THEO_DOI; do
+# 4. Xoá tối đa 6 tham số bí mật SSM (3 cơ bản + 3 tuỳ chọn A5; nằm ngoài Terraform)
+for P in \
+  /hue-rag/prod/OPENAI_API_KEY \
+  /hue-rag/prod/SERPER_API_KEY \
+  /hue-rag/prod/HUE_KHOA_THEO_DOI \
+  /hue-rag/prod/OPENROUTER_API_KEY \
+  /hue-rag/prod/HUE_FALLBACK_MODEL \
+  /hue-rag/prod/HUE_CB_ENABLED; do
   aws ssm delete-parameter --name "$P" 2>/dev/null || true
 done
 ```

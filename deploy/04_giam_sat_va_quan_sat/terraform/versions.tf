@@ -1,5 +1,5 @@
 # Tầng 04 — Giám sát & Quan sát: CloudWatch Logs, CloudWatch Agent SSM config,
-# 6 LLMOps Metric Filters, 5 Alarms nối SNS và Dashboard hue-rag-overview.
+# 9 LLMOps Metric Filters, 5 Alarms nối SNS và Dashboard hue-rag-overview.
 terraform {
   required_version = ">= 1.17.0, < 2.0.0"
 
