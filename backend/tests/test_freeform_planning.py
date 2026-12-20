@@ -1061,6 +1061,32 @@ def test_t1_headcount_preservation_without_nguoi_lon_word():
     )
     assert nhap_old is not None and nhap_old["truong"]["nguoi_lon"] == 2
 
+    # 8) Regression review: cụm chữ/cặp đôi ở query hiện tại KHÔNG rơi xuống history ghi đè nguoi_lon
+    for q_cur, q_hist, expected_nl in (
+        ("Lập lịch 3 ngày cho 2 vợ chồng", "Tour 5 người thì bao nhiêu?", 2),
+        ("Lập lịch 2 ngày cho hai người", "Phòng 4 người có view sông không?", 2),
+        ("Lập lịch 2 ngày cho cặp đôi", "Nhóm 5 người đi Huế", 2),
+        ("Lập lịch 2 ngày cho đôi bạn", "Đoàn 6 người đi Huế", 2),
+        ("Lập lịch 2 ngày một mình", "Nhóm 5 người đi Huế", 1),
+        ("Lập lịch 3 ngày cho bốn người, mẹ 65 tuổi", "Tour 2 người thì sao?", 4),
+    ):
+        for raw_nl in (None, expected_nl):
+            nhap_cur = chuan_hoa_nhap(
+                LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=raw_nl),
+                query=q_cur,
+                history=((q_hist, "OK"),),
+            )
+            assert nhap_cur is not None and nhap_cur["truong"]["nguoi_lon"] == expected_nl, (q_cur, raw_nl, nhap_cur)
+
+    # 9) Regression review: khi có delta ("thêm 1 trẻ em") và nguoi_lon=None thì KHÔNG tự trừ từ history
+    nhap_delta_child = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, tre_em=1),
+        query="Lập lịch 3 ngày, thêm 1 trẻ em nữa",
+        history=(("Nhà mình có 4 người.", "OK"),),
+    )
+    assert nhap_delta_child is not None and nhap_delta_child["truong"]["nguoi_lon"] == 2
+    assert nhap_delta_child["truong"]["tre_em"] == 1
+
 
 def test_t1_20_export_prompt_with_and_without_saved_itinerary():
     """T1_20: 'Xuất PowerPoint và Word.' hướng dẫn rõ nút tải khi ĐÃ có lịch và nhắc tạo lịch khi CHƯA có lịch (0 USD, 0 web)."""

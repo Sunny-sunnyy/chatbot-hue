@@ -510,35 +510,84 @@ _TONG_NGUOI_FIXED_RE = re.compile(
 _TRUOC_LA_NOI_TIEP = re.compile(r"(?<!\w)(?:và|cùng|với|thêm|bớt|tăng|giảm)\s*$", re.I)
 
 
+_SO_NGUOI_CHU_MAP = {
+    "một": 1,
+    "hai": 2,
+    "ba": 3,
+    "bốn": 4,
+    "tư": 4,
+    "năm": 5,
+    "sáu": 6,
+    "bảy": 7,
+    "tám": 8,
+    "chín": 9,
+    "mười": 10,
+}
+_SO_NGUOI_TU_RE = re.compile(
+    r"(?<!\w)(một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười)\s+"
+    r"(?:người(?:\s+lớn)?|khách(?:\s+lớn)?|thành\s+viên)(?!\w)",
+    re.I,
+)
+_CUM_SO_NGUOI_DOI_RE = re.compile(
+    r"(?<!\w)(?:cặp\s+đôi|đôi\s+bạn|(?:\d{1,2}|hai)\s+vợ\s+chồng|vợ\s+chồng(?:\s+(?:tôi|mình))?)(?!\w)",
+    re.I,
+)
+_MOT_MINH_RE = re.compile(r"(?<!\w)(?:một\s+mình|1\s+mình|đi\s+lẻ)(?!\w)", re.I)
+
+
+def _phan_tich_so_nguoi_tu_cau(t: str, tre_em: int | None) -> tuple[bool, int | None]:
+    """Trả về `(co_nhac_so_nguoi, nguoi_lon_suy_ra)` cho MỘT câu."""
+    m_lon = _NGUOI_LON_RO_RE.search(t)
+    if m_lon and not _TRUOC_LA_NOI_TIEP.search(t[:m_lon.start()]):
+        n = int(m_lon.group(1))
+        if 1 <= n <= 20:
+            return True, min(10, n)
+    for m in _TONG_NGUOI_FIXED_RE.finditer(t):
+        if _TRUOC_LA_NOI_TIEP.search(t[:m.start()]):
+            continue
+        n = int(m.group(1))
+        if not (1 <= n <= 20):
+            continue
+        if tre_em is not None and tre_em > 0:
+            return True, (min(10, max(1, n - tre_em)) if n > tre_em else None)
+        if _CO_TRE_EM_RE.search(t):
+            return True, None
+        return True, min(10, n)
+    if _MOT_MINH_RE.search(t):
+        return True, 1
+    if _CUM_SO_NGUOI_DOI_RE.search(t):
+        return True, 2
+    for m_tu in _SO_NGUOI_TU_RE.finditer(t):
+        if _TRUOC_LA_NOI_TIEP.search(t[:m_tu.start()]):
+            continue
+        n = _SO_NGUOI_CHU_MAP.get(m_tu.group(1).lower())
+        if n is None:
+            continue
+        if tre_em is not None and tre_em > 0 and "lớn" not in m_tu.group(0).lower():
+            return True, (min(10, max(1, n - tre_em)) if n > tre_em else None)
+        if _CO_TRE_EM_RE.search(t) and "lớn" not in m_tu.group(0).lower():
+            return True, None
+        return True, n
+    return False, None
+
+
 def _trich_so_nguoi_tu_chu(texts: Sequence[str], tre_em: int | None) -> tuple[int | None, bool]:
     """Trích `nguoi_lon` từ câu hiện tại và tối đa 5 câu user gần nhất (mới → cũ).
 
-    Trả về `(nguoi_lon_suy_ra, has_delta)`. Khi có diễn đạt cộng/bớt (`thêm 1 người`), đặt
-    `has_delta=True` để không ghi đè phép cộng mà model đã làm.
+    Nếu câu hiện tại đã nêu số người bằng số, chữ hoặc cụm (`2 vợ chồng`, `cặp đôi`, `hai người`,
+    `một mình`, `đôi bạn`), dừng ngay tại câu hiện tại và KHÔNG rơi xuống `history`.
+    Khi có diễn đạt cộng/bớt (`thêm 1 người`), đặt `has_delta=True` để không ghi đè số model tính.
     """
     cleaned = [_chuan_hoa_chu_vao(t) for t in texts if t and _chuan_hoa_chu_vao(t)]
     if not cleaned:
         return None, False
     has_delta = any(_DELTA_NGUOI_RE.search(t) for t in cleaned)
-    for t in cleaned:
-        m_lon = _NGUOI_LON_RO_RE.search(t)
-        if m_lon and not _TRUOC_LA_NOI_TIEP.search(t[:m_lon.start()]):
-            n = int(m_lon.group(1))
-            if 1 <= n <= 20:
-                return min(10, n), has_delta
-        for m in _TONG_NGUOI_FIXED_RE.finditer(t):
-            if _TRUOC_LA_NOI_TIEP.search(t[:m.start()]):
-                continue
-            n = int(m.group(1))
-            if not (1 <= n <= 20):
-                continue
-            if tre_em is not None and tre_em > 0:
-                # Chỉ trừ khi câu này cũng nhắc trẻ em hoặc không có số người lớn tách riêng.
-                return (min(10, max(1, n - tre_em)) if n > tre_em else None), has_delta
-            if _CO_TRE_EM_RE.search(t):
-                # Nhắc trẻ em nhưng chưa biết số trẻ → không tự gán toàn bộ là người lớn.
-                continue
-            return min(10, n), has_delta
+    for idx, t in enumerate(cleaned):
+        co_nhac, so_nguoi = _phan_tich_so_nguoi_tu_cau(t, tre_em)
+        if co_nhac:
+            return so_nguoi, has_delta
+        if idx == 0 and has_delta:
+            return None, True
     return None, has_delta
 
 
@@ -569,7 +618,7 @@ def _chuan_hoa_truong_dict(
         nguoi_lon = 2 if nguoi_lon_raw < 1 else min(10, nguoi_lon_raw)
         if nguoi_lon == 2 and nguoi_lon_inferred is not None and nguoi_lon_inferred != 2 and not has_delta:
             nguoi_lon = nguoi_lon_inferred
-    elif nguoi_lon_inferred is not None and (fill_defaults or not has_delta):
+    elif nguoi_lon_inferred is not None and not has_delta:
         nguoi_lon = nguoi_lon_inferred
     else:
         nguoi_lon = 2 if fill_defaults else None
