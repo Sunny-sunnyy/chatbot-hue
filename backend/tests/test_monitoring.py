@@ -394,3 +394,86 @@ def test_studio_routes_share_monitoring_lockout_and_fail_closed_503(monkeypatch)
         assert client.get(path, headers=sai).status_code == 403
     blocked = client.get("/api/theo_doi", headers=dung)
     assert blocked.status_code == 429 and int(blocked.headers["retry-after"]) >= 1
+
+
+def test_pa1_local_bypass_strict_loopback_only_and_blocks_proxy_spoof(monkeypatch):
+    """PA1: `HUE_THEO_DOI_KHONG_KHOA_LOCAL` chỉ cho qua trực tiếp loopback không có header proxy; mọi trường hợp khác fail-closed."""
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
+
+    def _req(host: str | None, headers: dict[str, str] | None = None) -> Request:
+        raw_headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in (headers or {}).items()]
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/theo_doi/traces",
+            "headers": raw_headers,
+            "client": (host, 54321) if host is not None else None,
+        }
+        return Request(scope)
+
+    # 1) Mặc định TẮT -> kể cả 127.0.0.1 vẫn bị chặn 503 (chưa đặt khóa) / 403 (đã đặt khóa)
+    monkeypatch.delenv(td.MONITORING_LOCAL_BYPASS_ENV, raising=False)
+    monkeypatch.delenv(td.MONITORING_KEY_ENV, raising=False)
+    assert td._check_monitoring_auth(_req("127.0.0.1"), disabled_status=503).status_code == 503
+    monkeypatch.setenv(td.MONITORING_LOCAL_BYPASS_ENV, "0")
+    assert td._check_monitoring_auth(_req("127.0.0.1"), disabled_status=503).status_code == 503
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
+    assert td._check_monitoring_auth(_req("127.0.0.1"), disabled_status=503).status_code == 403
+
+    # 2) Bật cờ ("1" / "true"): loopback trực tiếp đi qua cả khi HUE_KHOA_THEO_DOI chưa đặt hoặc đã đặt
+    for flag_val in ("1", "true", "TRUE"):
+        monkeypatch.setenv(td.MONITORING_LOCAL_BYPASS_ENV, flag_val)
+        for key_val in (None, KHOA_GIA):
+            if key_val is None:
+                monkeypatch.delenv(td.MONITORING_KEY_ENV, raising=False)
+            else:
+                monkeypatch.setenv(td.MONITORING_KEY_ENV, key_val)
+            for host in ("127.0.0.1", "::1", "localhost"):
+                assert td._check_monitoring_auth(_req(host), disabled_status=503) is None, (flag_val, key_val, host)
+
+    # 3) Proxy spoof trên loopback -> PHẢI chặn!
+    monkeypatch.setenv(td.MONITORING_LOCAL_BYPASS_ENV, "1")
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
+    for spoof_headers in (
+        {"X-Forwarded-For": "203.0.113.9"},
+        {"X-Forwarded-For": "127.0.0.1"},
+        {"Forwarded": "for=203.0.113.9"},
+        {"X-Real-IP": "203.0.113.9"},
+        {"X-Forwarded-For": ""},
+    ):
+        td._failed_attempts.clear()
+        denied = td._check_monitoring_auth(_req("127.0.0.1", spoof_headers), disabled_status=503)
+        assert denied is not None and denied.status_code == 403, spoof_headers
+
+    # 4) IP ngoài / client=None -> PHẢI chặn dù cờ đang bật!
+    for bad_host in ("203.0.113.10", "10.0.0.5", "testclient", None):
+        td._failed_attempts.clear()
+        denied = td._check_monitoring_auth(_req(bad_host), disabled_status=503)
+        assert denied is not None and denied.status_code == 403, bad_host
+
+    # 5) Khi chưa đặt khóa trên non-local dù cờ bật -> vẫn fail-closed 404/503
+    monkeypatch.delenv(td.MONITORING_KEY_ENV, raising=False)
+    assert td._check_monitoring_auth(_req("203.0.113.10"), disabled_status=503).status_code == 503
+    assert td._check_monitoring_auth(_req("203.0.113.10"), disabled_status=404).status_code == 404
+    assert td._check_monitoring_auth(_req("127.0.0.1", {"X-Forwarded-For": "1.2.3.4"}), disabled_status=503).status_code == 503
+
+
+def test_classify_turn_does_not_mask_refusal_when_sua_lich_zero_actions():
+    """T1_20: `sua_lich.n_hanh_dong=0` + `refusal=True` không bị xếp nhầm vào cột `lich`."""
+    assert td._classify_turn({
+        "outcome": "success",
+        "refusal": True,
+        "has_web_section": False,
+        "web_outcome": "khong_tin_cay",
+        "sua_lich": {"n_hanh_dong": 0},
+    }) == "tu_choi"
+    assert td._classify_turn({
+        "outcome": "success",
+        "refusal": False,
+        "sua_lich": {"n_hanh_dong": 1, "n_ap": 1},
+    }) == "lich"
+    assert td._classify_turn({
+        "outcome": "success",
+        "refusal": False,
+        "sua_lich": {"n_ap": 1},
+    }) == "lich"

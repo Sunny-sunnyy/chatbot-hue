@@ -1055,6 +1055,19 @@ def build_chat_trace_entry(
 
     embedding, retrieval, reranker = _extract_embedding_retrieval_reranker(state, metrics, trace)
     planner, web = _extract_planner_web(metrics)
+    refusal = bool(metrics.get("refusal"))
+    web_outcome_raw = metrics.get("web_outcome")
+    if web_outcome_raw is None and isinstance(web, Mapping):
+        web_outcome_raw = web.get("outcome")
+    web_outcome = str(web_outcome_raw) if web_outcome_raw is not None else None
+    sua_lich_raw = metrics.get("sua_lich")
+    if sua_lich_raw is None and trace is not None:
+        sua_lich_raw = getattr(trace, "sua", None)
+    sua_lich_n_hanh_dong: int | None = None
+    if isinstance(sua_lich_raw, Mapping):
+        n_hd = sua_lich_raw.get("n_hanh_dong")
+        if isinstance(n_hd, int) and not isinstance(n_hd, bool):
+            sua_lich_n_hanh_dong = n_hd
 
     return {
         "turn_id": turn_id,
@@ -1065,6 +1078,9 @@ def build_chat_trace_entry(
         "git_sha": str(metrics.get("git_sha") or "khong_ro"),
         "route": str(metrics.get("route") or "khong_ro"),
         "outcome": str(metrics.get("outcome") or "unknown"),
+        "refusal": refusal,
+        "web_outcome": web_outcome,
+        "sua_lich_n_hanh_dong": sua_lich_n_hanh_dong,
         "status_code": int(metrics.get("status_code") or 0),
         "provider": "openrouter" if failover_used else eff_provider,
         "model": str(resp_model) if resp_model else None,

@@ -980,3 +980,158 @@ def test_qa390_t1_export_and_text_edit_without_saved_itinerary_no_web_fallback()
     ):
         trace = AnswerTrace(history=text_itinerary_hist)
         assert thu_thoat_som_dat_cho(q_normal, trace, flags) is False, q_normal
+
+
+def test_t1_headcount_preservation_without_nguoi_lon_word():
+    """T1: '4 người, mẹ 65 tuổi' không âm thầm mặc định thành 2 người lớn; giữ cả trường hợp '4 người lớn' và lịch sử 5 câu."""
+    from llm.freeform_planning import chuan_hoa_nhap, gan_so_ngay_nhap
+
+    # 1) "4 người, mẹ 65 tuổi" khi LLM để null hoặc đoán nhầm 2 -> phải giữ đúng 4 người lớn
+    for raw_nl in (None, 2):
+        nhap = chuan_hoa_nhap(
+            LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=raw_nl, lon_tuoi=True),
+            query="Lập lịch đi Huế 3 ngày cho 4 người, mẹ 65 tuổi",
+        )
+        assert nhap is not None and nhap["truong"]["nguoi_lon"] == 4
+        assert "4 người lớn" in nhap["tom_tat"]
+
+    # 2) "4 người lớn" -> vẫn giữ đúng 4 người lớn
+    nhap_explicit = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=4, lon_tuoi=True),
+        query="Lập lịch đi Huế 3 ngày cho 4 người lớn, mẹ 65 tuổi",
+    )
+    assert nhap_explicit is not None and nhap_explicit["truong"]["nguoi_lon"] == 4
+
+    # 3) "4 người gồm 1 trẻ em" (tre_em=1) -> 3 người lớn, không cộng thành 5
+    nhap_child = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, tre_em=1),
+        query="Lập lịch đi Huế 3 ngày cho 4 người gồm 1 trẻ em",
+    )
+    assert nhap_child is not None and nhap_child["truong"]["nguoi_lon"] == 3
+    assert nhap_child["truong"]["tre_em"] == 1
+
+    # 4) "4 người, có em bé" chưa rõ số trẻ (tre_em=None) -> không tự ép cả 4 là người lớn
+    nhap_child_unk = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, tre_em=None),
+        query="Lập lịch đi Huế 3 ngày cho 4 người, có em bé",
+    )
+    assert nhap_child_unk is not None and nhap_child_unk["trang_thai"] == "can_bo_sung"
+    assert "nguoi_lon" not in nhap_child_unk["truong"]
+
+    # 5) Lấy số người từ 5 câu user gần nhất trong history (kể cả qua gan_so_ngay_nhap)
+    hist = (
+        ("Mình muốn đi Huế 3 ngày.", "OK"),
+        ("Nhà mình có 4 người, mẹ 65 tuổi.", "OK"),
+        ("Mẹ không đi bộ nhiều.", "OK"),
+    )
+    nhap_hist = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, lon_tuoi=True),
+        query="Lập lịch giúp tôi.",
+        history=hist,
+    )
+    assert nhap_hist is not None and nhap_hist["truong"]["nguoi_lon"] == 4
+
+    nhap_thieu = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay=None, lon_tuoi=True),
+        query="Lập lịch giúp tôi.",
+        history=hist,
+    )
+    assert nhap_thieu is not None and nhap_thieu["trang_thai"] == "thieu_ngay"
+    nhap_gan = gan_so_ngay_nhap(nhap_thieu, "3", query="Lập lịch giúp tôi.", history=hist)
+    assert nhap_gan is not None and nhap_gan["truong"]["nguoi_lon"] == 4
+
+    # 6) Khi lịch sử có phép cộng/bớt ("thêm 1 người"), không ghi đè số người model đã tính
+    hist_delta = (
+        ("Nhóm mình có 4 người.", "OK"),
+        ("Thêm 1 người lớn nữa nhé.", "OK"),
+    )
+    nhap_delta = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=5),
+        query="Lập lịch giúp tôi.",
+        history=hist_delta,
+    )
+    assert nhap_delta is not None and nhap_delta["truong"]["nguoi_lon"] == 5
+
+    # 7) Câu quá 5 lượt trước thì không kéo nhầm số người cũ
+    old_hist = (("Nhà mình có 6 người.", "OK"),) + (("Câu hỏi khác.", "OK"),) * 5
+    nhap_old = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=None),
+        query="Lập lịch đi Huế 2 ngày giúp tôi.",
+        history=old_hist,
+    )
+    assert nhap_old is not None and nhap_old["truong"]["nguoi_lon"] == 2
+
+    # 8) Regression review: cụm chữ/cặp đôi ở query hiện tại KHÔNG rơi xuống history ghi đè nguoi_lon
+    for q_cur, q_hist, expected_nl in (
+        ("Lập lịch 3 ngày cho 2 vợ chồng", "Tour 5 người thì bao nhiêu?", 2),
+        ("Lập lịch 2 ngày cho hai người", "Phòng 4 người có view sông không?", 2),
+        ("Lập lịch 2 ngày cho cặp đôi", "Nhóm 5 người đi Huế", 2),
+        ("Lập lịch 2 ngày cho đôi bạn", "Đoàn 6 người đi Huế", 2),
+        ("Lập lịch 2 ngày một mình", "Nhóm 5 người đi Huế", 1),
+        ("Lập lịch 3 ngày cho bốn người, mẹ 65 tuổi", "Tour 2 người thì sao?", 4),
+    ):
+        for raw_nl in (None, expected_nl):
+            nhap_cur = chuan_hoa_nhap(
+                LapLichTuDoOutput(intent="tao_lich", so_ngay="2", nguoi_lon=raw_nl),
+                query=q_cur,
+                history=((q_hist, "OK"),),
+            )
+            assert nhap_cur is not None and nhap_cur["truong"]["nguoi_lon"] == expected_nl, (q_cur, raw_nl, nhap_cur)
+
+    # 9) Regression review: khi có delta ("thêm 1 trẻ em") và nguoi_lon=None thì KHÔNG tự trừ từ history
+    nhap_delta_child = chuan_hoa_nhap(
+        LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=None, tre_em=1),
+        query="Lập lịch 3 ngày, thêm 1 trẻ em nữa",
+        history=(("Nhà mình có 4 người.", "OK"),),
+    )
+    assert nhap_delta_child is not None and nhap_delta_child["truong"]["nguoi_lon"] == 2
+    assert nhap_delta_child["truong"]["tre_em"] == 1
+
+
+def test_t1_20_export_prompt_with_and_without_saved_itinerary():
+    """T1_20: 'Xuất PowerPoint và Word.' hướng dẫn rõ nút tải khi ĐÃ có lịch và nhắc tạo lịch khi CHƯA có lịch (0 USD, 0 web)."""
+    from llm.assistant_parts.streaming_parallel import luot_stream
+
+    class _NeverGen:
+        provider = "openai"
+
+        async def route(self, *a, **kw):
+            raise AssertionError("Không được gọi router")
+
+        async def trich_lap_lich_tu_do(self, *a, **kw):
+            raise AssertionError("Không được gọi trich_lap_lich_tu_do")
+
+    async def _never_web(q):
+        raise AssertionError("Không được gọi tra_web")
+
+    flags = dataclasses.replace(_flags(lap_lich_tu_do=True), tim_them=True, tra_web=True)
+    saved = {"khung": [{"ngay": 1, "diem": ["dai_noi"]}], "ngay_di": "2026-12-25"}
+
+    # Chưa có lịch -> hướng dẫn tạo lịch trước
+    for q in ("Xuất PowerPoint và Word.", "Xuất sang PowerPoint giúp mình", "Tải file docx"):
+        tr_empty = AnswerTrace(lich_luu=None)
+        asyncio.run(answer_turn(q, _FakeRetrieval(), _FakeContextBuilder(), _NeverGen(), tr_empty, flags, tim_web=_never_web))
+        assert tr_empty.fixed_outcome == "clarify_ambiguous"
+        assert "chưa có lịch" in (tr_empty.answer or "").lower()
+        assert tr_empty.web is None
+
+    # Đã có lịch -> hướng dẫn đúng hai nút trên giao diện (sync + stream)
+    for q in ("Xuất PowerPoint và Word.", "Xuất sang Word nhé", "Tải pptx"):
+        tr_sync = AnswerTrace(lich_luu=saved)
+        asyncio.run(answer_turn(q, _FakeRetrieval(), _FakeContextBuilder(), _NeverGen(), tr_sync, flags, tim_web=_never_web))
+        assert tr_sync.fixed_outcome == "clarify_ambiguous"
+        assert "Tải PowerPoint (.pptx)" in (tr_sync.answer or "")
+        assert "Mở Sổ tay (.docx)" in (tr_sync.answer or "")
+        assert tr_sync.web is None and tr_sync.llm_calls == []
+
+        tr_stream = AnswerTrace(lich_luu=saved)
+
+        async def _collect():
+            return [ev async for ev in luot_stream(q, _FakeRetrieval(), _FakeContextBuilder(), _NeverGen(), tr_stream, flags, None, _never_web)]
+
+        evs = asyncio.run(_collect())
+        assert tr_stream.fixed_outcome == "clarify_ambiguous"
+        assert evs and evs[0][0] == "delta"
+        assert "Tải PowerPoint (.pptx)" in evs[0][1]
+        assert "Mở Sổ tay (.docx)" in evs[0][1]
+        assert tr_stream.web is None and tr_stream.llm_calls == []

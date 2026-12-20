@@ -214,7 +214,7 @@ async def answer_bieu_mau(
 _YEU_CAU_XUAT_LICH = re.compile(
     r"(?<!\w)(?:"
     r"(?:xuất|tải(?:\s+(?:về|xuống))?|export|download)\s+"
-    r"(?:(?:file|tệp|bản)\s+|lịch(?:\s+trình)?\s+(?:ra|sang|thành)\s+(?:file\s+|tệp\s+)?)?"
+    r"(?:(?:file|tệp|bản)\s+|(?:lịch(?:\s+trình)?\s+)?(?:ra|sang|thành)\s+(?:file\s+|tệp\s+)?)?"
     r"(?:powerpoint|pptx|word|docx|pdf|slide)"
     r"|(?:xuất|tải(?:\s+(?:về|xuống))?)\s+(?:file|tệp)\s+(?:lịch(?:\s+trình)?|powerpoint|pptx|word|docx|pdf)"
     r")(?!\w)",
@@ -249,8 +249,42 @@ def _co_goi_y_lich_chu(history) -> bool:
     return any(_GOI_Y_LICH_CHU_RE.search(ans or "") for _, ans in list(history or ())[-5:])
 
 
+def thu_thoat_som_xuat_lich(query: str, trace: AnswerTrace) -> bool:
+    """Thoát sớm 0 USD khi người dùng xin xuất PowerPoint/Word/PDF (cả khi chưa có lịch và đã có lịch)."""
+    q_norm = unicodedata.normalize("NFC", query or "").strip()
+    if (
+        trace.bieu_mau
+        or trace.truong is not None
+        or trace.sua_chon is not None
+        or trace.emergency_by is not None
+        or luot_bao_lu(q_norm, trace.history)
+        or KHAN_CAP_TU_DO.search(q_norm)
+        or not _YEU_CAU_XUAT_LICH.search(q_norm)
+    ):
+        return False
+    if trace.lich_luu is None:
+        set_fixed(
+            trace,
+            "Hiện chưa có lịch trình chính thức nào được lưu trong phiên này nên mình chưa xuất tệp được. "
+            "Bạn hãy xác nhận tạo lịch (qua thẻ Lập lịch hoặc mục Lên kế hoạch) rồi dùng nút tải "
+            "PowerPoint / Word ngay trên khung lịch nhé.",
+            "clarify_ambiguous",
+        )
+    else:
+        set_fixed(
+            trace,
+            "Lịch trình của bạn đã được lưu sẵn ngay trên khung lịch. Bạn bấm nút "
+            "**Tải PowerPoint (.pptx)** để tải bản trình chiếu, hoặc bấm **Mở Sổ tay (.docx)** "
+            "để mở và tải bản Word ngay trong phiên này nhé.",
+            "clarify_ambiguous",
+        )
+    return True
+
+
 def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
     """Thoát sớm < 5ms (0 USD) cho câu mơ hồ, xuất/sửa lịch khi chưa có lịch lưu, hoặc `dat_cho` lưu trú đơn ý."""
+    if thu_thoat_som_xuat_lich(query, trace):
+        return True
     q_norm = unicodedata.normalize("NFC", query or "").strip()
     if (
         not trace.bieu_mau
@@ -261,15 +295,6 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
         and not luot_bao_lu(q_norm, trace.history)
         and not KHAN_CAP_TU_DO.search(q_norm)
     ):
-        if _YEU_CAU_XUAT_LICH.search(q_norm):
-            set_fixed(
-                trace,
-                "Hiện chưa có lịch trình chính thức nào được lưu trong phiên này nên mình chưa xuất tệp được. "
-                "Bạn hãy xác nhận tạo lịch (qua thẻ Lập lịch hoặc mục Lên kế hoạch) rồi dùng nút tải "
-                "PowerPoint / Word ngay trên khung lịch nhé.",
-                "clarify_ambiguous",
-            )
-            return True
         if (
             trace.nhap_lap_lich_truoc is None
             and _co_goi_y_lich_chu(trace.history)
@@ -380,6 +405,7 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
             co_lich_cu=co_lich_cu,
             rev_lich_cu=trace.rev_lich_cu,
             query=(trace.nhap_lap_lich_truoc.get("cau_goc") or (trace.history[-1][0] if trace.history else "")),
+            history=trace.history,
         )
         if payload is not None:
             trace.lap_lich_nhap = payload
@@ -418,6 +444,7 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
         co_lich_cu=co_lich_cu,
         rev_lich_cu=trace.rev_lich_cu,
         query=cau_trich,
+        history=trace.history,
     )
     if payload is None:
         return False

@@ -48,7 +48,11 @@ logger = logging.getLogger("api")
 router = APIRouter()
 
 MONITORING_KEY_ENV = "HUE_KHOA_THEO_DOI"
+MONITORING_LOCAL_BYPASS_ENV = "HUE_THEO_DOI_KHONG_KHOA_LOCAL"
 MONITORING_KEY_HEADER = "X-Khoa-Theo-Doi"
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+_TRUTHY_ENV_VALUES = frozenset({"1", "true"})
+_PROXY_HEADERS = ("x-forwarded-for", "forwarded", "x-real-ip")
 MIN_KEY_LENGTH = 16
 SUMMARY_DAYS = 14
 ROTATED_BACKUP_COUNT = 3
@@ -89,7 +93,18 @@ def _classify_turn(metric: dict) -> str:
         return "loi"
     if metric.get("cache") == "trung":
         return "cache"
-    if outcome == "lap_lich_nhap" or metric.get("lich_trinh_ok") is not None or metric.get("sua_lich") is not None:
+    sua_lich = metric.get("sua_lich")
+    has_itinerary_edit = False
+    if isinstance(sua_lich, Mapping):
+        n_hd = sua_lich.get("n_hanh_dong")
+        n_ap = sua_lich.get("n_ap")
+        if isinstance(n_hd, int) and not isinstance(n_hd, bool):
+            has_itinerary_edit = n_hd > 0 or (isinstance(n_ap, int) and not isinstance(n_ap, bool) and n_ap > 0)
+        else:
+            has_itinerary_edit = True
+    elif sua_lich is not None:
+        has_itinerary_edit = True
+    if outcome == "lap_lich_nhap" or metric.get("lich_trinh_ok") is not None or has_itinerary_edit:
         return "lich"
     if outcome in ("out_of_scope", "emergency"):
         return "ngoai_pham_vi"
@@ -190,8 +205,22 @@ def _parse_days_param(request: Request, *, default: int) -> int | JSONResponse:
         )
 
 
+def _is_local_bypass_allowed(request: Request) -> bool:
+    """Allow passwordless `#/theo-doi` ONLY on explicit direct loopback with env flag enabled."""
+    flag = os.getenv(MONITORING_LOCAL_BYPASS_ENV, "").strip().lower()
+    if flag not in _TRUTHY_ENV_VALUES:
+        return False
+    if request.client is None or request.client.host not in _LOCAL_HOSTS:
+        return False
+    if any(h in request.headers for h in _PROXY_HEADERS):
+        return False
+    return True
+
+
 def _check_monitoring_auth(request: Request, *, disabled_status: int = 404) -> JSONResponse | None:
-    """Validate `X-Khoa-Theo-Doi` with shared LRU brute-force lockout; return error response or None."""
+    """Validate `X-Khoa-Theo-Doi` with shared LRU brute-force lockout; allow direct loopback only when opted in."""
+    if _is_local_bypass_allowed(request):
+        return None
     valid = is_valid_monitoring_key(request.headers.get(MONITORING_KEY_HEADER))
     if valid is None:
         detail = "Not Found" if disabled_status == 404 else "Trang theo dõi chưa cấu hình khoá quản trị."

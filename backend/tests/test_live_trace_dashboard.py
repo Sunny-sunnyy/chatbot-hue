@@ -753,3 +753,49 @@ def test_waterfall_sequential_spans_ordered_without_overlap():
     tiny_entry = lt.build_chat_trace_entry(tiny_metrics, ring=ring, provider="openai", request_model="gpt-6-luna")
     tiny_spans = tiny_entry["spans"]
     assert len(tiny_spans) == 1 and tiny_spans[0]["pct_left"] == 0.0 and tiny_spans[0]["pct_width"] == 0.0
+
+
+def test_live_trace_preserves_refusal_web_outcome_and_sua_lich_n_hanh_dong(tmp_path):
+    """Tách `refusal`, `web_outcome`, và `sua_lich_n_hanh_dong` trong trace entry & SQLite (giữ `METRIC_FIELDS`)."""
+    assert "sua_lich_n_hanh_dong" not in METRIC_FIELDS
+    ring = lt.LiveTraceRingBuffer(capacity=10, show_text=True)
+
+    m_refusal = new_metrics_dict(METRIC_FIELDS)
+    m_refusal.update(
+        turn_id="tr_t1_20",
+        route="tro_ly_hue",
+        outcome="success",
+        refusal=True,
+        web_outcome="khong_tin_cay",
+        status_code=200,
+        sua_lich={"n_hanh_dong": 0},
+    )
+    entry_ref = lt.build_chat_trace_entry(m_refusal, ring=ring, provider="openai", request_model="gpt-6-luna")
+    assert entry_ref["outcome"] == "success"
+    assert entry_ref["refusal"] is True
+    assert entry_ref["web_outcome"] == "khong_tin_cay"
+    assert entry_ref["sua_lich_n_hanh_dong"] == 0
+
+    m_ok = new_metrics_dict(METRIC_FIELDS)
+    m_ok.update(
+        turn_id="tr_ok_1",
+        route="tro_ly_hue",
+        outcome="success",
+        refusal=False,
+        status_code=200,
+    )
+    entry_ok = lt.build_chat_trace_entry(m_ok, ring=ring, provider="openai", request_model="gpt-6-luna")
+    assert entry_ok["refusal"] is False
+    assert entry_ok["web_outcome"] is None
+    assert entry_ok["sua_lich_n_hanh_dong"] is None
+
+    db = StateSQLite(tmp_path / "trace_refusal.sqlite3", async_writes=False)
+    try:
+        db.record_trace_log(entry_ref)
+        rows = db.list_trace_logs(limit=5)
+        assert len(rows) == 1
+        assert rows[0]["refusal"] is True
+        assert rows[0]["web_outcome"] == "khong_tin_cay"
+        assert rows[0]["sua_lich_n_hanh_dong"] == 0
+    finally:
+        db.close()

@@ -311,7 +311,10 @@ LAP_LICH_TU_DO_INSTRUCTIONS = (
     '(1–7 ngày, hoặc kiểu "2N1Đ" → "2"). '
     "Nếu KHÔNG nói rõ số ngày hoặc xin > 7 ngày: ĐỂ `null` (TUYỆT ĐỐI không tự đoán hay tự chọn số ngày).\n"
     '- `nguoi_lon`: số người lớn (1–10) nếu có nêu (ví dụ "cặp đôi"/"2 vợ chồng" → 2, '
-    '"một mình" → 1), không nêu → `null`.\n'
+    '"một mình" → 1). Nếu người dùng nêu tổng số người (vd "4 người, mẹ 65 tuổi", '
+    '"nhóm 5 người", "nhà có 4 người") mà không nhắc trẻ em/em bé/con nhỏ, '
+    "điền `nguoi_lon` bằng đúng tổng số người đó (vd 4); nếu có kèm N trẻ em thì trừ ra "
+    "(`nguoi_lon = tổng - N`). Không nêu số người → `null`.\n"
     "- `tre_em`: số trẻ em (0–6) nếu có nêu trẻ nhỏ / em bé / con nhỏ (không nêu rõ số → 1), "
     "không nhắc → `null`.\n"
     "- `lon_tuoi`: `true` nếu có ông bà / bố mẹ lớn tuổi / người cao tuổi, ngược lại `null`.\n"
@@ -490,22 +493,116 @@ def goi_y_tinh_chinh(truong: dict) -> list[dict]:
     return ung[:4]
 
 
+_DELTA_NGUOI_RE = re.compile(
+    r"(?<!\w)(?:thêm|bớt|tăng(?:\s+thêm)?|giảm(?:\s+bớt)?)\s+\d{1,2}\s*(?:người|khách|thành\s+viên|trẻ|bé)(?!\w)",
+    re.I,
+)
+_CO_TRE_EM_RE = re.compile(
+    r"(?<!\w)(?:trẻ\s*em|trẻ\s*nhỏ|em\s*bé|con\s*nhỏ|bé\s+\d{1,2}\s*tuổi)(?!\w)",
+    re.I,
+)
+_NGUOI_LON_RO_RE = re.compile(r"(?<!\w)(\d{1,2})\s*(?:người\s+lớn|khách\s+lớn)(?!\w)", re.I)
+_TONG_NGUOI_FIXED_RE = re.compile(
+    r"(?<!\w)(\d{1,2})\s*(?:người|khách|thành\s+viên)"
+    r"(?!\w)(?!\s*(?:lớn|tuổi|nữa|khác|già|cao\s+tuổi|lớn\s+tuổi|dân|địa\s+phương))",
+    re.I,
+)
+_TRUOC_LA_NOI_TIEP = re.compile(r"(?<!\w)(?:và|cùng|với|thêm|bớt|tăng|giảm)\s*$", re.I)
+
+
+_SO_NGUOI_CHU_MAP = {
+    "một": 1,
+    "hai": 2,
+    "ba": 3,
+    "bốn": 4,
+    "tư": 4,
+    "năm": 5,
+    "sáu": 6,
+    "bảy": 7,
+    "tám": 8,
+    "chín": 9,
+    "mười": 10,
+}
+_SO_NGUOI_TU_RE = re.compile(
+    r"(?<!\w)(một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười)\s+"
+    r"(?:người(?:\s+lớn)?|khách(?:\s+lớn)?|thành\s+viên)(?!\w)",
+    re.I,
+)
+_CUM_SO_NGUOI_DOI_RE = re.compile(
+    r"(?<!\w)(?:cặp\s+đôi|đôi\s+bạn|(?:\d{1,2}|hai)\s+vợ\s+chồng|vợ\s+chồng(?:\s+(?:tôi|mình))?)(?!\w)",
+    re.I,
+)
+_MOT_MINH_RE = re.compile(r"(?<!\w)(?:một\s+mình|1\s+mình|đi\s+lẻ)(?!\w)", re.I)
+
+
+def _phan_tich_so_nguoi_tu_cau(t: str, tre_em: int | None) -> tuple[bool, int | None]:
+    """Trả về `(co_nhac_so_nguoi, nguoi_lon_suy_ra)` cho MỘT câu."""
+    m_lon = _NGUOI_LON_RO_RE.search(t)
+    if m_lon and not _TRUOC_LA_NOI_TIEP.search(t[:m_lon.start()]):
+        n = int(m_lon.group(1))
+        if 1 <= n <= 20:
+            return True, min(10, n)
+    for m in _TONG_NGUOI_FIXED_RE.finditer(t):
+        if _TRUOC_LA_NOI_TIEP.search(t[:m.start()]):
+            continue
+        n = int(m.group(1))
+        if not (1 <= n <= 20):
+            continue
+        if tre_em is not None and tre_em > 0:
+            return True, (min(10, max(1, n - tre_em)) if n > tre_em else None)
+        if _CO_TRE_EM_RE.search(t):
+            return True, None
+        return True, min(10, n)
+    if _MOT_MINH_RE.search(t):
+        return True, 1
+    if _CUM_SO_NGUOI_DOI_RE.search(t):
+        return True, 2
+    for m_tu in _SO_NGUOI_TU_RE.finditer(t):
+        if _TRUOC_LA_NOI_TIEP.search(t[:m_tu.start()]):
+            continue
+        n = _SO_NGUOI_CHU_MAP.get(m_tu.group(1).lower())
+        if n is None:
+            continue
+        if tre_em is not None and tre_em > 0 and "lớn" not in m_tu.group(0).lower():
+            return True, (min(10, max(1, n - tre_em)) if n > tre_em else None)
+        if _CO_TRE_EM_RE.search(t) and "lớn" not in m_tu.group(0).lower():
+            return True, None
+        return True, n
+    return False, None
+
+
+def _trich_so_nguoi_tu_chu(texts: Sequence[str], tre_em: int | None) -> tuple[int | None, bool]:
+    """Trích `nguoi_lon` từ câu hiện tại và tối đa 5 câu user gần nhất (mới → cũ).
+
+    Nếu câu hiện tại đã nêu số người bằng số, chữ hoặc cụm (`2 vợ chồng`, `cặp đôi`, `hai người`,
+    `một mình`, `đôi bạn`), dừng ngay tại câu hiện tại và KHÔNG rơi xuống `history`.
+    Khi có diễn đạt cộng/bớt (`thêm 1 người`), đặt `has_delta=True` để không ghi đè số model tính.
+    """
+    cleaned = [_chuan_hoa_chu_vao(t) for t in texts if t and _chuan_hoa_chu_vao(t)]
+    if not cleaned:
+        return None, False
+    has_delta = any(_DELTA_NGUOI_RE.search(t) for t in cleaned)
+    for idx, t in enumerate(cleaned):
+        co_nhac, so_nguoi = _phan_tich_so_nguoi_tu_cau(t, tre_em)
+        if co_nhac:
+            return so_nguoi, has_delta
+        if idx == 0 and has_delta:
+            return None, True
+    return None, has_delta
+
+
 def _chuan_hoa_truong_dict(
     raw: dict,
     *,
     so_thich_hien: tuple[str, ...] | None = None,
     hom_nay: dt.date | None = None,
     fill_defaults: bool = True,
+    query: str = "",
+    history: Sequence[tuple[str, str]] = (),
 ) -> dict:
     """Chuẩn hoá trường qua `TruongInput` + `loi_v2`; chỉ điền mặc định `nguoi_lon`/`kieu_di` khi `fill_defaults`."""
     hom_nay = hom_nay or nl.hom_nay()
     so_ngay = raw.get("so_ngay") if raw.get("so_ngay") in _SO_NGAY_HOP_LE else None
-
-    nguoi_lon_raw = raw.get("nguoi_lon")
-    if isinstance(nguoi_lon_raw, int) and not isinstance(nguoi_lon_raw, bool):
-        nguoi_lon = 2 if nguoi_lon_raw < 1 else min(10, nguoi_lon_raw)
-    else:
-        nguoi_lon = 2 if fill_defaults else None
 
     tre_em_raw = raw.get("tre_em")
     tre_em = (
@@ -513,6 +610,18 @@ def _chuan_hoa_truong_dict(
         if isinstance(tre_em_raw, int) and not isinstance(tre_em_raw, bool) and tre_em_raw > 0
         else None
     )
+    user_texts = [query, *[q for q, _ in reversed(list(history or ())[-5:])]] if (query or history) else []
+    nguoi_lon_inferred, has_delta = _trich_so_nguoi_tu_chu(user_texts, tre_em)
+
+    nguoi_lon_raw = raw.get("nguoi_lon")
+    if isinstance(nguoi_lon_raw, int) and not isinstance(nguoi_lon_raw, bool):
+        nguoi_lon = 2 if nguoi_lon_raw < 1 else min(10, nguoi_lon_raw)
+        if nguoi_lon == 2 and nguoi_lon_inferred is not None and nguoi_lon_inferred != 2 and not has_delta:
+            nguoi_lon = nguoi_lon_inferred
+    elif nguoi_lon_inferred is not None and not has_delta:
+        nguoi_lon = nguoi_lon_inferred
+    else:
+        nguoi_lon = 2 if fill_defaults else None
     lon_tuoi = True if raw.get("lon_tuoi") is True else None
 
     kieu_di = raw.get("kieu_di") if raw.get("kieu_di") in _NHAN_KIEU_DI else None
@@ -598,12 +707,18 @@ def _tao_payload(
     co_lich_cu: bool = False,
     rev_lich_cu: str | None = None,
     query: str = "",
+    history: Sequence[tuple[str, str]] = (),
 ) -> dict:
     has_days = raw.get("so_ngay") in _SO_NGAY_HOP_LE
     can_bo_sung = has_days and _can_bo_sung(raw, query)
     fill_defaults = has_days and not can_bo_sung
     truong = _chuan_hoa_truong_dict(
-        raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=fill_defaults
+        raw,
+        so_thich_hien=so_thich_hien,
+        hom_nay=hom_nay,
+        fill_defaults=fill_defaults,
+        query=query,
+        history=history,
     )
     han_che = _hop_nhat_rang_buoc(raw, query)
     if not has_days:
@@ -633,7 +748,9 @@ def _tao_payload(
     }
     if trang_thai == "thieu_ngay":
         can_bs_sau = _can_bo_sung({**raw, "so_ngay": "2"}, query)
-        mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
+        mac_dinh = _chuan_hoa_truong_dict(
+            raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True, query=query, history=history
+        )
         payload["cau_goc"] = query
         payload["can_bo_sung_khi_co_ngay"] = can_bs_sau
         payload["truong_mac_dinh"] = mac_dinh
@@ -650,7 +767,9 @@ def _tao_payload(
                 "xep_nhanh": {"nhan": "Xếp nhanh ngay", "truong_mac_dinh": mac_dinh},
             }
     elif trang_thai == "can_bo_sung":
-        mac_dinh = _chuan_hoa_truong_dict(raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True)
+        mac_dinh = _chuan_hoa_truong_dict(
+            raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True, query=query, history=history
+        )
         payload["bo_sung"] = {
             "ly_do": CAU_HOI_BO_SUNG,
             "goi_y_nhanh": {
@@ -671,6 +790,7 @@ def chuan_hoa_nhap(
     rev_lich_cu: str | None = None,
     hom_nay: dt.date | None = None,
     query: str = "",
+    history: Sequence[tuple[str, str]] = (),
 ) -> dict | None:
     """Hậu kiểm đầu ra model ⇒ tải SSE `lap_lich_nhap`, hoặc `None` nếu `ngoai_nhanh`."""
     if out is None or out.intent != "tao_lich":
@@ -682,6 +802,7 @@ def chuan_hoa_nhap(
         co_lich_cu=co_lich_cu,
         rev_lich_cu=rev_lich_cu,
         query=query,
+        history=history,
     )
 
 
@@ -694,6 +815,7 @@ def gan_so_ngay_nhap(
     rev_lich_cu: str | None = None,
     hom_nay: dt.date | None = None,
     query: str = "",
+    history: Sequence[tuple[str, str]] = (),
 ) -> dict | None:
     """Gắn `so_ngay` từ câu trả lời lượt kế (vd \"3 ngày\") vào nháp `thieu_ngay`."""
     if not isinstance(nhap, dict) or so_ngay not in _SO_NGAY_HOP_LE:
@@ -709,4 +831,5 @@ def gan_so_ngay_nhap(
         co_lich_cu=co_lich_cu,
         rev_lich_cu=rev_lich_cu,
         query=query or str(nhap.get("cau_goc") or ""),
+        history=history,
     )
