@@ -335,8 +335,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                       imgSrc={sm.src}
                       fallbackImgSrc={sm.fallback}
                       alt=""
-                      webmSrc={sm.webm}
-                      mp4Src={sm.mp4}
+                      webmSrc={lv.id === "festivals" || lv.id === "performing_arts" ? undefined : sm.webm}
+                      mp4Src={lv.id === "festivals" || lv.id === "performing_arts" ? undefined : sm.mp4}
                       hovered={lvHoverId === lv.id}
                     />
                   )}
