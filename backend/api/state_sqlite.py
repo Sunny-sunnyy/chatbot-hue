@@ -1200,6 +1200,7 @@ class StateSQLite:
         now_utc: datetime | None = None,
     ) -> dict:
         """Compute rolling 24h error-budget counters from `llm_turns` (fail-open)."""
+        self.flush(timeout=1.0)
         ref = now_utc or datetime.now(timezone.utc)
         cutoff = (ref - timedelta(hours=24)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         with self._lock:
@@ -1315,8 +1316,12 @@ class StateSQLite:
             clauses.append("outcome = ?")
             params.append(outcome)
         if session_id:
-            clauses.append("session_id = ?")
-            params.append(session_id)
+            if session_id.startswith("ip:"):
+                clauses.append("(session_id IS NULL OR session_id = '') AND COALESCE(client_ip, 'unknown') = ?")
+                params.append(session_id[3:])
+            else:
+                clauses.append("session_id = ?")
+                params.append(session_id)
         if client_ip:
             clauses.append("client_ip = ?")
             params.append(client_ip)

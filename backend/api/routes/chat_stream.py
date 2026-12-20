@@ -25,6 +25,7 @@ from openai import OpenAIError
 
 from api.live_trace import extract_client_ip, record_chat_live_trace
 from api.route_deps import (
+    CONVERSATION_COOKIE,
     GENERATION_FAILURE_MESSAGE,
     INTERNAL_ERROR_MESSAGE,
     RETRIEVAL_UNAVAILABLE_MESSAGE,
@@ -490,3 +491,10 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
         if not stream_opened:
             metrics["total_ms"] = elapsed_ms(started)
             log_chat_metrics(metrics, state_db=getattr(request.app.state, "state_db", None))
+            record_chat_live_trace(
+                request.app.state,
+                metrics,
+                session_id=request.cookies.get(CONVERSATION_COOKIE),
+                client_ip=extract_client_ip(request),
+                raw_query=body.query,
+            )

@@ -105,18 +105,19 @@ def test_dot9_no_chua_kiem_and_updated_copy():
     assert "Đang tìm trong kho" not in chat_jsx
     assert "mục lục kho" not in chat_jsx
     assert "Đã dừng trả lời." in chat_jsx
-    assert "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng." in chat_jsx
+    assert "Theo danh mục lưu trú Huế. Bấm Tìm giá để kiểm tra giá phòng thực tế." in chat_jsx
 
     gioi_thieu = (src_dir / "GioiThieu.jsx").read_text(encoding="utf-8")
     assert "Tham khảo thêm từ web" not in gioi_thieu
 
     lich_ics = (src_dir / "lich_ics.js").read_text(encoding="utf-8")
     assert "Gợi ý giờ nhận phòng" in lich_ics and "Gợi ý giờ trả phòng" in lich_ics
-    assert "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng." in lich_ics
+    assert "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống" in lich_ics
+    assert "trang đặt phòng" not in lich_ics
 
     lich_v2 = (src_dir / "LichV2.jsx").read_text(encoding="utf-8")
     assert ".ics" not in lich_v2 and "Thêm vào lịch (.ics)" not in lich_v2
-    assert "Xem giá và phòng còn trống trên trang đặt phòng." in lich_v2
+    assert "Gợi ý theo vị trí và hạng sao. Bấm Tìm giá để kiểm tra giá phòng thực tế." in lich_v2
 
     so_tay = (src_dir / "SoTay.jsx").read_text(encoding="utf-8")
     assert "Bạn cần một lịch để tạo sổ tay." in so_tay

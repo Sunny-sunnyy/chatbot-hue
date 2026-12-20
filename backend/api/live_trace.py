@@ -97,7 +97,8 @@ def extract_client_ip(request: Any) -> str:
     headers = getattr(request, "headers", None)
     xff = headers.get("x-forwarded-for") if headers is not None else None
     if isinstance(xff, str) and xff.strip() and host in ("", "127.0.0.1", "::1", "localhost", "testclient"):
-        candidate = xff.split(",", 1)[0].strip()
+        # Lấy địa chỉ ngoài cùng bên phải do proxy tin cậy gắn gần nhất để tránh spoof từ client.
+        candidate = xff.rsplit(",", 1)[-1].strip()
         try:
             ipaddress.ip_address(candidate)
             return candidate
@@ -366,8 +367,15 @@ class LiveTraceRingBuffer:
                 continue
             if outcome and item.get("outcome") != outcome:
                 continue
-            if session_id and item.get("session_id") != session_id:
-                continue
+            if session_id:
+                if session_id.startswith("ip:"):
+                    target_ip = session_id[3:]
+                    raw_sid = item.get("session_id")
+                    has_sid = isinstance(raw_sid, str) and bool(raw_sid.strip())
+                    if has_sid or str(item.get("client_ip") or "unknown") != target_ip:
+                        continue
+                elif item.get("session_id") != session_id:
+                    continue
             if client_ip and item.get("client_ip") != client_ip:
                 continue
             out.append(item)

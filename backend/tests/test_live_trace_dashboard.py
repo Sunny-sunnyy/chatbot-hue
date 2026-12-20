@@ -580,3 +580,73 @@ def test_multi_session_concurrency_isolation_and_sessions_endpoint(full_flags, t
             assert all(t["session_id"] == sid and f"phiên {sess_idx} " in t["user_query"] for t in tr_resp["traces"])
     finally:
         db.close()
+
+
+def test_review_fixes_ip_session_filter_xff_rightmost_and_prestream_trace(full_flags, tmp_path, monkeypatch):
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, ADMIN_KEY)
+    # G2-01: X-Forwarded-For on loopback picks rightmost valid hop (ignores client-spoofed leftmost IP)
+    fake_req = SimpleNamespace(
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"x-forwarded-for": "8.8.8.8, 198.51.100.77"},
+    )
+    assert lt.extract_client_ip(fake_req) == "198.51.100.77"
+
+    # G1-02: cookie-less trace (session_id=None) grouped as "ip:<client_ip>" filters cleanly in both SQLite & RAM
+    db = StateSQLite(tmp_path / "ip_sess.sqlite3", async_writes=True)
+    try:
+        app, client = _make_app_client(full_flags, state_db=db)
+        # G2-05b: pre-stream 503 error on /api/chat/stream records a live trace (session_id=None)
+        r_pre = client.post(
+            "/api/chat/stream",
+            json={"query": "Huế có gì hay?"},
+            headers={"x-forwarded-for": "1.1.1.1, 198.51.100.99"},
+        )
+        assert r_pre.status_code == 503
+        # Also record a cookie-backed trace from the same IP to ensure ip:<ip> only matches session_id=None
+        metrics_with_sid = new_metrics_dict(METRIC_FIELDS)
+        metrics_with_sid.update(
+            turn_id="turn_with_sid",
+            route="tro_ly_hue",
+            outcome="success",
+            status_code=200,
+            total_ms=500.0,
+        )
+        lt.record_chat_live_trace(
+            app.state,
+            metrics_with_sid,
+            session_id="real_sid_1",
+            client_ip="198.51.100.99",
+            raw_query="Có cookie",
+        )
+
+        # G2-03: error_budget_24h flushes async writes automatically before SELECT
+        now_iso = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        db.record_llm_turn({
+            "turn_id": "err_async_1",
+            "ts_utc": now_iso,
+            "route": "tro_ly_hue",
+            "outcome": "generation_failed",
+            "status_code": 502,
+        })
+        budget = db.summarize_error_budget_24h()
+        assert budget["error_turns"] >= 1
+
+        # Verify SQLite session -> trace round-trip for synthetic "ip:198.51.100.99"
+        sess_list = client.get("/api/theo_doi/sessions", headers=ADMIN_HEADERS).json()["sessions"]
+        ip_sess = next(s for s in sess_list if s["session_id"] == "ip:198.51.100.99")
+        assert ip_sess["turns"] == 1
+        sql_traces = client.get(
+            "/api/theo_doi/traces?session_id=ip:198.51.100.99",
+            headers=ADMIN_HEADERS,
+        ).json()["traces"]
+        assert len(sql_traces) == 1
+        assert sql_traces[0]["session_id"] is None
+        assert sql_traces[0]["client_ip"] == "198.51.100.99"
+        assert sql_traces[0]["status_code"] == 503
+
+        # Verify RAM fallback filter behaves identically
+        ram_traces = app.state.live_traces.list_traces(session_id="ip:198.51.100.99")
+        assert len(ram_traces) == 1
+        assert ram_traces[0]["session_id"] is None and ram_traces[0]["client_ip"] == "198.51.100.99"
+    finally:
+        db.close()
