@@ -384,3 +384,117 @@ def test_qa390_f05_stream_recap_and_update_use_route_tom_tat_no_retract():
         assert [d for k, d in events if k == "error"] == []
         assert trace.citation_error is None and trace.web is None and trace.tools == []
         assert expected_substr in (trace.answer or "")
+
+
+def test_m0_m3_natural_party_questions_24_probes_and_stream_route():
+    """M0–M3: ≥ 20 câu dò (trúng + gần giống mà không phải) cho câu hỏi tự nhiên về chính đoàn khách, không tra web / lỗi trích dẫn."""
+    from llm.assistant_parts.streaming_parallel import answer_turn_stream_parallel
+    from llm.full_corpus_prompt import la_cau_tom_tat_hoi_thoai
+    from llm.generation.schemas import GeneratedText
+
+    hist = (
+        ("Nhóm tôi có 5 người, cả nhóm không ăn hải sản.", "Mình đã ghi nhận 5 người và kiêng hải sản."),
+        ("Đại Nội mở cửa mấy giờ?", "Đại Nội mở cửa từ 7h."),
+    )
+    positives = (
+        "Bây giờ nhóm tôi có mấy người và kiêng gì?",
+        "Đoàn mình hiện mấy người, kiêng ăn gì?",
+        "Nhóm tôi hiện tại tổng cộng bao nhiêu người?",
+        "Gia đình mình gồm những ai, có kiêng gì không?",
+        "Nhóm mình bây giờ có mấy người lớn và mấy trẻ em?",
+        "Cả nhóm không ăn gì nhỉ?",
+        "Đoàn mình có dị ứng gì không?",
+        "Nhà mình đi cùng ai và ăn chay không?",
+        "Chuyến này ngân sách bao nhiêu nhỉ?",
+        "Nhóm tôi có yêu cầu gì và lưu ý gì?",
+        "Đoàn mình giờ có mấy người rồi?",
+        "Hiện tại có mấy người trong nhóm mình?",
+    )
+    negatives = (
+        "Nhóm mình có 4 người, nên ăn gì ở Huế?",
+        "Gia đình mình có 4 người thì hết bao nhiêu tiền vé Đại Nội?",
+        "Đoàn mình 5 người ăn chay ở Huế nên chọn quán nào?",
+        "Nhóm tôi có 4 người, chùa Thiên Mụ có nhiều bậc thang không?",
+        "Kiêng gì khi đi lễ chùa ở Huế?",
+        "Đi Huế mấy người thì rẻ hơn?",
+        "Bây giờ nhóm tôi có mấy người, gợi ý quán chay giúp tôi.",
+        "Nhóm tôi có mấy người để đặt phòng khách sạn?",
+        "Tôi ăn chay thì nên ăn quán nào ở Huế?",
+        "Nhóm tôi có 3 người, lập lịch 2 ngày nhé.",
+        "Cơm hến Huế có cay không, nhóm tôi kiêng cay.",
+        "Đoàn mình có mấy người lớn? Vé Đại Nội bao nhiêu?",
+    )
+    assert len(positives) + len(negatives) >= 20
+    for q in positives:
+        assert la_cau_tom_tat_hoi_thoai(q, hist) is True, q
+        assert la_cau_tom_tat_hoi_thoai(q, ()) is False, q
+    for q in negatives:
+        assert la_cau_tom_tat_hoi_thoai(q, hist) is False, q
+
+    class _FakeStreamResult:
+        def __init__(self, text: str) -> None:
+            self._text = text
+            self.final_output = text
+
+        async def stream_events(self):
+            yield SimpleNamespace(
+                type="raw_response_event",
+                data=SimpleNamespace(type="response.output_text.delta", delta=self._text),
+            )
+
+    class _RecapOnlyGen:
+        provider = "openai"
+        timeout = 30.0
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        def start_history_recap_stream(self, query, history=()):
+            return (
+                _FakeStreamResult("Hiện tại nhóm bạn có 5 người và cả nhóm kiêng hải sản."),
+                SimpleNamespace(calls=[], chi_tiet=[]),
+            )
+
+        def finish_answer_stream(self, result, call_log, started, tool_state=None):
+            return GeneratedText(
+                text=result.final_output,
+                model="gpt-6-luna",
+                response_id="r-party",
+                input_tokens=40,
+                output_tokens=18,
+                total_tokens=58,
+                latency_ms=4.0,
+            )
+
+        def start_answer_stream(self, *a, **kw):
+            raise AssertionError("Không được rơi sang Q&A đòi trích dẫn")
+
+    class _NeverRetrieval:
+        def search(self, *a, **kw):
+            raise AssertionError("Không được gọi tim_kho")
+
+    async def _never_web(*a, **kw):
+        raise AssertionError("Không được gọi tra_web")
+
+    flags = AssistantFlags(router=True, tim_them=True, tra_web=True, song_song_tra_loi=True, nho_hoi_thoai=True)
+    trace = AnswerTrace(history=hist)
+
+    async def _collect():
+        return [
+            ev
+            async for ev in answer_turn_stream_parallel(
+                "Bây giờ nhóm tôi có mấy người và kiêng gì?",
+                _NeverRetrieval(),
+                SimpleNamespace(),
+                _RecapOnlyGen(),
+                trace,
+                flags,
+                None,
+                _never_web,
+            )
+        ]
+
+    events = asyncio.run(_collect())
+    assert [d for k, d in events if k == "error"] == []
+    assert trace.citation_error is None and trace.web is None and trace.tools == []
+    assert "5 người" in (trace.answer or "") and "hải sản" in (trace.answer or "")

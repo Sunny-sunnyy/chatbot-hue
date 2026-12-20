@@ -779,12 +779,66 @@ TOM_TAT_HOI_THOAI_INSTRUCTIONS = (
 )
 
 
+_CHU_NGU_DOAN = (
+    r"(?:nhóm|đoàn|gia\s+đình|nhà|tụi|bọn)\s+(?:tôi|mình|em|anh|chị|tớ|này)"
+    r"|cả\s+(?:nhóm|đoàn|nhà|gia\s+đình)"
+    r"|chuyến\s+(?:đi\s+)?(?:này|của\s+(?:tôi|mình|nhóm|đoàn))"
+)
+_NOI_DUNG_HOI_DOAN = (
+    r"(?:có|gồm|được|tổng(?:\s+cộng)?|lên(?:\s+tới)?|còn)\s+(?:mấy|bao\s+nhiêu)\s+"
+    r"(?:người|khách|thành\s+viên|người\s+lớn|trẻ\s+em|em\s+bé|tuổi|ngày)"
+    r"|(?:có|gồm)\s+(?:ai|những\s+ai)"
+    r"|mấy\s+(?:người|khách|thành\s+viên|người\s+lớn|trẻ\s+em|em\s+bé)"
+    r"|bao\s+nhiêu\s+(?:người|khách|thành\s+viên|người\s+lớn|trẻ\s+em|em\s+bé)"
+    r"|đi\s+(?:cùng|với)\s+(?:ai|mấy\s+người|bao\s+nhiêu\s+người)"
+    r"|(?:có\s+)?kiêng\s+(?:gì|ăn\s+gì|món\s+gì|không|ko)"
+    r"|không\s+ăn\s+(?:gì|được\s+gì|món\s+gì)"
+    r"|(?:có\s+)?dị\s+ứng\s+(?:gì|món\s+gì|với\s+gì|không|ko)"
+    r"|(?:có\s+)?ăn\s+chay\s+(?:không|ko|chưa)"
+    r"|thích\s+(?:gì|ăn\s+gì|đi\s+gì|món\s+gì)"
+    r"|(?:có\s+)?(?:yêu\s+cầu|lưu\s+ý|ràng\s+buộc|sở\s+thích|ngân\s+sách)\s+(?:gì|những\s+gì|nào|bao\s+nhiêu)"
+)
+_HOI_THONG_TIN_DOAN = re.compile(
+    rf"(?<!\w)(?:{_CHU_NGU_DOAN})"
+    rf"(?:\s+(?:hiện(?:\s+tại|\s+giờ)?|bây\s+giờ|tính\s+đến\s+giờ|lúc\s+này|đang|tổng(?:\s+cộng)?|giờ|rồi)){{0,3}}"
+    rf"\s+(?:{_NOI_DUNG_HOI_DOAN})(?!\w)",
+    re.I,
+)
+_HOI_NGUOC_DOAN = re.compile(
+    rf"(?<!\w)(?:bây\s+giờ|hiện(?:\s+tại|\s+giờ)?|tổng(?:\s+cộng)?|rốt\s+cuộc)\s+"
+    rf"(?:có\s+)?(?:mấy|bao\s+nhiêu)\s+(?:người|khách|thành\s+viên)\s+"
+    rf"(?:trong|ở)\s+(?:{_CHU_NGU_DOAN})(?!\w)",
+    re.I,
+)
+_LOAI_TRU_HOI_DOAN = re.compile(
+    r"(?<!\w)(?:nên|gợi\s+ý|tư\s+vấn|giới\s+thiệu|đề\s+xuất|tìm|chọn|xếp|lập|lên|tạo|sửa|đổi|"
+    r"ở\s+huế|đi\s+huế|đi\s+đâu|ăn\s+đâu|ở\s+đâu|quán\s+|chỗ\s+|khách\s+sạn|homestay|"
+    r"lăng\s+|chùa\s+|đại\s+nội|cầu\s+|biển\s+|giá\s+vé|vé\s+|mở\s+cửa|đóng\s+cửa|"
+    r"mất\s+bao|hết\s+bao|bao\s+xa|mấy\s+giờ|mùa\s+|thời\s+tiết|mưa\b|lễ\s+chùa|"
+    r"có\s+(?:ổn|tiện|nên|hợp|quán|phòng|chỗ)|phù\s+hợp|"
+    r"thì\s+(?:nên|ăn|đi|ở|hết|tốn|giá|bao\s+nhiêu)|"
+    r"phòng\s+|xe\s+|taxi|thuê\s+|đặt\s+phòng|đặt\s+vé|"
+    r"bún\s+bò|cơm\s+hến|bánh\s+|chè\s+|"
+    r"xuất\s+|tải\s+|powerpoint|pptx|word|docx|pdf)(?!\w)",
+    re.I,
+)
+
+
 def _la_cap_nhat_ca_nhan_thuan(q: str) -> bool:
     return len(q) <= 160 and not _LOAI_TRU_CAP_NHAT_CA_NHAN.search(q) and bool(_CAP_NHAT_CA_NHAN.search(q))
 
 
+def _la_hoi_thong_tin_doan(q: str) -> bool:
+    """True khi user hỏi tự nhiên về thông tin chính đoàn khách (số người, kiêng ăn, dị ứng, sở thích...)."""
+    return (
+        len(q) <= 180
+        and not _LOAI_TRU_HOI_DOAN.search(q)
+        and bool(_HOI_THONG_TIN_DOAN.search(q) or _HOI_NGUOC_DOAN.search(q))
+    )
+
+
 def la_cau_tom_tat_hoi_thoai(query: str, history) -> bool:
-    """True khi lượt đã có lịch sử và người dùng tóm tắt hội thoại, hỏi lại lời dặn hoặc cập nhật lưu ý cá nhân thuần."""
+    """True khi lượt đã có lịch sử và người dùng tóm tắt hội thoại, hỏi lại lời dặn / đoàn khách hoặc cập nhật lưu ý cá nhân thuần."""
     if not history:
         return False
     q = unicodedata.normalize("NFC", query or "").strip()
@@ -793,6 +847,7 @@ def la_cau_tom_tat_hoi_thoai(query: str, history) -> bool:
     return bool(
         (_TOM_TAT_MO_DAU.search(q) and _TOM_TAT_NGU_CANH.search(q))
         or _HOI_LAI_LOI_DAN.search(q)
+        or _la_hoi_thong_tin_doan(q)
         or _la_cap_nhat_ca_nhan_thuan(q)
     )
 

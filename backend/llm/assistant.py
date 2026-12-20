@@ -29,6 +29,7 @@ from llm.assistant_parts.planning_flow import (
     merge_spec,
     thu_lap_lich_tu_do,
     thu_thoat_som_dat_cho,
+    thu_thoat_som_xuat_lich,
 )
 from llm.assistant_parts.postprocess import (
     bo_cau_tu_choi_cuoi,
@@ -275,7 +276,7 @@ async def answer_turn(
         return
     if await thu_lap_lich_tu_do(query, generator, trace, flags):
         return
-    if trace.lich_luu is None and thu_thoat_som_dat_cho(query, trace, flags):
+    if (trace.lich_luu is None and thu_thoat_som_dat_cho(query, trace, flags)) or thu_thoat_som_xuat_lich(query, trace):
         return
     if flags.sua_lich_v2 and trace.lich_luu is not None and not trace.bieu_mau and generator is not None:
         from llm import planning_service
