@@ -832,3 +832,150 @@ def test_b09_departure_prefix_with_tp_or_tinh_not_blocked():
         "Lên lịch đi TP Hồ Chí Minh và Huế",
     ):
         assert co_dia_danh_ngoai_hue(q_out) is True, q_out
+
+
+def test_qa390_t1_freeform_extracts_constraints_from_history():
+    """T1_06: câu ngắn 'Lập lịch giúp tôi.' phải nhận tối đa 5 câu người dùng trước trong <conversation_user_context>."""
+    from llm.freeform_planning import build_lap_lich_input
+
+    history = (
+        ("Tôi muốn đi Huế 3 ngày 2 đêm.", "Mình gợi ý lịch 3 ngày 2 đêm rất dài không nên nhét vào context."),
+        ("Nhà tôi có 4 người, trong đó có mẹ 65 tuổi.", "Đã ghi nhận."),
+        ("Ngân sách khoảng 6 triệu.", "Đã ghi nhận."),
+        ("Mẹ tôi không đi bộ được nhiều.", "Đã ghi nhận."),
+        ("Tôi thích lịch sử, vợ tôi thích chụp ảnh.", "Đã ghi nhận."),
+    )
+    prompt = build_lap_lich_input("Lập lịch giúp tôi.", today="Hôm nay là 20/12/2026", history=history)
+    assert "<conversation_user_context>" in prompt and "</conversation_user_context>" in prompt
+    assert prompt.index("</conversation_user_context>") < prompt.index("<user_query>")
+    assert "3 ngày 2 đêm" in prompt and "mẹ 65 tuổi" in prompt and "6 triệu" in prompt
+    assert "không nên nhét vào context" not in prompt
+
+    # Không có lịch sử => giống hệt định dạng cũ
+    plain = build_lap_lich_input("Lập lịch giúp tôi.", today="Hôm nay là 20/12/2026")
+    assert "<conversation_user_context>" not in plain
+
+    # Qua thu_lap_lich_tu_do: truyền history=trace.history và ra nháp san_sang
+    seen_history = []
+
+    class _HistoryAwareGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None, history=()):
+            seen_history.append(tuple(history))
+            assert any("3 ngày 2 đêm" in q for q, _ in history)
+            return LapLichTuDoOutput(
+                intent="tao_lich",
+                so_ngay="3",
+                nguoi_lon=4,
+                lon_tuoi=True,
+                so_thich=["di_tich"],
+                ngan_sach="vua",
+                rang_buoc_chua_loc=["mẹ không đi bộ được nhiều"],
+            )
+
+    trace = AnswerTrace(history=history)
+    handled = asyncio.run(
+        answer_turn(
+            "Lập lịch giúp tôi.",
+            _FakeRetrieval(),
+            _FakeContextBuilder(),
+            _HistoryAwareGen(),
+            trace,
+            _flags(lap_lich_tu_do=True),
+        )
+    )
+    assert handled is None
+    assert len(seen_history) == 1 and len(seen_history[0]) == 5
+    assert trace.fixed_outcome == "lap_lich_nhap"
+    assert trace.lap_lich_nhap is not None and trace.lap_lich_nhap["trang_thai"] == "san_sang"
+    assert trace.lap_lich_nhap["truong"]["so_ngay"] == "3"
+    assert trace.lap_lich_nhap["truong"]["nguoi_lon"] == 4
+    assert trace.lap_lich_nhap["truong"]["lon_tuoi"] is True
+
+
+def test_qa390_t1_san_sang_draft_retained_and_guards_edit():
+    """T1_10 / route_deps: nháp `san_sang` được giữ lại để chặn lệnh 'Bỏ lăng Khải Định.' trước khi bấm Xếp lịch."""
+    class _FakeGen:
+        provider = "openai"
+
+        async def trich_lap_lich_tu_do(self, query, today=None, call_log=None, history=()):
+            return LapLichTuDoOutput(intent="tao_lich", so_ngay="3", nguoi_lon=4, lon_tuoi=True)
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        async def generate_answer(self, query, context, today=None, call_log=None, history=(), **kw):
+            return _gen_text("Đại Nội Huế mở cửa từ 7h [1].")
+
+    app = _app_with_flags(_flags(lap_lich_tu_do=True), _FakeGen())
+    with TestClient(app) as client:
+        r1 = client.post("/api/chat", json={"query": "Lên lịch đi Huế 3 ngày cho 4 người có mẹ lớn tuổi"})
+        assert r1.status_code == 200
+        assert r1.json()["lap_lich_nhap"]["trang_thai"] == "san_sang"
+
+        # Chưa bấm Xếp lịch mà nhắn "Bỏ lăng Khải Định." -> giữ nháp và nhắc bấm Xếp lịch, KHÔNG rơi sang Q&A
+        r2 = client.post("/api/chat", json={"query": "Bỏ lăng Khải Định."})
+        assert r2.status_code == 200
+        nhap2 = r2.json()["lap_lich_nhap"]
+        assert nhap2 is not None and nhap2["trang_thai"] == "san_sang"
+        assert "xếp lịch" in nhap2["cau_hoi"].lower()
+
+        # Chuyển chủ đề sang hỏi đáp thường -> dọn nháp cũ
+        r3 = client.post("/api/chat", json={"query": "Đại Nội mở cửa mấy giờ?"})
+        assert r3.status_code == 200 and r3.json()["lap_lich_nhap"] is None
+
+
+def test_qa390_t1_export_and_text_edit_without_saved_itinerary_no_web_fallback():
+    """T1_09..20: yêu cầu xuất PPTX/Word hoặc sửa lịch chữ khi `lich_luu is None` trả lời 0 USD, không gọi tra_web."""
+    web_calls = []
+
+    async def _never_web(q):
+        web_calls.append(q)
+        raise AssertionError("Không được gọi tra_web cho yêu cầu xuất/sửa lịch khi chưa có lịch lưu")
+
+    class _NeverGen:
+        provider = "openai"
+
+        async def route(self, *a, **kw):
+            raise AssertionError("Không được gọi model")
+
+        async def trich_lap_lich_tu_do(self, *a, **kw):
+            raise AssertionError("Không được gọi trich_lap_lich_tu_do")
+
+    flags = dataclasses.replace(_flags(lap_lich_tu_do=True), tim_them=True, tra_web=True)
+    # 1) Xuất PowerPoint / Word khi chưa có lịch lưu
+    for q_export in ("Xuất PowerPoint và Word.", "Tải file pptx giúp tôi", "Xuất lịch trình ra file PDF"):
+        trace = AnswerTrace()
+        asyncio.run(answer_turn(q_export, _FakeRetrieval(), _FakeContextBuilder(), _NeverGen(), trace, flags, tim_web=_never_web))
+        assert trace.fixed_outcome == "clarify_ambiguous"
+        assert "chưa có lịch" in (trace.answer or "").lower()
+        assert trace.web is None and web_calls == []
+
+    # 2) Lệnh sửa lịch khi lịch sử mới chỉ có gợi ý lịch bằng chữ (`lich_luu is None`)
+    text_itinerary_hist = (
+        ("Lập lịch giúp tôi.", "Mình gợi ý lịch trình 3 ngày: Ngày 1 buổi sáng Đại Nội, Ngày 2 buổi chiều Lăng Khải Định."),
+    )
+    for q_edit in (
+        "Bỏ lăng Khải Định.",
+        "Đổi lịch buổi chiều hôm đó.",
+        "Rút xuống còn hai ngày.",
+        "Quay lại lịch trình ban đầu giúp tôi.",
+    ):
+        trace = AnswerTrace(history=text_itinerary_hist)
+        asyncio.run(answer_turn(q_edit, _FakeRetrieval(), _FakeContextBuilder(), _NeverGen(), trace, flags, tim_web=_never_web))
+        assert trace.fixed_outcome == "clarify_ambiguous", q_edit
+        assert "chưa có lịch" in (trace.answer or "").lower() or "gợi ý bằng chữ" in (trace.answer or "").lower(), q_edit
+        assert trace.web is None and web_calls == []
+
+    # 3) Âm tính chặt: câu du lịch thường KHÔNG bị cổng sửa/xuất lịch chặn nhầm
+    from llm.assistant_parts.planning_flow import thu_thoat_som_dat_cho
+
+    for q_normal in (
+        "Đổi tiền ở Huế chỗ nào uy tín?",
+        "Bỏ túi kinh nghiệm đi Huế mùa mưa",
+        "Ngày 2 tháng 9 ở Huế có lễ hội gì không?",
+        "Xuất phát từ Đà Nẵng đi Huế mất bao lâu?",
+    ):
+        trace = AnswerTrace(history=text_itinerary_hist)
+        assert thu_thoat_som_dat_cho(q_normal, trace, flags) is False, q_normal

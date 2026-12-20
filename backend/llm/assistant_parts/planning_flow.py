@@ -1,7 +1,9 @@
 """Itinerary tool assembly, planning form execution, free-text planning gate, and parallel merge."""
 
+import inspect
 import re
 import time
+import unicodedata
 
 from core.schema import GenerationError, GeneratorNotReadyError
 
@@ -209,8 +211,73 @@ async def answer_bieu_mau(
     set_notice(trace, flags)
 
 
+_YEU_CAU_XUAT_LICH = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:xuất|tải(?:\s+(?:về|xuống))?|export|download)\s+"
+    r"(?:(?:file|tệp|bản)\s+|lịch(?:\s+trình)?\s+(?:ra|sang|thành)\s+(?:file\s+|tệp\s+)?)?"
+    r"(?:powerpoint|pptx|word|docx|pdf|slide)"
+    r"|(?:xuất|tải(?:\s+(?:về|xuống))?)\s+(?:file|tệp)\s+(?:lịch(?:\s+trình)?|powerpoint|pptx|word|docx|pdf)"
+    r")(?!\w)",
+    re.I,
+)
+_GOI_Y_LICH_CHU_RE = re.compile(
+    r"(?<!\w)ngày\s+1\b.*(?<!\w)ngày\s+2\b|(?<!\w)lịch\s+trình\b.*(?<!\w)(?:buổi\s+sáng|buổi\s+chiều|ngày\s+1)\b",
+    re.I | re.S,
+)
+_SUA_NHAP_CHUA_XEP = re.compile(
+    r"(?<!\w)(?:"
+    r"ngày\s+[1-7](?!\s*tháng\b)"
+    r"|giữ\s+nguyên\s+(?:ngày|các\s+quán|lịch)"
+    r"|đổi\s+(?:lịch|sang|ngày(?!\s*tháng\b)|buổi)"
+    r"|bỏ\s+(?:tất\s+cả\s+)?(?:lăng|chùa|đại\s+nội|đồi|biển|bãi|cầu|chợ|bảo\s+tàng|nhà\s+thờ|vườn|làng|suối|đèo|hồ|phá|đầm|công\s+viên|cung|điện|phố)\b"
+    r"|bỏ\s+(?:tất\s+cả\s+)?[^\n,.]{1,30}\s+khỏi\s+lịch"
+    r"|(?:rút(?:\s+xuống)?|giảm(?:\s+xuống)?|tăng(?:\s+lên)?)\s+(?:còn|thành|lên)?\s*(?:[1-7]|một|hai|ba|bốn|năm|sáu|bảy)\s+ngày"
+    r"|quay\s+lại\s+lịch(?:\s+trình)?\s+(?:ban\s+đầu|cũ)"
+    r"|hoàn\s+tác\s+(?:lần\s+sửa|lịch)"
+    r")(?!\w)",
+    re.I,
+)
+
+
+def _co_goi_y_lich_chu(history) -> bool:
+    return any(_GOI_Y_LICH_CHU_RE.search(ans or "") for _, ans in list(history or ())[-5:])
+
+
 def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
-    """Thoát sớm < 5ms (0 USD) cho câu mơ hồ không có tiền đề (F09) hoặc yêu cầu `dat_cho` lưu trú đơn ý."""
+    """Thoát sớm < 5ms (0 USD) cho câu mơ hồ, xuất/sửa lịch khi chưa có lịch lưu, hoặc `dat_cho` lưu trú đơn ý."""
+    q_norm = unicodedata.normalize("NFC", query or "").strip()
+    if (
+        not trace.bieu_mau
+        and trace.truong is None
+        and trace.sua_chon is None
+        and trace.emergency_by is None
+        and trace.lich_luu is None
+        and not luot_bao_lu(q_norm, trace.history)
+        and not KHAN_CAP_TU_DO.search(q_norm)
+    ):
+        if _YEU_CAU_XUAT_LICH.search(q_norm):
+            set_fixed(
+                trace,
+                "Hiện chưa có lịch trình chính thức nào được lưu trong phiên này nên mình chưa xuất tệp được. "
+                "Bạn hãy xác nhận tạo lịch (qua thẻ Lập lịch hoặc mục Lên kế hoạch) rồi dùng nút tải "
+                "PowerPoint / Word ngay trên khung lịch nhé.",
+                "clarify_ambiguous",
+            )
+            return True
+        if (
+            trace.nhap_lap_lich_truoc is None
+            and _co_goi_y_lich_chu(trace.history)
+            and _SUA_NHAP_CHUA_XEP.search(q_norm)
+            and not co_the_lap_lich(q_norm, co_lich_cu=False)
+        ):
+            set_fixed(
+                trace,
+                "Nội dung trên mới chỉ là gợi ý bằng chữ, chưa có lịch trình chính thức được lưu trong hệ thống "
+                "nên mình chưa chỉnh từng điểm hay hoàn tác trực tiếp được. Bạn hãy tạo lịch chính thức trước "
+                '(nhắn "Lập lịch đi Huế ..." hoặc mở mục Lên kế hoạch), sau đó bạn có thể bỏ/đổi điểm trực tiếp nhé.',
+                "clarify_ambiguous",
+            )
+            return True
     if (
         not trace.history
         and not trace.bieu_mau
@@ -249,17 +316,26 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
     return True
 
 
-_SUA_NHAP_CHUA_XEP = re.compile(
-    r"(?<!\w)(?:ngày\s+[1-7]|giữ\s+nguyên\s+ngày|đổi\s+(?:sang|ngày|buổi)|bỏ\s+(?:tất\s+cả\s+)?[^\n,.]{1,30}\s+khỏi\s+lịch)(?!\w)",
-    re.I,
-)
-
-
 def _la_sua_tren_nhap_chua_xep(query: str, trace: AnswerTrace) -> bool:
     """True khi đang có bản nháp chưa xác nhận (`lich_luu is None`) mà người dùng nhắn lệnh sửa lịch từng ngày."""
     if trace.nhap_lap_lich_truoc is None or trace.lich_luu is not None:
         return False
-    return bool(_SUA_NHAP_CHUA_XEP.search(query or ""))
+    return bool(_SUA_NHAP_CHUA_XEP.search(unicodedata.normalize("NFC", query or "")))
+
+
+def _call_trich_lap_lich(generator, cau_trich: str, *, today: str, call_log: CallLog, history):
+    fn = generator.trich_lap_lich_tu_do
+    kw: dict = {"today": today, "call_log": call_log}
+    try:
+        params = inspect.signature(fn).parameters
+        accepts_history = "history" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+    except (TypeError, ValueError):
+        accepts_history = False
+    if accepts_history:
+        kw["history"] = history
+    return fn(cau_trich, **kw)
 
 
 def co_the_thu_lap_lich(query: str, trace: AnswerTrace, flags: AssistantFlags) -> bool:
@@ -320,7 +396,9 @@ async def thu_lap_lich_tu_do(query: str, generator, trace: AnswerTrace, flags: A
     started = time.perf_counter()
     call_log = CallLog()
     try:
-        out = await generator.trich_lap_lich_tu_do(cau_trich, today=today_line(), call_log=call_log)
+        out = await _call_trich_lap_lich(
+            generator, cau_trich, today=today_line(), call_log=call_log, history=trace.history
+        )
     except (GenerationError, TimeoutError):
         out = None
     finally:

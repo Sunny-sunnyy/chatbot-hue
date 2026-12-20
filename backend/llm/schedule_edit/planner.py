@@ -60,17 +60,29 @@ def xep(
     day_moi: int | None = None,
     khu_moi: int | None = None,
     extra_trong: set[tuple[int, str]] | None = None,
+    giu_buoi_trong_cu: bool = True,
 ) -> dict:
     """Run `xep_v2` preserving `buoi_trong`, `day_them`, and `khu_them` flags across edits."""
     ngay = dt.date.fromisoformat(luu["ngay_di"]) if luu["ngay_di"] else None
     mua = {dt.date.fromisoformat(k): v for k, v in luu["mua"].items()} or None
     raw_trong = (*(luu.get("buoi_trong") or ()), *(luu["khung"].get("buoi_trong") or ()))
-    trong = {(d, b) for d, b in raw_trong if d <= ts.so_ngay} if giu is not None else set()
+    trong_ghi = {(d, b) for d, b in raw_trong if d <= ts.so_ngay} if giu is not None else set()
     if extra_trong:
-        trong |= {(d, b) for d, b in extra_trong if d <= ts.so_ngay}
+        trong_ghi |= {(d, b) for d, b in extra_trong if d <= ts.so_ngay}
+    trong = set(trong_ghi)
+    if giu is not None and giu_buoi_trong_cu:
+        trong_san = {
+            (ng["ngay"], b)
+            for ng in luu["khung"]["ngay"]
+            for b in v2.BUOI_NGAY
+            if ng["ngay"] <= ts.so_ngay and not ng["buoi"][b]
+        }
+        trong |= trong_san - set(giu.values())
     kw = {"trong": frozenset(trong)} if trong else {}
     k = v2.xep_v2(bang, ts, ngay_bat_dau=ngay, mua=mua, giu=giu, loai=frozenset(loai), **kw)
-    if con_trong := sorted([d, b] for d, b in trong if not next(x for x in k["ngay"] if x["ngay"] == d)["buoi"][b]):
+    if con_trong := sorted(
+        [d, b] for d, b in trong_ghi if not next(x for x in k["ngay"] if x["ngay"] == d)["buoi"][b]
+    ):
         k["buoi_trong"] = con_trong
     ngay_cua = {x["ngay"]: x for x in k["ngay"]}
     ung = _collect_day_marks(luu, ts.so_ngay, "day_them", day_moi)
@@ -203,9 +215,13 @@ def mot_cach_khong_mat(bang, ts, cach: list[dict], ngay: int | None, khung: dict
 def thu_giu(
     bang, luu: dict, ts, giu: dict, loai, can: str | None = None,
     *, day_moi: int | None = None, khu_moi: int | None = None,
+    giu_buoi_trong_cu: bool = True,
 ) -> dict | None:
     """Try `xep` with pinned `giu` and return the frame only if rule-clean and containing `can`."""
-    k = xep(bang, luu, ts, giu, loai, day_moi=day_moi, khu_moi=khu_moi)
+    k = xep(
+        bang, luu, ts, giu, loai,
+        day_moi=day_moi, khu_moi=khu_moi, giu_buoi_trong_cu=giu_buoi_trong_cu,
+    )
     return k if dung_luat(bang, k) and (can is None or can in m.vi_tri(k)) else None
 
 

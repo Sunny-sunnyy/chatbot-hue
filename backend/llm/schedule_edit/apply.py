@@ -85,7 +85,10 @@ def _apply_trip_params(s: m.EditState, h: m.HanhDong, vt: dict) -> None:
     ts_moi = v2.ThamSoV2(**{**s.ts.__dict__, **doi, **chon_kieu})
     st = set(ts_moi.so_thich)
     giu = {j: v for j, v in vt.items() if v[0] <= ts_moi.so_ngay and (not st or st & set(s.bang.theo_id[j]["loai"]))}
-    k = pl.thu_giu(s.bang, s.luu, ts_moi, giu, s.loai) or pl.xep(s.bang, s.luu, ts_moi, None, s.loai)
+    k = (
+        pl.thu_giu(s.bang, s.luu, ts_moi, giu, s.loai, giu_buoi_trong_cu=False)
+        or pl.xep(s.bang, s.luu, ts_moi, None, s.loai, giu_buoi_trong_cu=False)
+    )
     if not pl.dung_luat(s.bang, k):
         s.reject(m.NHAN_HANH_DONG[h.loai], "khong_hop_luat")
         return
