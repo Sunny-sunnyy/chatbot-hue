@@ -17,7 +17,7 @@ function OHoi({ cau, setCau, submit, onAsk, soChip = 5 }) {
   return (
     <>
       <form className="hoi vao" style={{ "--n": 2 }} onSubmit={submit}>
-        <label className="sr-only" htmlFor="hoi-lon">Câu hỏi cho Trợ lý Huế</label>
+        <label className="sr-only" htmlFor="hoi-lon">Câu hỏi cho Trợ lý AI</label>
         <input id="hoi-lon" className="hoi-o" value={cau} onChange={e => setCau(e.target.value)} placeholder="Bạn muốn hỏi gì về Huế?"
                autoComplete="off" maxLength={500} />
         <button className="nut nut-chinh nhan-nut" type="submit">Hỏi</button>
@@ -111,7 +111,7 @@ export function HeroSong({ nhanh, thoiTiet, ...hoi }) {
       </div>
       <div className="h1-chu">
         <h1 id="hero-h" className="hero-h vao" style={{ "--n": 0 }}>Khám phá Huế</h1>
-        <p className="hero-p vao" style={{ "--n": 1 }}>Hỏi Trợ lý Huế về ẩm thực, di tích và lễ hội, hoặc lên lịch theo buổi.</p>
+        <p className="hero-p vao" style={{ "--n": 1 }}>Hỏi Trợ lý AI về ẩm thực, di tích và lễ hội, hoặc lên lịch theo buổi.</p>
         <OHoi {...hoi} soChip={5} />
         {thoiTiet}
       </div>

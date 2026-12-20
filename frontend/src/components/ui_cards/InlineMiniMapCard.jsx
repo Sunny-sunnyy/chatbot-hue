@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ArrowUpRight, MapPin } from "lucide-react";
+import { ArrowUpRight, ChevronDown, MapPin } from "lucide-react";
 import { useTheme } from "../../hieuUng.js";
 import { chonLopTile, nguonBanDo } from "../../nguonBanDo.js";
 import { banDoHref } from "../../route.js";
@@ -26,12 +26,11 @@ function buildPopup(point) {
 
 export default function InlineMiniMapCard({ card }) {
   const { isDark } = useTheme();
-  const hostRef = useRef(null);
   const boxRef = useRef(null);
   const mapRef = useRef(null);
   const tileGroupRef = useRef(null);
   const aliveRef = useRef(false);
-  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
+  const [expanded, setExpanded] = useState(false);
 
   const points = useMemo(() => {
     if (!Array.isArray(card?.points)) return [];
@@ -43,22 +42,7 @@ export default function InlineMiniMapCard({ card }) {
 
   const pointsKey = points.map(p => `${p.id}:${p.lat},${p.lon}`).join("|");
   const nguon = nguonBanDo();
-  const canRenderMap = visible && points.length >= 2 && Boolean(nguon);
-
-  useEffect(() => {
-    if (visible || !hostRef.current || typeof IntersectionObserver === "undefined") return undefined;
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "120px" },
-    );
-    observer.observe(hostRef.current);
-    return () => observer.disconnect();
-  }, [visible]);
+  const canRenderMap = expanded && points.length >= 2 && Boolean(nguon);
 
   useEffect(() => {
     if (!canRenderMap || !boxRef.current) return undefined;
@@ -133,34 +117,44 @@ export default function InlineMiniMapCard({ card }) {
     : "#/ban-do";
 
   return (
-    <section ref={hostRef} className="uic-card" aria-label={title}>
-      <header className="uic-head">
-        <div className="uic-title-wrap">
-          <MapPin size={17} className="uic-icon" aria-hidden="true" />
-          <h3 className="uic-title">{title}</h3>
-        </div>
-        <a className="uic-link" href={mapHref}>
-          Mở bản đồ đầy đủ
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </a>
-      </header>
+    <section className={`uic-card uic-collapsible${expanded ? " is-open" : ""}`} aria-label={title}>
+      <button
+        type="button"
+        className="uic-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(prev => !prev)}
+      >
+        <span className="uic-title-wrap">
+          <MapPin size={16} className="uic-icon" aria-hidden="true" />
+          <span className="uic-toggle-title">{title}</span>
+          <span className="uic-toggle-count">{points.length} điểm</span>
+        </span>
+        <ChevronDown size={15} className={expanded ? "uic-chev is-open" : "uic-chev"} aria-hidden="true" />
+      </button>
 
-      {nguon ? (
-        visible
-          ? <div ref={boxRef} className="uic-map-box" role="region" aria-label={title} />
-          : <div className="uic-map-loading">Đang chuẩn bị bản đồ…</div>
-      ) : null}
-
-      <ul className="uic-pin-list">
-        {points.map((point, idx) => (
-          <li key={`${point.id}-${idx}`}>
-            <a className="uic-pin-chip" href={banDoHref(point.id || undefined)}>
-              <span>{idx + 1}.</span>
-              <span>{point.ten}</span>
+      {expanded && (
+        <div className="uic-body">
+          <div className="uic-subbar">
+            <a className="uic-link" href={mapHref}>
+              Mở bản đồ đầy đủ
+              <ArrowUpRight size={14} aria-hidden="true" />
             </a>
-          </li>
-        ))}
-      </ul>
+          </div>
+
+          {nguon ? <div ref={boxRef} className="uic-map-box" role="region" aria-label={title} /> : null}
+
+          <ul className="uic-pin-list">
+            {points.map((point, idx) => (
+              <li key={`${point.id}-${idx}`}>
+                <a className="uic-pin-chip" href={banDoHref(point.id || undefined)}>
+                  <span>{idx + 1}.</span>
+                  <span>{point.ten}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

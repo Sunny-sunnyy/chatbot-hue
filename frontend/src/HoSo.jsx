@@ -252,7 +252,7 @@ function MucHoSo({ d, muc, dang, i }) {
   );
 }
 
-const DONG_CUOI = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
+const DONG_CUOI = "Từ Trợ lý AI — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 const IT_BAI = 6;
 
 export function HoSoChuDe({ ma, hoSo }) {

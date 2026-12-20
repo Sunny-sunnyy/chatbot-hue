@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
 import { dinhDangNgayDayDu, dinhDangSo, taiDeXuatMarkdown } from "./studioApi.js";
 
-export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai }) {
+export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai, onSoiTraceRoute }) {
   const [dangXuat, setDangXuat] = useState(false);
   const [loiXuat, setLoiXuat] = useState("");
 
@@ -127,6 +127,7 @@ export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai }) {
                   <th className="stu-left">Kết cục</th>
                   <th>Số lần</th>
                   <th>Lần cuối</th>
+                  {onSoiTraceRoute && <th>Live Trace</th>}
                 </tr>
               </thead>
               <tbody>
@@ -136,6 +137,17 @@ export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai }) {
                     <td className="stu-left td-sha">{row.outcome}</td>
                     <td><b>{dinhDangSo(row.so_lan)}</b></td>
                     <td>{dinhDangNgayDayDu(row.lan_cuoi)}</td>
+                    {onSoiTraceRoute && (
+                      <td>
+                        <button
+                          type="button"
+                          className="stu-btn-xs"
+                          onClick={() => onSoiTraceRoute(row.route)}
+                        >
+                          Soi trace nhánh này →
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

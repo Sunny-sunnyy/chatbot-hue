@@ -43,7 +43,7 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
         </div>
         <div className="khung gt-dau-in">
           <p className="vet vao" style={{ "--n": 0 }}><a href="#/">Trang chủ</a> / Giới thiệu</p>
-          <h1 id="gt-h" className="gt-h vao" style={{ "--n": 1 }}>Về Trợ lý Huế</h1>
+          <h1 id="gt-h" className="gt-h vao" style={{ "--n": 1 }}>Về Trợ lý AI</h1>
           <p className="gt-dan vao" style={{ "--n": 2 }}>
             Cẩm nang tra cứu văn hoá, ẩm thực và lập lịch trình cho chuyến đi Huế của bạn.
           </p>

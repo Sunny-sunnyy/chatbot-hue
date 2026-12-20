@@ -135,14 +135,13 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
   const muaNay = useMemo(() => muaNayOHue(bai), [bai]);
   const coBanDo = Boolean(tinhNang?.ban_do_lich);
   const coLich = Boolean(tinhNang?.lich_trinh_bieu_mau);
-  const heroMedia = isLight ? ANH_SON_MAI.heroLightVideo : ANH_SON_MAI.heroDarkVideo;
+  const heroMedia = ANH_SON_MAI.heroDarkVideo;
 
   return (
     <>
       <section className="hero-wrap" aria-labelledby="hero-h">
         <div className="hero-bg" aria-hidden="true">
           <AmbientVideo
-            key={isLight ? "light" : "dark"}
             className="show"
             webmSrc={heroMedia.webm}
             mp4Src={heroMedia.mp4}
@@ -164,7 +163,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
             </p>
 
             <form className="hero-ask-stack vao" style={{ "--n": 3 }} onSubmit={submit}>
-              <label className="sr-only" htmlFor="hero-ask-input">Câu hỏi cho Trợ lý Huế</label>
+              <label className="sr-only" htmlFor="hero-ask-input">Câu hỏi cho Trợ lý AI</label>
               <div className="hero-ask-box shimmer-border">
                 <div className="hero-ask-inner">
                   <Search size={16} className="hero-ask-ic" aria-hidden="true" />
@@ -184,10 +183,12 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                   <Search size={15} aria-hidden="true" />
                   Hỏi Trợ lý
                 </button>
-                <a className="btn-glass nhan-nut" href="#/len-ke-hoach">
-                  <CalendarRange size={15} aria-hidden="true" />
-                  Xếp lịch
-                </a>
+                {coLich && (
+                  <a className="btn-glass nhan-nut" href="#/len-ke-hoach">
+                    <CalendarRange size={15} aria-hidden="true" />
+                    Xếp lịch
+                  </a>
+                )}
                 <button type="button" className="btn-glass btn-trailer nhan-nut" onClick={() => setTrailerOpen(true)}>
                   <span className="btn-trailer-ic" aria-hidden="true">
                     <Play size={12} fill="currentColor" />

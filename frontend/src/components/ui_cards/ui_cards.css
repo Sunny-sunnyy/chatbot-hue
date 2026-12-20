@@ -21,6 +21,72 @@
   border-color: var(--line-accent);
 }
 
+.uic-collapsible {
+  padding: 0;
+  overflow: hidden;
+}
+
+.uic-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.uic-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.uic-toggle-title {
+  font-size: var(--text-nho);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.uic-toggle-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.uic-chev {
+  flex: none;
+  color: var(--muted);
+  transition: transform 180ms ease, color 160ms ease;
+}
+
+.uic-chev.is-open {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.uic-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.uic-subbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+
 .uic-head {
   display: flex;
   align-items: center;

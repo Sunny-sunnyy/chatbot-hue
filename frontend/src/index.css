@@ -923,7 +923,19 @@ dialog.lightbox-dialog::backdrop {
 .do-song .do-mai { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 1; }
 
 /* Nguồn tham khảo */
-.nguon { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--text-phu); }
+.nguon { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--text-phu); }
+.nguon-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface-subtle); color: var(--muted);
+  font: inherit; font-size: var(--text-chu-thich); font-weight: 600; cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+.nguon-toggle:hover,
+.nguon-toggle[aria-expanded="true"] { border-color: var(--line-accent); color: var(--accent); background: var(--accent-soft); }
+.nguon-chev { transition: transform 180ms ease; }
+.nguon-chev.is-open { transform: rotate(180deg); }
+.nguon-mo { margin-top: 9px; }
 .nguon-dong { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .nguon-dong + .nguon-dong { margin-top: 8px; }
 .nguon-nhan { flex-basis: 100%; font-size: var(--text-nho); font-weight: 600; color: var(--muted); }
