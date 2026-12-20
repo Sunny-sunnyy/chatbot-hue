@@ -464,8 +464,8 @@ def _append_span(
     span_id = f"s{len(spans) + 1}"
     dur = max(0.0, round(float(duration_ms), 1))
     start = max(0.0, round(float(cursor_ms), 1))
-    if total_ms is not None and total_ms > 0:
-        cap = round(float(total_ms), 1)
+    cap = round(float(total_ms), 1) if total_ms is not None and total_ms > 0 else 0.0
+    if cap > 0:
         if start + dur > cap:
             start = max(0.0, round(cap - dur, 1))
         end = min(round(start + dur, 1), cap)

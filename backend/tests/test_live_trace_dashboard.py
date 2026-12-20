@@ -744,3 +744,12 @@ def test_waterfall_sequential_spans_ordered_without_overlap():
     assert by_key["MAIN_LLM"]["start_ms"] == 400.0 and by_key["MAIN_LLM"]["end_ms"] == 1500.0
     assert by_key["GUARDRAIL"]["start_ms"] == 1500.0 and by_key["GUARDRAIL"]["end_ms"] == 1505.0
     assert all(sp["pct_left"] + sp["pct_width"] <= 100.1 for sp in spans)
+
+    # Biên siêu nhỏ (0 < total_ms < 0.05 làm tròn về 0.0): không ném ZeroDivisionError
+    tiny_metrics = new_metrics_dict(METRIC_FIELDS)
+    tiny_metrics.update(
+        turn_id="tr_tiny", route="tro_ly_hue", outcome="success", status_code=200, total_ms=0.04, routing_ms=0.04
+    )
+    tiny_entry = lt.build_chat_trace_entry(tiny_metrics, ring=ring, provider="openai", request_model="gpt-6-luna")
+    tiny_spans = tiny_entry["spans"]
+    assert len(tiny_spans) == 1 and tiny_spans[0]["pct_left"] == 0.0 and tiny_spans[0]["pct_width"] == 0.0
