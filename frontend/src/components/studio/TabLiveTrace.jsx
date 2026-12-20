@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Download, Filter, List, RotateCcw, Trash2, X } from "lucide-react";
+import { ChevronDown, Download, ExternalLink, Filter, List, RotateCcw, Trash2, X } from "lucide-react";
 import {
   dinhDangGioPhutVn,
   dinhDangGioVn,
@@ -67,11 +67,478 @@ function spanLabel(kind, name) {
 }
 
 function getCitedCount(trace) {
+  if (typeof trace?.citation_check?.n_cited === "number") return trace.citation_check.n_cited;
   if (typeof trace?.n_cited_sources === "number") return trace.n_cited_sources;
+  if (Array.isArray(trace?.cited_sources)) return trace.cited_sources.length;
   const spans = Array.isArray(trace?.spans) ? trace.spans : [];
   const gr = spans.find(s => String(s.kind || "").toUpperCase() === "GUARDRAIL");
   if (typeof gr?.attrs?.n_cited === "number") return gr.attrs.n_cited;
   return null;
+}
+
+function safeSourceUrl(url) {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("#/")) return { href: trimmed, external: false };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return { href: parsed.href, external: true };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function formatProvider(provider) {
+  if (!provider) return "–";
+  const p = String(provider).toLowerCase();
+  if (p === "openai") return "OpenAI";
+  if (p === "openrouter") return "OpenRouter";
+  if (p === "bedrock") return "AWS Bedrock";
+  return String(provider);
+}
+
+function formatReasoningEffort(val) {
+  if (val === null || val === undefined || val === "") return "–";
+  const s = String(val).toLowerCase();
+  if (s === "none" || s === "off") return "Tắt";
+  if (s === "low") return "Thấp (low)";
+  if (s === "medium") return "Vừa (medium)";
+  if (s === "high") return "Cao (high)";
+  return String(val);
+}
+
+function formatToggle(val) {
+  if (val === true) return "Bật";
+  if (val === false) return "Tắt";
+  return "–";
+}
+
+function formatToolBy(by) {
+  const b = String(by || "").toLowerCase();
+  if (b === "code") return { label: "Code tự chạy", tone: "neutral" };
+  if (b === "model") return { label: "Model gọi", tone: "ok" };
+  return null;
+}
+
+function formatToolStatus(status) {
+  const s = String(status || "ok").toLowerCase();
+  if (s === "ok" || s === "success" || s === "done") return { label: status || "ok", tone: "ok" };
+  if (s === "loi" || s === "error" || s === "failed" || s === "timeout") return { label: status || "lỗi", tone: "err" };
+  if (s === "miss" || s === "empty" || s === "skipped" || s === "warn") return { label: status || "trống", tone: "warn" };
+  return { label: status || "ok", tone: "neutral" };
+}
+
+function describeLoiKiem(val) {
+  if (val === null || val === undefined || val === "" || val === false || val === 0) {
+    return { label: "0 lỗi kiểm", tone: "ok" };
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return { label: "0 lỗi kiểm", tone: "ok" };
+    return { label: `${val.length} lỗi: ${val.map(v => formatAttrVal(v)).join(", ")}`, tone: "warn" };
+  }
+  if (typeof val === "number") {
+    return { label: `${dinhDangSo(val)} lỗi kiểm`, tone: "err" };
+  }
+  if (typeof val === "boolean") {
+    return { label: "Có lỗi kiểm", tone: "warn" };
+  }
+  return { label: formatAttrVal(val), tone: "warn" };
+}
+
+function describeKiemSoGo(val) {
+  if (val === null || val === undefined || val === "") return null;
+  if (typeof val === "boolean") return { label: val ? "có" : "không", tone: "neutral" };
+  if (typeof val === "number") {
+    return { label: val > 0 ? `${dinhDangSo(val)} mục` : "0", tone: val > 0 ? "warn" : "neutral" };
+  }
+  if (Array.isArray(val)) {
+    if (val.length === 0) return { label: "0", tone: "neutral" };
+    return { label: `${val.length} mục: ${val.map(v => formatAttrVal(v)).join(", ")}`, tone: "warn" };
+  }
+  return { label: formatAttrVal(val), tone: "neutral" };
+}
+
+function renderToolArgs(args) {
+  if (args === null || args === undefined || args === "") {
+    return <span className="db-muted">Không có tham số</span>;
+  }
+  if (typeof args === "string") {
+    const trimmed = args.trim();
+    if (!trimmed) return <span className="db-muted">Không có tham số</span>;
+    return <pre className="db-tool-pre">{trimmed}</pre>;
+  }
+  if (Array.isArray(args)) {
+    if (args.length === 0) return <span className="db-muted">Không có tham số</span>;
+    return <pre className="db-tool-pre">{JSON.stringify(args, null, 2)}</pre>;
+  }
+  if (typeof args === "object") {
+    const entries = Object.entries(args);
+    if (entries.length === 0) return <span className="db-muted">Không có tham số</span>;
+    const isShallow = entries.every(([, v]) => v === null || v === undefined || typeof v !== "object" || (Array.isArray(v) && v.every(i => typeof i !== "object")));
+    if (!isShallow) {
+      return <pre className="db-tool-pre">{JSON.stringify(args, null, 2)}</pre>;
+    }
+    return (
+      <dl className="db-tool-args-dl">
+        {entries.map(([k, v]) => (
+          <div key={k} className="db-tool-args-row">
+            <dt>{k}</dt>
+            <dd>{formatAttrVal(v)}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+  return <pre className="db-tool-pre">{String(args)}</pre>;
+}
+
+function CitedSourcesSection({ trace, embedded = false }) {
+  const hasExplicitField = Array.isArray(trace?.cited_sources);
+  const explicitSources = hasExplicitField ? trace.cited_sources : [];
+  const retrievalDocs = Array.isArray(trace?.retrieval?.docs) ? trace.retrieval.docs : [];
+  const fallbackSelected = retrievalDocs.filter(d => d && d.selected);
+  const fallbackDocs = fallbackSelected.length > 0 ? fallbackSelected : retrievalDocs.slice(0, 5);
+  const usingFallback = !hasExplicitField && fallbackDocs.length > 0;
+  const items = hasExplicitField ? explicitSources : (usingFallback ? fallbackDocs : []);
+
+  const rawCheck = trace?.citation_check || null;
+  const grSpan = (Array.isArray(trace?.spans) ? trace.spans : []).find(
+    s => String(s.kind || "").toUpperCase() === "GUARDRAIL",
+  );
+  const checkFromSpan = !rawCheck && grSpan?.attrs ? grSpan.attrs : null;
+
+  const checkedByCode = rawCheck
+    ? rawCheck.checked_by_code
+    : (typeof checkFromSpan?.checked_by_code === "boolean" ? checkFromSpan.checked_by_code : null);
+  const nCited = rawCheck?.n_cited ?? checkFromSpan?.n_cited ?? (hasExplicitField ? explicitSources.length : null);
+  const nContext = rawCheck?.n_context ?? checkFromSpan?.n_context ?? trace?.retrieval?.n_docs_out ?? (fallbackSelected.length > 0 ? fallbackSelected.length : null);
+  const citationMs = rawCheck?.citation_ms ?? checkFromSpan?.citation_ms ?? grSpan?.duration_ms ?? null;
+  const hasLoiKiem = rawCheck && Object.prototype.hasOwnProperty.call(rawCheck, "loi_kiem");
+  const loiKiemInfo = hasLoiKiem ? describeLoiKiem(rawCheck.loi_kiem) : null;
+  const kiemSoGoInfo = rawCheck ? describeKiemSoGo(rawCheck.kiem_so_go) : null;
+
+  const wrapClass = embedded ? "db-qa-sources" : "db-panel";
+
+  return (
+    <section className={wrapClass} aria-label="Nguồn tham khảo đã trích">
+      <div className="db-src-head">
+        <div className="db-row-badges">
+          <h3 className="db-panel-h">
+            Nguồn tham khảo đã trích
+            {items.length > 0 && (
+              <span className="db-src-count db-num"> ({dinhDangSo(items.length)})</span>
+            )}
+          </h3>
+          {usingFallback && (
+            <span className="db-tag is-warn">
+              Trace cũ · fallback từ kết quả tìm kho (retrieval.docs)
+            </span>
+          )}
+        </div>
+        {(rawCheck || checkFromSpan) && (
+          <span className="db-muted db-num" style={{ fontSize: 12 }}>
+            {checkFromSpan && !rawCheck ? "Từ span GUARDRAIL · " : ""}
+            {citationMs != null ? dinhDangMs(citationMs) : ""}
+          </span>
+        )}
+      </div>
+
+      {/* Thanh trạng thái kiểm trích dẫn bằng code */}
+      {(rawCheck || checkFromSpan) && (
+        <div className="db-cite-check" role="status">
+          <span className={tagClass(checkedByCode === true ? "ok" : "neutral")}>
+            {checkedByCode === true ? "Đã kiểm trích dẫn bằng code" : "Kiểm trích dẫn"}
+          </span>
+          <span className="db-num">
+            Trích <b>{nCited != null ? dinhDangSo(nCited) : "–"}</b>/<b>{nContext != null ? dinhDangSo(nContext) : "–"}</b> nguồn ngữ cảnh
+          </span>
+          {citationMs != null && (
+            <span className="db-num">
+              Thời gian kiểm: <b>{dinhDangMs(citationMs)}</b>
+            </span>
+          )}
+          {loiKiemInfo && (
+            <span className={tagClass(loiKiemInfo.tone)}>{loiKiemInfo.label}</span>
+          )}
+          {kiemSoGoInfo && (
+            <span className={tagClass(kiemSoGoInfo.tone)}>
+              Kiểm số/gỡ: {kiemSoGoInfo.label}
+            </span>
+          )}
+        </div>
+      )}
+
+      {items.length === 0 ? (
+        <p className="db-empty">
+          {hasExplicitField
+            ? "Lượt này không trích dẫn nguồn tham khảo riêng."
+            : "Trace cũ chưa ghi danh sách nguồn tham khảo đã trích."}
+        </p>
+      ) : (
+        <ol className="db-src-list">
+          {items.map((src, idx) => {
+            const labelNum = src.index ?? src.rank ?? idx + 1;
+            const title = src.title || src.id || src.chunk_id || `Nguồn ${labelNum}`;
+            const domain = src.domain || src.linh_vuc || src.topic || "";
+            const itemId = src.id || src.chunk_id || "";
+            const linkInfo = safeSourceUrl(src.url);
+            const snippet = src.snippet || "";
+            return (
+              <li key={`${itemId || title}-${idx}`} className="db-src-item">
+                <span className="db-src-idx db-num">{labelNum}</span>
+                <div className="db-src-body">
+                  <div className="db-src-title-row">
+                    {linkInfo ? (
+                      <a
+                        href={linkInfo.href}
+                        className="db-src-title db-src-link"
+                        target={linkInfo.external ? "_blank" : undefined}
+                        rel={linkInfo.external ? "noopener noreferrer" : undefined}
+                      >
+                        <span>{title}</span>
+                        {linkInfo.external && <ExternalLink size={11} aria-hidden="true" />}
+                      </a>
+                    ) : (
+                      <span className="db-src-title">{title}</span>
+                    )}
+                    {domain && <span className="db-tag">{domain}</span>}
+                    {itemId && itemId !== title && (
+                      <span className="db-src-id db-mono">{itemId}</span>
+                    )}
+                    {usingFallback && src.selected && (
+                      <span className="db-tag is-ok">Vào model</span>
+                    )}
+                  </div>
+                  {snippet && <p className="db-src-snippet">{snippet}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function ToolsUsedSection({ trace }) {
+  const toolsUsed = Array.isArray(trace?.tools_used) ? trace.tools_used : [];
+
+  if (toolsUsed.length === 0) {
+    return (
+      <section className="db-panel db-panel-compact" aria-label="Công cụ đã sử dụng">
+        <div className="db-tools-empty-row">
+          <h3 className="db-panel-h">Công cụ đã sử dụng</h3>
+          <span className="db-muted">Không gọi công cụ phụ</span>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="db-panel" aria-label="Công cụ đã sử dụng">
+      <div className="db-panel-head">
+        <div className="db-row-badges">
+          <h3 className="db-panel-h">Công cụ đã sử dụng ({dinhDangSo(toolsUsed.length)})</h3>
+          <span className="db-muted">Hiển thị đầy đủ tham số và kết quả trả về</span>
+        </div>
+      </div>
+
+      <div className="db-tool-list">
+        {toolsUsed.map((tool, idx) => {
+          const obj = typeof tool === "string" ? { name: tool } : (tool || {});
+          const byInfo = formatToolBy(obj.by);
+          const statusInfo = formatToolStatus(obj.trang_thai);
+          const hasArgs = Object.prototype.hasOwnProperty.call(obj, "args");
+          const hasOutput = typeof obj.output_preview === "string" && obj.output_preview.trim().length > 0;
+          const legacyNoDetail = !hasArgs && !hasOutput && !obj.mo_ta;
+
+          return (
+            <article key={`${obj.name || "tool"}-${idx}`} className="db-tool-card">
+              <header className="db-tool-head">
+                <div className="db-row-badges">
+                  <span className="db-tool-name db-mono">{obj.name || `Công cụ ${idx + 1}`}</span>
+                  {byInfo && <span className={tagClass(byInfo.tone)}>{byInfo.label}</span>}
+                  <span className={tagClass(statusInfo.tone)}>{statusInfo.label}</span>
+                  {obj.tu_cache && <span className="db-tag">Từ cache</span>}
+                </div>
+                <div className="db-tool-metrics db-num">
+                  {obj.ms != null && <span>{dinhDangMs(obj.ms)}</span>}
+                  {obj.n_ket_qua != null && <span>{dinhDangSo(obj.n_ket_qua)} kết quả</span>}
+                  {obj.usd != null && <span>{dinhDangUsd(obj.usd)}</span>}
+                </div>
+              </header>
+
+              {obj.mo_ta && <p className="db-tool-desc">{obj.mo_ta}</p>}
+
+              {legacyNoDetail ? (
+                <p className="db-muted" style={{ margin: 0, fontSize: 12 }}>
+                  Trace cũ chưa lưu mô tả, tham số và bản xem trước kết quả của công cụ này.
+                </p>
+              ) : (
+                <div className="db-tool-io">
+                  <div className="db-tool-io-box">
+                    <div className="db-tool-io-lbl">Tham số truyền vào</div>
+                    {renderToolArgs(obj.args)}
+                  </div>
+                  <div className="db-tool-io-box">
+                    <div className="db-tool-io-lbl">Kết quả trả về</div>
+                    {hasOutput ? (
+                      <pre className="db-tool-pre db-tool-out">{obj.output_preview}</pre>
+                    ) : (
+                      <span className="db-muted">Không có bản xem trước kết quả</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function ModelConfigAndCallsSection({ trace }) {
+  const mc = trace?.model_config && typeof trace.model_config === "object" ? trace.model_config : null;
+  const llmCalls = Array.isArray(trace?.llm_calls) ? trace.llm_calls : [];
+
+  const model = mc?.model || trace?.model || null;
+  const provider = mc?.provider || trace?.provider || llmCalls[0]?.provider || null;
+  const reasoningEffort = mc?.reasoning_effort ?? trace?.reasoning_effort ?? llmCalls[0]?.reasoning_effort ?? null;
+  const retrievalTreatment = mc?.retrieval_treatment || trace?.retrieval?.treatment || (trace?.retrieval?.server_rrf ? "native_hybrid_rrf" : null);
+  const rerankLabel = mc && typeof mc.rerank_enabled === "boolean"
+    ? (mc.rerank_enabled
+      ? `Bật${mc.rerank_mode ? ` (${mc.rerank_mode}${mc.rerank_pool != null ? `, P=${mc.rerank_pool}` : ""})` : ""}`
+      : "Tắt")
+    : (trace?.reranker?.applied ? "Đã chạy" : "–");
+  const plannerLabel = mc?.planner_engine || trace?.planner?.engine_used || "–";
+  const visionLabel = formatToggle(mc?.vision_cascade_enabled);
+  const webLabel = formatToggle(mc?.tra_web_enabled);
+
+  const totals = llmCalls.reduce(
+    (acc, c) => ({
+      inTok: acc.inTok + Number(c.input_tokens || 0),
+      cachedTok: acc.cachedTok + Number(c.cached_tokens || 0),
+      reasonTok: acc.reasonTok + Number(c.reasoning_tokens || 0),
+      outTok: acc.outTok + Number(c.output_tokens || 0),
+      ms: acc.ms + Number(c.ms || 0),
+      usd: acc.usd + Number(c.usd || 0),
+    }),
+    { inTok: 0, cachedTok: 0, reasonTok: 0, outTok: 0, ms: 0, usd: 0 },
+  );
+
+  return (
+    <section className="db-panel" aria-label="Cấu hình và lượt gọi mô hình">
+      <div className="db-panel-head">
+        <div className="db-row-badges">
+          <h3 className="db-panel-h">Cấu hình &amp; Lượt gọi Mô hình</h3>
+          {!mc && <span className="db-tag">Trace cũ · suy từ trường sẵn có</span>}
+        </div>
+        {llmCalls.length > 0 && (
+          <span className="db-muted db-num">
+            {dinhDangSo(llmCalls.length)} lần gọi LLM · {dinhDangUsd(totals.usd)}
+          </span>
+        )}
+      </div>
+
+      {/* Thanh tóm tắt cấu hình lượt */}
+      <dl className="db-cfg-strip">
+        <div className="db-cfg-item">
+          <dt>Model</dt>
+          <dd className="db-mono">{model || "–"}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Provider</dt>
+          <dd>{formatProvider(provider)}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Mức suy luận</dt>
+          <dd>{formatReasoningEffort(reasoningEffort)}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Tìm kho</dt>
+          <dd className="db-mono">{retrievalTreatment || "–"}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Rerank</dt>
+          <dd>{rerankLabel}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Xếp lịch</dt>
+          <dd className="db-mono">{plannerLabel}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Nhận diện ảnh</dt>
+          <dd>{visionLabel}</dd>
+        </div>
+        <div className="db-cfg-item">
+          <dt>Tra web</dt>
+          <dd>{webLabel}</dd>
+        </div>
+      </dl>
+
+      {/* Bảng chi tiết từng lần gọi LLM */}
+      {llmCalls.length === 0 ? (
+        <p className="db-empty" style={{ marginTop: 10 }}>
+          Lượt này không gọi LLM trực tiếp (hoặc trace cũ chưa ghi mảng llm_calls).
+        </p>
+      ) : (
+        <div className="db-table-scroll" style={{ marginTop: 12 }}>
+          <table className="db-table db-llm-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Vai trò</th>
+                <th>Model</th>
+                <th>Provider</th>
+                <th>Mức suy luận</th>
+                <th className="r">Vào</th>
+                <th className="r">Cache</th>
+                <th className="r">Suy luận</th>
+                <th className="r">Ra</th>
+                <th className="r">Thời gian</th>
+                <th className="r">USD</th>
+              </tr>
+            </thead>
+            <tbody>
+              {llmCalls.map((c, idx) => (
+                <tr key={idx}>
+                  <td className="db-num">{idx + 1}</td>
+                  <td className="strong">{nhanNhanh(c.route)}</td>
+                  <td className="db-mono">{c.model || model || "–"}</td>
+                  <td>{c.provider ? formatProvider(c.provider) : "–"}</td>
+                  <td>{formatReasoningEffort(c.reasoning_effort)}</td>
+                  <td className="r">{dinhDangSo(c.input_tokens || 0)}</td>
+                  <td className="r">{dinhDangSo(c.cached_tokens || 0)}</td>
+                  <td className="r">{dinhDangSo(c.reasoning_tokens || 0)}</td>
+                  <td className="r">{dinhDangSo(c.output_tokens || 0)}</td>
+                  <td className="r">{dinhDangMs(c.ms)}</td>
+                  <td className="r">{dinhDangUsd(c.usd)}</td>
+                </tr>
+              ))}
+            </tbody>
+            {llmCalls.length > 1 && (
+              <tfoot>
+                <tr className="db-tfoot-row">
+                  <td colSpan={5} className="strong">Tổng cộng ({llmCalls.length} lần gọi)</td>
+                  <td className="r">{dinhDangSo(totals.inTok)}</td>
+                  <td className="r">{dinhDangSo(totals.cachedTok)}</td>
+                  <td className="r">{dinhDangSo(totals.reasonTok)}</td>
+                  <td className="r">{dinhDangSo(totals.outTok)}</td>
+                  <td className="r">{dinhDangMs(totals.ms)}</td>
+                  <td className="r">{dinhDangUsd(totals.usd)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function WaterfallList({ trace, selectedSpanId, onSelectSpan }) {
@@ -249,8 +716,6 @@ function RetrievalSection({ trace }) {
 function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false }) {
   const spans = Array.isArray(trace?.spans) ? trace.spans : [];
   const activeSpan = spans.find(s => s.id === selectedSpanId) || null;
-  const llmCalls = Array.isArray(trace?.llm_calls) ? trace.llm_calls : [];
-  const toolsUsed = Array.isArray(trace?.tools_used) ? trace.tools_used : [];
   const maxSpanEnd = Math.max(
     1,
     Number(trace?.total_ms || 0),
@@ -259,6 +724,15 @@ function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false
 
   return (
     <div className="db-detail-col">
+      {/* Trong chế độ Theo cuộc trò chuyện, Nguồn tham khảo nằm ngay dưới câu trả lời */}
+      {compact && <CitedSourcesSection trace={trace} />}
+
+      {/* Công cụ đã sử dụng — luôn MỞ SẴN khi có gọi công cụ */}
+      <ToolsUsedSection trace={trace} />
+
+      {/* Cấu hình & Lượt gọi Mô hình — luôn mở sẵn để rà nhanh */}
+      <ModelConfigAndCallsSection trace={trace} />
+
       {/* Dòng thời gian xử lý 2 tông màu */}
       <div className="db-panel">
         <div className="db-panel-head">
@@ -314,10 +788,10 @@ function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false
       {/* Tài liệu truy xuất từ kho (phân biệt rõ 3 số & xử lý 1-RPC) */}
       <RetrievalSection key={trace.turn_id} trace={trace} />
 
-      {/* Ngăn gấp Chi tiết kỹ thuật sâu */}
+      {/* Ngăn gấp Thông số kỹ thuật bổ sung */}
       <details className="db-disclosure" open={compact ? false : undefined}>
         <summary>
-          <span>Chi tiết kỹ thuật (mô hình, token, công cụ, lịch trình &amp; web)</span>
+          <span>Thông số bổ sung (mã lượt, HTTP, token tổng, ảnh, lịch trình &amp; web)</span>
           <span className="db-muted">Bấm để mở ▾</span>
         </summary>
         <div className="db-disclosure-body">
@@ -363,67 +837,6 @@ function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false
                   Web: {trace.web.outcome || "–"} · {trace.web.n_results ?? 0} kết quả · {trace.web.tu_cache ? "từ bộ nhớ đệm ($0)" : dinhDangUsd(trace.web.usd)}
                 </span>
               )}
-            </div>
-          )}
-
-          {llmCalls.length > 0 && (
-            <div className="db-table-scroll">
-              <table className="db-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Bước</th>
-                    <th>Mô hình</th>
-                    <th className="r">Thời gian</th>
-                    <th className="r">Vào (đệm)</th>
-                    <th className="r">Ra (suy luận)</th>
-                    <th className="r">USD</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {llmCalls.map((c, idx) => (
-                    <tr key={idx}>
-                      <td className="db-num">{idx + 1}</td>
-                      <td>{nhanNhanh(c.route)}</td>
-                      <td className="db-mono">{c.model || "–"}</td>
-                      <td className="r">{dinhDangMs(c.ms)}</td>
-                      <td className="r">{dinhDangSo(c.input_tokens || 0)} ({dinhDangSo(c.cached_tokens || 0)})</td>
-                      <td className="r">{dinhDangSo(c.output_tokens || 0)} ({dinhDangSo(c.reasoning_tokens || 0)})</td>
-                      <td className="r">{dinhDangUsd(c.usd)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {toolsUsed.length > 0 && (
-            <div className="db-table-scroll">
-              <table className="db-table">
-                <thead>
-                  <tr>
-                    <th>Công cụ</th>
-                    <th>Trạng thái</th>
-                    <th className="r">Thời gian</th>
-                    <th className="r">Kết quả</th>
-                    <th className="r">USD</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {toolsUsed.map((tool, idx) => {
-                    const obj = typeof tool === "string" ? { name: tool } : (tool || {});
-                    return (
-                      <tr key={`${obj.name || "tool"}-${idx}`}>
-                        <td className="db-mono strong">{obj.name || "–"}</td>
-                        <td>{obj.trang_thai || "ok"}{obj.tu_cache ? " (đệm)" : ""}</td>
-                        <td className="r">{dinhDangMs(obj.ms)}</td>
-                        <td className="r">{obj.n_ket_qua != null ? dinhDangSo(obj.n_ket_qua) : "–"}</td>
-                        <td className="r">{obj.usd != null ? dinhDangUsd(obj.usd) : "–"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
             </div>
           )}
         </div>
@@ -908,6 +1321,9 @@ export default function TabLiveTrace({
                       <div className="db-qa-answer">{activeTrace.assistant_answer || "(Chưa có nội dung trả lời)"}</div>
                     </div>
                   </div>
+
+                  {/* Nguồn tham khảo đã trích + Kiểm trích dẫn bằng code ngay dưới câu trả lời */}
+                  <CitedSourcesSection trace={activeTrace} embedded />
 
                   <div className="db-qa-stats">
                     <div className="db-qa-stat">

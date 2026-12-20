@@ -1542,3 +1542,375 @@ details.db-disclosure[open] > summary {
     padding: 7px 6px;
   }
 }
+
+/* === X-Ray kỹ thuật đầy đủ: Nguồn trích dẫn, Công cụ đã dùng, Cấu hình & Lượt gọi LLM === */
+.db-panel-compact {
+  padding: 11px 16px;
+}
+
+.db-qa-sources {
+  border-top: 1px solid var(--db-border);
+  padding: 13px 16px 14px;
+  background: var(--db-surface);
+  min-width: 0;
+}
+
+.db-src-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.db-src-count {
+  color: var(--db-muted);
+  font-weight: 500;
+}
+
+.db-cite-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--db-border);
+  background: var(--db-bg);
+  font-size: 12px;
+  color: var(--db-ink-2);
+}
+
+.db-cite-check b {
+  color: var(--db-ink);
+}
+
+.db-src-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.db-src-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px 11px;
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  min-width: 0;
+}
+
+.db-src-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--db-surface-2);
+  border: 1px solid var(--db-border);
+  color: var(--db-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.db-src-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db-src-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
+.db-src-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--db-ink);
+  overflow-wrap: anywhere;
+}
+
+.db-src-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--db-accent);
+  text-decoration: none;
+}
+
+.db-src-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.db-src-id {
+  color: var(--db-muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.db-src-snippet {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--db-ink-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Công cụ đã sử dụng (MỞ SẴN) */
+.db-tools-empty-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.db-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.db-tool-card {
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.db-tool-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--db-ink);
+  overflow-wrap: anywhere;
+}
+
+.db-tool-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--db-muted);
+}
+
+.db-tool-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--db-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.db-tool-io {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.db-tool-io-box {
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-surface);
+  padding: 8px 10px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.db-tool-io-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--db-muted);
+}
+
+.db-tool-args-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db-tool-args-row {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.db-tool-args-row dt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--db-muted);
+  overflow-wrap: anywhere;
+}
+
+.db-tool-args-row dd {
+  margin: 0;
+  color: var(--db-ink);
+  overflow-wrap: anywhere;
+}
+
+.db-tool-pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--db-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.db-tool-out {
+  font-family: var(--font-sans, "Be Vietnam Pro", system-ui, -apple-system, sans-serif);
+  font-size: 12.5px;
+  color: var(--db-ink-2);
+}
+
+/* Thanh tóm tắt Cấu hình & Bảng lượt gọi LLM */
+.db-cfg-strip {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--db-bg);
+}
+
+.db-cfg-item {
+  padding: 8px 11px;
+  border-right: 1px solid var(--db-border);
+  border-bottom: 1px solid var(--db-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.db-cfg-item:nth-child(4n) {
+  border-right: 0;
+}
+
+.db-cfg-item:nth-last-child(-n + 4) {
+  border-bottom: 0;
+}
+
+.db-cfg-item dt {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--db-muted);
+}
+
+.db-cfg-item dd {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--db-ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+table.db-llm-table {
+  font-variant-numeric: tabular-nums;
+}
+
+table.db-llm-table th,
+table.db-llm-table td {
+  white-space: nowrap;
+}
+
+details.db-disclosure > summary > .db-muted {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.db-tfoot-row td {
+  border-top: 1px solid var(--db-border-strong);
+  border-bottom: 0;
+  background: var(--db-surface-2);
+  color: var(--db-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 960px) {
+  .db-cfg-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .db-cfg-item:nth-child(4n) {
+    border-right: 1px solid var(--db-border);
+  }
+
+  .db-cfg-item:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .db-cfg-item:nth-last-child(-n + 4) {
+    border-bottom: 1px solid var(--db-border);
+  }
+
+  .db-cfg-item:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .db-tool-io {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .db-qa-sources {
+    padding: 12px 13px;
+  }
+
+  .db-src-item {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 9px;
+  }
+
+  .db-tool-card {
+    padding: 10px 10px;
+  }
+
+  .db-tool-args-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+}
