@@ -1,35 +1,90 @@
+import { useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import LlmChartsSvg from "./LlmChartsSvg.jsx";
 import {
   dinhDangGiay,
+  dinhDangMs,
   dinhDangNgayVn,
   dinhDangPhanTram,
   dinhDangSo,
   dinhDangTiLe,
   dinhDangUsd,
+  dinhDangUsdNgan,
+  nhanLuuTru,
+  nhanNhanh,
 } from "./studioApi.js";
 
-const COT_LOG_CU = [
-  ["tra_loi", "Trả lời từ kho"],
-  ["tu_choi", "Từ chối"],
-  ["ngoai_pham_vi", "Ngoài phạm vi"],
-  ["web", "Có mục web"],
-  ["lich", "Lịch / sửa lịch"],
-  ["cache", "Trúng bản lưu"],
-  ["ngat", "Người dùng ngắt"],
-  ["loi", "Lỗi"],
-];
 const MOC_NGAY = [7, 14, 30, 90];
 
-function deltaPct(curr, prev, lowerIsBetter = true) {
-  if (typeof curr !== "number" || typeof prev !== "number" || !Number.isFinite(curr) || !Number.isFinite(prev) || prev === 0) {
-    return null;
+const STAGE_ITEMS = [
+  { key: "router_ms", label: "Định tuyến", color: "var(--db-bar-1)" },
+  { key: "retriever_ms", label: "Tìm kho", color: "var(--db-bar-2)" },
+  { key: "reranker_ms", label: "Xếp lại kết quả", color: "var(--db-ink-2)" },
+  { key: "planner_ms", label: "Lập lịch", color: "var(--db-bar-2)" },
+  { key: "web_search_ms", label: "Tra web", color: "var(--db-bar-1)" },
+  { key: "llm_ms", label: "Sinh câu trả lời", color: "var(--db-accent)" },
+  { key: "guardrail_ms", label: "Kiểm trích dẫn", color: "var(--db-bar-1)" },
+];
+
+function tongHopTuLog(ngayArr) {
+  const rows = Array.isArray(ngayArr) ? ngayArr : [];
+  if (rows.length === 0) return null;
+
+  let luot = 0;
+  let loi = 0;
+  let ngat = 0;
+  let web = 0;
+  let lich = 0;
+  let tuChoi = 0;
+  let cache = 0;
+  let usd = 0;
+
+  let p50WeightedSum = 0;
+  let p50Weight = 0;
+  let p95Max = null;
+
+  for (const r of rows) {
+    const n = Number(r.luot || 0);
+    const e = Number(r.loi || 0);
+    const d = Number(r.ngat || 0);
+    const valid = Math.max(0, n - e - d);
+    luot += n;
+    loi += e;
+    ngat += d;
+    web += Number(r.web || 0);
+    lich += Number(r.lich || 0);
+    tuChoi += Number(r.tu_choi || 0);
+    cache += Number(r.cache || 0);
+    usd += Number(r.usd || 0);
+
+    if (typeof r.p50_ms === "number" && Number.isFinite(r.p50_ms) && valid > 0) {
+      p50WeightedSum += r.p50_ms * valid;
+      p50Weight += valid;
+    }
+    if (typeof r.p95_ms === "number" && Number.isFinite(r.p95_ms)) {
+      p95Max = p95Max == null ? r.p95_ms : Math.max(p95Max, r.p95_ms);
+    }
   }
-  const diff = ((curr - prev) / Math.abs(prev)) * 100;
-  if (Math.abs(diff) < 0.5) return null;
-  const good = lowerIsBetter ? diff < 0 : diff > 0;
-  const arrow = diff > 0 ? "▲" : "▼";
-  return { text: `${arrow} ${Math.abs(diff).toFixed(0)}%`, cls: good ? "stu-txt-ok" : "stu-txt-err" };
+
+  const datesSorted = rows.map(r => r.ngay).filter(Boolean).sort();
+  const tuNgay = datesSorted[0] || "";
+  const denNgay = datesSorted[datesSorted.length - 1] || "";
+
+  return {
+    luot,
+    loi,
+    ngat,
+    web,
+    lich,
+    tuChoi,
+    cache,
+    usd,
+    p50_ms: p50Weight > 0 ? p50WeightedSum / p50Weight : null,
+    p95_max_ms: p95Max,
+    soNgayCoDuLieu: rows.length,
+    tuNgay,
+    denNgay,
+  };
 }
 
 export default function TabSucKhoeLlm({
@@ -41,297 +96,379 @@ export default function TabSucKhoeLlm({
   loi,
   onDoiNgay,
   onTaiLai,
+  onXemLuotMoiNhat,
+  soTrace = 0,
 }) {
-  const tong = duLlm?.tong || null;
-  const ngayLlm = Array.isArray(duLlm?.ngay) ? duLlm.ngay : [];
-  const routes = Array.isArray(duLlm?.theo_route) ? duLlm.theo_route : [];
-  const theoSha = Array.isArray(duLlm?.theo_git_sha) ? duLlm.theo_git_sha : [];
-  const savings = duLlm?.savings || null;
+  const hasLog = Array.isArray(duLog?.ngay) && duLog.ngay.length > 0;
+  const hasSqlite = duLlm?.state_db_bat === true;
+
+  // Mặc định mở nguồn có nhiều dữ liệu thật hơn (thường là Nhật ký ứng dụng).
+  const [sourceChoice, setSourceChoice] = useState(null);
+  const activeSource = sourceChoice
+    ? (sourceChoice === "sqlite" && !hasSqlite ? "log" : sourceChoice)
+    : (hasLog ? "log" : hasSqlite ? "sqlite" : "log");
+
+  const logRows = useMemo(() => (Array.isArray(duLog?.ngay) ? duLog.ngay : []), [duLog]);
+  const logAgg = useMemo(() => tongHopTuLog(logRows), [logRows]);
+
+  const sqliteTong = duLlm?.tong || null;
+  const sqliteDays = useMemo(() => (Array.isArray(duLlm?.ngay) ? duLlm.ngay : []), [duLlm]);
+  const routes = useMemo(() => (Array.isArray(duLlm?.theo_route) ? duLlm.theo_route : []), [duLlm]);
+  const theoSha = useMemo(() => (Array.isArray(duLlm?.theo_git_sha) ? duLlm.theo_git_sha : []), [duLlm]);
   const stageAvg = duLlm?.stage_avg_ms || null;
+  const savings = duLlm?.savings || null;
 
-  const serperRt = duRuntime?.serper_cache || null;
-  const visionRt = duRuntime?.vision_stats || null;
+  const isLog = activeSource === "log";
+  const storageType = duRuntime?.live_trace_ring?.storage || (hasSqlite ? "sqlite" : "ram");
 
-  const promptSavedUsd = Number(savings?.prompt_cache_usd || 0);
-  const serperSavedUsd = Number(savings?.serper_cache_usd ?? serperRt?.saved_usd ?? 0);
-  const serperHits = Number(savings?.serper_cache_hits ?? serperRt?.hits ?? 0);
-  const serperMisses = Number(serperRt?.misses || 0);
-  const visionLocal = Number(savings?.vision_local_count ?? ((visionRt?.direct_accept || 0) + (visionRt?.direct_reject || 0)));
-  const visionTotal = Number(savings?.vision_total_count ?? visionRt?.total ?? 0);
-  const visionRate = savings?.vision_local_rate ?? visionRt?.local_zero_usd_rate ?? (visionTotal > 0 ? visionLocal / visionTotal : null);
-  const totalSavedUsd = promptSavedUsd + serperSavedUsd;
+  const windowLabel = isLog
+    ? logAgg
+      ? `${logAgg.soNgayCoDuLieu} ngày có dữ liệu (${dinhDangNgayVn(logAgg.tuNgay)} – ${dinhDangNgayVn(logAgg.denNgay)})`
+      : "Nhật ký ứng dụng"
+    : `${duLlm?.so_ngay || days} ngày gần nhất (SQLite WAL)`;
 
-  const inputTok = Number(savings?.input_tokens ?? tong?.input_tokens ?? 0);
-  const cachedTok = Number(savings?.cached_tokens ?? tong?.cached_tokens ?? 0);
-  const cacheRatePct = inputTok > 0 ? Math.min(100, (cachedTok / inputTok) * 100) : 0;
-  const visionRatePct = visionRate != null ? Math.min(100, visionRate * 100) : 0;
-  const serperTotal = serperHits + serperMisses;
-  const serperRatePct = serperTotal > 0 ? Math.min(100, (serperHits / serperTotal) * 100) : 0;
+  // 4 ô KPI luôn lấy TỪ ĐÚNG MỘT nguồn và MỘT khung thời gian.
+  const kpis = useMemo(() => {
+    if (isLog) {
+      if (!logAgg) {
+        return [
+          { label: "Tổng lượt hỏi", val: "0", sub: "Chưa có nhật ký", cls: "" },
+          { label: "Tốc độ phản hồi", val: "–", sub: "Chưa có mẫu", cls: "" },
+          { label: "Tổng chi phí", val: "$0,0000", sub: "Trong khung đã chọn", cls: "" },
+          { label: "Tỉ lệ lỗi", val: "–", sub: "Chưa có mẫu", cls: "" },
+        ];
+      }
+      const usdPer100 = logAgg.luot > 0 ? (logAgg.usd / logAgg.luot) * 100 : 0;
+      const errRate = logAgg.luot > 0 ? ((logAgg.loi / logAgg.luot) * 100) : 0;
+      return [
+        {
+          label: "Tổng lượt hỏi",
+          val: dinhDangSo(logAgg.luot),
+          sub: `${dinhDangSo(logAgg.web)} có tra web · ${dinhDangSo(logAgg.lich)} lập lịch`,
+          cls: "",
+        },
+        {
+          label: "Tốc độ phản hồi",
+          val: logAgg.p50_ms != null ? `${dinhDangGiay(logAgg.p50_ms)} s` : "–",
+          sub:
+            logAgg.p95_max_ms != null
+              ? `Trung bình p50 theo ngày · đỉnh p95 ${dinhDangGiay(logAgg.p95_max_ms)} s`
+              : "Tính từ p50 từng ngày",
+          cls: "",
+        },
+        {
+          label: "Tổng chi phí",
+          val: dinhDangUsdNgan(logAgg.usd),
+          sub: `${dinhDangUsdNgan(usdPer100)} / 100 lượt (cùng khung ${logAgg.soNgayCoDuLieu} ngày)`,
+          cls: "",
+        },
+        {
+          label: "Tỉ lệ lỗi",
+          val: dinhDangPhanTram(logAgg.loi, logAgg.luot),
+          sub: `${dinhDangSo(logAgg.loi)} lỗi · ${dinhDangSo(logAgg.tuChoi)} từ chối · ${dinhDangSo(logAgg.ngat)} ngắt`,
+          cls: errRate >= 5 ? "db-txt-err" : errRate > 0 ? "db-txt-warn" : "db-txt-ok",
+        },
+      ];
+    }
 
-  const avgCalls = tong && tong.luot > 0 ? (Number(tong.n_llm_calls || 0) / tong.luot).toFixed(2) : "0";
+    if (!sqliteTong || !hasSqlite) {
+      return [
+        { label: "Tổng lượt hỏi", val: "0", sub: "Bảng thống kê chưa bật", cls: "" },
+        { label: "Tốc độ phản hồi", val: "–", sub: "Chưa có dữ liệu", cls: "" },
+        { label: "Tổng chi phí", val: "$0,0000", sub: "Chưa có dữ liệu", cls: "" },
+        { label: "Tỉ lệ lỗi", val: "–", sub: "Chưa có dữ liệu", cls: "" },
+      ];
+    }
+    const avgCalls = sqliteTong.luot > 0 ? (Number(sqliteTong.n_llm_calls || 0) / sqliteTong.luot).toFixed(1).replace(".", ",") : "0";
+    const errRate = sqliteTong.luot > 0 ? ((sqliteTong.loi / sqliteTong.luot) * 100) : 0;
+    const savedUsd = Number(savings?.prompt_cache_usd || 0) + Number(savings?.serper_cache_usd || 0);
+    return [
+      {
+        label: "Tổng lượt hỏi",
+        val: dinhDangSo(sqliteTong.luot),
+        sub: `${dinhDangSo(sqliteTong.n_llm_calls)} lượt gọi mô hình (${avgCalls}/lượt)`,
+        cls: "",
+      },
+      {
+        label: "Tốc độ phản hồi",
+        val: sqliteTong.p50_ms != null ? `${dinhDangGiay(sqliteTong.p50_ms)} s` : "–",
+        sub: `p95 ${dinhDangGiay(sqliteTong.p95_ms)} s · chữ đầu ${dinhDangGiay(sqliteTong.p50_first_text_ms)} s`,
+        cls: "",
+      },
+      {
+        label: "Tổng chi phí",
+        val: dinhDangUsdNgan(sqliteTong.usd),
+        sub: savedUsd > 0 ? `Tiết kiệm ước tính ${dinhDangUsd(savedUsd)}` : `Trong ${duLlm?.so_ngay || days} ngày gần nhất`,
+        cls: "",
+      },
+      {
+        label: "Tỉ lệ lỗi",
+        val: dinhDangPhanTram(sqliteTong.loi, sqliteTong.luot),
+        sub: `${dinhDangSo(sqliteTong.loi)} lượt lỗi / ${dinhDangSo(sqliteTong.luot)} lượt`,
+        cls: errRate >= 5 ? "db-txt-err" : errRate > 0 ? "db-txt-warn" : "db-txt-ok",
+      },
+    ];
+  }, [isLog, logAgg, sqliteTong, hasSqlite, savings, duLlm, days]);
 
-  const maxLog = duLog && Array.isArray(duLog.ngay) && duLog.ngay.length > 0
-    ? Math.max(1, ...duLog.ngay.map(n => n.luot))
-    : 1;
-  const tongLog = k => (duLog?.ngay || []).reduce((s, n) => s + (n[k] || 0), 0);
+  // Các đòn bẩy tiết kiệm CHI PHÍ khớp đúng nguồn đang chọn (ẩn dòng $0 / 0 ảnh gây nhiễu).
+  const costRows = useMemo(() => {
+    if (isLog) {
+      if (!logAgg) return { items: [], note: "Chưa có dữ liệu nhật ký trong khung này." };
+      const usdPer100 = logAgg.luot > 0 ? (logAgg.usd / logAgg.luot) * 100 : 0;
+      const items = [
+        {
+          name: "Chi phí trung bình mỗi 100 lượt",
+          desc: `Tính từ tổng ${dinhDangUsdNgan(logAgg.usd)} trên ${dinhDangSo(logAgg.luot)} lượt trong nhật ký`,
+          val: dinhDangUsdNgan(usdPer100),
+          tone: "",
+        },
+      ];
+      if (logAgg.cache > 0) {
+        items.push({
+          name: "Lượt trúng bản lưu sẵn",
+          desc: "Không tốn thêm lượt gọi mô hình sinh lại câu trả lời",
+          val: `${dinhDangSo(logAgg.cache)} lượt`,
+          tone: "db-txt-ok",
+        });
+      }
+      return {
+        items,
+        note: hasSqlite
+          ? "Chi tiết tiết kiệm từ bộ nhớ đệm token, nhận diện ảnh tại chỗ và đệm tra web nằm ở nguồn SQLite WAL."
+          : "Các tác vụ chạy tại chỗ ($0): tìm kiếm ngữ nghĩa, xếp lại kết quả, lập lịch và xuất PPTX/DOCX.",
+      };
+    }
+
+    const promptSavedUsd = Number(savings?.prompt_cache_usd || 0);
+    const inputTok = Number(savings?.input_tokens ?? sqliteTong?.input_tokens ?? 0);
+    const cachedTok = Number(savings?.cached_tokens ?? sqliteTong?.cached_tokens ?? 0);
+    const serperSavedUsd = Number(savings?.serper_cache_usd || 0);
+    const serperHits = Number(savings?.serper_cache_hits || 0);
+    const visionLocal = Number(savings?.vision_local_count || 0);
+    const visionTotal = Number(savings?.vision_total_count || 0);
+    const visionRate = savings?.vision_local_rate ?? (visionTotal > 0 ? visionLocal / visionTotal : null);
+
+    const items = [];
+    const inactive = [];
+
+    if (cachedTok > 0 || promptSavedUsd > 0) {
+      items.push({
+        name: "Bộ nhớ đệm ngữ cảnh (Prompt Cache)",
+        desc: `Giảm 90% đơn giá cho ${dinhDangSo(cachedTok)} / ${dinhDangSo(inputTok)} token đầu vào (${dinhDangPhanTram(cachedTok, inputTok)})`,
+        val: `Tiết kiệm ${dinhDangUsd(promptSavedUsd)}`,
+        tone: "db-txt-ok",
+      });
+    } else {
+      inactive.push("bộ nhớ đệm token");
+    }
+
+    if (visionTotal > 0) {
+      items.push({
+        name: "Nhận diện ảnh tại chỗ ($0)",
+        desc: `${dinhDangSo(visionLocal)} / ${dinhDangSo(visionTotal)} ảnh xử lý trực tiếp trên máy chủ`,
+        val: dinhDangTiLe(visionRate),
+        tone: "db-txt-ok",
+      });
+    } else {
+      inactive.push("ảnh tại chỗ");
+    }
+
+    if (serperHits > 0 || serperSavedUsd > 0) {
+      items.push({
+        name: "Bộ nhớ đệm tra web",
+        desc: `${dinhDangSo(serperHits)} lượt tái sử dụng kết quả tra web ($0,001/lần)`,
+        val: `Tiết kiệm ${dinhDangUsd(serperSavedUsd)}`,
+        tone: "db-txt-ok",
+      });
+    } else {
+      inactive.push("đệm tra web");
+    }
+
+    const note = inactive.length > 0
+      ? `Chưa phát sinh dữ liệu trong khung ${duLlm?.so_ngay || days} ngày cho: ${inactive.join(", ")}. Các tác vụ tại chỗ ($0): tìm kiếm ngữ nghĩa, xếp lại kết quả, lập lịch và xuất PPTX/DOCX.`
+      : "Các tác vụ chạy tại chỗ ($0): tìm kiếm ngữ nghĩa, xếp lại kết quả, lập lịch và xuất PPTX/DOCX.";
+
+    return { items, note };
+  }, [isLog, logAgg, hasSqlite, savings, sqliteTong, duLlm, days]);
+
+  // Bảng so sánh phiên bản code theo đúng nguồn đang chọn.
+  const versionRows = useMemo(() => {
+    if (isLog) {
+      return [...logRows]
+        .filter(r => r.git_sha)
+        .slice(0, 5)
+        .map(r => ({
+          key: `${r.ngay}-${r.git_sha}`,
+          sha: r.git_sha,
+          ngay: dinhDangNgayVn(r.ngay),
+          luot: r.luot,
+          loi: r.loi,
+          p50: dinhDangGiay(r.p50_ms),
+          p95: dinhDangGiay(r.p95_ms),
+          usd: dinhDangUsdNgan(r.usd),
+        }));
+    }
+    return theoSha.map(r => ({
+      key: r.git_sha || `${r.tu_ngay}-${r.den_ngay}`,
+      sha: r.git_sha || "–",
+      ngay: r.den_ngay && r.den_ngay !== r.tu_ngay ? `${dinhDangNgayVn(r.tu_ngay)}–${dinhDangNgayVn(r.den_ngay)}` : dinhDangNgayVn(r.tu_ngay),
+      luot: r.luot,
+      loi: r.loi,
+      p50: dinhDangGiay(r.p50_ms),
+      p95: dinhDangGiay(r.p95_ms),
+      usd: dinhDangUsdNgan(r.usd),
+    }));
+  }, [isLog, logRows, theoSha]);
+
+  const stages = useMemo(() => {
+    if (!stageAvg) return [];
+    return STAGE_ITEMS
+      .map(s => ({ ...s, ms: typeof stageAvg[s.key] === "number" && stageAvg[s.key] > 0 ? stageAvg[s.key] : 0 }))
+      .filter(s => s.ms > 0);
+  }, [stageAvg]);
+  const totalStageMs = stages.reduce((sum, s) => sum + s.ms, 0);
 
   return (
-    <div className="stu-panel">
-      <div className="stu-toolbar">
-        <div className="stu-toolbar-group">
-          <span className="stu-card-meta">Cửa sổ bảng llm_turns (SQLite WAL):</span>
-          <div className="stu-pill-group" role="group" aria-label="Chọn số ngày thống kê LLM">
-            {MOC_NGAY.map(so => (
-              <button
-                key={so}
-                type="button"
-                className="stu-pill"
-                aria-pressed={days === so}
-                onClick={() => onDoiNgay(so)}
-                disabled={dangTai}
-              >
-                {so} ngày
-              </button>
-            ))}
+    <div className="db-stack">
+      <div className="db-toolbar">
+        <div className="db-toolbar-group">
+          <div className="db-seg" role="group" aria-label="Chọn nguồn thống kê">
+            <button
+              type="button"
+              aria-pressed={activeSource === "log"}
+              onClick={() => setSourceChoice("log")}
+            >
+              Nhật ký ứng dụng{logAgg ? ` (${dinhDangSo(logAgg.luot)})` : ""}
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeSource === "sqlite"}
+              disabled={!hasSqlite}
+              onClick={() => setSourceChoice("sqlite")}
+              title={!hasSqlite ? "Máy chủ chưa bật cơ sở dữ liệu SQLite WAL" : undefined}
+            >
+              Thống kê SQLite WAL{sqliteTong ? ` (${dinhDangSo(sqliteTong.luot)})` : ""}
+            </button>
           </div>
+
+          {!isLog && hasSqlite && (
+            <div className="db-seg" role="group" aria-label="Chọn số ngày thống kê SQLite">
+              {MOC_NGAY.map(so => (
+                <button
+                  key={so}
+                  type="button"
+                  aria-pressed={days === so}
+                  disabled={dangTai}
+                  onClick={() => onDoiNgay(so)}
+                >
+                  {so} ngày
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <button type="button" className="stu-btn-sm" onClick={onTaiLai} disabled={dangTai}>
-          <RotateCcw size={14} aria-hidden="true" />
-          {dangTai ? "Đang tải…" : "Tải lại LLM"}
-        </button>
+
+        <div className="db-toolbar-group">
+          {soTrace > 0 && onXemLuotMoiNhat && (
+            <button type="button" className="db-btn" onClick={onXemLuotMoiNhat}>
+              Xem lượt vừa hỏi →
+            </button>
+          )}
+          <button type="button" className="db-btn" onClick={onTaiLai} disabled={dangTai}>
+            <RotateCcw size={13} aria-hidden="true" />
+            {dangTai ? "Đang tải…" : "Tải lại"}
+          </button>
+        </div>
       </div>
 
-      {loi && <p role="alert" className="td-bao">{loi}</p>}
+      <p className="db-muted" style={{ margin: 0 }}>
+        Khung số liệu đồng nhất: <b style={{ color: "var(--db-ink)" }}>{windowLabel}</b>
+        {isLog && duLog?.bo_model_gia > 0 ? ` · đã bỏ ${dinhDangSo(duLog.bo_model_gia)} dòng thử tự động` : ""}
+        {` · nguồn lưu vết lượt hỏi: ${nhanLuuTru(storageType)}.`}
+      </p>
 
-      {duLlm && duLlm.state_db_bat === false && (
-        <p className="stu-note" role="status">
-          Máy chủ chưa bật cơ sở dữ liệu trạng thái (HUE_STATE_DB_PATH) nên bảng llm_turns chưa có dữ liệu. Bảng số liệu từ tệp log phía dưới vẫn hoạt động bình thường.
+      {loi && <p role="alert" className="db-alert">{loi}</p>}
+
+      {duLlm?.loi_doc && !isLog && (
+        <p role="alert" className="db-notice">
+          Không đọc được bảng thống kê SQLite WAL lúc này. Thử tải lại sau hoặc chuyển sang Nhật ký ứng dụng.
         </p>
       )}
 
-      {duLlm && duLlm.loi_doc && (
-        <p className="stu-note" role="alert">
-          Không đọc được bảng llm_turns lúc này. Hãy thử tải lại sau.
-        </p>
-      )}
+      {/* Dải 4 KPI phẳng đồng nhất một nguồn & một khung thời gian */}
+      <section className="db-kpi-strip" aria-label="Chỉ số tổng quan">
+        {kpis.map(k => (
+          <div key={k.label} className="db-kpi-cell">
+            <span className="db-kpi-label">{k.label}</span>
+            <span className={`db-kpi-val ${k.cls}`}>{k.val}</span>
+            <span className="db-kpi-sub">{k.sub}</span>
+          </div>
+        ))}
+      </section>
 
-      {tong && duLlm?.state_db_bat && (
-        <section className="stu-kpis" aria-label="Chỉ số tổng hợp LLM">
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Tổng lượt</span>
-            <span className="stu-kpi-val is-accent">{dinhDangSo(tong.luot)}</span>
-            <span className="stu-kpi-sub">{dinhDangSo(tong.n_llm_calls)} gọi model ({avgCalls}/lượt)</span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Độ trễ p50 / p95</span>
-            <span className="stu-kpi-val">
-              {dinhDangGiay(tong.p50_ms)} / {dinhDangGiay(tong.p95_ms)} s
-            </span>
-            <span className="stu-kpi-sub">
-              TTFT: {dinhDangGiay(tong.p50_first_text_ms)} / {dinhDangGiay(tong.p95_first_text_ms)} s
-            </span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Chi phí thực trả</span>
-            <span className="stu-kpi-val">{dinhDangUsd(tong.usd)}</span>
-            <span className={`stu-kpi-sub${totalSavedUsd > 0 ? " stu-txt-ok" : ""}`}>
-              {totalSavedUsd > 0 ? `Tiết kiệm ước tính ${dinhDangUsd(totalSavedUsd)}` : `Trong ${duLlm.so_ngay} ngày gần nhất`}
-            </span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Prompt Cache (90%)</span>
-            <span className="stu-kpi-val">{dinhDangPhanTram(tong.cached_tokens, tong.input_tokens)}</span>
-            <span className="stu-kpi-sub">
-              {dinhDangSo(tong.cached_tokens)} / {dinhDangSo(tong.input_tokens)} token vào
-            </span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Tỉ lệ lỗi</span>
-            <span className={`stu-kpi-val${tong.loi > 0 ? " is-err" : ""}`}>
-              {dinhDangPhanTram(tong.loi, tong.luot)}
-            </span>
-            <span className="stu-kpi-sub">{dinhDangSo(tong.loi)} lượt lỗi</span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Có tra web</span>
-            <span className="stu-kpi-val">{dinhDangSo(tong.web)}</span>
-            <span className="stu-kpi-sub">{dinhDangPhanTram(tong.web, tong.luot)} tổng lượt</span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Vision ONNX ($0)</span>
-            <span className="stu-kpi-val">{visionTotal > 0 ? dinhDangTiLe(visionRate) : "–"}</span>
-            <span className="stu-kpi-sub">
-              {visionTotal > 0 ? `${dinhDangSo(visionLocal)}/${dinhDangSo(visionTotal)} ảnh xử lý tại chỗ` : "Mốc ĐATN: 73,4%"}
-            </span>
-          </div>
-        </section>
-      )}
+      {/* 1 biểu đồ SVG gọn duy nhất */}
+      <LlmChartsSvg
+        ngay={isLog ? logRows : sqliteDays}
+        sourceLabel={isLog ? "Nhật ký ứng dụng" : `SQLite WAL (${duLlm?.so_ngay || days} ngày)`}
+      />
 
-      {duLlm?.state_db_bat && (ngayLlm.length > 0 || routes.length > 0 || stageAvg) && (
-        <LlmChartsSvg ngayLlm={ngayLlm} routes={routes} tong={tong} stageAvg={stageAvg} />
-      )}
-
-      {(savings || serperRt || visionRt) && (
-        <section className="stu-card" aria-labelledby="stu-econ-h">
-          <div className="stu-card-head">
-            <h2 id="stu-econ-h" className="stu-card-h">Kinh tế học &amp; Tiết kiệm (Kiến trúc lai Local ONNX + Cache)</h2>
-            <p className="stu-card-meta">Đơn giá thật theo pricing.py (Prompt Cache giảm 90% · Serper $0,001/lần · ONNX $0)</p>
+      {/* 2 cột phẳng: Tối ưu chi phí | So sánh phiên bản code */}
+      <div className="db-two-col">
+        <section className="db-panel" aria-labelledby="db-cost-h">
+          <div className="db-panel-head">
+            <h2 id="db-cost-h" className="db-panel-h">Hiệu quả tối ưu chi phí</h2>
+            <span className="db-muted">Cùng nguồn đang chọn</span>
           </div>
-          <div className="stu-econ-grid">
-            <div className="stu-econ-item">
-              <div className="stu-econ-top">
-                <span>OpenAI Prompt Cache (giảm 90% token đệm)</span>
-                <b className="stu-txt-ok">Tiết kiệm {dinhDangUsd(promptSavedUsd)}</b>
-              </div>
-              <div className="stu-bar-track" aria-hidden="true">
-                <div className="stu-bar-fill is-ok" style={{ width: `${cacheRatePct.toFixed(1)}%` }} />
-              </div>
-              <p className="stu-card-meta">
-                Trúng đệm {dinhDangPhanTram(cachedTok, inputTok)} ({dinhDangSo(cachedTok)} / {dinhDangSo(inputTok)} token vào)
-              </p>
+          {costRows.items.length === 0 ? (
+            <p className="db-empty">Chưa có khoản tiết kiệm nào phát sinh trong khung thời gian này.</p>
+          ) : (
+            <div className="db-flat-list">
+              {costRows.items.map(item => (
+                <div key={item.name} className="db-flat-row">
+                  <div>
+                    <div className="db-flat-name">{item.name}</div>
+                    <div className="db-flat-desc">{item.desc}</div>
+                  </div>
+                  <div className={`db-flat-val ${item.tone}`}>{item.val}</div>
+                </div>
+              ))}
             </div>
-
-            <div className="stu-econ-item">
-              <div className="stu-econ-top">
-                <span>Vision OOD ONNX d2_v3 ($0/ảnh)</span>
-                <b className="stu-txt-ok">{visionTotal > 0 ? `${dinhDangSo(visionLocal)}/${dinhDangSo(visionTotal)} ảnh $0` : "0 lượt ảnh"}</b>
-              </div>
-              <div className="stu-bar-track" aria-hidden="true">
-                <div className="stu-bar-fill is-vision" style={{ width: `${visionRatePct.toFixed(1)}%` }} />
-              </div>
-              <p className="stu-card-meta">
-                Tỉ lệ tại chỗ: {visionTotal > 0 ? dinhDangTiLe(visionRate) : "chưa có mẫu phiên này"} · Mốc thực nghiệm ĐATN: 73,36% @ 95,95%
-              </p>
-            </div>
-
-            <div className="stu-econ-item">
-              <div className="stu-econ-top">
-                <span>Serper Web Cache ($0,001/hit)</span>
-                <b className="stu-txt-ok">Tiết kiệm {dinhDangUsd(serperSavedUsd)}</b>
-              </div>
-              <div className="stu-bar-track" aria-hidden="true">
-                <div className="stu-bar-fill is-web" style={{ width: `${serperRatePct.toFixed(1)}%` }} />
-              </div>
-              <p className="stu-card-meta">
-                {dinhDangSo(serperHits)} trúng / {dinhDangSo(serperMisses)} mới
-                {serperRt ? ` · Đang giữ ${dinhDangSo(serperRt.size || 0)}/${dinhDangSo(serperRt.max_size || 500)} mục` : ""}
-              </p>
-            </div>
-          </div>
-          <p className="stu-card-meta">
-            Tác vụ cục bộ $0 USD: Reranker INT8 (CPU) · Bộ giải CP-SAT lập lịch · Xuất .pptx / .docx thuần code.
+          )}
+          <p className="db-muted" style={{ margin: "10px 0 0", paddingTop: 10, borderTop: "1px solid var(--db-border)" }}>
+            {costRows.note}
           </p>
         </section>
-      )}
 
-      {theoSha.length > 0 && (
-        <section className="stu-card" aria-labelledby="stu-sha-h">
-          <div className="stu-card-head">
-            <h2 id="stu-sha-h" className="stu-card-h">So sánh trước–sau theo phiên bản code (git_sha)</h2>
-            <p className="stu-card-meta">Tối đa 5 bản gần nhất trong cửa sổ {duLlm?.so_ngay || days} ngày</p>
+        <section className="db-panel" aria-labelledby="db-sha-h">
+          <div className="db-panel-head">
+            <h2 id="db-sha-h" className="db-panel-h">So sánh theo phiên bản code</h2>
+            <span className="db-muted">{isLog ? "5 ngày gần nhất có mã phiên bản" : "Tối đa 5 bản gần nhất"}</span>
           </div>
-          <div className="td-cuon">
-            <table className="td-bang">
-              <thead>
-                <tr>
-                  <th className="stu-left">Bản code</th>
-                  <th>Khoảng ngày</th>
-                  <th>Lượt</th>
-                  <th>Lỗi %</th>
-                  <th>p50 / p95 (s)</th>
-                  <th>TTFT (s)</th>
-                  <th>Cache %</th>
-                  <th>$/100 lượt</th>
-                  <th>Tiết kiệm đệm</th>
-                </tr>
-              </thead>
-              <tbody>
-                {theoSha.map((row, idx) => {
-                  const prev = theoSha[idx + 1] || null;
-                  const dP50 = prev ? deltaPct(row.p50_ms, prev.p50_ms, true) : null;
-                  const currCache = row.input_tokens > 0 ? row.cached_tokens / row.input_tokens : null;
-                  const prevCache = prev && prev.input_tokens > 0 ? prev.cached_tokens / prev.input_tokens : null;
-                  const dCache = prev ? deltaPct(currCache, prevCache, false) : null;
-                  const dUsd = prev ? deltaPct(row.usd_per_100_turns, prev.usd_per_100_turns, true) : null;
-                  const errPct = row.luot > 0 ? `${((row.loi / row.luot) * 100).toFixed(1)}%` : "–";
-
-                  return (
-                    <tr key={row.git_sha || idx}>
-                      <td className="stu-left td-sha">
-                        <b>{row.git_sha || "–"}</b>
-                        {idx === 0 && <span className="stu-badge stu-badge-xs is-ok" style={{ marginLeft: 6 }}>Mới nhất</span>}
-                      </td>
-                      <td>
-                        {dinhDangNgayVn(row.tu_ngay)}
-                        {row.den_ngay && row.den_ngay !== row.tu_ngay ? `–${dinhDangNgayVn(row.den_ngay)}` : ""}
-                      </td>
-                      <td><b>{dinhDangSo(row.luot)}</b></td>
-                      <td className={row.loi > 0 ? "td-loi" : undefined}>{errPct}</td>
-                      <td>
-                        {dinhDangGiay(row.p50_ms)} / {dinhDangGiay(row.p95_ms)}
-                        {dP50 && <small className={`stu-delta ${dP50.cls}`}>{dP50.text}</small>}
-                      </td>
-                      <td>{dinhDangGiay(row.p50_first_text_ms)}</td>
-                      <td>
-                        {dinhDangPhanTram(row.cached_tokens, row.input_tokens)}
-                        {dCache && <small className={`stu-delta ${dCache.cls}`}>{dCache.text}</small>}
-                      </td>
-                      <td>
-                        {dinhDangUsd(row.usd_per_100_turns)}
-                        {dUsd && <small className={`stu-delta ${dUsd.cls}`}>{dUsd.text}</small>}
-                      </td>
-                      <td className="stu-txt-ok">{dinhDangUsd(row.saved_usd_cache_estimate)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {duLlm?.state_db_bat && (
-        <section className="stu-card" aria-labelledby="stu-llm-ngay-h">
-          <div className="stu-card-head">
-            <h2 id="stu-llm-ngay-h" className="stu-card-h">Diễn biến theo ngày (UTC)</h2>
-            <p className="stu-card-meta">Đọc lúc {duLlm.doc_luc} · Không lưu nội dung hay mã lượt</p>
-          </div>
-          {ngayLlm.length === 0 ? (
-            <p className="stu-empty">Chưa có bản ghi nào trong bảng llm_turns.</p>
+          {versionRows.length === 0 ? (
+            <p className="db-empty">Chưa có dữ liệu phiên bản code trong khung này.</p>
           ) : (
-            <div className="td-cuon">
-              <table className="td-bang">
+            <div className="db-table-scroll">
+              <table className="db-table">
                 <thead>
                   <tr>
+                    <th>Phiên bản</th>
                     <th>Ngày</th>
-                    <th>Lượt</th>
-                    <th>Lỗi</th>
-                    <th>Tra web</th>
-                    <th>Gọi model</th>
-                    <th>Token vào</th>
-                    <th>Token đệm</th>
-                    <th>Token ra</th>
-                    <th>USD</th>
-                    <th>p50 (s)</th>
-                    <th>p95 (s)</th>
-                    <th>Bản code</th>
+                    <th className="r">Lượt</th>
+                    <th className="r">p50 / p95</th>
+                    <th className="r">USD</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ngayLlm.map(n => (
-                    <tr key={n.ngay}>
-                      <td>{dinhDangNgayVn(n.ngay)}</td>
-                      <td><b>{dinhDangSo(n.luot)}</b></td>
-                      <td className={n.loi > 0 ? "td-loi" : undefined}>{dinhDangSo(n.loi)}</td>
-                      <td>{dinhDangSo(n.web)}</td>
-                      <td>{dinhDangSo(n.n_llm_calls)}</td>
-                      <td>{dinhDangSo(n.input_tokens)}</td>
-                      <td>{dinhDangSo(n.cached_tokens)}</td>
-                      <td>{dinhDangSo(n.output_tokens)}</td>
-                      <td>{Number(n.usd || 0).toFixed(4)}</td>
-                      <td>{dinhDangGiay(n.p50_ms)}</td>
-                      <td>{dinhDangGiay(n.p95_ms)}</td>
-                      <td className="td-sha">{n.git_sha || "–"}</td>
+                  {versionRows.map((row, idx) => (
+                    <tr key={row.key}>
+                      <td>
+                        <span className="db-mono strong">{row.sha}</span>
+                        {idx === 0 && <span className="db-tag" style={{ marginLeft: 6 }}>Mới nhất</span>}
+                      </td>
+                      <td className="db-num">{row.ngay}</td>
+                      <td className="r strong">{dinhDangSo(row.luot)}</td>
+                      <td className="r">{row.p50} / {row.p95} s</td>
+                      <td className="r">{row.usd}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -339,102 +476,148 @@ export default function TabSucKhoeLlm({
             </div>
           )}
         </section>
-      )}
+      </div>
 
-      {routes.length > 0 && (
-        <section className="stu-card" aria-labelledby="stu-llm-route-h">
-          <div className="stu-card-head">
-            <h2 id="stu-llm-route-h" className="stu-card-h">Phân bố theo nhánh xử lý (route)</h2>
-          </div>
-          <div className="td-cuon">
-            <table className="td-bang">
-              <thead>
-                <tr>
-                  <th>Nhánh</th>
-                  <th>Lượt</th>
-                  <th>Lỗi</th>
-                  <th>USD</th>
-                  <th>p50 (s)</th>
-                  <th>p95 (s)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {routes.map(r => (
-                  <tr key={r.route}>
-                    <td className="stu-left td-sha">{r.route}</td>
-                    <td><b>{dinhDangSo(r.luot)}</b></td>
-                    <td className={r.loi > 0 ? "td-loi" : undefined}>{dinhDangSo(r.loi)}</td>
-                    <td>{Number(r.usd || 0).toFixed(4)}</td>
-                    <td>{dinhDangGiay(r.p50_ms)}</td>
-                    <td>{dinhDangGiay(r.p95_ms)}</td>
-                  </tr>
+      {/* Ngăn gấp Chi tiết kỹ thuật & bảng số liệu đầy đủ */}
+      <details className="db-disclosure">
+        <summary>
+          <span>Chi tiết kỹ thuật: phân rã thời gian &amp; bảng số liệu từng ngày</span>
+          <span className="db-muted">Bấm để mở ▾</span>
+        </summary>
+        <div className="db-disclosure-body">
+          {totalStageMs > 0 && (
+            <div>
+              <h3 className="db-panel-h" style={{ marginBottom: 6 }}>
+                Thời gian trung bình từng bước ({dinhDangSo(stageAvg?.sample_count || 0)} lượt trong {nhanLuuTru(storageType)})
+              </h3>
+              <div className="db-stage-bar" aria-hidden="true">
+                {stages.map(st => (
+                  <div
+                    key={st.key}
+                    className="db-stage-seg"
+                    style={{ width: `${(st.ms / totalStageMs) * 100}%`, background: st.color }}
+                    title={`${st.label}: ${dinhDangMs(st.ms)}`}
+                  />
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      <section className="stu-card" aria-labelledby="stu-log-cu-h">
-        <div className="stu-card-head">
-          <h2 id="stu-log-cu-h" className="stu-card-h">Tổng hợp theo ngày từ log ứng dụng</h2>
-          {duLog?.doc_luc && <p className="stu-card-meta">Đọc lúc {duLog.doc_luc}</p>}
-        </div>
-        {duLog && duLog.ngay.length === 0 && <p className="co-p">Log chưa có lượt nào.</p>}
-        {duLog && duLog.ngay.length > 0 && (
-          <>
-            <div className="td-cuon">
-              <table className="td-bang">
-                <thead>
-                  <tr>
-                    <th>Ngày</th>
-                    <th>Số lượt</th>
-                    {COT_LOG_CU.map(([k, ten]) => <th key={k}>{ten}</th>)}
-                    <th>USD</th>
-                    <th>p50 (s)</th>
-                    <th>p95 (s)</th>
-                    <th>Bản code</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {duLog.ngay.map(n => (
-                    <tr key={n.ngay}>
-                      <td>{dinhDangNgayVn(n.ngay)}</td>
-                      <td className="td-luot">
-                        <span className="td-thanh" style={{ width: `${Math.round((n.luot / maxLog) * 100)}%` }} aria-hidden="true" />
-                        <b>{n.luot}</b>
-                      </td>
-                      {COT_LOG_CU.map(([k]) => (
-                        <td key={k} className={k === "loi" && n.loi > 0 ? "td-loi" : undefined}>{n[k]}</td>
-                      ))}
-                      <td>{n.usd.toFixed(4)}</td>
-                      <td>{dinhDangGiay(n.p50_ms)}</td>
-                      <td>{dinhDangGiay(n.p95_ms)}</td>
-                      <td className="td-sha">{n.git_sha || "–"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td>Tổng</td>
-                    <td><b>{tongLog("luot")}</b></td>
-                    {COT_LOG_CU.map(([k]) => <td key={k}>{tongLog(k)}</td>)}
-                    <td>{tongLog("usd").toFixed(4)}</td>
-                    <td />
-                    <td />
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
+              </div>
+              <div className="db-stage-meta" style={{ marginTop: 8 }}>
+                {stages.map(st => (
+                  <span key={st.key}>
+                    {st.label}: <b>{dinhDangMs(st.ms)}</b>
+                  </span>
+                ))}
+              </div>
             </div>
-            <p className="co-p td-chu">
-              {duLog.ngay.length} ngày gần nhất có lượt hỏi (tối đa {duLog.so_ngay}), đọc từ log lúc {duLog.doc_luc}. Mỗi lượt nằm ở đúng một cột; "Từ chối" gồm cả lượt hết số lần tìm; độ trễ không tính lượt lỗi và lượt người dùng ngắt;
-              "Bản code" là bản của lượt gần nhất trong ngày. Đã bỏ {duLog.bo_model_gia} dòng của bộ thử tự động{duLog.bo_dong_hong > 0 ? ` và ${duLog.bo_dong_hong} dòng hỏng` : ""}.
-              Ở máy phát triển, số còn lẫn lượt thử của nhóm (nhất là cột Lỗi).
-            </p>
-          </>
-        )}
-      </section>
+          )}
+
+          {!isLog && routes.length > 0 && (
+            <div>
+              <h3 className="db-panel-h" style={{ marginBottom: 8 }}>Phân bố theo nhánh xử lý</h3>
+              <div className="db-table-scroll">
+                <table className="db-table">
+                  <thead>
+                    <tr>
+                      <th>Nhánh</th>
+                      <th className="r">Lượt</th>
+                      <th className="r">Lỗi</th>
+                      <th className="r">p50 / p95 (s)</th>
+                      <th className="r">USD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {routes.map(r => (
+                      <tr key={r.route}>
+                        <td className="strong">{nhanNhanh(r.route)}</td>
+                        <td className="r">{dinhDangSo(r.luot)}</td>
+                        <td className={`r ${r.loi > 0 ? "db-txt-err" : ""}`}>{dinhDangSo(r.loi)}</td>
+                        <td className="r">{dinhDangGiay(r.p50_ms)} / {dinhDangGiay(r.p95_ms)}</td>
+                        <td className="r">{dinhDangUsdNgan(r.usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <h3 className="db-panel-h" style={{ marginBottom: 8 }}>
+              Bảng chi tiết từng ngày ({isLog ? "Nhật ký ứng dụng" : "SQLite WAL"})
+            </h3>
+            {(isLog ? logRows : sqliteDays).length === 0 ? (
+              <p className="db-empty">Chưa có bản ghi nào.</p>
+            ) : isLog ? (
+              <div className="db-table-scroll">
+                <table className="db-table">
+                  <thead>
+                    <tr>
+                      <th>Ngày</th>
+                      <th className="r">Tổng</th>
+                      <th className="r">Từ kho</th>
+                      <th className="r">Tra web</th>
+                      <th className="r">Lịch</th>
+                      <th className="r">Từ chối</th>
+                      <th className="r">Lỗi</th>
+                      <th className="r">p50 (s)</th>
+                      <th className="r">p95 (s)</th>
+                      <th className="r">USD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logRows.map(n => (
+                      <tr key={n.ngay}>
+                        <td className="strong db-num">{dinhDangNgayVn(n.ngay)}</td>
+                        <td className="r strong">{dinhDangSo(n.luot)}</td>
+                        <td className="r">{dinhDangSo(n.tra_loi)}</td>
+                        <td className="r">{dinhDangSo(n.web)}</td>
+                        <td className="r">{dinhDangSo(n.lich)}</td>
+                        <td className="r">{dinhDangSo(n.tu_choi)}</td>
+                        <td className={`r ${n.loi > 0 ? "db-txt-err" : ""}`}>{dinhDangSo(n.loi)}</td>
+                        <td className="r">{dinhDangGiay(n.p50_ms)}</td>
+                        <td className="r">{dinhDangGiay(n.p95_ms)}</td>
+                        <td className="r">{dinhDangUsd(n.usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="db-table-scroll">
+                <table className="db-table">
+                  <thead>
+                    <tr>
+                      <th>Ngày</th>
+                      <th className="r">Lượt</th>
+                      <th className="r">Lỗi</th>
+                      <th className="r">Tra web</th>
+                      <th className="r">Token vào</th>
+                      <th className="r">Token đệm</th>
+                      <th className="r">Token ra</th>
+                      <th className="r">p50 / p95 (s)</th>
+                      <th className="r">USD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sqliteDays.map(n => (
+                      <tr key={n.ngay}>
+                        <td className="strong db-num">{dinhDangNgayVn(n.ngay)}</td>
+                        <td className="r strong">{dinhDangSo(n.luot)}</td>
+                        <td className={`r ${n.loi > 0 ? "db-txt-err" : ""}`}>{dinhDangSo(n.loi)}</td>
+                        <td className="r">{dinhDangSo(n.web)}</td>
+                        <td className="r">{dinhDangSo(n.input_tokens)}</td>
+                        <td className="r">{dinhDangSo(n.cached_tokens)}</td>
+                        <td className="r">{dinhDangSo(n.output_tokens)}</td>
+                        <td className="r">{dinhDangGiay(n.p50_ms)} / {dinhDangGiay(n.p95_ms)}</td>
+                        <td className="r">{dinhDangUsd(n.usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

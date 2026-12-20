@@ -1,111 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Download, RotateCcw, ThumbsDown, ThumbsUp, Trash2, Users, X } from "lucide-react";
+import { ChevronDown, Download, Filter, List, RotateCcw, Trash2, X } from "lucide-react";
 import {
+  dinhDangGioPhutVn,
   dinhDangGioVn,
   dinhDangMs,
   dinhDangPhanTram,
   dinhDangSo,
   dinhDangUsd,
+  effectiveSessionId,
   goiStudioJson,
+  isErrorTrace,
+  isRefusalTrace,
+  isUnchangedItineraryTrace,
+  nhanLuuTru,
+  nhanNhanh,
+  phanLoaiKetQuaTrace,
+  shortId,
   taiJsonTep,
 } from "./studioApi.js";
 
-const SPAN_META = {
-  VISION_OOD: { label: "Vision OOD", color: "var(--stu-sp-vision)" },
-  ROUTER: { label: "Router", color: "var(--stu-sp-router)" },
-  RETRIEVER: { label: "Retriever", color: "var(--stu-sp-retriever)" },
-  RERANKER: { label: "Reranker", color: "var(--stu-sp-reranker)" },
-  PLANNER: { label: "Planner", color: "var(--stu-sp-planner)" },
-  WEB_SEARCH: { label: "Web Search", color: "var(--stu-sp-web)" },
-  LLM: { label: "LLM", color: "var(--stu-sp-llm)" },
-  GUARDRAIL: { label: "Guardrail", color: "var(--stu-sp-guardrail)" },
-};
-
 const SLOW_THRESHOLD_MS = 8000;
-
-const ERROR_OUTCOMES = new Set([
-  "error",
-  "failed",
-  "timeout",
-  "generation_failed",
-  "stream_error_after_text",
-  "retracted",
-  "loi_model",
-  "internal_error",
-  "generator_unavailable",
-  "qua_tai",
-]);
-
-const REFUSAL_OUTCOMES = new Set([
-  "refusal",
-  "refusal_no_sources",
-  "max_turns",
-  "out_of_scope",
-  "insufficient",
-  "tu_choi",
-  "ngoai_pham_vi",
-  "khong_nhan_ra",
-]);
-
-const DISCONNECT_OUTCOMES = new Set(["client_disconnect", "client_disconnected", "cancelled", "stopped"]);
-
-function normOutcome(t) {
-  return String(t?.outcome || "").toLowerCase();
-}
-
-function isErrorTrace(t) {
-  if (!t) return false;
-  if (typeof t.status_code === "number" && t.status_code >= 400) return true;
-  const o = normOutcome(t);
-  return ERROR_OUTCOMES.has(o) || o.startsWith("loi_");
-}
-
-function isRefusalTrace(t) {
-  if (!t) return false;
-  const o = normOutcome(t);
-  return REFUSAL_OUTCOMES.has(o) || o.startsWith("tu_choi_");
-}
-
-function isDisconnectTrace(t) {
-  if (!t) return false;
-  return DISCONNECT_OUTCOMES.has(normOutcome(t));
-}
-
-function isSuccessTrace(t) {
-  if (!t) return false;
-  return !isErrorTrace(t) && !isRefusalTrace(t) && !isDisconnectTrace(t);
-}
-
-function effectiveSessionId(t) {
-  if (!t) return "";
-  if (t.session_id) return t.session_id;
-  return t.client_ip ? `ip:${t.client_ip}` : "";
-}
-
-function hasTool(trace, name) {
-  if (!Array.isArray(trace?.tools_used)) return false;
-  return trace.tools_used.some(item => (typeof item === "string" ? item === name : item?.name === name));
-}
-
-function outcomeBadge(t) {
-  if (t.failover_used) return { text: "FALLBACK", cls: "is-warn" };
-  if (isErrorTrace(t)) return { text: "LỖI", cls: "is-revoked" };
-  if (isDisconnectTrace(t)) return { text: "NGẮT", cls: "is-warn" };
-  if (isRefusalTrace(t)) return { text: "TỪ CHỐI", cls: "is-warn" };
-  if (t.kind === "anh" && Number(t.usd || 0) === 0) return { text: "ONNX $0", cls: "is-ok" };
-  if (t.web || hasTool(t, "tra_web")) return { text: "WEB", cls: "is-ro" };
-  return { text: "OK", cls: "is-ok" };
-}
 
 function formatScore(val) {
   if (typeof val !== "number" || !Number.isFinite(val)) return "–";
-  return val.toFixed(4);
+  return val.toFixed(4).replace(".", ",");
 }
 
 function formatAttrVal(val) {
   if (val === null || val === undefined) return "–";
   if (typeof val === "boolean") return val ? "có" : "không";
-  if (typeof val === "number") return Number.isInteger(val) ? val.toLocaleString("vi-VN") : String(Number(val.toFixed(4)));
+  if (typeof val === "number") return Number.isInteger(val) ? val.toLocaleString("vi-VN") : String(Number(val.toFixed(4))).replace(".", ",");
   if (typeof val === "string") return val;
   if (Array.isArray(val)) {
     if (val.length === 0) return "[]";
@@ -115,169 +39,454 @@ function formatAttrVal(val) {
   return JSON.stringify(val);
 }
 
-function shortId(id, len = 10) {
-  if (typeof id !== "string" || !id) return "–";
-  return id.length > len ? `${id.slice(0, len)}…` : id;
+function tagClass(tone) {
+  if (tone === "ok") return "db-tag is-ok";
+  if (tone === "warn") return "db-tag is-warn";
+  if (tone === "err") return "db-tag is-err";
+  return "db-tag";
 }
 
-function WaterfallSvg({ trace, selectedSpanId, onSelectSpan }) {
+function dotClass(tone) {
+  if (tone === "warn") return "db-dot is-warn";
+  if (tone === "err") return "db-dot is-err";
+  if (tone === "neutral") return "db-dot is-idle";
+  return "db-dot";
+}
+
+function spanLabel(kind, name) {
+  const k = String(kind || "").toUpperCase();
+  if (k === "VISION_OOD") return "Nhận diện ảnh";
+  if (k === "ROUTER") return "Định tuyến";
+  if (k === "RETRIEVER") return "Tìm trong kho";
+  if (k === "RERANKER") return "Xếp lại kết quả";
+  if (k === "PLANNER") return "Lập lịch trình";
+  if (k === "WEB_SEARCH") return "Tra cứu web";
+  if (k === "GUARDRAIL") return "Kiểm trích dẫn";
+  if (k === "LLM") return name || "Sinh câu trả lời";
+  return name || k || "Bước xử lý";
+}
+
+function getCitedCount(trace) {
+  if (typeof trace?.n_cited_sources === "number") return trace.n_cited_sources;
+  const spans = Array.isArray(trace?.spans) ? trace.spans : [];
+  const gr = spans.find(s => String(s.kind || "").toUpperCase() === "GUARDRAIL");
+  if (typeof gr?.attrs?.n_cited === "number") return gr.attrs.n_cited;
+  return null;
+}
+
+function WaterfallList({ trace, selectedSpanId, onSelectSpan }) {
   const spans = Array.isArray(trace?.spans) ? trace.spans : [];
   if (spans.length === 0) {
-    return <p className="stu-empty">Lượt này chưa ghi nhận span chi tiết.</p>;
+    return <p className="db-empty">Lượt này chưa ghi nhận dòng thời gian chi tiết.</p>;
   }
 
-  const maxSpanEnd = Math.max(
+  const maxMs = Math.max(
     1,
     Number(trace.total_ms || 0),
-    ...spans.map(s => Number(s.start_ms || 0) + Number(s.duration_ms || 0)),
+    ...spans.map(s => Math.max(0, Number(s.start_ms || 0)) + Math.max(0, Number(s.duration_ms || 0))),
   );
-  const hasTtft = typeof trace.first_text_ms === "number" && trace.first_text_ms > 0 && trace.first_text_ms <= maxSpanEnd * 1.05;
-  const labelW = 196;
-  const trackW = 360;
-  const rightPad = 56;
-  const totalW = labelW + trackW + rightPad;
-  const rowH = 30;
-  const headerH = 40;
-  const totalH = headerH + spans.length * rowH + 8;
-
-  const xOfMs = ms => labelW + (Math.max(0, Math.min(ms, maxSpanEnd)) / maxSpanEnd) * trackW;
-  const ttftX = hasTtft ? xOfMs(trace.first_text_ms) : null;
+  const ttftMs = Number(trace.first_text_ms);
+  const ttftPct =
+    Number.isFinite(ttftMs) && ttftMs > 0 && ttftMs <= maxMs * 1.02
+      ? Math.min(100, (ttftMs / maxMs) * 100)
+      : null;
 
   return (
-    <div className="stu-wf-wrap">
-      <svg
-        className="stu-wf-svg"
-        viewBox={`0 0 ${totalW} ${totalH}`}
-        role="img"
-        aria-label={`Biểu đồ thác nước ${spans.length} chặng cho lượt ${trace.turn_id}`}
-      >
-        {[0, 0.25, 0.5, 0.75, 1].map(t => {
-          const x = labelW + t * trackW;
-          return (
-            <g key={t}>
-              <line x1={x} y1={headerH - 4} x2={x} y2={totalH - 4} className="stu-svg-grid" />
-              <text x={x} y={12} textAnchor={t === 0 ? "start" : t === 1 ? "end" : "middle"} className="stu-svg-axis">
-                {dinhDangMs(maxSpanEnd * t)}
-              </text>
-            </g>
-          );
-        })}
+    <div className="db-wf-list" role="list" aria-label="Dòng thời gian từng bước xử lý">
+      {spans.map((sp, idx) => {
+        const start = Math.max(0, Number(sp.start_ms || 0));
+        const dur = Math.max(0, Number(sp.duration_ms || 0));
+        const leftPct = Math.min(100, (start / maxMs) * 100);
+        const rawWidthPct = (dur / maxMs) * 100;
+        const widthPct = Math.min(Math.max(1.2, rawWidthPct), Math.max(1.2, 100 - leftPct));
+        const isErr = String(sp.status || "").toLowerCase() === "error";
+        const isLlm = String(sp.kind || "").toUpperCase() === "LLM";
+        const selected = sp.id === selectedSpanId;
 
-        {spans.map((sp, idx) => {
-          const meta = SPAN_META[sp.kind] || { label: sp.kind || "SPAN", color: "var(--accent)" };
-          const y = headerH + idx * rowH;
-          const startMs = Number(sp.start_ms || 0);
-          const durMs = Math.max(0, Number(sp.duration_ms || 0));
-          const x = xOfMs(startMs);
-          const barW = Math.max(4, (durMs / maxSpanEnd) * trackW);
-          const selected = sp.id === selectedSpanId;
-          const indent = sp.parent_id ? 12 : 0;
-          const isErr = String(sp.status || "").toLowerCase() === "error";
-          const shortName = String(sp.name || meta.label).slice(0, 22);
-
-          return (
-            <g
-              key={sp.id || idx}
-              className={`stu-wf-row${selected ? " is-selected" : ""}`}
-              role="button"
-              tabIndex={0}
-              aria-label={`Xem chi tiết chặng ${meta.label} ${sp.name || ""} (${dinhDangMs(durMs)})`}
-              onClick={() => onSelectSpan(sp.id)}
-              onKeyDown={e => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelectSpan(sp.id);
-                }
-              }}
-            >
-              <rect x="0" y={y} width={totalW} height={rowH - 2} rx="4" className="stu-wf-bg" />
-              <rect x={4 + indent} y={y + 7} width="6" height="14" rx="2" fill={meta.color} />
-              <text x={15 + indent} y={y + 18} className="stu-wf-label">
-                {indent > 0 ? "└ " : ""}
-                {shortName}
-              </text>
-              <rect
-                x={x}
-                y={y + 6}
-                width={Math.min(barW, Math.max(4, labelW + trackW - x))}
-                height="16"
-                rx="3"
-                fill={isErr ? "var(--error)" : meta.color}
-                opacity={selected ? 1 : 0.88}
+        return (
+          <button
+            key={sp.id || idx}
+            type="button"
+            className={`db-wf-row${selected ? " is-selected" : ""}`}
+            onClick={() => onSelectSpan(selected ? null : sp.id)}
+          >
+            <div className={`db-wf-name${sp.parent_id ? " is-child" : ""}`}>
+              {sp.parent_id ? "└ " : ""}
+              {spanLabel(sp.kind, sp.name)}
+              <span className="db-wf-sub">{sp.name || sp.kind}</span>
+            </div>
+            <div className="db-wf-track">
+              <div
+                className={`db-wf-bar${isErr ? " is-err" : isLlm ? " is-llm" : ""}`}
+                style={{ left: `${leftPct.toFixed(1)}%`, width: `${widthPct.toFixed(1)}%` }}
               />
-              <text x={Math.min(labelW + trackW + 4, x + barW + 5)} y={y + 18} className="stu-wf-dur">
-                {dinhDangMs(durMs)}
-              </text>
-            </g>
-          );
-        })}
+              {ttftPct != null && (
+                <div
+                  className="db-wf-ttft"
+                  style={{ left: `${ttftPct.toFixed(1)}%` }}
+                  title={`Chữ đầu tiên: ${dinhDangMs(ttftMs)}`}
+                />
+              )}
+            </div>
+            <div className="db-wf-dur">{dinhDangMs(dur)}</div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
-        {ttftX != null && (
-          <g className="stu-wf-ttft">
-            <line
-              x1={ttftX}
-              y1={headerH - 4}
-              x2={ttftX}
-              y2={totalH - 2}
-              stroke="var(--accent)"
-              strokeWidth="1.6"
-              strokeDasharray="4 3"
-            />
-            <rect x={Math.min(totalW - 78, Math.max(labelW, ttftX - 36))} y="18" width="76" height="16" rx="4" fill="var(--accent)" />
-            <text
-              x={Math.min(totalW - 40, Math.max(labelW + 38, ttftX + 2))}
-              y="29"
-              textAnchor="middle"
-              className="stu-wf-ttft-txt"
-            >
-              TTFT {dinhDangMs(trace.first_text_ms)}
-            </text>
-          </g>
+function RetrievalSection({ trace }) {
+  const [showAll, setShowAll] = useState(false);
+  const retrieval = trace?.retrieval || null;
+  const reranker = trace?.reranker || null;
+  const embedding = trace?.embedding || null;
+  const docs = Array.isArray(retrieval?.docs) ? retrieval.docs : [];
+  const hasAnyScore = docs.some(d => d.dense_score != null || d.bm25_score != null || d.rrf_score != null || d.rerank_score != null);
+  const allDenseNull = docs.every(d => d.dense_score == null);
+  const allBm25Null = docs.every(d => d.bm25_score == null);
+  const isOneRpc = Boolean(retrieval?.server_rrf) && allDenseNull && allBm25Null;
+
+  const nFound = retrieval?.n_docs_in ?? (docs.length > 0 ? docs.length : null);
+  const selectedFromDocs = docs.filter(d => d.selected).length;
+  const nIntoModel = retrieval?.n_docs_out ?? (docs.length > 0 ? selectedFromDocs : null);
+  const nCited = getCitedCount(trace);
+
+  if (!retrieval && !reranker && !embedding) return null;
+
+  const visibleDocs = showAll ? docs : docs.slice(0, 3);
+  const hiddenCount = Math.max(0, docs.length - visibleDocs.length);
+
+  return (
+    <div className="db-panel">
+      <div className="db-panel-head">
+        <div>
+          <h3 className="db-panel-h">Tài liệu truy xuất từ kho</h3>
+          <span className="db-muted">
+            {isOneRpc
+              ? "Qdrant trả thứ hạng kết hợp (ẩn hai cột điểm thành phần trống)"
+              : reranker?.applied
+                ? `Đã xếp lại thứ tự (${dinhDangMs(reranker.rerank_ms)})`
+                : "Kết quả tìm kiếm từ kho"}
+          </span>
+        </div>
+        {hiddenCount > 0 && (
+          <button type="button" className="db-btn db-btn-xs" onClick={() => setShowAll(true)}>
+            Xem thêm {hiddenCount} đoạn
+          </button>
         )}
-      </svg>
+        {showAll && docs.length > 3 && (
+          <button type="button" className="db-btn db-btn-xs" onClick={() => setShowAll(false)}>
+            Thu gọn về 3 đoạn
+          </button>
+        )}
+      </div>
+
+      {/* Phân biệt rõ 3 con số: tìm thấy / đưa vào model / được trích */}
+      <div className="db-doc-counts">
+        <span>Đoạn tìm thấy: <b>{nFound != null ? dinhDangSo(nFound) : "chưa ghi"}</b></span>
+        <span>Đoạn đưa vào model: <b>{nIntoModel != null ? dinhDangSo(nIntoModel) : "chưa ghi"}</b></span>
+        <span>Đoạn được trích: <b>{nCited != null ? dinhDangSo(nCited) : "chưa ghi"}</b></span>
+        {embedding?.dense_ms != null && (
+          <span>Mã hóa câu hỏi: <b>{dinhDangMs(embedding.dense_ms)}</b></span>
+        )}
+      </div>
+
+      {docs.length === 0 ? (
+        <p className="db-empty">Lượt này không ghi chi tiết danh sách đoạn trích.</p>
+      ) : (
+        <>
+          {!showAll && docs.length > 3 && (
+            <p className="db-muted" style={{ margin: "0 0 8px", fontSize: 12 }}>
+              Đang hiển thị Top 3 đoạn xếp đầu (không mặc định là 3 nguồn đã trích dẫn trong câu trả lời).
+            </p>
+          )}
+          <div className="db-table-scroll">
+            <table className="db-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Tài liệu &amp; đoạn trích</th>
+                  {!isOneRpc && !allDenseNull && <th className="r">Dense</th>}
+                  {!isOneRpc && !allBm25Null && <th className="r">BM25</th>}
+                  {hasAnyScore && !docs.every(d => d.rrf_score == null) && <th className="r">RRF</th>}
+                  {hasAnyScore && !docs.every(d => d.rerank_score == null) && <th className="r">Xếp lại</th>}
+                  <th>Ngữ cảnh</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleDocs.map((doc, i) => (
+                  <tr key={doc.chunk_id || `${doc.title}-${i}`}>
+                    <td className="db-num">{doc.rank ?? i + 1}</td>
+                    <td>
+                      <div className="strong">{doc.title || "–"}</div>
+                      {doc.snippet && <p className="db-doc-snippet">{doc.snippet}</p>}
+                    </td>
+                    {!isOneRpc && !allDenseNull && <td className="r db-mono">{formatScore(doc.dense_score)}</td>}
+                    {!isOneRpc && !allBm25Null && <td className="r db-mono">{formatScore(doc.bm25_score)}</td>}
+                    {hasAnyScore && !docs.every(d => d.rrf_score == null) && (
+                      <td className="r db-mono">{formatScore(doc.rrf_score)}</td>
+                    )}
+                    {hasAnyScore && !docs.every(d => d.rerank_score == null) && (
+                      <td className="r db-mono">{formatScore(doc.rerank_score)}</td>
+                    )}
+                    <td>
+                      <span className={doc.selected ? "db-tag is-ok" : "db-tag"}>
+                        {doc.selected ? "Vào model" : "Ngoài ngữ cảnh"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false }) {
+  const spans = Array.isArray(trace?.spans) ? trace.spans : [];
+  const activeSpan = spans.find(s => s.id === selectedSpanId) || null;
+  const llmCalls = Array.isArray(trace?.llm_calls) ? trace.llm_calls : [];
+  const toolsUsed = Array.isArray(trace?.tools_used) ? trace.tools_used : [];
+  const maxSpanEnd = Math.max(
+    1,
+    Number(trace?.total_ms || 0),
+    ...spans.map(s => Number(s.start_ms || 0) + Number(s.duration_ms || 0)),
+  );
+
+  return (
+    <div className="db-detail-col">
+      {/* Dòng thời gian xử lý 2 tông màu */}
+      <div className="db-panel">
+        <div className="db-panel-head">
+          <div>
+            <h3 className="db-panel-h">Dòng thời gian xử lý</h3>
+            <span className="db-muted db-num">
+              Trục 0 → {dinhDangMs(maxSpanEnd)}
+              {trace?.first_text_ms != null ? ` · Vạch nhấn: chữ đầu (${dinhDangMs(trace.first_text_ms)})` : ""}
+              {" · Bấm từng dòng để xem thông số"}
+            </span>
+          </div>
+          {compact && (
+            <button
+              type="button"
+              className="db-btn db-btn-xs"
+              onClick={() =>
+                taiJsonTep(`trace_${trace.turn_id}_${trace.git_sha || "local"}.json`, trace)
+              }
+            >
+              <Download size={12} aria-hidden="true" />
+              Xuất JSON
+            </button>
+          )}
+        </div>
+
+        <WaterfallList trace={trace} selectedSpanId={selectedSpanId} onSelectSpan={onSelectSpan} />
+
+        {activeSpan && (
+          <div className="db-inspector">
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <span className="db-tag">{spanLabel(activeSpan.kind, activeSpan.name)}</span>
+              <span className="db-mono strong">{activeSpan.name}</span>
+              <span className="db-muted db-num">
+                bắt đầu {dinhDangMs(activeSpan.start_ms)} · chạy {dinhDangMs(activeSpan.duration_ms)} · {activeSpan.status || "ok"}
+              </span>
+            </div>
+            {activeSpan.attrs && Object.keys(activeSpan.attrs).length > 0 ? (
+              <dl className="db-attr-grid">
+                {Object.entries(activeSpan.attrs).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{formatAttrVal(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="db-muted" style={{ margin: "6px 0 0" }}>Không có thuộc tính bổ sung.</p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Tài liệu truy xuất từ kho (phân biệt rõ 3 số & xử lý 1-RPC) */}
+      <RetrievalSection key={trace.turn_id} trace={trace} />
+
+      {/* Ngăn gấp Chi tiết kỹ thuật sâu */}
+      <details className="db-disclosure" open={compact ? false : undefined}>
+        <summary>
+          <span>Chi tiết kỹ thuật (mô hình, token, công cụ, lịch trình &amp; web)</span>
+          <span className="db-muted">Bấm để mở ▾</span>
+        </summary>
+        <div className="db-disclosure-body">
+          <div className="db-doc-counts">
+            <span>Mã lượt: <b className="db-mono">{trace.turn_id}</b></span>
+            <span>HTTP: <b>{trace.status_code ?? "–"}</b></span>
+            <span>Kết cục thô: <b className="db-mono">{trace.outcome || "–"}</b></span>
+            <span>Từ chối: <b>{trace.refusal === true ? "có" : "không"}</b></span>
+            <span>Mô hình: <b className="db-mono">{trace.model || "–"}</b></span>
+            <span>Bản code: <b className="db-mono">{trace.git_sha || "–"}</b></span>
+            <span>IP: <b className="db-mono">{trace.client_ip || "–"}</b></span>
+            <span>Token vào / đệm: <b>{dinhDangSo(trace.tokens?.input || 0)} / {dinhDangSo(trace.tokens?.cached || 0)}</b>
+              {trace.tokens?.input > 0 ? ` (${dinhDangPhanTram(trace.tokens?.cached || 0, trace.tokens?.input)})` : ""}
+            </span>
+            <span>Token ra / suy luận: <b>{dinhDangSo(trace.tokens?.output || 0)} / {dinhDangSo(trace.tokens?.reasoning || 0)}</b></span>
+          </div>
+
+          {Array.isArray(trace.embedding?.queries) && trace.embedding.queries.length > 0 && (
+            <p className="db-muted" style={{ margin: 0 }}>
+              <b style={{ color: "var(--db-ink)" }}>Truy vấn tìm kho:</b> {trace.embedding.queries.join(" · ")}
+            </p>
+          )}
+
+          {(trace.vision || trace.planner || trace.web || trace.sua_lich_n_hanh_dong != null) && (
+            <div className="db-row-badges">
+              {trace.vision && (
+                <span className="db-tag is-ok">
+                  Ảnh: {trace.vision.decision} · {dinhDangMs(trace.vision.vision_ms)}
+                </span>
+              )}
+              {trace.planner && (
+                <span className="db-tag">
+                  Lập lịch: {trace.planner.engine_used || "–"} · {trace.planner.solver_status || "–"} · {dinhDangMs(trace.planner.solve_ms)}
+                </span>
+              )}
+              {trace.sua_lich_n_hanh_dong != null && (
+                <span className="db-tag">
+                  Thao tác đổi lịch: {dinhDangSo(trace.sua_lich_n_hanh_dong)}
+                </span>
+              )}
+              {trace.web && (
+                <span className="db-tag">
+                  Web: {trace.web.outcome || "–"} · {trace.web.n_results ?? 0} kết quả · {trace.web.tu_cache ? "từ bộ nhớ đệm ($0)" : dinhDangUsd(trace.web.usd)}
+                </span>
+              )}
+            </div>
+          )}
+
+          {llmCalls.length > 0 && (
+            <div className="db-table-scroll">
+              <table className="db-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Bước</th>
+                    <th>Mô hình</th>
+                    <th className="r">Thời gian</th>
+                    <th className="r">Vào (đệm)</th>
+                    <th className="r">Ra (suy luận)</th>
+                    <th className="r">USD</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {llmCalls.map((c, idx) => (
+                    <tr key={idx}>
+                      <td className="db-num">{idx + 1}</td>
+                      <td>{nhanNhanh(c.route)}</td>
+                      <td className="db-mono">{c.model || "–"}</td>
+                      <td className="r">{dinhDangMs(c.ms)}</td>
+                      <td className="r">{dinhDangSo(c.input_tokens || 0)} ({dinhDangSo(c.cached_tokens || 0)})</td>
+                      <td className="r">{dinhDangSo(c.output_tokens || 0)} ({dinhDangSo(c.reasoning_tokens || 0)})</td>
+                      <td className="r">{dinhDangUsd(c.usd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {toolsUsed.length > 0 && (
+            <div className="db-table-scroll">
+              <table className="db-table">
+                <thead>
+                  <tr>
+                    <th>Công cụ</th>
+                    <th>Trạng thái</th>
+                    <th className="r">Thời gian</th>
+                    <th className="r">Kết quả</th>
+                    <th className="r">USD</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {toolsUsed.map((tool, idx) => {
+                    const obj = typeof tool === "string" ? { name: tool } : (tool || {});
+                    return (
+                      <tr key={`${obj.name || "tool"}-${idx}`}>
+                        <td className="db-mono strong">{obj.name || "–"}</td>
+                        <td>{obj.trang_thai || "ok"}{obj.tu_cache ? " (đệm)" : ""}</td>
+                        <td className="r">{dinhDangMs(obj.ms)}</td>
+                        <td className="r">{obj.n_ket_qua != null ? dinhDangSo(obj.n_ket_qua) : "–"}</td>
+                        <td className="r">{obj.usd != null ? dinhDangUsd(obj.usd) : "–"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }
 
 export default function TabLiveTrace({
   khoa,
+  coQuyen,
   du,
   duSessions,
   dangTai,
   loi,
   initialRoute = "",
   onClearInitialRoute,
+  autoRefresh,
+  onChangeAutoRefresh,
+  traceLimit,
+  onLoadAll,
   onTaiLai,
   onCleared,
 }) {
-  const [kindFilter, setKindFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("traces"); // "traces" | "sessions"
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [routeFilter, setRouteFilter] = useState(initialRoute || "all");
-  const [outcomeFilter, setOutcomeFilter] = useState("all");
-  const [modelFilter, setModelFilter] = useState("all");
-  const [sessionFilter, setSessionFilter] = useState("all");
-  const [ipFilter, setIpFilter] = useState("all");
-  const [onlySlowOrErr, setOnlySlowOrErr] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [showSessions, setShowSessions] = useState(false);
   const [selectedTurnId, setSelectedTurnId] = useState(null);
+  const [selectedSessionId, setSelectedSessionId] = useState(null);
+  const [expandedTurnId, setExpandedTurnId] = useState(null);
   const [selectedSpanId, setSelectedSpanId] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [seenTopTurnId, setSeenTopTurnId] = useState(null);
 
   useEffect(() => {
-    if (initialRoute) setRouteFilter(initialRoute);
+    if (initialRoute) {
+      setRouteFilter(initialRoute);
+      setViewMode("traces");
+    }
   }, [initialRoute]);
 
-  useEffect(() => {
-    if (!autoRefresh) return undefined;
-    const id = window.setInterval(() => {
-      onTaiLai();
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, [autoRefresh, onTaiLai]);
+  const traces = useMemo(() => (Array.isArray(du?.traces) ? du.traces : []), [du]);
+  const apiSessions = useMemo(() => (Array.isArray(duSessions?.sessions) ? duSessions.sessions : []), [duSessions]);
 
-  const traces = Array.isArray(du?.traces) ? du.traces : [];
-  const sessions = Array.isArray(duSessions?.sessions) ? duSessions.sessions : [];
+  // Phát hiện có lượt mới mà KHÔNG tự nhảy khỏi lượt người dùng đang đọc.
+  const latestTurnId = traces[0]?.turn_id || null;
+  useEffect(() => {
+    if (!latestTurnId) return;
+    if (seenTopTurnId === null) {
+      setSeenTopTurnId(latestTurnId);
+    }
+  }, [latestTurnId, seenTopTurnId]);
+
+  const newTurnsCount = useMemo(() => {
+    if (!seenTopTurnId || !latestTurnId || seenTopTurnId === latestTurnId) return 0;
+    if (!selectedTurnId || selectedTurnId === latestTurnId) return 0;
+    const idx = traces.findIndex(t => t.turn_id === seenTopTurnId);
+    return idx > 0 ? idx : 1;
+  }, [traces, seenTopTurnId, latestTurnId, selectedTurnId]);
 
   const routeOptions = useMemo(() => {
     const set = new Set();
@@ -286,648 +495,610 @@ export default function TabLiveTrace({
     return [...set].sort();
   }, [traces, initialRoute]);
 
-  const modelOptions = useMemo(() => {
-    const set = new Set();
-    for (const t of traces) if (t.model) set.add(t.model);
-    return [...set].sort();
-  }, [traces]);
-
-  const sessionOptions = useMemo(() => {
-    const set = new Set();
-    for (const s of sessions) if (s.session_id) set.add(s.session_id);
-    for (const t of traces) {
-      const sid = effectiveSessionId(t);
-      if (sid) set.add(sid);
-    }
-    return [...set];
-  }, [sessions, traces]);
-
-  const ipOptions = useMemo(() => {
-    const set = new Set();
-    for (const s of sessions) if (s.client_ip) set.add(s.client_ip);
-    for (const t of traces) if (t.client_ip) set.add(t.client_ip);
-    return [...set].sort();
-  }, [sessions, traces]);
-
-  const filtered = useMemo(() => {
+  const filteredTraces = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return traces.filter(t => {
-      if (kindFilter !== "all" && t.kind !== kindFilter) return false;
       if (routeFilter !== "all" && t.route !== routeFilter) return false;
-      if (outcomeFilter === "success" && !isSuccessTrace(t)) return false;
-      if (outcomeFilter === "refusal" && !isRefusalTrace(t)) return false;
-      if (outcomeFilter === "error" && !isErrorTrace(t)) return false;
-      if (modelFilter === "__failover__" && !t.failover_used) return false;
-      if (modelFilter !== "all" && modelFilter !== "__failover__" && t.model !== modelFilter) return false;
-      if (sessionFilter !== "all") {
-        if (sessionFilter.startsWith("ip:")) {
-          if (t.session_id || `ip:${t.client_ip || ""}` !== sessionFilter) return false;
-        } else if (t.session_id !== sessionFilter) {
-          return false;
-        }
+      if (statusFilter === "answered" && (isErrorTrace(t) || isRefusalTrace(t) || isUnchangedItineraryTrace(t))) return false;
+      if (statusFilter === "refusal" && !isRefusalTrace(t)) return false;
+      if (statusFilter === "error_slow" && !isErrorTrace(t) && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
+      if (q) {
+        const hay = `${t.user_query || ""} ${t.assistant_answer || ""} ${t.route || ""} ${nhanNhanh(t.route)} ${t.turn_id || ""} ${t.session_id || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
-      if (ipFilter !== "all" && t.client_ip !== ipFilter) return false;
-      if (onlySlowOrErr && !isErrorTrace(t) && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
       return true;
     });
-  }, [traces, kindFilter, routeFilter, outcomeFilter, modelFilter, sessionFilter, ipFilter, onlySlowOrErr]);
+  }, [traces, routeFilter, statusFilter, search]);
+
+  // Xây dựng danh sách cuộc trò chuyện (sessions) nhóm theo `session_id` + bổ sung từ `/api/theo_doi/sessions`.
+  const sessionList = useMemo(() => {
+    const map = new Map();
+    for (const s of apiSessions) {
+      const sid = s.session_id || (s.client_ip ? `ip:${s.client_ip}` : "");
+      if (!sid) continue;
+      map.set(sid, {
+        session_id: sid,
+        client_ip: s.client_ip || "",
+        turnsCount: Number(s.turns || 0),
+        first_ts_utc: s.first_ts_utc || "",
+        last_ts_utc: s.last_ts_utc || "",
+        total_usd: Number(s.total_usd || 0),
+        total_tokens: Number(s.total_tokens || 0),
+        routes: Array.isArray(s.routes) ? [...s.routes] : [],
+        traces: [],
+      });
+    }
+
+    for (const t of traces) {
+      const sid = effectiveSessionId(t) || `turn:${t.turn_id}`;
+      let entry = map.get(sid);
+      if (!entry) {
+        entry = {
+          session_id: sid,
+          client_ip: t.client_ip || "",
+          turnsCount: 0,
+          first_ts_utc: t.ts_utc || "",
+          last_ts_utc: t.ts_utc || "",
+          total_usd: 0,
+          total_tokens: 0,
+          routes: [],
+          traces: [],
+        };
+        map.set(sid, entry);
+      }
+      entry.traces.push(t);
+    }
+
+    const q = search.trim().toLowerCase();
+    const result = [];
+    for (const entry of map.values()) {
+      // Sắp xếp lượt trong cùng 1 phiên theo thứ tự thời gian: Lượt 1 -> Lượt 2 -> ...
+      entry.traces.sort((a, b) => String(a.ts_utc || "").localeCompare(String(b.ts_utc || "")));
+      if (entry.traces.length > 0) {
+        entry.turnsCount = Math.max(entry.turnsCount, entry.traces.length);
+        entry.first_ts_utc = entry.traces[0].ts_utc || entry.first_ts_utc;
+        entry.last_ts_utc = entry.traces[entry.traces.length - 1].ts_utc || entry.last_ts_utc;
+        const sumUsd = entry.traces.reduce((acc, item) => acc + Number(item.usd || 0), 0);
+        if (sumUsd > 0) entry.total_usd = sumUsd;
+        const sumTok = entry.traces.reduce(
+          (acc, item) => acc + Number(item.tokens?.input || 0) + Number(item.tokens?.output || 0),
+          0,
+        );
+        if (sumTok > 0) entry.total_tokens = sumTok;
+        if (!entry.client_ip) entry.client_ip = entry.traces[0].client_ip || "";
+        const rSet = new Set(entry.routes);
+        for (const t of entry.traces) if (t.route) rSet.add(t.route);
+        entry.routes = [...rSet];
+      }
+
+      entry.firstQuery = entry.traces[0]?.user_query || "(Chưa lưu nội dung câu mở đầu)";
+      entry.hasError = entry.traces.some(isErrorTrace);
+      entry.hasRefusal = entry.traces.some(isRefusalTrace);
+      entry.hasUnchanged = entry.traces.some(isUnchangedItineraryTrace);
+
+      if (routeFilter !== "all" && !entry.routes.includes(routeFilter)) continue;
+      if (statusFilter === "answered" && (entry.hasError || entry.hasRefusal || entry.hasUnchanged)) continue;
+      if (statusFilter === "refusal" && !entry.hasRefusal) continue;
+      if (statusFilter === "error_slow" && !entry.hasError && !entry.traces.some(t => Number(t.total_ms || 0) >= SLOW_THRESHOLD_MS)) continue;
+      if (q) {
+        const hay = `${entry.session_id} ${entry.client_ip} ${entry.traces.map(t => `${t.user_query || ""} ${t.assistant_answer || ""}`).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      result.push(entry);
+    }
+
+    result.sort((a, b) => String(b.last_ts_utc || "").localeCompare(String(a.last_ts_utc || "")));
+    return result;
+  }, [apiSessions, traces, search, routeFilter, statusFilter]);
 
   const activeTrace = useMemo(() => {
-    if (filtered.length === 0) return null;
-    return filtered.find(t => t.turn_id === selectedTurnId) || filtered[0];
-  }, [filtered, selectedTurnId]);
+    if (filteredTraces.length === 0) return null;
+    return filteredTraces.find(t => t.turn_id === selectedTurnId) || filteredTraces[0];
+  }, [filteredTraces, selectedTurnId]);
 
-  const activeSpans = Array.isArray(activeTrace?.spans) ? activeTrace.spans : [];
-  const activeSpan = useMemo(() => {
-    if (activeSpans.length === 0) return null;
-    return activeSpans.find(s => s.id === selectedSpanId) || activeSpans[0];
-  }, [activeSpans, selectedSpanId]);
+  const activeTraceIndex = activeTrace ? filteredTraces.findIndex(t => t.turn_id === activeTrace.turn_id) : -1;
+
+  const activeSession = useMemo(() => {
+    if (sessionList.length === 0) return null;
+    return sessionList.find(s => s.session_id === selectedSessionId) || sessionList[0];
+  }, [sessionList, selectedSessionId]);
+
+  const activeSessionIndex = activeSession ? sessionList.findIndex(s => s.session_id === activeSession.session_id) : -1;
 
   async function xoaSachTrace() {
-    if (!khoa || clearing) return;
+    if (!coQuyen || clearing) return;
     setClearing(true);
     setNotice("");
     try {
       const res = await goiStudioJson("/api/theo_doi/traces", khoa, { method: "DELETE" });
-      setNotice(`Đã xóa sạch ${dinhDangSo(res?.cleared ?? 0)} lượt trace khỏi bộ lưu trữ.`);
+      setNotice(`Đã xóa sạch ${dinhDangSo(res?.cleared ?? 0)} lượt hỏi đáp.`);
       setSelectedTurnId(null);
+      setSelectedSessionId(null);
+      setExpandedTurnId(null);
       setSelectedSpanId(null);
+      setSeenTopTurnId(null);
       onCleared?.();
     } catch (err) {
-      setNotice(err?.message || "Chưa xóa được dữ liệu trace.");
+      setNotice(err?.message || "Chưa xóa được dữ liệu lịch sử.");
     } finally {
       setClearing(false);
     }
   }
 
-  function boTatCaLoc() {
-    setKindFilter("all");
+  function xemLuotMoiNhat() {
+    if (traces[0]) {
+      setSelectedTurnId(traces[0].turn_id);
+      setSelectedSessionId(effectiveSessionId(traces[0]) || null);
+      setSelectedSpanId(null);
+      setSeenTopTurnId(traces[0].turn_id);
+    }
+  }
+
+  function xuatJson() {
+    if (viewMode === "traces") {
+      if (!activeTrace || filteredTraces.length === 0) return;
+      taiJsonTep(`trace_${activeTrace.turn_id}_${activeTrace.git_sha || "local"}.json`, activeTrace);
+      return;
+    }
+    if (!activeSession || activeSession.traces.length === 0) return;
+    taiJsonTep(`session_${shortId(activeSession.session_id, 12).replace(/[^a-zA-Z0-9_-]/g, "")}.json`, activeSession);
+  }
+
+  function boLoc() {
+    setSearch("");
+    setStatusFilter("all");
     setRouteFilter("all");
-    setOutcomeFilter("all");
-    setModelFilter("all");
-    setSessionFilter("all");
-    setIpFilter("all");
-    setOnlySlowOrErr(false);
     onClearInitialRoute?.();
   }
 
-  const coLoc =
-    kindFilter !== "all"
-    || routeFilter !== "all"
-    || outcomeFilter !== "all"
-    || modelFilter !== "all"
-    || sessionFilter !== "all"
-    || ipFilter !== "all"
-    || onlySlowOrErr;
-
-  const storageLabel = String(du?.storage || "ram").toUpperCase();
-  const docs = Array.isArray(activeTrace?.retrieval?.docs) ? activeTrace.retrieval.docs : [];
-  const llmCalls = Array.isArray(activeTrace?.llm_calls) ? activeTrace.llm_calls : [];
-  const toolsUsed = Array.isArray(activeTrace?.tools_used) ? activeTrace.tools_used : [];
+  const canExport =
+    viewMode === "traces"
+      ? Boolean(activeTrace && filteredTraces.length > 0)
+      : Boolean(activeSession && activeSession.traces.length > 0);
+  const coLoc = Boolean(search.trim()) || statusFilter !== "all" || routeFilter !== "all";
+  const storageLabel = nhanLuuTru(du?.storage || "ram");
+  const activeStatus = activeTrace ? phanLoaiKetQuaTrace(activeTrace) : null;
 
   return (
-    <div className="stu-panel">
-      <div className="stu-toolbar">
-        <div className="stu-toolbar-group">
-          <span className={`stu-badge ${du?.enabled === false ? "is-revoked" : "is-ok"}`}>
-            Kho Trace ({storageLabel}): {dinhDangSo(du?.count ?? traces.length)}/{dinhDangSo(du?.capacity ?? 500)} lượt
+    <div className="db-stack">
+      {/* Thanh đầu: chuyển chế độ Theo lượt / Theo cuộc trò chuyện + Tự cập nhật 5s */}
+      <div className="db-toolbar">
+        <div className="db-toolbar-group">
+          <div className="db-seg" role="group" aria-label="Chế độ xem lịch sử hỏi đáp">
+            <button
+              type="button"
+              aria-pressed={viewMode === "traces"}
+              onClick={() => {
+                setViewMode("traces");
+                setPickerOpen(false);
+              }}
+            >
+              Theo lượt ({dinhDangSo(filteredTraces.length)})
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "sessions"}
+              onClick={() => {
+                setViewMode("sessions");
+                setPickerOpen(false);
+              }}
+            >
+              Theo cuộc trò chuyện ({dinhDangSo(sessionList.length)})
+            </button>
+          </div>
+          <span className="db-muted">
+            Lưu ở <b style={{ color: "var(--db-ink)" }}>{storageLabel}</b> · {dinhDangSo(du?.count ?? traces.length)}/{dinhDangSo(du?.capacity ?? 500)}
           </span>
-          <button
-            type="button"
-            className="stu-btn-sm"
-            aria-expanded={showSessions}
-            onClick={() => setShowSessions(prev => !prev)}
-          >
-            <Users size={14} aria-hidden="true" />
-            Phiên ({dinhDangSo(sessions.length)})
-            <ChevronDown size={13} className={showSessions ? "nguon-chev is-open" : "nguon-chev"} aria-hidden="true" />
-          </button>
         </div>
 
-        <div className="stu-toolbar-group">
-          <label className="stu-check">
-            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} />
-            <span>Tự làm mới 5s</span>
+        <div className="db-toolbar-group">
+          <label className={`db-live-pill${autoRefresh ? " is-on" : ""}`} title="Chỉ tải khi tab đang mở và cửa sổ trình duyệt đang hiển thị">
+            <input
+              type="checkbox"
+              checked={autoRefresh}
+              onChange={e => onChangeAutoRefresh?.(e.target.checked)}
+            />
+            <span className={`db-dot${autoRefresh ? "" : " is-idle"}`} />
+            <span>Tự cập nhật 5s</span>
           </label>
-          <button type="button" className="stu-btn-sm" onClick={onTaiLai} disabled={dangTai}>
-            <RotateCcw size={14} aria-hidden="true" />
-            {dangTai ? "Đang tải…" : "Làm mới"}
+          <button type="button" className="db-btn" onClick={onTaiLai} disabled={dangTai}>
+            <RotateCcw size={13} aria-hidden="true" />
+            {dangTai ? "Đang cập nhật…" : "Làm mới"}
           </button>
           <button
             type="button"
-            className="stu-btn-sm stu-btn-danger"
-            onClick={xoaSachTrace}
-            disabled={clearing || !khoa || traces.length === 0}
+            className="db-btn"
+            onClick={xuatJson}
+            disabled={!canExport}
+            title={!canExport ? "Không có dữ liệu khớp bộ lọc để xuất JSON" : undefined}
           >
-            <Trash2 size={14} aria-hidden="true" />
-            {clearing ? "Đang xóa…" : "Xóa sạch Trace"}
+            <Download size={13} aria-hidden="true" />
+            Xuất JSON
+          </button>
+          <button
+            type="button"
+            className="db-btn db-btn-danger"
+            onClick={xoaSachTrace}
+            disabled={clearing || !coQuyen || traces.length === 0}
+          >
+            <Trash2 size={13} aria-hidden="true" />
+            {clearing ? "Đang xóa…" : "Xóa lịch sử"}
           </button>
         </div>
       </div>
 
-      {loi && <p role="alert" className="td-bao">{loi}</p>}
-      {notice && <p role="status" className="stu-note">{notice}</p>}
-
-      {showSessions && (
-        <section className="stu-card" aria-label="Danh sách phiên hội thoại">
-          <div className="stu-card-head">
-            <h2 className="stu-card-h">Các phiên hội thoại đang ghi nhận ({sessions.length})</h2>
-            <p className="stu-card-meta">Bấm vào một phiên để lọc toàn bộ lượt của phiên đó</p>
-          </div>
-          {sessions.length === 0 ? (
-            <p className="stu-empty">Chưa có phiên nào được ghi nhận.</p>
-          ) : (
-            <div className="td-cuon">
-              <table className="td-bang">
-                <thead>
-                  <tr>
-                    <th className="stu-left">Session ID</th>
-                    <th className="stu-left">Client IP</th>
-                    <th>Số lượt</th>
-                    <th>Bắt đầu – Gần nhất</th>
-                    <th>Tổng token</th>
-                    <th>USD</th>
-                    <th className="stu-left">Nhánh đã qua</th>
-                    <th>Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map(s => {
-                    const active = sessionFilter === s.session_id;
-                    return (
-                      <tr key={s.session_id || `${s.client_ip}-${s.first_ts_utc}`}>
-                        <td className="stu-left td-sha" title={s.session_id || ""}>
-                          {shortId(s.session_id, 14)}
-                        </td>
-                        <td className="stu-left td-sha">{s.client_ip || "–"}</td>
-                        <td><b>{dinhDangSo(s.turns)}</b></td>
-                        <td>{dinhDangGioVn(s.first_ts_utc)} – {dinhDangGioVn(s.last_ts_utc)}</td>
-                        <td>{dinhDangSo(s.total_tokens)}</td>
-                        <td>{dinhDangUsd(s.total_usd)}</td>
-                        <td className="stu-left td-sha">{Array.isArray(s.routes) ? s.routes.join(", ") : "–"}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className={`stu-btn-xs${active ? " stu-btn-accent" : ""}`}
-                            onClick={() => setSessionFilter(active ? "all" : s.session_id)}
-                          >
-                            {active ? "Đang lọc ✓" : "Lọc phiên này"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+      {/* Thanh thông báo khi có lượt mới về lúc đang đọc lượt cũ */}
+      {newTurnsCount > 0 && (
+        <div className="db-new-banner" role="status">
+          <span>Có <b>{dinhDangSo(newTurnsCount)}</b> lượt hỏi mới vừa được ghi nhận.</span>
+          <button type="button" className="db-btn db-btn-xs db-btn-primary" onClick={xemLuotMoiNhat}>
+            Xem lượt mới nhất
+          </button>
+        </div>
       )}
 
-      <div className="stu-trace-filters">
-        <label className="stu-select-wrap">
-          <span>Loại</span>
-          <select value={kindFilter} onChange={e => setKindFilter(e.target.value)}>
-            <option value="all">Tất cả</option>
-            <option value="chat">Chat</option>
-            <option value="anh">Ảnh (Vision)</option>
-          </select>
-        </label>
+      {loi && <p role="alert" className="db-alert">{loi}</p>}
+      {notice && <p role="status" className="db-notice">{notice}</p>}
 
-        <label className="stu-select-wrap">
-          <span>Nhánh</span>
-          <select
-            value={routeFilter}
-            onChange={e => {
-              setRouteFilter(e.target.value);
-              if (e.target.value === "all") onClearInitialRoute?.();
-            }}
-          >
-            <option value="all">Tất cả route</option>
-            {routeOptions.map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
+      {/* Thanh chuyển nhanh & nút thu gọn bộ lọc khi màn hình < 960px (768×695 & mobile) */}
+      <div className="db-mobile-switcher">
+        <button
+          type="button"
+          className="db-btn"
+          aria-expanded={pickerOpen}
+          onClick={() => setPickerOpen(prev => !prev)}
+        >
+          <List size={14} aria-hidden="true" />
+          {viewMode === "traces"
+            ? `${pickerOpen ? "Đóng danh sách" : "Đổi lượt"} (${activeTraceIndex >= 0 ? activeTraceIndex + 1 : 0}/${filteredTraces.length})`
+            : `${pickerOpen ? "Đóng danh sách" : "Đổi phiên"} (${activeSessionIndex >= 0 ? activeSessionIndex + 1 : 0}/${sessionList.length})`}
+        </button>
 
-        <label className="stu-select-wrap">
-          <span>Kết cục</span>
-          <select value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)}>
-            <option value="all">Tất cả</option>
-            <option value="success">Thành công</option>
-            <option value="refusal">Từ chối</option>
-            <option value="error">Lỗi</option>
-          </select>
-        </label>
+        <button
+          type="button"
+          className="db-btn"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(prev => !prev)}
+        >
+          <Filter size={13} aria-hidden="true" />
+          {filtersOpen ? "Ẩn bộ lọc" : "Bộ lọc"}
+          {coLoc ? " •" : ""}
+        </button>
+      </div>
 
-        <label className="stu-select-wrap">
-          <span>Model / A5</span>
-          <select value={modelFilter} onChange={e => setModelFilter(e.target.value)}>
-            <option value="all">Tất cả model</option>
-            <option value="__failover__">Chỉ lượt Failover (A5)</option>
-            {modelOptions.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </label>
-
-        {sessionOptions.length > 0 && (
-          <label className="stu-select-wrap">
-            <span>Phiên</span>
-            <select value={sessionFilter} onChange={e => setSessionFilter(e.target.value)}>
-              <option value="all">Tất cả phiên</option>
-              {sessionOptions.map(sid => <option key={sid} value={sid}>{shortId(sid, 14)}</option>)}
-            </select>
-          </label>
-        )}
-
-        {ipOptions.length > 0 && (
-          <label className="stu-select-wrap">
-            <span>IP</span>
-            <select value={ipFilter} onChange={e => setIpFilter(e.target.value)}>
-              <option value="all">Tất cả IP</option>
-              {ipOptions.map(ip => <option key={ip} value={ip}>{ip}</option>)}
-            </select>
-          </label>
-        )}
-
-        <label className="stu-check">
-          <input type="checkbox" checked={onlySlowOrErr} onChange={e => setOnlySlowOrErr(e.target.checked)} />
-          <span>Chỉ chậm (&gt;8s) / lỗi</span>
-        </label>
-
+      {/* Thanh bộ lọc gọn 1 dòng */}
+      <div className={`db-filter-bar${filtersOpen ? "" : " is-mobile-collapsed"}`}>
+        <input
+          type="search"
+          className="db-input db-search"
+          placeholder={viewMode === "traces" ? "Tìm câu hỏi, nội dung trả lời hoặc mã lượt…" : "Tìm theo mã phiên, IP hoặc câu hỏi…"}
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+        <select
+          className="db-select"
+          aria-label="Lọc kết quả"
+          value={statusFilter}
+          onChange={e => setStatusFilter(e.target.value)}
+        >
+          <option value="all">Kết quả: Tất cả</option>
+          <option value="answered">Đã trả lời</option>
+          <option value="refusal">Chưa đủ thông tin</option>
+          <option value="error_slow">Lỗi / chậm (&gt;8s)</option>
+        </select>
+        <select
+          className="db-select"
+          aria-label="Lọc nhánh xử lý"
+          value={routeFilter}
+          onChange={e => {
+            setRouteFilter(e.target.value);
+            if (e.target.value === "all") onClearInitialRoute?.();
+          }}
+        >
+          <option value="all">Nhánh: Tất cả</option>
+          {routeOptions.map(r => (
+            <option key={r} value={r}>{nhanNhanh(r)}</option>
+          ))}
+        </select>
         {coLoc && (
-          <button type="button" className="stu-btn-xs" onClick={boTatCaLoc}>
-            <X size={12} aria-hidden="true" />
+          <button type="button" className="db-btn db-btn-ghost db-btn-xs" onClick={boLoc}>
+            <X size={13} aria-hidden="true" />
             Bỏ lọc
           </button>
         )}
+        {traceLimit < 500 && traces.length >= traceLimit && onLoadAll && (
+          <button type="button" className="db-btn db-btn-xs" onClick={onLoadAll} disabled={dangTai}>
+            Tải đủ 500 lượt
+          </button>
+        )}
       </div>
 
-      <div className="stu-trace-grid">
-        <section className="stu-card stu-trace-list-card" aria-label="Danh sách lượt trace">
-          <div className="stu-card-head">
-            <h2 className="stu-card-h">Lượt gần nhất ({filtered.length})</h2>
-            {du?.doc_luc && <span className="stu-card-meta">{du.doc_luc}</span>}
-          </div>
-
-          {filtered.length === 0 ? (
-            <p className="stu-empty">
-              {traces.length === 0
-                ? "Chưa có lượt chat hoặc nhận diện ảnh nào. Gửi 1 câu hỏi ở giao diện Chat rồi bấm Làm mới."
-                : "Không có lượt nào khớp bộ lọc đang chọn."}
-            </p>
-          ) : (
-            <div className="stu-trace-list" role="listbox" aria-label="Chọn lượt trace để soi">
-              {filtered.map(t => {
-                const badge = outcomeBadge(t);
-                const selected = activeTrace?.turn_id === t.turn_id;
-                const ipText = t.client_ip || t.client_hash || "–";
-                const qText = t.user_query || t.query_preview || "";
-                return (
-                  <button
-                    key={t.turn_id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    className={`stu-trace-item${selected ? " is-active" : ""}`}
-                    onClick={() => {
-                      setSelectedTurnId(t.turn_id);
-                      setSelectedSpanId(null);
-                    }}
-                  >
-                    <div className="stu-ti-top">
-                      <span className="stu-ti-time">{dinhDangGioVn(t.ts_utc)}</span>
-                      <span className="td-sha stu-ti-route">{t.route || t.kind}</span>
-                      <span className={`stu-badge stu-badge-xs ${badge.cls}`}>{badge.text}</span>
-                      {t.feedback === "up" && (
-                        <span className="stu-fb is-up" title="Phản hồi tốt" aria-label="Phản hồi tốt">
-                          <ThumbsUp size={12} aria-hidden="true" />
-                        </span>
-                      )}
-                      {t.feedback === "down" && (
-                        <span className="stu-fb is-down" title="Phản hồi xấu" aria-label="Phản hồi xấu">
-                          <ThumbsDown size={12} aria-hidden="true" />
-                        </span>
-                      )}
-                    </div>
-                    {qText && <p className="stu-ti-query">{qText}</p>}
-                    <div className="stu-ti-mid">
-                      <span className="td-sha">{ipText}</span>
-                      {t.session_id && (
-                        <>
-                          <span>·</span>
-                          <span className="td-sha" title={t.session_id}>sid:{shortId(t.session_id, 8)}</span>
-                        </>
-                      )}
-                      <span>·</span>
-                      <span>{t.model || "–"}</span>
-                    </div>
-                    <div className="stu-ti-bot">
-                      <span><b>{dinhDangMs(t.total_ms)}</b></span>
-                      {t.first_text_ms != null && <span>TTFT {dinhDangMs(t.first_text_ms)}</span>}
-                      <span>{dinhDangUsd(t.usd)}</span>
-                    </div>
-                  </button>
-                );
-              })}
+      {/* ===== CHẾ ĐỘ 1: THEO LƯỢT (TRACES) ===== */}
+      {viewMode === "traces" && (
+        <div className={`db-trace-split${pickerOpen ? " is-picker-open" : ""}`}>
+          <aside className="db-list-card" aria-label="Danh sách lượt hỏi đáp">
+            <div className="db-list-head">
+              <span>Các lượt gần nhất</span>
+              <span className="db-num">{filteredTraces.length} lượt</span>
             </div>
-          )}
-        </section>
-
-        <section className="stu-card stu-trace-detail" aria-label="Chi tiết thác nước trace">
-          {!activeTrace ? (
-            <p className="stu-empty">Chọn một lượt ở cột trái để xem câu hỏi, câu trả lời, thác nước 8 chặng và tài liệu truy xuất.</p>
-          ) : (
-            <>
-              <div className="stu-card-head">
-                <div>
-                  <h2 className="stu-card-h">
-                    Trace <span className="td-sha">{activeTrace.turn_id}</span>
-                  </h2>
-                  <p className="stu-card-meta">
-                    IP: <b className="td-sha">{activeTrace.client_ip || activeTrace.client_hash || "–"}</b>
-                    {" · "}Phiên:{" "}
-                    {effectiveSessionId(activeTrace) ? (
-                      <button
-                        type="button"
-                        className="stu-inline-link td-sha"
-                        title={`Lọc theo phiên ${effectiveSessionId(activeTrace)}`}
-                        onClick={() => setSessionFilter(effectiveSessionId(activeTrace))}
-                      >
-                        {shortId(effectiveSessionId(activeTrace), 14)}
-                      </button>
-                    ) : "–"}
-                    {" · "}sha <span className="td-sha">{activeTrace.git_sha || "–"}</span>
-                    {" · "}{activeTrace.provider || "–"} / {activeTrace.model || "–"}
-                    {activeTrace.failover_used ? " · Chuyển mạch A5" : ""}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="stu-btn-sm stu-btn-accent"
-                  onClick={() =>
-                    taiJsonTep(
-                      `trace_${activeTrace.turn_id}_${activeTrace.git_sha || "local"}.json`,
-                      activeTrace,
-                    )
-                  }
-                >
-                  <Download size={14} aria-hidden="true" />
-                  Xuất JSON
-                </button>
+            {filteredTraces.length === 0 ? (
+              <div style={{ padding: 16 }} className="db-muted">
+                {traces.length === 0
+                  ? "Đang chờ lượt hỏi mới. Hãy gửi một câu hỏi ở trang Trợ lý AI."
+                  : "Không có lượt nào khớp bộ lọc."}
               </div>
-
-              {(activeTrace.user_query || activeTrace.assistant_answer) && (
-                <div className="stu-qa-box">
-                  <div className="stu-qa-q">
-                    <span className="stu-qa-label">Câu hỏi người dùng</span>
-                    <p>{activeTrace.user_query || "–"}</p>
-                  </div>
-                  <div className="stu-qa-a">
-                    <span className="stu-qa-label">Câu trả lời của AI</span>
-                    <div className="stu-qa-answer">{activeTrace.assistant_answer || "–"}</div>
-                  </div>
-                </div>
-              )}
-
-              <div className="stu-trace-stats">
-                <div><span>Tổng độ trễ</span><b>{dinhDangMs(activeTrace.total_ms)}</b></div>
-                <div><span>Chữ đầu (TTFT)</span><b>{dinhDangMs(activeTrace.first_text_ms)}</b></div>
-                <div>
-                  <span>Chi phí</span>
-                  <b>{dinhDangUsd(activeTrace.usd)}</b>
-                  {activeTrace.saved_usd > 0 && <small className="stu-txt-ok"> (-{dinhDangUsd(activeTrace.saved_usd)})</small>}
-                </div>
-                <div>
-                  <span>Token vào / đệm</span>
-                  <b>
-                    {dinhDangSo(activeTrace.tokens?.input || 0)} / {dinhDangSo(activeTrace.tokens?.cached || 0)}
-                    {activeTrace.tokens?.input > 0 ? ` (${dinhDangPhanTram(activeTrace.tokens?.cached || 0, activeTrace.tokens?.input)})` : ""}
-                  </b>
-                </div>
-                <div>
-                  <span>Token ra / suy luận</span>
-                  <b>{dinhDangSo(activeTrace.tokens?.output || 0)} / {dinhDangSo(activeTrace.tokens?.reasoning || 0)}</b>
-                </div>
-                <div>
-                  <span>Trạng thái &amp; Phản hồi</span>
-                  <b>
-                    HTTP {activeTrace.status_code ?? "–"} · {activeTrace.outcome || "–"}
-                    {activeTrace.feedback === "up" ? " · 👍" : activeTrace.feedback === "down" ? " · 👎" : ""}
-                  </b>
-                </div>
-              </div>
-
-              <div className="stu-span-legend" aria-label="Chú giải màu 8 loại chặng">
-                {Object.entries(SPAN_META).map(([k, m]) => (
-                  <span key={k}><i className="stu-lg-dot" style={{ background: m.color }} />{m.label}</span>
-                ))}
-              </div>
-
-              <WaterfallSvg
-                trace={activeTrace}
-                selectedSpanId={activeSpan?.id}
-                onSelectSpan={setSelectedSpanId}
-              />
-
-              {activeSpan && (
-                <div className="stu-inspector" aria-label="Chi tiết chặng đang chọn">
-                  <div className="stu-inspector-head">
-                    <span
-                      className="stu-badge"
-                      style={{
-                        borderColor: SPAN_META[activeSpan.kind]?.color || "var(--accent)",
-                        color: SPAN_META[activeSpan.kind]?.color || "var(--accent)",
+            ) : (
+              <div className="db-list-scroll" role="listbox" aria-label="Chọn lượt hỏi">
+                {filteredTraces.map(t => {
+                  const st = phanLoaiKetQuaTrace(t);
+                  const active = activeTrace?.turn_id === t.turn_id;
+                  return (
+                    <button
+                      key={t.turn_id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`db-list-row${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedTurnId(t.turn_id);
+                        setSelectedSpanId(null);
+                        setPickerOpen(false);
+                        setSeenTopTurnId(traces[0]?.turn_id || t.turn_id);
                       }}
                     >
-                      {activeSpan.kind}
-                    </span>
-                    <b>{activeSpan.name}</b>
-                    <span className="stu-card-meta">
-                      bắt đầu {dinhDangMs(activeSpan.start_ms)} · chạy {dinhDangMs(activeSpan.duration_ms)} · {activeSpan.status || "ok"}
-                    </span>
+                      <div className="db-row-title">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
+                      <div className="db-row-meta">
+                        <span>{nhanNhanh(t.route)}</span>
+                        <span className={tagClass(st.tone)}>{st.label}</span>
+                      </div>
+                      <div className="db-row-meta">
+                        <span>{dinhDangGioVn(t.ts_utc)}</span>
+                        <span>{dinhDangMs(t.total_ms)} · {dinhDangUsd(t.usd)}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+
+          <div className="db-detail-col">
+            {!activeTrace ? (
+              <div className="db-panel">
+                <p className="db-empty">
+                  {traces.length === 0
+                    ? "Chưa có lượt hỏi hoàn tất nào để hiển thị."
+                    : "Không có lượt nào khớp bộ lọc đang chọn."}
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Câu hỏi & Câu trả lời LUÔN ĐỨNG ĐẦU */}
+                <article className="db-qa-card">
+                  <div className="db-qa-top">
+                    <div className="db-row-badges">
+                      <span className={dotClass(activeStatus?.tone)} />
+                      <span className="strong">{nhanNhanh(activeTrace.route)}</span>
+                      <span className={tagClass(activeStatus?.tone)}>{activeStatus?.label}</span>
+                      <span className="db-muted db-num">· {dinhDangGioVn(activeTrace.ts_utc)}</span>
+                    </div>
+                    {effectiveSessionId(activeTrace) && (
+                      <button
+                        type="button"
+                        className="db-inline-btn"
+                        style={{ fontSize: 12 }}
+                        onClick={() => {
+                          setSelectedSessionId(effectiveSessionId(activeTrace));
+                          setViewMode("sessions");
+                          setExpandedTurnId(activeTrace.turn_id);
+                        }}
+                      >
+                        Xem cả cuộc trò chuyện →
+                      </button>
+                    )}
                   </div>
-                  {activeSpan.attrs && Object.keys(activeSpan.attrs).length > 0 ? (
-                    <dl className="stu-attr-grid">
-                      {Object.entries(activeSpan.attrs).map(([k, v]) => (
-                        <div key={k} className="stu-attr-item">
-                          <dt className="td-sha">{k}</dt>
-                          <dd>{formatAttrVal(v)}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="stu-card-meta">Chặng này không có thuộc tính bổ sung.</p>
-                  )}
+
+                  <div className="db-qa-body">
+                    <div>
+                      <div className="db-qa-label">Khách hỏi</div>
+                      <div className="db-qa-question">{activeTrace.user_query || "–"}</div>
+                    </div>
+                    <div>
+                      <div className="db-qa-label">Trợ lý AI trả lời</div>
+                      <div className="db-qa-answer">{activeTrace.assistant_answer || "(Chưa có nội dung trả lời)"}</div>
+                    </div>
+                  </div>
+
+                  <div className="db-qa-stats">
+                    <div className="db-qa-stat">
+                      <div className="db-qa-stat-k">Tổng thời gian</div>
+                      <div className="db-qa-stat-v">{dinhDangMs(activeTrace.total_ms)}</div>
+                    </div>
+                    <div className="db-qa-stat">
+                      <div className="db-qa-stat-k">Chữ đầu tiên</div>
+                      <div className="db-qa-stat-v">{dinhDangMs(activeTrace.first_text_ms)}</div>
+                    </div>
+                    <div className="db-qa-stat">
+                      <div className="db-qa-stat-k">Chi phí lượt này</div>
+                      <div className="db-qa-stat-v">{dinhDangUsd(activeTrace.usd)}</div>
+                    </div>
+                    <div className="db-qa-stat">
+                      <div className="db-qa-stat-k">Phản hồi</div>
+                      <div className="db-qa-stat-v">
+                        {activeTrace.feedback === "up"
+                          ? "Hài lòng"
+                          : activeTrace.feedback === "down"
+                            ? "Chưa hài lòng"
+                            : "Chưa đánh giá"}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+
+                <TraceTechDetails
+                  trace={activeTrace}
+                  selectedSpanId={selectedSpanId}
+                  onSelectSpan={setSelectedSpanId}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===== CHẾ ĐỘ 2: THEO CUỘC TRÒ CHUYỆN (SESSIONS) ===== */}
+      {viewMode === "sessions" && (
+        <div className={`db-trace-split${pickerOpen ? " is-picker-open" : ""}`}>
+          <aside className="db-list-card" aria-label="Danh sách cuộc trò chuyện">
+            <div className="db-list-head">
+              <span>Các phiên hội thoại</span>
+              <span className="db-num">{sessionList.length} phiên</span>
+            </div>
+            {sessionList.length === 0 ? (
+              <div style={{ padding: 16 }} className="db-muted">
+                {traces.length === 0
+                  ? "Chưa có cuộc trò chuyện nào được ghi nhận."
+                  : "Không có phiên nào khớp bộ lọc."}
+              </div>
+            ) : (
+              <div className="db-list-scroll" role="listbox" aria-label="Chọn phiên hội thoại">
+                {sessionList.map(s => {
+                  const active = activeSession?.session_id === s.session_id;
+                  return (
+                    <button
+                      key={s.session_id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className={`db-list-row${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        setSelectedSessionId(s.session_id);
+                        setExpandedTurnId(null);
+                        setSelectedSpanId(null);
+                        setPickerOpen(false);
+                      }}
+                    >
+                      <div className="db-row-title">{s.firstQuery}</div>
+                      <div className="db-row-meta">
+                        <span className="db-mono">{shortId(s.session_id, 12)}</span>
+                        <span><b>{dinhDangSo(s.turnsCount)}</b> lượt · {dinhDangUsd(s.total_usd)}</span>
+                      </div>
+                      <div className="db-row-meta">
+                        <span>{dinhDangGioPhutVn(s.first_ts_utc)} – {dinhDangGioPhutVn(s.last_ts_utc)}</span>
+                        <span className="db-row-badges">
+                          {s.hasError && <span className="db-tag is-err">Có lỗi</span>}
+                          {!s.hasError && s.hasRefusal && <span className="db-tag is-warn">Chưa đủ TT</span>}
+                          {!s.hasError && !s.hasRefusal && s.hasUnchanged && <span className="db-tag is-warn">Không đổi lịch</span>}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+
+          <div className="db-detail-col">
+            {!activeSession ? (
+              <div className="db-panel">
+                <p className="db-empty">Chọn một phiên bên trái để xem toàn bộ mạch hội thoại.</p>
+              </div>
+            ) : (
+              <>
+                <div className="db-panel">
+                  <div className="db-panel-head" style={{ marginBottom: 4 }}>
+                    <div>
+                      <h2 className="db-panel-h">
+                        Cuộc trò chuyện <span className="db-mono">{shortId(activeSession.session_id, 18)}</span>
+                      </h2>
+                      <span className="db-muted db-num">
+                        {dinhDangSo(activeSession.turnsCount)} lượt · {dinhDangGioPhutVn(activeSession.first_ts_utc)} – {dinhDangGioPhutVn(activeSession.last_ts_utc)} · Tổng {dinhDangUsd(activeSession.total_usd)}
+                        {activeSession.client_ip ? ` · IP ${activeSession.client_ip}` : ""}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="db-muted" style={{ margin: 0 }}>
+                    Bấm vào bất kỳ lượt nào bên dưới để mở nguồn trích, thứ hạng tìm kiếm, dòng thời gian xử lý và công cụ của đúng lượt đó.
+                  </p>
                 </div>
-              )}
 
-              {(activeTrace.embedding || activeTrace.retrieval || activeTrace.reranker) && (
-                <div className="stu-subcard">
-                  <h3 className="stu-subcard-h">Embedding · Truy xuất kho (Retrieval) · Reranker</h3>
-                  <div className="stu-meta-pills">
-                    {activeTrace.embedding && (
-                      <span className="stu-badge is-ro">
-                        Embed: {activeTrace.embedding.model || "e5-small"} ({activeTrace.embedding.backend || "onnx"}, {activeTrace.embedding.dim || 384}d · {dinhDangMs(activeTrace.embedding.dense_ms)})
-                      </span>
-                    )}
-                    {activeTrace.retrieval && (
-                      <span className="stu-badge">
-                        Tìm kho: {activeTrace.retrieval.treatment || "–"} · {dinhDangMs(activeTrace.retrieval.search_ms)} · vào {activeTrace.retrieval.n_docs_in ?? "–"} → chọn {activeTrace.retrieval.n_docs_out ?? "–"}
-                        {activeTrace.retrieval.server_rrf ? " · 1-RPC RRF" : ""}
-                        {activeTrace.retrieval.comparative_split ? " · tách so sánh" : ""}
-                      </span>
-                    )}
-                    {activeTrace.reranker && (
-                      <span className={`stu-badge ${activeTrace.reranker.applied ? "is-ok" : ""}`}>
-                        Rerank: {activeTrace.reranker.applied ? `${activeTrace.reranker.model || "INT8"} (P=${activeTrace.reranker.pool ?? "–"} · ${dinhDangMs(activeTrace.reranker.rerank_ms)})` : "không chạy"}
-                      </span>
-                    )}
-                  </div>
-
-                  {Array.isArray(activeTrace.embedding?.queries) && activeTrace.embedding.queries.length > 0 && (
-                    <p className="stu-card-meta">
-                      <b>Truy vấn tìm kiếm:</b> {activeTrace.embedding.queries.join(" | ")}
+                {activeSession.traces.length === 0 ? (
+                  <div className="db-panel">
+                    <p className="db-empty">
+                      Phiên này có {dinhDangSo(activeSession.turnsCount)} lượt trong bộ đếm nhưng chưa tải chi tiết nội dung từng lượt.
                     </p>
-                  )}
-
-                  {docs.length > 0 && (
-                    <div className="td-cuon">
-                      <table className="td-bang stu-docs-table">
-                        <thead>
-                          <tr>
-                            <th>#</th>
-                            <th className="stu-left">Tài liệu &amp; Đoạn trích</th>
-                            <th>Dense</th>
-                            <th>BM25</th>
-                            <th>RRF</th>
-                            <th>Rerank</th>
-                            <th>Ngữ cảnh</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {docs.map((doc, i) => (
-                            <tr key={doc.chunk_id || `${doc.title}-${i}`}>
-                              <td>{doc.rank ?? i + 1}</td>
-                              <td className="stu-left">
-                                <div className="stu-doc-head">
-                                  <b>{doc.title || "–"}</b>
-                                  {doc.chunk_id && <span className="td-sha stu-doc-id">{doc.chunk_id}</span>}
-                                </div>
-                                {doc.snippet && <p className="stu-doc-snippet">{doc.snippet}</p>}
-                              </td>
-                              <td className="td-sha">{formatScore(doc.dense_score)}</td>
-                              <td className="td-sha">{formatScore(doc.bm25_score)}</td>
-                              <td className="td-sha">{formatScore(doc.rrf_score)}</td>
-                              <td className="td-sha">{formatScore(doc.rerank_score)}</td>
-                              <td>
-                                <span className={`stu-badge stu-badge-xs ${doc.selected ? "is-ok" : ""}`}>
-                                  {doc.selected ? "Vào LLM" : "Loại"}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(activeTrace.vision || activeTrace.planner || activeTrace.web) && (
-                <div className="stu-subcard">
-                  <h3 className="stu-subcard-h">Chặng chuyên biệt (Vision / CP-SAT / Web A2a)</h3>
-                  <div className="stu-meta-pills">
-                    {activeTrace.vision && (
-                      <span className="stu-badge is-ok">
-                        Vision OOD: {activeTrace.vision.decision} · {dinhDangMs(activeTrace.vision.vision_ms)}
-                        {Array.isArray(activeTrace.vision.candidates) && activeTrace.vision.candidates.length > 0
-                          ? ` · [${activeTrace.vision.candidates.join(", ")}]`
-                          : ""}
-                      </span>
-                    )}
-                    {activeTrace.planner && (
-                      <span className="stu-badge is-ro">
-                        Planner: {activeTrace.planner.engine_used || "–"} · {activeTrace.planner.solver_status || "–"} · {dinhDangMs(activeTrace.planner.solve_ms)}
-                        {activeTrace.planner.n_places != null ? ` · ${activeTrace.planner.n_places} điểm` : ""}
-                      </span>
-                    )}
-                    {activeTrace.web && (
-                      <span className="stu-badge is-warn">
-                        Web A2a: {activeTrace.web.outcome || "–"} · {activeTrace.web.n_results ?? 0} KQ · {activeTrace.web.tu_cache ? "Cache HIT ($0)" : dinhDangUsd(activeTrace.web.usd)} · {dinhDangMs(activeTrace.web.ms)}
-                      </span>
-                    )}
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div className="db-thread" role="list" aria-label="Mạch hội thoại theo thứ tự thời gian">
+                    {activeSession.traces.map((t, idx) => {
+                      const st = phanLoaiKetQuaTrace(t);
+                      const isExpanded = expandedTurnId === t.turn_id;
+                      return (
+                        <article
+                          key={t.turn_id}
+                          role="listitem"
+                          className={`db-turn-card${isExpanded ? " is-expanded" : ""}`}
+                        >
+                          <div className="db-turn-head">
+                            <div className="db-row-badges">
+                              <span className="strong" style={{ color: "var(--db-ink)" }}>Lượt {idx + 1}</span>
+                              <span>· {dinhDangGioVn(t.ts_utc)}</span>
+                              <span>· {nhanNhanh(t.route)}</span>
+                            </div>
+                            <span className={tagClass(st.tone)}>{st.label}</span>
+                          </div>
 
-              {(llmCalls.length > 0 || toolsUsed.length > 0) && (
-                <div className="stu-subcard">
-                  <h3 className="stu-subcard-h">Chi tiết vòng gọi LLM ({llmCalls.length}) &amp; Công cụ ({toolsUsed.length})</h3>
-                  {llmCalls.length > 0 && (
-                    <div className="td-cuon">
-                      <table className="td-bang">
-                        <thead>
-                          <tr>
-                            <th>#</th>
-                            <th className="stu-left">Vòng / Route</th>
-                            <th className="stu-left">Model</th>
-                            <th>Độ trễ</th>
-                            <th>Vào (Đệm)</th>
-                            <th>Ra (Suy luận)</th>
-                            <th>USD</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {llmCalls.map((c, idx) => (
-                            <tr key={idx}>
-                              <td>{idx + 1}</td>
-                              <td className="stu-left td-sha">{c.route || "–"}</td>
-                              <td className="stu-left td-sha">{c.model || "–"}</td>
-                              <td>{dinhDangMs(c.ms)}</td>
-                              <td>{dinhDangSo(c.input_tokens || 0)} ({dinhDangSo(c.cached_tokens || 0)})</td>
-                              <td>{dinhDangSo(c.output_tokens || 0)} ({dinhDangSo(c.reasoning_tokens || 0)})</td>
-                              <td>{dinhDangUsd(c.usd)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                          <div className="db-turn-body">
+                            <div className="db-bubble-user">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
+                            <div className="db-bubble-ai">{t.assistant_answer || "(Chưa có nội dung trả lời)"}</div>
 
-                  {toolsUsed.length > 0 && (
-                    <div className="td-cuon">
-                      <table className="td-bang">
-                        <thead>
-                          <tr>
-                            <th className="stu-left">Công cụ</th>
-                            <th>Trạng thái</th>
-                            <th>Độ trễ</th>
-                            <th>Cache</th>
-                            <th>Số KQ</th>
-                            <th>USD</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {toolsUsed.map((tool, idx) => {
-                            const obj = typeof tool === "string" ? { name: tool } : (tool || {});
-                            return (
-                              <tr key={`${obj.name || "tool"}-${idx}`}>
-                                <td className="stu-left td-sha"><b>{obj.name || "–"}</b></td>
-                                <td>{obj.trang_thai || "ok"}</td>
-                                <td>{dinhDangMs(obj.ms)}</td>
-                                <td>{obj.tu_cache ? "HIT" : "–"}</td>
-                                <td>{obj.n_ket_qua != null ? dinhDangSo(obj.n_ket_qua) : "–"}</td>
-                                <td>{obj.usd != null ? dinhDangUsd(obj.usd) : "–"}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+                            <div className="db-turn-chips">
+                              <div className="db-row-badges db-muted db-num">
+                                <span>{dinhDangMs(t.total_ms)}</span>
+                                {t.first_text_ms != null && <span>· chữ đầu {dinhDangMs(t.first_text_ms)}</span>}
+                                <span>· {dinhDangUsd(t.usd)}</span>
+                                {t.feedback === "up" && <span className="db-tag is-ok">Hài lòng</span>}
+                                {t.feedback === "down" && <span className="db-tag is-err">Chưa hài lòng</span>}
+                              </div>
+                              <button
+                                type="button"
+                                className="db-btn db-btn-xs"
+                                aria-expanded={isExpanded}
+                                onClick={() => {
+                                  setExpandedTurnId(isExpanded ? null : t.turn_id);
+                                  setSelectedSpanId(null);
+                                }}
+                              >
+                                {isExpanded ? "Thu gọn kỹ thuật" : "Chi tiết kỹ thuật"}
+                                <ChevronDown
+                                  size={13}
+                                  style={{ transform: isExpanded ? "rotate(180deg)" : "none", transition: "transform 120ms ease" }}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="db-turn-tech">
+                              <TraceTechDetails
+                                trace={t}
+                                selectedSpanId={selectedSpanId}
+                                onSelectSpan={setSelectedSpanId}
+                                compact
+                              />
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
-import { dinhDangNgayDayDu, dinhDangSo, taiDeXuatMarkdown } from "./studioApi.js";
+import { dinhDangNgayDayDu, dinhDangSo, nhanNhanh, taiDeXuatMarkdown } from "./studioApi.js";
 
-export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai, onSoiTraceRoute }) {
+export default function TabLoHongTriThuc({ khoa, coQuyen, du, dangTai, loi, onTaiLai, onSoiTraceRoute }) {
   const [dangXuat, setDangXuat] = useState(false);
   const [loiXuat, setLoiXuat] = useState("");
 
@@ -23,169 +23,171 @@ export default function TabLoHongTriThuc({ khoa, du, dangTai, loi, onTaiLai, onS
   const lyDo = Array.isArray(du?.theo_ly_do) ? du.theo_ly_do : [];
 
   return (
-    <div className="stu-panel">
-      <div className="stu-toolbar">
-        <div className="stu-toolbar-group">
-          <span className="stu-badge is-ro">Chỉ-đọc · 0-PII · Không ghi kho trên máy chủ</span>
-          {du?.doc_luc && <span className="stu-card-meta">Đọc lúc {du.doc_luc}</span>}
-        </div>
-        <div className="stu-toolbar-group">
-          <button type="button" className="stu-btn-sm stu-btn-accent" onClick={xuatDeXuat} disabled={dangXuat || !khoa}>
-            <Download size={14} aria-hidden="true" />
+    <div className="db-stack">
+      <div className="db-toolbar">
+        <span className="db-muted">
+          Chỉ-đọc · không tự ghi vào kho bài trên máy chủ
+          {du?.doc_luc ? ` · đọc lúc ${du.doc_luc}` : ""}
+        </span>
+        <div className="db-toolbar-group">
+          <button
+            type="button"
+            className="db-btn db-btn-primary"
+            onClick={xuatDeXuat}
+            disabled={dangXuat || !coQuyen}
+          >
+            <Download size={13} aria-hidden="true" />
             {dangXuat ? "Đang tạo…" : "Tải DE_XUAT.md"}
           </button>
-          <button type="button" className="stu-btn-sm" onClick={onTaiLai} disabled={dangTai}>
-            <RotateCcw size={14} aria-hidden="true" />
+          <button type="button" className="db-btn" onClick={onTaiLai} disabled={dangTai}>
+            <RotateCcw size={13} aria-hidden="true" />
             {dangTai ? "Đang tải…" : "Tải lại"}
           </button>
         </div>
       </div>
 
-      {(loi || loiXuat) && <p role="alert" className="td-bao">{loi || loiXuat}</p>}
+      {(loi || loiXuat) && <p role="alert" className="db-alert">{loi || loiXuat}</p>}
 
       {du && du.nguon_bat === false && (
-        <p className="stu-note" role="status">
-          Nguồn ghi nhận phản hồi (HUE_FEEDBACK_LOG_PATH) đang tắt trên máy chủ này.
+        <p className="db-notice" role="status">
+          Nguồn ghi nhận góp ý đang tắt trên máy chủ này.
         </p>
       )}
 
       {du && (
-        <section className="stu-kpis" aria-label="Tổng quan phản hồi và báo sai">
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Tổng sự kiện hợp lệ</span>
-            <span className="stu-kpi-val is-accent">{dinhDangSo(du.tong_su_kien)}</span>
+        <section className="db-kpi-strip" aria-label="Tổng quan góp ý và báo sai">
+          <div className="db-kpi-cell">
+            <span className="db-kpi-label">Tổng góp ý hợp lệ</span>
+            <span className="db-kpi-val">{dinhDangSo(du.tong_su_kien)}</span>
+            <span className="db-kpi-sub">{dinhDangSo(du.bo_dong_hong)} dòng lỗi bị bỏ</span>
           </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Phản hồi tốt</span>
-            <span className="stu-kpi-val">{dinhDangSo(du.phan_hoi_tot)}</span>
+          <div className="db-kpi-cell">
+            <span className="db-kpi-label">Đánh giá hài lòng</span>
+            <span className="db-kpi-val db-txt-ok">{dinhDangSo(du.phan_hoi_tot)}</span>
+            <span className="db-kpi-sub">Phản hồi tích cực</span>
           </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Phản hồi xấu</span>
-            <span className={`stu-kpi-val${du.phan_hoi_xau > 0 ? " is-err" : ""}`}>
+          <div className="db-kpi-cell">
+            <span className="db-kpi-label">Chưa hài lòng</span>
+            <span className={`db-kpi-val${du.phan_hoi_xau > 0 ? " db-txt-err" : ""}`}>
               {dinhDangSo(du.phan_hoi_xau)}
             </span>
+            <span className="db-kpi-sub">{nhomXau.length} nhóm nhánh</span>
           </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Lượt báo sai bài</span>
-            <span className={`stu-kpi-val${du.tong_bao_sai > 0 ? " is-err" : ""}`}>
+          <div className="db-kpi-cell">
+            <span className="db-kpi-label">Báo sai bài viết</span>
+            <span className={`db-kpi-val${du.tong_bao_sai > 0 ? " db-txt-warn" : ""}`}>
               {dinhDangSo(du.tong_bao_sai)}
             </span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Dòng hỏng đã bỏ</span>
-            <span className="stu-kpi-val">{dinhDangSo(du.bo_dong_hong)}</span>
+            <span className="db-kpi-sub">{baiBaoSai.length} bài cần rà lại</span>
           </div>
         </section>
       )}
 
-      <section className="stu-card" aria-labelledby="stu-gap-bai-h">
-        <div className="stu-card-head">
-          <h2 id="stu-gap-bai-h" className="stu-card-h">Bài viết bị báo sai nhiều nhất</h2>
-          <p className="stu-card-meta">Gom từ sự kiện chat_bao_sai</p>
-        </div>
-        {baiBaoSai.length === 0 ? (
-          <p className="stu-empty">Chưa có lượt báo sai bài nào.</p>
-        ) : (
-          <div className="td-cuon">
-            <table className="td-bang">
-              <thead>
-                <tr>
-                  <th className="stu-left">Mã bài</th>
-                  <th className="stu-left">Tiêu đề</th>
-                  <th>Số lần</th>
-                  <th>Lần cuối</th>
-                </tr>
-              </thead>
-              <tbody>
-                {baiBaoSai.map(row => (
-                  <tr key={row.bai_id}>
-                    <td className="stu-left td-sha">{row.bai_id}</td>
-                    <td className="stu-left">{row.tieu_de || "–"}</td>
-                    <td><b>{dinhDangSo(row.so_lan)}</b></td>
-                    <td>{dinhDangNgayDayDu(row.lan_cuoi)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="db-two-col is-even">
+        <section className="db-panel" aria-labelledby="db-gap-bai-h">
+          <div className="db-panel-head">
+            <h2 id="db-gap-bai-h" className="db-panel-h">Bài viết được báo cần rà lại</h2>
+            <span className="db-muted">Từ nút báo sai</span>
           </div>
-        )}
-      </section>
-
-      <section className="stu-card" aria-labelledby="stu-gap-xau-h">
-        <div className="stu-card-head">
-          <h2 id="stu-gap-xau-h" className="stu-card-h">Nhóm phản hồi xấu theo nhánh &amp; kết cục</h2>
-          <p className="stu-card-meta">Gom từ chat_feedback (rating = down)</p>
-        </div>
-        {nhomXau.length === 0 ? (
-          <p className="stu-empty">Chưa có phản hồi xấu nào.</p>
-        ) : (
-          <div className="td-cuon">
-            <table className="td-bang">
-              <thead>
-                <tr>
-                  <th className="stu-left">Nhánh (route)</th>
-                  <th className="stu-left">Kết cục</th>
-                  <th>Số lần</th>
-                  <th>Lần cuối</th>
-                  {onSoiTraceRoute && <th>Live Trace</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {nhomXau.map(row => (
-                  <tr key={`${row.route}|${row.outcome}`}>
-                    <td className="stu-left td-sha">{row.route}</td>
-                    <td className="stu-left td-sha">{row.outcome}</td>
-                    <td><b>{dinhDangSo(row.so_lan)}</b></td>
-                    <td>{dinhDangNgayDayDu(row.lan_cuoi)}</td>
-                    {onSoiTraceRoute && (
-                      <td>
-                        <button
-                          type="button"
-                          className="stu-btn-xs"
-                          onClick={() => onSoiTraceRoute(row.route)}
-                        >
-                          Soi trace nhánh này →
-                        </button>
+          {baiBaoSai.length === 0 ? (
+            <p className="db-empty">Chưa có lượt báo sai bài nào.</p>
+          ) : (
+            <div className="db-table-scroll">
+              <table className="db-table">
+                <thead>
+                  <tr>
+                    <th>Bài viết</th>
+                    <th className="r">Lần</th>
+                    <th className="r">Gần nhất</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {baiBaoSai.map(row => (
+                    <tr key={row.bai_id}>
+                      <td className="db-path-cell">
+                        <div className="strong">{row.tieu_de || "Chưa rõ tiêu đề"}</div>
+                        <div className="db-mono db-muted">{row.bai_id}</div>
                       </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                      <td className="r strong">{dinhDangSo(row.so_lan)}</td>
+                      <td className="r">{dinhDangNgayDayDu(row.lan_cuoi)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-      <section className="stu-card" aria-labelledby="stu-gap-lydo-h">
-        <div className="stu-card-head">
-          <h2 id="stu-gap-lydo-h" className="stu-card-h">Gom theo nhóm lý do</h2>
-        </div>
-        {lyDo.length === 0 ? (
-          <p className="stu-empty">Chưa có dữ liệu lý do.</p>
-        ) : (
-          <div className="td-cuon">
-            <table className="td-bang">
+        <section className="db-panel" aria-labelledby="db-gap-xau-h">
+          <div className="db-panel-head">
+            <h2 id="db-gap-xau-h" className="db-panel-h">Nhánh có phản hồi chưa hài lòng</h2>
+            <span className="db-muted">Gom theo nhánh</span>
+          </div>
+          {nhomXau.length === 0 ? (
+            <p className="db-empty">Chưa có phản hồi chưa hài lòng nào.</p>
+          ) : (
+            <div className="db-table-scroll">
+              <table className="db-table">
+                <thead>
+                  <tr>
+                    <th>Nhánh</th>
+                    <th className="r">Lần</th>
+                    <th className="r">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nhomXau.map(row => (
+                    <tr key={`${row.route}|${row.outcome}`}>
+                      <td className="db-path-cell">
+                        <div className="strong">{nhanNhanh(row.route)}</div>
+                        <div className="db-muted db-num">{dinhDangNgayDayDu(row.lan_cuoi)}</div>
+                      </td>
+                      <td className="r strong">{dinhDangSo(row.so_lan)}</td>
+                      <td className="r">
+                        {onSoiTraceRoute && (
+                          <button
+                            type="button"
+                            className="db-btn db-btn-xs"
+                            onClick={() => onSoiTraceRoute(row.route)}
+                          >
+                            Xem lịch sử →
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {lyDo.length > 0 && (
+        <section className="db-panel" aria-labelledby="db-gap-lydo-h">
+          <div className="db-panel-head">
+            <h2 id="db-gap-lydo-h" className="db-panel-h">Nhóm lý do góp ý</h2>
+          </div>
+          <div className="db-table-scroll">
+            <table className="db-table">
               <thead>
                 <tr>
-                  <th className="stu-left">Nhóm lý do</th>
-                  <th>Số lần</th>
+                  <th>Lý do</th>
+                  <th className="r">Số lần</th>
                 </tr>
               </thead>
               <tbody>
                 {lyDo.map(row => (
                   <tr key={row.ly_do}>
-                    <td className="stu-left td-sha">{row.ly_do}</td>
-                    <td><b>{dinhDangSo(row.so_lan)}</b></td>
+                    <td className="db-path-cell strong">{row.ly_do}</td>
+                    <td className="r strong">{dinhDangSo(row.so_lan)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-        <p className="stu-card-meta">
-          Tệp DE_XUAT.md được tạo trực tiếp trong bộ nhớ để tải về máy cá nhân, không ghi xuống thư mục kho trên máy chủ. Sau khi đối chiếu nguồn, cập nhật qua Git bằng ops.propose_corpus_edit → ops.approve_corpus_edit → ingestion.cap_nhat_rieng.
-        </p>
-      </section>
+        </section>
+      )}
     </div>
   );
 }
