@@ -361,9 +361,22 @@ async def cong_web(
         **({"cau_tu_model": True} if tu_model else {}),
         **({"tu_cache": True} if getattr(kq, "tu_cache", False) else {}),
     })
+    top_web = " | ".join(
+        f"{s.get('title') or ''} ({s.get('link') or ''})".strip()
+        for s in kq.so_web[:5]
+        if isinstance(s, dict)
+    )
     vet_tool(
-        trace, "tra_web", tham_so={"cau": cau_serper},
-        ket_qua=f"{kq.trang_thai} ({len(kq.so_web)} kết quả)", ms=kq.ms,
+        trace,
+        "tra_web",
+        by="code",
+        tham_so={"cau": cau_serper} if len(cac_cau) == 1 else {"cac_cau": list(cac_cau)},
+        ket_qua=(
+            f"{kq.trang_thai} ({len(kq.so_web)} kết quả): {top_web}"
+            if top_web
+            else f"{kq.trang_thai} ({len(kq.so_web)} kết quả)"
+        ),
+        ms=kq.ms,
     )
     web = {
         "outcome": "web_loi",

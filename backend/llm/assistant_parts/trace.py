@@ -137,16 +137,19 @@ def vet_tool(
     tham_so: dict | None = None,
     ket_qua: str | None = None,
     ms: float | None = None,
+    by: str | None = None,
 ) -> None:
     """Ghi vết công cụ có tham số + tóm tắt kết quả vào `trace.vet['tools']` (chỉ RAM / sổ vết local)."""
     try:
         item: dict = {"name": name}
         if ms is not None:
             item["ms"] = ms
+        if by is not None:
+            item["by"] = by
         if tham_so:
             item["tham_so"] = tham_so
         if ket_qua is not None:
-            item["ket_qua"] = " ".join(str(ket_qua).split())[:300]
+            item["ket_qua"] = " ".join(str(ket_qua).split())[:600]
         trace.vet.setdefault("tools", []).append(item)
     except Exception:
         pass

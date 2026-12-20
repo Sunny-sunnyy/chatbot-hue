@@ -47,7 +47,7 @@ def khoang_cach_for_turn(
         khoa = (ma_a.casefold(), ma_b.casefold())
         if chong_lap and khoa in da_goi:
             entry["lap"] = True
-            vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="lap", ms=0.0)
+            vet_tool(trace, "khoang_cach", by="model", tham_so=tham_so, ket_qua="lap", ms=0.0)
             return phan_hoi_lap(da_goi[khoa], "tra khoảng cách")
         if trace.khoang_cach and any(t.get("name") == "khoang_cach_san" for t in trace.tools):
             for prev in trace.khoang_cach:
@@ -55,11 +55,11 @@ def khoang_cach_for_turn(
                     src_id = next((s.id for s in reversed(trace.so_nguon) if s.source == kc.NGUON_SOURCE), None)
                     if src_id is not None:
                         entry["lap"] = True
-                        vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="lap", ms=0.0)
+                        vet_tool(trace, "khoang_cach", by="model", tham_so=tham_so, ket_qua="lap", ms=0.0)
                         return phan_hoi_lap(src_id, "tra khoảng cách")
         if trace.khoang_cach is not None and len(trace.khoang_cach) >= 3:
             entry["het_luot"] = True
-            vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua="het_luot", ms=0.0)
+            vet_tool(trace, "khoang_cach", by="model", tham_so=tham_so, ket_qua="het_luot", ms=0.0)
             return "Đã tra khoảng cách ở các lần gọi trước trong lượt này; hãy viết câu trả lời."
         dong = kc.ket_qua(bang, ma_a, ma_b)
         trace.khoang_cach = (trace.khoang_cach or []) + [{"diem_a": ma_a, "diem_b": ma_b, "dong": dong}]
@@ -67,7 +67,7 @@ def khoang_cach_for_turn(
             trace, title=kc.TIEU_DE_NGUON, heading_path=(kc.MUC_NGUON,), excerpts=dong, source=kc.NGUON_SOURCE
         )
         da_goi[khoa] = src.id
-        vet_tool(trace, "khoang_cach", tham_so=tham_so, ket_qua=dong[0] if dong else "", ms=0.0)
+        vet_tool(trace, "khoang_cach", by="model", tham_so=tham_so, ket_qua=" | ".join(dong), ms=0.0)
         if trang_thai and len(dong) == 1:
             entry["khong_co"] = True
             return f"{kc.TRANG_THAI_KHONG_CO}\n\n{chu}"
@@ -122,7 +122,14 @@ def gan_diem_for_turn(
                 for ten, rel in gd.noi_co_bai(bang, quan_theo_cum, toa_do, bai_diem or {}, diem, loai)
                 if rel in bai_theo_rel
             )
-        vet_tool(trace, "gan_diem", tham_so=tham_so, ket_qua=f"{n} điểm gần nhất", ms=0.0)
+        vet_tool(
+            trace,
+            "gan_diem",
+            by="model",
+            tham_so=tham_so,
+            ket_qua=(" | ".join(dong) if dong else f"{n} điểm gần nhất"),
+            ms=0.0,
+        )
         return chu
 
     gan_diem.__doc__ = gd.mo_ta_cong_cu(bang)
@@ -188,7 +195,18 @@ def liet_ke_for_turn(trace: AnswerTrace, muc_luc: tuple[lk.Bai, ...], chong_lap:
         )
         trace.muc_luc_bai[src.id] = kq.bai
         da_goi[khoa] = src.id
-        vet_tool(trace, "liet_ke_bai", tham_so=tham_so, ket_qua=f"{kq.tong} bài ({kq.o_ten} ở tên)", ms=0.0)
+        vet_tool(
+            trace,
+            "liet_ke_bai",
+            by="model",
+            tham_so=tham_so,
+            ket_qua=(
+                f"{kq.tong} bài ({kq.o_ten} ở tên): " + " | ".join(kq.dong)
+                if kq.dong
+                else f"{kq.tong} bài ({kq.o_ten} ở tên)"
+            ),
+            ms=0.0,
+        )
         return f"{lk.trang_thai(kq)}\n\n{chu}{cuoi}"
 
     liet_ke_bai.con_luot = lambda: sum(t["name"] == "liet_ke_bai" for t in trace.tools) < lk.SO_LAN_MOI_LUOT
@@ -271,7 +289,14 @@ def mua_nang_for_turn(
             vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so=tham_so, ket_qua="chan_bao_lu", ms=entry["ms"])
             return mn.CAU_CHAN_BAO_LU
         entry["n_ket_qua"] = len(chon)
-        vet_tool(trace, "goi_y_phuong_an_mua_nang", tham_so=tham_so, ket_qua=f"{len(chon)} điểm", ms=entry["ms"])
+        vet_tool(
+            trace,
+            "goi_y_phuong_an_mua_nang",
+            by="model",
+            tham_so=tham_so,
+            ket_qua=(" | ".join(dong) if dong else f"{len(chon)} điểm"),
+            ms=entry["ms"],
+        )
         if not chon:
             da_goi[khoa] = None
             return dong[0]
@@ -328,7 +353,14 @@ def so_sanh_for_turn(
         dong, chon = ss.ket_qua(bang, bang_kc, the_noi_bang, (diem_1, diem_2, diem_3), toi_uu=toi_uu)
         entry["ms"] = elapsed_ms(started)
         entry["n_ket_qua"] = len(chon)
-        vet_tool(trace, "so_sanh_diem_den", tham_so=tham_so, ket_qua=f"{len(chon)} điểm", ms=entry["ms"])
+        vet_tool(
+            trace,
+            "so_sanh_diem_den",
+            by="model",
+            tham_so=tham_so,
+            ket_qua=(" | ".join(dong) if dong else f"{len(chon)} điểm"),
+            ms=entry["ms"],
+        )
         if not chon:
             return ss.CAU_THIEU_DIEM
         src, chu = add_tool_source(
@@ -358,7 +390,7 @@ def nguon_khoang_cach_san(trace: AnswerTrace, bang: kc.BangKhoangCach, cap: tupl
     )
     tham_so = {"diem_a": cap[0], "diem_b": cap[1]}
     trace.tools.append({"name": "khoang_cach_san", "ms": 0.0, **tham_so})
-    vet_tool(trace, "khoang_cach_san", tham_so=tham_so, ket_qua=dong[0] if dong else "", ms=0.0)
+    vet_tool(trace, "khoang_cach_san", by="code", tham_so=tham_so, ket_qua=" | ".join(dong), ms=0.0)
     return chu
 
 
@@ -368,7 +400,14 @@ def nguon_su_kien(trace: AnswerTrace, dong: list[str]) -> str:
         trace, title=sk.TIEU_DE_NGUON, heading_path=(sk.MUC_NGUON,), excerpts=tuple(dong), source=sk.NGUON_SOURCE
     )
     trace.tools.append({"name": "su_kien_san", "ms": 0.0, "n_dong": len(dong)})
-    vet_tool(trace, "su_kien_san", ket_qua=f"{len(dong)} dòng", ms=0.0)
+    vet_tool(
+        trace,
+        "su_kien_san",
+        by="code",
+        tham_so={"n_dong": len(dong)},
+        ket_qua=(" | ".join(dong) if dong else f"{len(dong)} dòng"),
+        ms=0.0,
+    )
     return chu
 
 
@@ -382,5 +421,12 @@ def nguon_lich_san(trace: AnswerTrace, query: str) -> str:
     )
     ms = elapsed_ms(started)
     trace.tools.append({"name": "lich_san", "ms": ms, "n_dong": len(dong), "n_am": n_am})
-    vet_tool(trace, "lich_san", ket_qua=f"{len(dong)} dòng ({n_am} ngày âm)", ms=ms)
+    vet_tool(
+        trace,
+        "lich_san",
+        by="code",
+        tham_so={"cau_hoi": cau[:200], "n_am": n_am},
+        ket_qua=(" | ".join(dong) if dong else f"{len(dong)} dòng ({n_am} ngày âm)"),
+        ms=ms,
+    )
     return chu
