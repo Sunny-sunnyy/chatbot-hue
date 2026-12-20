@@ -465,7 +465,18 @@ def _append_span(
     dur = max(0.0, round(float(duration_ms), 1))
     start = max(0.0, round(float(cursor_ms), 1))
     if total_ms is not None and total_ms > 0:
-        start = min(start, round(total_ms, 1))
+        cap = round(float(total_ms), 1)
+        if start + dur > cap:
+            start = max(0.0, round(cap - dur, 1))
+        end = min(round(start + dur, 1), cap)
+        pct_left = round((start / cap) * 100.0, 2)
+        pct_width = round(((end - start) / cap) * 100.0, 2)
+        if pct_left + pct_width > 100.0:
+            pct_width = round(max(0.0, 100.0 - pct_left), 2)
+    else:
+        end = round(start + dur, 1)
+        pct_left = 0.0
+        pct_width = 0.0
     clean_attrs = {k: v for k, v in (attrs or {}).items() if v is not None}
     spans.append({
         "id": span_id,
@@ -473,11 +484,14 @@ def _append_span(
         "kind": kind,
         "name": name,
         "start_ms": start,
+        "end_ms": end,
         "duration_ms": dur,
+        "pct_left": pct_left,
+        "pct_width": pct_width,
         "status": status,
         "attrs": clean_attrs,
     })
-    return span_id, round(start + dur, 1)
+    return span_id, end
 
 
 def _extract_tools_used(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -731,6 +745,91 @@ def _extract_planner_web(metrics: Mapping[str, Any]) -> tuple[dict[str, Any] | N
     return planner, web
 
 
+def _append_llm_call_span(
+    spans: list[dict[str, Any]],
+    call: Mapping[str, Any],
+    idx: int,
+    metrics: Mapping[str, Any],
+    *,
+    cursor_ms: float,
+    total_ms: float | None,
+    provider: str,
+    request_model: str | None,
+    failover_used: bool,
+    parent_id: str | None = None,
+) -> tuple[str, float]:
+    call_model = str(call.get("model") or metrics.get("model") or request_model or "llm")
+    call_failover = bool(
+        failover_used and request_model and call_model and call_model != request_model
+    )
+    return _append_span(
+        spans,
+        kind="LLM",
+        name=f"{call.get('route') or 'chat'} {call_model} #{idx}",
+        cursor_ms=cursor_ms,
+        duration_ms=_num_or_none(call.get("ms")) or 0.0,
+        total_ms=total_ms,
+        parent_id=parent_id,
+        attrs={
+            "route": call.get("route"),
+            "provider": "openrouter" if call_failover else provider,
+            "model": call_model,
+            "failover_used": call_failover,
+            "input_tokens": call.get("input_tokens"),
+            "cached_tokens": call.get("cached_tokens"),
+            "output_tokens": call.get("output_tokens"),
+            "reasoning_tokens": call.get("reasoning_tokens"),
+            "usd": _num_or_none(call.get("usd")),
+        },
+    )
+
+
+def _append_web_spans(
+    spans: list[dict[str, Any]],
+    metrics: Mapping[str, Any],
+    *,
+    cursor_ms: float,
+    total_ms: float | None,
+) -> float:
+    cursor = cursor_ms
+    web_tools = [
+        t for t in (metrics.get("tools") or ()) if isinstance(t, Mapping) and t.get("name") == "tra_web"
+    ]
+    if web_tools:
+        for idx, wt in enumerate(web_tools, start=1):
+            _, cursor = _append_span(
+                spans,
+                kind="WEB_SEARCH",
+                name="serper_web" if len(web_tools) == 1 else f"serper_web #{idx}",
+                cursor_ms=cursor,
+                duration_ms=_num_or_none(wt.get("ms")) or 0.0,
+                total_ms=total_ms,
+                status="error" if wt.get("trang_thai") == "loi" else "ok",
+                attrs={
+                    "trang_thai": wt.get("trang_thai"),
+                    "outcome": metrics.get("web_outcome"),
+                    "n_ket_qua": wt.get("n_ket_qua"),
+                    "tu_cache": bool(wt.get("tu_cache")),
+                    "usd_serper": _num_or_none(wt.get("usd")),
+                },
+            )
+    elif metrics.get("web_outcome") is not None:
+        _, cursor = _append_span(
+            spans,
+            kind="WEB_SEARCH",
+            name="serper_web",
+            cursor_ms=cursor,
+            duration_ms=0.0,
+            total_ms=total_ms,
+            status="error" if metrics.get("web_outcome") == "web_loi" else "ok",
+            attrs={
+                "outcome": metrics.get("web_outcome"),
+                "n_ket_qua": metrics.get("web_n_ket_qua"),
+            },
+        )
+    return cursor
+
+
 def _build_chat_spans(
     metrics: Mapping[str, Any],
     *,
@@ -743,9 +842,13 @@ def _build_chat_spans(
     total_ms = _num_or_none(metrics.get("total_ms"))
     cursor = 0.0
 
+    llm_calls = [c for c in (metrics.get("llm_calls") or ()) if isinstance(c, Mapping)]
+    indexed_calls = list(enumerate(llm_calls, start=1))
+
     routing_ms = _num_or_none(metrics.get("routing_ms"))
+    router_span_id: str | None = None
     if routing_ms is not None or metrics.get("emergency_by") or metrics.get("route_error"):
-        _, cursor = _append_span(
+        router_span_id, cursor = _append_span(
             spans,
             kind="ROUTER",
             name="dinh_tuyen",
@@ -759,10 +862,46 @@ def _build_chat_spans(
                 "route_error": metrics.get("route_error"),
             },
         )
+        # Gắn các lần gọi LLM của chính bộ định tuyến làm span con (từ 0.0ms), KHÔNG cộng dồn cursor lần hai.
+        for idx, call in indexed_calls:
+            if str(call.get("route") or "").strip().lower() == "router":
+                _append_llm_call_span(
+                    spans,
+                    call,
+                    idx,
+                    metrics,
+                    cursor_ms=0.0,
+                    total_ms=total_ms,
+                    provider=provider,
+                    request_model=request_model,
+                    failover_used=failover_used,
+                    parent_id=router_span_id,
+                )
+
+    main_llm_calls = (
+        [(idx, c) for idx, c in indexed_calls if str(c.get("route") or "").strip().lower() != "router"]
+        if router_span_id is not None
+        else indexed_calls
+    )
+    gen_ms = _num_or_none(metrics.get("generation_ms"))
+    main_llm_ms = (
+        sum(_num_or_none(c.get("ms")) or 0.0 for _, c in main_llm_calls)
+        if llm_calls
+        else (gen_ms or 0.0)
+    )
 
     search_ms = _num_or_none(metrics.get("search_ms"))
     rerank_ms = _num_or_none(metrics.get("rerank_ms"))
     rerank_applied = bool(metrics.get("rerank_applied"))
+    # Khi chạy song song (speculative retrieval / routing): neo nhánh tìm kiếm + sinh chính từ 0.0ms.
+    if (
+        total_ms is not None
+        and total_ms > 0
+        and router_span_id is not None
+        and ((routing_ms or 0.0) + (search_ms or 0.0) + main_llm_ms) > total_ms
+    ):
+        cursor = 0.0
+
     retriever_id: str | None = None
     if search_ms is not None or metrics.get("n_context_sources") is not None:
         raw_ret_ms = search_ms or 0.0
@@ -820,89 +959,40 @@ def _build_chat_spans(
             },
         )
 
-    web_tools = [
-        t for t in (metrics.get("tools") or ()) if isinstance(t, Mapping) and t.get("name") == "tra_web"
-    ]
-    if web_tools:
-        for idx, wt in enumerate(web_tools, start=1):
-            _, cursor = _append_span(
+    cursor = _append_web_spans(spans, metrics, cursor_ms=cursor, total_ms=total_ms)
+
+    if llm_calls:
+        for idx, call in main_llm_calls:
+            _, cursor = _append_llm_call_span(
                 spans,
-                kind="WEB_SEARCH",
-                name="serper_web" if len(web_tools) == 1 else f"serper_web #{idx}",
+                call,
+                idx,
+                metrics,
                 cursor_ms=cursor,
-                duration_ms=_num_or_none(wt.get("ms")) or 0.0,
                 total_ms=total_ms,
-                status="error" if wt.get("trang_thai") == "loi" else "ok",
-                attrs={
-                    "trang_thai": wt.get("trang_thai"),
-                    "outcome": metrics.get("web_outcome"),
-                    "n_ket_qua": wt.get("n_ket_qua"),
-                    "tu_cache": bool(wt.get("tu_cache")),
-                    "usd_serper": _num_or_none(wt.get("usd")),
-                },
+                provider=provider,
+                request_model=request_model,
+                failover_used=failover_used,
             )
-    elif metrics.get("web_outcome") is not None:
+    elif gen_ms is not None and gen_ms > 0:
         _, cursor = _append_span(
             spans,
-            kind="WEB_SEARCH",
-            name="serper_web",
+            kind="LLM",
+            name=f"chat {metrics.get('model') or request_model or 'llm'}",
             cursor_ms=cursor,
-            duration_ms=0.0,
+            duration_ms=gen_ms,
             total_ms=total_ms,
-            status="error" if metrics.get("web_outcome") == "web_loi" else "ok",
             attrs={
-                "outcome": metrics.get("web_outcome"),
-                "n_ket_qua": metrics.get("web_n_ket_qua"),
+                "provider": provider,
+                "model": metrics.get("model") or request_model,
+                "failover_used": failover_used,
+                "input_tokens": metrics.get("input_tokens"),
+                "cached_tokens": metrics.get("cached_tokens"),
+                "output_tokens": metrics.get("output_tokens"),
+                "reasoning_tokens": metrics.get("reasoning_tokens"),
+                "usd": _num_or_none(metrics.get("usd")),
             },
         )
-
-    llm_calls = [c for c in (metrics.get("llm_calls") or ()) if isinstance(c, Mapping)]
-    if llm_calls:
-        for idx, call in enumerate(llm_calls, start=1):
-            call_model = str(call.get("model") or metrics.get("model") or request_model or "llm")
-            call_failover = bool(
-                failover_used and request_model and call_model and call_model != request_model
-            )
-            _, cursor = _append_span(
-                spans,
-                kind="LLM",
-                name=f"{call.get('route') or 'chat'} {call_model} #{idx}",
-                cursor_ms=cursor,
-                duration_ms=_num_or_none(call.get("ms")) or 0.0,
-                total_ms=total_ms,
-                attrs={
-                    "route": call.get("route"),
-                    "provider": "openrouter" if call_failover else provider,
-                    "model": call_model,
-                    "failover_used": call_failover,
-                    "input_tokens": call.get("input_tokens"),
-                    "cached_tokens": call.get("cached_tokens"),
-                    "output_tokens": call.get("output_tokens"),
-                    "reasoning_tokens": call.get("reasoning_tokens"),
-                    "usd": _num_or_none(call.get("usd")),
-                },
-            )
-    else:
-        gen_ms = _num_or_none(metrics.get("generation_ms"))
-        if gen_ms is not None and gen_ms > 0:
-            _, cursor = _append_span(
-                spans,
-                kind="LLM",
-                name=f"chat {metrics.get('model') or request_model or 'llm'}",
-                cursor_ms=cursor,
-                duration_ms=gen_ms,
-                total_ms=total_ms,
-                attrs={
-                    "provider": provider,
-                    "model": metrics.get("model") or request_model,
-                    "failover_used": failover_used,
-                    "input_tokens": metrics.get("input_tokens"),
-                    "cached_tokens": metrics.get("cached_tokens"),
-                    "output_tokens": metrics.get("output_tokens"),
-                    "reasoning_tokens": metrics.get("reasoning_tokens"),
-                    "usd": _num_or_none(metrics.get("usd")),
-                },
-            )
 
     citation_ms = _num_or_none(metrics.get("citation_ms"))
     if citation_ms is not None or metrics.get("loi_kiem") or metrics.get("kiem_so_go"):
