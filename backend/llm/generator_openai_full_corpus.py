@@ -95,6 +95,7 @@ class OpenAIFullCorpusGenerator:
             raise ValueError(f"ho_so_muc_reasoning must be 'low' or 'medium', got {ho_so_muc_reasoning!r}")
         self.client, self.model, self.fallback_client = client, model, fallback_client
         self.provider = "openai" if bedrock_model is None else bedrock_model.provider
+        self.reasoning_effort = reasoning_effort
         self.chu_ve_mot_lan = bedrock_model is not None
         self.timeout, self.router_timeout, self.max_turns = timeout, router_timeout, max_turns
         self.sua_lich_timeout = router_timeout if sua_lich_timeout is None else sua_lich_timeout

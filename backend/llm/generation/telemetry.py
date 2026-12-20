@@ -96,6 +96,16 @@ def tom_tat_dau_ra(response: Any) -> list[dict]:
         return []
 
 
+def _agent_reasoning_effort(agent: Any) -> str | None:
+    settings = getattr(agent, "model_settings", None)
+    reasoning = getattr(settings, "reasoning", None)
+    if isinstance(reasoning, dict):
+        effort = reasoning.get("effort")
+    else:
+        effort = getattr(reasoning, "effort", None)
+    return str(effort) if effort else None
+
+
 class CallLog(RunHooks):
     """Ghi một mục cho mỗi lần gọi model của một lượt `Runner.run` / `Runner.run_streamed`."""
 
@@ -112,14 +122,18 @@ class CallLog(RunHooks):
 
     async def on_llm_end(self, context, agent, response) -> None:
         ms = None if self._started is None else round((time.monotonic() - self._started) * 1000, 1)
+        model_obj = getattr(agent, "model", None)
         # bảng giá theo model THẬT của lần gọi: lớp dịch Bedrock có thuộc tính `provider`
-        entry = call_entry(response, ms, provider=getattr(getattr(agent, "model", None), "provider", "openai"))
+        provider = getattr(model_obj, "provider", "openai")
+        entry = call_entry(response, ms, provider=provider)
         self.calls.append(entry)
         try:
             self.chi_tiet.append({
                 **entry,
+                "provider": provider,
+                "reasoning_effort": _agent_reasoning_effort(agent),
                 "agent": getattr(agent, "name", None),
-                "model": getattr(getattr(agent, "model", None), "model", None),
+                "model": getattr(model_obj, "model", None),
                 "dau_vao": self._last_input,
                 "dau_ra": tom_tat_dau_ra(response),
             })

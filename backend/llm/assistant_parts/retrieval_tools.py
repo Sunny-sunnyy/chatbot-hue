@@ -142,11 +142,21 @@ def _record_search_trace(
             dense_ms=dense_ms,
         )
     )
+    if packed is None:
+        ket_qua_tk = "lỗi"
+    elif packed.sources:
+        ket_qua_tk = (
+            f"{len(packed.sources)} đoạn mới: "
+            + " | ".join(f"[{s.id}] {s.title}" for s in packed.sources[:8])
+        )
+    else:
+        ket_qua_tk = "0 đoạn mới"
     vet_tool(
         trace,
         "tim_kho",
+        by=by,
         tham_so={"by": by, "queries": list(queries), **({"ve_them": list(ve_them)} if ve_them else {})},
-        ket_qua=f"{len(packed.sources)} đoạn mới" if packed is not None else "lỗi",
+        ket_qua=ket_qua_tk,
         ms=entry["ms"],
     )
 
@@ -327,6 +337,7 @@ def tool_for_turn(
             vet_tool(
                 trace,
                 "tim_kho",
+                by="model",
                 tham_so={"by": "model", "cau_tim": cau_tim},
                 ket_qua="sau_lich (bỏ qua)",
                 ms=0.0,
@@ -336,7 +347,14 @@ def tool_for_turn(
             trace.tools.append(
                 {"name": "tim_kho", "ms": 0.0, "by": "model", "n_queries": 0, "n_new": 0, "het_luot": True}
             )
-            vet_tool(trace, "tim_kho", tham_so={"by": "model", "cau_tim": cau_tim}, ket_qua="het_luot", ms=0.0)
+            vet_tool(
+                trace,
+                "tim_kho",
+                by="model",
+                tham_so={"by": "model", "cau_tim": cau_tim},
+                ket_qua="het_luot",
+                ms=0.0,
+            )
             return TOOL_LIMIT_TEXT
         try:
             phan = cac_phan_cau_tim(cau_tim) if tach_cau_tim else ()

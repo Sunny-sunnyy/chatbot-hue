@@ -12,6 +12,7 @@ import copy
 import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import os
 import re
@@ -19,11 +20,13 @@ import secrets
 import threading
 import time
 import unicodedata
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
+from llm import lunar_calendar as _nl
 from llm.pricing import PRICES_PER_M
 
 logger = logging.getLogger("api")
@@ -35,7 +38,92 @@ LIVE_TRACE_TTL_MINUTES = 60
 MAX_PREVIEW_CHARS = 240
 MAX_ANSWER_CHARS = 4000
 MAX_SNIPPET_CHARS = 280
+MAX_CITED_SNIPPET_CHARS = 320
+MAX_TOOL_ARGS_CHARS = 400
+MAX_TOOL_OUTPUT_CHARS = 600
 MAX_RETRIEVAL_DOCS = 20
+
+TOOL_DESCRIPTIONS: dict[str, str] = {
+    "lich_san": "Tính sẵn ngày hôm nay, ngày mai và đổi ngày âm – dương lịch Việt Nam (chạy bằng code).",
+    "ngay_lich": "Đổi ngày dương lịch ↔ âm lịch Việt Nam hoặc xem hôm nay theo giờ Việt Nam.",
+    "tim_kho": "Tìm kiếm ngữ nghĩa và từ khóa (hybrid) trong kho 269 bài du lịch – văn hóa Huế.",
+    "thoi_tiet": "Tra dự báo thời tiết Huế theo ngày (Open-Meteo, tối đa 7 ngày tới) và cảnh báo bão/lũ.",
+    "khoang_cach": "Tra khoảng cách và thời gian di chuyển ước tính giữa hai địa điểm tại Huế.",
+    "khoang_cach_san": "Tính sẵn khoảng cách giữa hai địa điểm được nhắc trực tiếp trong câu hỏi.",
+    "gan_diem": "Tìm các quán ăn, quán cà phê hoặc điểm tham quan gần một điểm chuẩn.",
+    "liet_ke_bai": "Liệt kê và lọc danh mục bài viết trong kho theo nhóm chủ đề và từ khóa.",
+    "goi_y_phuong_an_mua_nang": "Gợi ý điểm tham quan trong nhà/ngoài trời thay thế khi mưa hoặc nắng gắt.",
+    "so_sanh_diem_den": "So sánh 2–3 điểm tham quan về khu vực, thời lượng, không gian, bậc thang, giờ/vé.",
+    "su_kien_san": "Tra sẵn các lễ hội và sự kiện ở Huế theo ngày được hỏi trong bảng dữ liệu.",
+    "tra_web": "Tìm kiếm thông tin bổ sung trên web qua Serper khi kho chưa đủ dữ liệu.",
+    "lich_trinh": "Xếp lịch trình tham quan Huế theo số ngày, đối tượng đi cùng và sở thích.",
+    "sua_lich": "Chỉnh sửa lịch trình hiện tại theo yêu cầu đổi, thêm hoặc bớt điểm.",
+    "xep_lich": "Chạy bộ giải tối ưu hóa lịch trình tham quan Huế theo ngày và cụm địa lý.",
+    "tinh_ve_va_gio_tham_quan": "Tính tổng tiền vé tham quan (vé lẻ vs vé gộp) và kiểm tra giờ mở cửa/ngày nghỉ.",
+    "goi_y_luu_tru": "Gợi ý khách sạn, homestay tại Huế theo khu vực, hạng sao và khoảng cách.",
+    "vision_ood_onnx": "Phân loại ảnh cục bộ bằng mô hình ONNX trước khi gọi mô hình thị giác đám mây.",
+    "vision_cascade": "Nhận diện ảnh địa danh/món ăn Huế qua tầng lọc cục bộ ONNX kết hợp VLM dự phòng.",
+    "lam_thay": "Chặn yêu cầu đặt phòng/đặt vé hộ và hướng dẫn người dùng tự thao tác.",
+    "viet_lai_het_luot": "Viết lại câu trả lời từ bằng chứng đã thu thập khi chạm trần số vòng gọi công cụ.",
+    "cuu_max_turns": "Khôi phục câu trả lời ngắn gọn từ bằng chứng đã có khi hết lượt xử lý.",
+    "cit_cau_viet_lai": "Viết lại câu bị lỗi trích dẫn để bảo đảm khớp nguồn tham khảo.",
+    "chay_lai_khong_dap": "Chạy lại lượt khi lần đầu không tạo được câu trả lời hợp lệ.",
+}
+
+_DEFAULT_CODE_TOOLS = frozenset({
+    "lich_san",
+    "su_kien_san",
+    "khoang_cach_san",
+    "tra_web",
+    "vision_ood_onnx",
+    "vision_cascade",
+    "lam_thay",
+    "viet_lai_het_luot",
+    "cuu_max_turns",
+    "cit_cau_viet_lai",
+    "chay_lai_khong_dap",
+})
+
+_SECRET_ARG_KEYS = frozenset({
+    "api_key",
+    "apikey",
+    "token",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "password",
+    "authorization",
+    "auth",
+    "cookie",
+    "key",
+    "khoa",
+})
+_SECRET_VALUE_RE = re.compile(r"(?i)(?:bearer\s+[A-Za-z0-9._\-+/=]+|sk-[A-Za-z0-9_\-]{8,})")
+_FALLBACK_ARG_KEYS = (
+    "diem_a",
+    "diem_b",
+    "diem",
+    "loai",
+    "nhom",
+    "n_cum_tu",
+    "tinh_huong",
+    "diem_goc",
+    "buoi",
+    "ngay",
+    "diem_1",
+    "diem_2",
+    "diem_3",
+    "tu_ngay",
+    "den_ngay",
+    "khu",
+    "gan_diem",
+    "hang_sao",
+    "nam",
+    "n_queries",
+    "n_dong",
+    "n_am",
+    "n_diem",
+)
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 _FALSY = frozenset({"0", "false", "no", "off"})
@@ -494,7 +582,73 @@ def _append_span(
     return span_id, end
 
 
-def _extract_tools_used(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _scrub_secret_text(value: str) -> str:
+    return _SECRET_VALUE_RE.sub("[REDACTED]", value)
+
+
+def _scrub_arg_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        cleaned: dict[str, Any] = {}
+        for k, v in value.items():
+            ks = str(k)
+            if ks.strip().lower() in _SECRET_ARG_KEYS:
+                cleaned[ks] = "[REDACTED]"
+            else:
+                cleaned[ks] = _scrub_arg_value(v)
+        return cleaned
+    if isinstance(value, (list, tuple)):
+        return [_scrub_arg_value(item) for item in value]
+    if isinstance(value, str):
+        return _scrub_secret_text(value)
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return _scrub_secret_text(str(value))
+
+
+def _sanitize_tool_args(raw_args: Any, max_len: int = MAX_TOOL_ARGS_CHARS) -> dict[str, Any] | str | None:
+    if raw_args is None:
+        return None
+    if isinstance(raw_args, Mapping):
+        cleaned = _scrub_arg_value(raw_args)
+        if not cleaned:
+            return None
+        encoded = json.dumps(cleaned, ensure_ascii=False)
+        if len(encoded) <= max_len:
+            return cleaned
+        return encoded[: max_len - 1].rstrip() + "…"
+    if isinstance(raw_args, str):
+        flat = " ".join(_scrub_secret_text(raw_args).split())
+        if not flat:
+            return None
+        return flat if len(flat) <= max_len else flat[: max_len - 1].rstrip() + "…"
+    flat = " ".join(_scrub_secret_text(str(raw_args)).split())
+    return flat if len(flat) <= max_len else flat[: max_len - 1].rstrip() + "…"
+
+
+def _sanitize_tool_output(raw_output: Any, max_len: int = MAX_TOOL_OUTPUT_CHARS) -> str | None:
+    if raw_output is None:
+        return None
+    flat = " ".join(_scrub_secret_text(str(raw_output)).split())
+    if not flat:
+        return None
+    return flat if len(flat) <= max_len else flat[: max_len - 1].rstrip() + "…"
+
+
+def _fallback_tool_args(tool: Mapping[str, Any]) -> dict[str, Any] | None:
+    extracted = {k: tool[k] for k in _FALLBACK_ARG_KEYS if k in tool and tool[k] is not None}
+    return extracted or None
+
+
+def _extract_tools_used(metrics: Mapping[str, Any], *, trace: Any = None) -> list[dict[str, Any]]:
+    vet = getattr(trace, "vet", None) if trace is not None else None
+    vet_by_name: dict[str, deque[Mapping[str, Any]]] = defaultdict(deque)
+    if isinstance(vet, Mapping):
+        for item in vet.get("tools") or ():
+            if isinstance(item, Mapping):
+                vname = str(item.get("name") or "").strip()
+                if vname:
+                    vet_by_name[vname].append(item)
+
     out: list[dict[str, Any]] = []
     for tool in metrics.get("tools") or ():
         if not isinstance(tool, Mapping):
@@ -502,8 +656,20 @@ def _extract_tools_used(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
         name = str(tool.get("name") or "").strip()
         if not name:
             continue
+        detail: Mapping[str, Any] = vet_by_name[name].popleft() if vet_by_name[name] else {}
+        by_val = tool.get("by") or detail.get("by") or ("code" if name in _DEFAULT_CODE_TOOLS else "model")
+        raw_args = detail.get("tham_so")
+        if raw_args is None:
+            raw_args = _fallback_tool_args(tool)
+        raw_output = detail.get("ket_qua")
+        if raw_output is None and tool.get("loi"):
+            raw_output = f"Lỗi: {tool.get('loi')}"
         out.append({
             "name": name,
+            "mo_ta": TOOL_DESCRIPTIONS.get(name, f"Công cụ hỗ trợ xử lý ({name})."),
+            "by": "code" if str(by_val).strip().lower() == "code" else "model",
+            "args": _sanitize_tool_args(raw_args),
+            "output_preview": _sanitize_tool_output(raw_output),
             "ms": _num_or_none(tool.get("ms")),
             "trang_thai": tool.get("trang_thai") or ("loi" if tool.get("loi") else "ok"),
             "tu_cache": bool(tool.get("tu_cache", False)),
@@ -513,18 +679,57 @@ def _extract_tools_used(metrics: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _pair_llm_call_details(
+    raw_calls: list[Mapping[str, Any]],
+    trace: Any,
+) -> list[Mapping[str, Any]]:
+    vet = getattr(trace, "vet", None) if trace is not None else None
+    vet_calls = [c for c in (vet.get("llm_calls") or ()) if isinstance(c, Mapping)] if isinstance(vet, Mapping) else []
+    if len(vet_calls) == len(raw_calls):
+        return vet_calls
+    by_route: dict[str, deque[Mapping[str, Any]]] = defaultdict(deque)
+    for vc in vet_calls:
+        by_route[str(vc.get("route") or "")].append(vc)
+    paired: list[Mapping[str, Any]] = []
+    for call in raw_calls:
+        rkey = str(call.get("route") or "")
+        paired.append(by_route[rkey].popleft() if by_route[rkey] else {})
+    return paired
+
+
 def _extract_llm_calls(
     metrics: Mapping[str, Any],
     *,
-    default_model: str | None,
+    trace: Any = None,
+    default_provider: str = "openai",
+    default_model: str | None = None,
+    default_reasoning_effort: str | None = None,
+    request_model: str | None = None,
+    fallback_model: str | None = None,
+    failover_used: bool = False,
 ) -> list[dict[str, Any]]:
+    raw_calls = [c for c in (metrics.get("llm_calls") or ()) if isinstance(c, Mapping)]
+    details = _pair_llm_call_details(raw_calls, trace)
     out: list[dict[str, Any]] = []
-    for call in metrics.get("llm_calls") or ():
-        if not isinstance(call, Mapping):
-            continue
+    for call, detail in zip(raw_calls, details):
+        call_model = call.get("model") or detail.get("model") or default_model
+        if fallback_model:
+            call_failover = bool(call_model and str(call_model) == str(fallback_model))
+        else:
+            call_failover = bool(
+                failover_used and request_model and call_model and str(call_model) != str(request_model)
+            )
+        call_provider = (
+            "openrouter"
+            if call_failover
+            else str(detail.get("provider") or call.get("provider") or default_provider)
+        )
+        call_reasoning = detail.get("reasoning_effort") or call.get("reasoning_effort") or default_reasoning_effort
         out.append({
             "route": call.get("route") or metrics.get("route"),
-            "model": call.get("model") or default_model,
+            "model": call_model,
+            "provider": call_provider,
+            "reasoning_effort": str(call_reasoning) if call_reasoning else None,
             "ms": _num_or_none(call.get("ms")),
             "input_tokens": _int_or_zero(call.get("input_tokens")),
             "cached_tokens": _int_or_zero(call.get("cached_tokens")),
@@ -533,6 +738,131 @@ def _extract_llm_calls(
             "usd": round(_num_or_none(call.get("usd")) or 0.0, 8),
         })
     return out
+
+
+def _resolve_reasoning_effort(state: Any) -> str | None:
+    generator = getattr(state, "generator", None)
+    gen_effort = getattr(generator, "reasoning_effort", None)
+    if gen_effort:
+        return str(gen_effort)
+    agent = getattr(generator, "assistant_agent", None)
+    reasoning = getattr(getattr(agent, "model_settings", None), "reasoning", None)
+    if isinstance(reasoning, Mapping) and reasoning.get("effort"):
+        return str(reasoning["effort"])
+    effort_attr = getattr(reasoning, "effort", None)
+    if effort_attr:
+        return str(effort_attr)
+    settings = getattr(state, "runtime_settings", None)
+    if isinstance(settings, Mapping):
+        fc_cfg = settings.get("full_corpus_generation")
+        if isinstance(fc_cfg, Mapping) and fc_cfg.get("reasoning_effort"):
+            return str(fc_cfg["reasoning_effort"])
+    ho_so_effort = getattr(generator, "ho_so_muc_reasoning", None)
+    return str(ho_so_effort) if ho_so_effort else None
+
+
+def _extract_model_config(
+    state: Any,
+    *,
+    provider: str,
+    model: str | None,
+    reasoning_effort: str | None,
+) -> dict[str, Any]:
+    retrieval = getattr(state, "retrieval_service", None)
+    settings = getattr(state, "runtime_settings", None)
+    runtime_cfg = settings.get("full_corpus_runtime") if isinstance(settings, Mapping) else {}
+    runtime_cfg = runtime_cfg if isinstance(runtime_cfg, Mapping) else {}
+    image_cfg = settings.get("anh") if isinstance(settings, Mapping) else {}
+    image_cfg = image_cfg if isinstance(image_cfg, Mapping) else {}
+    flags = getattr(state, "assistant_flags", None)
+
+    treatment = getattr(retrieval, "retrieval_treatment", None) or runtime_cfg.get("retrieval_treatment")
+    rerank_ready = bool(getattr(retrieval, "_rerank_active", False))
+    rerank_mode = getattr(retrieval, "rerank_mode", None) or str(runtime_cfg.get("rerank_mode") or "off")
+    rerank_pool = getattr(retrieval, "rerank_pool", None)
+    if rerank_pool is None:
+        raw_pool = runtime_cfg.get("rerank_pool")
+        rerank_pool = int(raw_pool) if isinstance(raw_pool, int) else None
+    rerank_enabled = rerank_ready or bool(runtime_cfg.get("rerank_enabled"))
+
+    anh_state = getattr(state, "anh", None)
+    cascade = anh_state.get("cascade") if isinstance(anh_state, Mapping) else None
+    vision_enabled = cascade is not None or bool(image_cfg.get("vision_cascade_enabled"))
+
+    planner_engine = str(
+        getattr(flags, "planner_engine", None) or os.getenv("HUE_PLANNER_ENGINE", "greedy_v2").strip() or "greedy_v2"
+    )
+    tra_web_enabled = bool(getattr(flags, "tra_web", False))
+
+    return {
+        "provider": provider,
+        "model": model,
+        "reasoning_effort": reasoning_effort,
+        "retrieval_treatment": str(treatment) if treatment else None,
+        "rerank_enabled": rerank_enabled,
+        "rerank_mode": str(rerank_mode),
+        "rerank_pool": rerank_pool,
+        "planner_engine": planner_engine,
+        "vision_cascade_enabled": vision_enabled,
+        "tra_web_enabled": tra_web_enabled,
+    }
+
+
+def _extract_cited_sources(state: Any, trace: Any) -> list[dict[str, Any]]:
+    cited = getattr(trace, "cited", None) if trace is not None else None
+    if not cited:
+        return []
+    article_ids = getattr(state, "kham_pha", None) or ()
+    out: list[dict[str, Any]] = []
+    for idx, src in enumerate(cited, start=1):
+        raw_source = str(getattr(src, "source", "") or "")
+        is_http = raw_source.startswith(("http://", "https://"))
+        heading_path = getattr(src, "heading_path", ()) or ()
+        if is_http:
+            domain = urlparse(raw_source).netloc or None
+        elif heading_path:
+            domain = str(heading_path[0])
+        elif raw_source:
+            domain = raw_source.split("/", 1)[0]
+        else:
+            domain = None
+        excerpts = getattr(src, "excerpts", ()) or ()
+        snippet = _compact_snippet(
+            " ".join(str(e) for e in excerpts if str(e) != _nl.GHI_CHU_NAM),
+            MAX_CITED_SNIPPET_CHARS,
+        )
+        out.append({
+            "index": idx,
+            "id": getattr(src, "id", idx),
+            "title": str(getattr(src, "title", "") or raw_source),
+            "domain": domain,
+            "url": raw_source if is_http else None,
+            "article_id": raw_source if raw_source and raw_source in article_ids else None,
+            "source": raw_source or None,
+            "snippet": snippet,
+        })
+    return out
+
+
+def _extract_citation_check(
+    metrics: Mapping[str, Any],
+    trace: Any,
+    cited_sources: list[dict[str, Any]],
+) -> dict[str, Any]:
+    n_cited = metrics.get("n_cited_sources")
+    if n_cited is None:
+        n_cited = len(cited_sources)
+    n_context = metrics.get("n_context_sources")
+    if n_context is None and trace is not None and getattr(trace, "so_nguon", None) is not None:
+        n_context = len(trace.so_nguon)
+    return {
+        "checked_by_code": True,
+        "n_cited": _int_or_zero(n_cited),
+        "n_context": _int_or_zero(n_context) if n_context is not None else None,
+        "citation_ms": _num_or_none(metrics.get("citation_ms")),
+        "loi_kiem": metrics.get("loi_kiem"),
+        "kiem_so_go": metrics.get("kiem_so_go"),
+    }
 
 
 def _collect_search_queries(tim_entries: list[Any], trace: Any) -> list[str]:
@@ -1055,6 +1385,17 @@ def build_chat_trace_entry(
 
     embedding, retrieval, reranker = _extract_embedding_retrieval_reranker(state, metrics, trace)
     planner, web = _extract_planner_web(metrics)
+    final_provider = "openrouter" if failover_used else eff_provider
+    final_model = str(resp_model) if resp_model else None
+    reasoning_effort = _resolve_reasoning_effort(state)
+    model_config = _extract_model_config(
+        state,
+        provider=final_provider,
+        model=final_model,
+        reasoning_effort=reasoning_effort,
+    )
+    cited_sources = _extract_cited_sources(state, trace)
+    citation_check = _extract_citation_check(metrics, trace, cited_sources)
     refusal = bool(metrics.get("refusal"))
     web_outcome_raw = metrics.get("web_outcome")
     if web_outcome_raw is None and isinstance(web, Mapping):
@@ -1082,8 +1423,8 @@ def build_chat_trace_entry(
         "web_outcome": web_outcome,
         "sua_lich_n_hanh_dong": sua_lich_n_hanh_dong,
         "status_code": int(metrics.get("status_code") or 0),
-        "provider": "openrouter" if failover_used else eff_provider,
-        "model": str(resp_model) if resp_model else None,
+        "provider": final_provider,
+        "model": final_model,
         "failover_used": failover_used,
         "total_ms": _num_or_none(metrics.get("total_ms")),
         "first_text_ms": _num_or_none(metrics.get("first_text_ms")),
@@ -1095,8 +1436,20 @@ def build_chat_trace_entry(
         "vision": None,
         "planner": planner,
         "web": web,
-        "tools_used": _extract_tools_used(metrics),
-        "llm_calls": _extract_llm_calls(metrics, default_model=str(resp_model) if resp_model else None),
+        "model_config": model_config,
+        "cited_sources": cited_sources,
+        "citation_check": citation_check,
+        "tools_used": _extract_tools_used(metrics, trace=trace),
+        "llm_calls": _extract_llm_calls(
+            metrics,
+            trace=trace,
+            default_provider=eff_provider,
+            default_model=final_model,
+            default_reasoning_effort=reasoning_effort,
+            request_model=request_model,
+            fallback_model=fallback_model,
+            failover_used=failover_used,
+        ),
         "tokens": {
             "input": inp,
             "cached": cached,
@@ -1185,6 +1538,8 @@ def build_image_trace_entry(
         {
             "route": "anh",
             "model": c.get("model") or model,
+            "provider": str(c.get("provider") or "openai"),
+            "reasoning_effort": str(c["reasoning_effort"]) if c.get("reasoning_effort") else None,
             "ms": _num_or_none(c.get("ms")),
             "input_tokens": _int_or_zero(c.get("input_tokens")),
             "cached_tokens": _int_or_zero(c.get("cached_tokens")),
@@ -1229,6 +1584,14 @@ def build_image_trace_entry(
             [
                 {
                     "name": "vision_ood_onnx",
+                    "mo_ta": TOOL_DESCRIPTIONS["vision_ood_onnx"],
+                    "by": "code",
+                    "args": {"decision": decision},
+                    "output_preview": _sanitize_tool_output(
+                        f"{decision} ({len(cand_names)} ứng viên): " + ", ".join(cand_names)
+                        if cand_names
+                        else f"{decision} ({metrics.get('n_ung_vien') or 0} ứng viên)"
+                    ),
                     "ms": vision_ms,
                     "trang_thai": decision,
                     "tu_cache": False,

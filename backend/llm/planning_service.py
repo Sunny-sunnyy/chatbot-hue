@@ -32,6 +32,7 @@ from llm.assistant_parts.trace import (
     elapsed_ms,
     record_llm_calls,
     resolve_today,
+    vet_tool,
 )
 from llm.citations import CITATION_PATTERN
 from llm.delegated_action_guard import nho_lam_thay
@@ -70,7 +71,24 @@ async def du_bao_lich(
     kq = await flags.du_bao()
     trace.tools.append({"name": "thoi_tiet", "ms": kq.ms, "by": "code", "trang_thai": kq.trang_thai, "loi": kq.loi})
     if kq.trang_thai != "ok":
+        vet_tool(
+            trace,
+            "thoi_tiet",
+            by="code",
+            tham_so={"bat_dau": str(bat_dau), "so_ngay": n},
+            ket_qua=f"{kq.trang_thai}: {kq.loi or tt.CAU_LOI}",
+            ms=kq.ms,
+        )
         return None
+    preview = " | ".join(f"{d['ngay']}: {tt.dong_ngay(d)}" for d in kq.ngay[:n])
+    vet_tool(
+        trace,
+        "thoi_tiet",
+        by="code",
+        tham_so={"bat_dau": str(bat_dau), "so_ngay": n},
+        ket_qua=preview or f"ok ({len(kq.ngay)} ngày)",
+        ms=kq.ms,
+    )
     return {"ngay": {d["ngay"]: d for d in kq.ngay}, "nguon": tt.dong_nguon(kq)}
 
 

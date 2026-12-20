@@ -1,0 +1,531 @@
+"""Unit tests ($0, offline) for full X-Ray Live Trace upgrade (`feat/be-xray-trace`)."""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+from collections import OrderedDict
+from types import SimpleNamespace
+
+import pytest
+from api import live_trace as lt
+from api import monitoring as td
+from api.app import create_app
+from api.routes.chat_metrics import METRIC_FIELDS, copy_trace_metrics, new_metrics_dict
+from api.state_sqlite import StateSQLite
+from core.schema import CitationIntegrityError
+from fastapi.testclient import TestClient
+from llm import distances as kc
+from llm import lunar_calendar as nl
+from llm import weather_forecast as tt
+from llm.assistant_parts import tools_place as tp
+from llm.assistant_parts import tools_trip as ttr
+from llm.assistant_parts.flags import AssistantFlags
+from llm.assistant_parts.trace import AnswerTrace, vet_tool
+from llm.generation.telemetry import CallLog
+from retrieval.full_corpus_context import PackedContext, PackedSource
+
+ADMIN_KEY = "khoa-theo-doi-xray-trace-test-01234"
+ADMIN_HEADERS = {td.MONITORING_KEY_HEADER: ADMIN_KEY}
+
+
+@pytest.fixture(autouse=True)
+def _reset_auth_env(monkeypatch):
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, ADMIN_KEY)
+    monkeypatch.delenv(lt.LIVE_TRACE_RING_ENV, raising=False)
+    monkeypatch.delenv(lt.LIVE_TRACE_SHOW_TEXT_ENV, raising=False)
+
+
+def _sample_packed() -> PackedContext:
+    src = PackedSource(
+        id=1,
+        title="Đại Nội Huế",
+        heading_path=("Di tích Huế", "Giờ mở cửa"),
+        excerpts=("Mở cửa từ 7h00 đến 17h30 hàng ngày.",),
+        source="travel/places/dai_noi.md",
+    )
+    return PackedContext(text="[1] Đại Nội Huế", sources=(src,), input_tokens=50, document_ids=("doc_1",))
+
+
+def _make_state(
+    *,
+    provider: str = "openai",
+    model: str = "gpt-6-luna",
+    reasoning_effort: str = "medium",
+    treatment: str = "native_hybrid_rrf",
+    rerank_active: bool = True,
+    rerank_mode: str = "all",
+    rerank_pool: int = 12,
+    planner_engine: str = "cpsat",
+    vision_enabled: bool = True,
+    tra_web: bool = True,
+    article_ids: set[str] | None = None,
+) -> SimpleNamespace:
+    flags = AssistantFlags(
+        router=True,
+        tim_them=True,
+        tra_web=tra_web,
+        planner_engine=planner_engine,
+    )
+    generator = SimpleNamespace(provider=provider, model=model, reasoning_effort=reasoning_effort)
+    retrieval_service = SimpleNamespace(
+        retrieval_treatment=treatment,
+        _rerank_active=rerank_active,
+        rerank_mode=rerank_mode,
+        rerank_pool=rerank_pool,
+        server_side_rrf=True,
+        comparative_split=False,
+        dense_runner=None,
+        reranker_runner=None,
+    )
+    runtime_settings = {
+        "full_corpus_generation": {"reasoning_effort": reasoning_effort},
+        "full_corpus_runtime": {
+            "retrieval_treatment": treatment,
+            "rerank_enabled": rerank_active,
+            "rerank_mode": rerank_mode,
+            "rerank_pool": rerank_pool,
+        },
+        "anh": {"vision_cascade_enabled": vision_enabled},
+    }
+    return SimpleNamespace(
+        generator=generator,
+        retrieval_service=retrieval_service,
+        assistant_flags=flags,
+        runtime_settings=runtime_settings,
+        anh={"cascade": object()} if vision_enabled else {},
+        kham_pha=article_ids or {"travel/places/dai_noi.md"},
+    )
+
+
+def test_lich_san_today_question_exposes_solar_and_lunar_preview(monkeypatch):
+    fixed_date = dt.date(2026, 12, 20)
+    monkeypatch.setattr(nl, "hom_nay", lambda now=None: fixed_date)
+
+    trace = AnswerTrace()
+    trace.packed = _sample_packed()
+    trace.so_nguon.extend(trace.packed.sources)
+    tp.nguon_lich_san(trace, "hôm nay là ngày bao nhiêu")
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    metrics.update(outcome="success", status_code=200, total_ms=120.0)
+
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
+    entry = lt.build_chat_trace_entry(
+        metrics,
+        ring=ring,
+        state=_make_state(),
+        trace=trace,
+        raw_query="hôm nay là ngày bao nhiêu",
+        assistant_answer="Hôm nay là Chủ nhật, 20/12/2026 dương lịch [2].",
+    )
+
+    lich_tools = [t for t in entry["tools_used"] if t["name"] == "lich_san"]
+    assert len(lich_tools) == 1
+    tool = lich_tools[0]
+    assert tool["mo_ta"] == lt.TOOL_DESCRIPTIONS["lich_san"]
+    assert tool["by"] == "code"
+    assert isinstance(tool["args"], dict)
+    assert "hôm nay là ngày bao nhiêu" in tool["args"]["cau_hoi"]
+    assert "20/12/2026" in tool["output_preview"]
+    assert "dương lịch" in tool["output_preview"]
+    assert "âm lịch" in tool["output_preview"]
+    assert "ms" in tool and "trang_thai" in tool and "tu_cache" in tool
+    assert "n_ket_qua" in tool and "usd" in tool
+
+
+def test_multiple_tools_include_descriptions_by_args_and_output_preview():
+    trace = AnswerTrace()
+    # 1. khoang_cach_san (code)
+    bang_kc = kc.BangKhoangCach(
+        ten={"dai_noi": "Đại Nội", "chua_thien_mu": "Chùa Thiên Mụ"},
+        ten_khac={"dai_noi": (), "chua_thien_mu": ()},
+        cap={"dai_noi|chua_thien_mu": {"km": 4.8, "phut": 12}},
+    )
+    tp.nguon_khoang_cach_san(trace, bang_kc, ("dai_noi", "chua_thien_mu"))
+
+    # 2. khoang_cach (model)
+    kc_fn = tp.khoang_cach_for_turn(trace, bang_kc, chong_lap=False)
+    asyncio.run(kc_fn("chua_thien_mu", "dai_noi"))
+
+    # 3. su_kien_san (code)
+    tp.nguon_su_kien(trace, ["Lễ hội Áo dài Huế diễn ra ngày 20/12 tại Quảng trường Ngọ Môn."])
+
+    # 4. thoi_tiet (model)
+    kq_tt = tt.DuBao(
+        trang_thai="ok",
+        ngay=[
+            {
+                "ngay": dt.date(2026, 12, 20),
+                "tmin": 18,
+                "tmax": 24,
+                "mua": 1.2,
+                "xs": 30,
+            },
+        ],
+        cap_nhat="18:00 20/12",
+        ms=15.4,
+        tu_cache=True,
+    )
+
+    async def fake_du_bao():
+        return kq_tt
+
+    tt_fn = ttr.thoi_tiet_for_turn(trace, fake_du_bao)
+    asyncio.run(tt_fn(0, 0))
+
+    # 5. tim_kho / gan_diem / liet_ke_bai / goi_y_phuong_an_mua_nang / so_sanh_diem_den / tra_web via trace+vet
+    for name, by, args, preview, extra in (
+        ("tim_kho", "model", {"by": "model", "queries": ["vé Đại Nội"]}, "2 đoạn mới: [1] Đại Nội Huế", {"n_new": 2}),
+        ("gan_diem", "model", {"diem": "dai_noi", "loai": "quan_an"}, "Bún bò Mệ Kéo (0.6 km)", {"n": 1}),
+        ("liet_ke_bai", "model", {"nhom": "di_tich", "cum_tu": ["lăng"]}, "3 bài: Lăng Tự Đức | Lăng Minh Mạng", {}),
+        ("goi_y_phuong_an_mua_nang", "model", {"tinh_huong": "mua"}, "Bảo tàng Cổ vật Cung đình Huế", {}),
+        ("so_sanh_diem_den", "model", {"diem_1": "dai_noi", "diem_2": "lang_tu_duc"}, "Đại Nội vs Lăng Tự Đức", {}),
+        (
+            "tra_web",
+            "code",
+            {"cau": "giờ mở cửa Huế 2026"},
+            "ok (2 kết quả): Trang A (https://a.example)",
+            {"n_ket_qua": 2, "usd": 0.001},
+        ),
+    ):
+        trace.tools.append({"name": name, "ms": 20.0, "by": by, **extra})
+        vet_tool(trace, name, by=by, tham_so=args, ket_qua=preview, ms=20.0)
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
+    entry = lt.build_chat_trace_entry(metrics, ring=ring, state=_make_state(), trace=trace)
+
+    by_name = {t["name"]: t for t in entry["tools_used"]}
+    for expected in (
+        "khoang_cach_san",
+        "khoang_cach",
+        "su_kien_san",
+        "thoi_tiet",
+        "tim_kho",
+        "gan_diem",
+        "liet_ke_bai",
+        "goi_y_phuong_an_mua_nang",
+        "so_sanh_diem_den",
+        "tra_web",
+    ):
+        item = by_name[expected]
+        assert item["mo_ta"] == lt.TOOL_DESCRIPTIONS[expected]
+        assert item["by"] in ("code", "model")
+        assert item["args"] is not None
+        assert item["output_preview"]
+
+    assert by_name["khoang_cach_san"]["by"] == "code"
+    # `khoang_cach.ket_qua` writes "khoảng X km"
+    kc_prev = by_name["khoang_cach_san"]["output_preview"]
+    assert "4,8 km" in kc_prev or "4.8 km" in kc_prev
+    assert by_name["khoang_cach"]["by"] == "model"
+    assert by_name["su_kien_san"]["by"] == "code"
+    assert "Áo dài" in by_name["su_kien_san"]["output_preview"]
+    assert by_name["thoi_tiet"]["by"] == "model"
+    assert "20/12" in by_name["thoi_tiet"]["output_preview"]
+    assert "18" in by_name["thoi_tiet"]["output_preview"]
+    assert by_name["tim_kho"]["output_preview"].startswith("2 đoạn mới")
+    assert by_name["tra_web"]["by"] == "code"
+    assert by_name["tra_web"]["n_ket_qua"] == 2
+    assert by_name["tra_web"]["usd"] == 0.001
+
+
+def test_tool_args_secret_scrubbing_and_truncation_limits():
+    trace = AnswerTrace()
+    long_arg = "x" * 700
+    long_out = "y" * 900
+    trace.tools.append({"name": "tra_web", "ms": 5.0})
+    vet_tool(
+        trace,
+        "tra_web",
+        by="code",
+        tham_so={
+            "api_key": "super-secret-value",
+            "token": "tok_abc",
+            "cau": f"Bearer secret_token_123 sk-test123456789 {long_arg}",
+        },
+        ket_qua=f"sk-live987654321 {long_out}",
+        ms=5.0,
+    )
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    entry = lt.build_chat_trace_entry(metrics, ring=lt.LiveTraceRingBuffer(), trace=trace)
+    tool = entry["tools_used"][0]
+    raw_args = tool["args"] if isinstance(tool["args"], str) else json.dumps(tool["args"], ensure_ascii=False)
+    assert len(raw_args) <= lt.MAX_TOOL_ARGS_CHARS
+    assert len(tool["output_preview"]) <= lt.MAX_TOOL_OUTPUT_CHARS
+    assert "super-secret-value" not in raw_args
+    assert "tok_abc" not in raw_args
+    assert "secret_token_123" not in raw_args
+    assert "sk-test123456789" not in raw_args
+    assert "sk-live987654321" not in tool["output_preview"]
+
+
+def test_tool_pairing_handles_missing_vet_entries_without_drifting():
+    trace = AnswerTrace()
+    trace.tools.append({"name": "lam_thay", "ms": 0.0})
+    trace.tools.append({"name": "tim_kho", "ms": 12.0, "by": "model", "n_new": 1})
+    vet_tool(trace, "tim_kho", by="model", tham_so={"cau_tim": "bún bò"}, ket_qua="1 đoạn: Bún bò Huế", ms=12.0)
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    entry = lt.build_chat_trace_entry(metrics, ring=lt.LiveTraceRingBuffer(), trace=trace)
+    assert [t["name"] for t in entry["tools_used"]] == ["lam_thay", "tim_kho"]
+    assert entry["tools_used"][0]["by"] == "code"
+    assert entry["tools_used"][1]["by"] == "model"
+    assert entry["tools_used"][1]["args"] == {"cau_tim": "bún bò"}
+    assert "Bún bò Huế" in entry["tools_used"][1]["output_preview"]
+
+
+def test_llm_calls_provider_reasoning_model_config_and_citations():
+    trace = AnswerTrace()
+    long_excerpt = "Đại Nội Huế là hoàng cung triều Nguyễn. " * 20
+    src_corpus = PackedSource(
+        id=1,
+        title="Đại Nội Huế",
+        heading_path=("Di tích lịch sử", "Tổng quan"),
+        excerpts=(long_excerpt, nl.GHI_CHU_NAM),
+        source="travel/places/dai_noi.md",
+    )
+    src_web = PackedSource(
+        id=2,
+        title="Trang Huế",
+        heading_path=("Web",),
+        excerpts=("Thông tin giờ mở cửa cập nhật.",),
+        source="https://hue.gov.vn/dai-noi",
+    )
+    trace.so_nguon = [src_corpus, src_web]
+    trace.cited = (src_corpus, src_web)
+    trace.citation_ms = 2.4
+    trace.kiem_so_go = {"nac": 1, "thoi_tiet": [], "khoang_cach": [], "so_ky_tu_go": 0}
+    trace.packed = PackedContext(text="[1] ...", sources=(src_corpus, src_web), input_tokens=100, document_ids=("d1",))
+    trace.llm_calls = [
+        {
+            "route": "router",
+            "model": "gpt-6-luna",
+            "ms": 80.0,
+            "input_tokens": 200,
+            "cached_tokens": 100,
+            "output_tokens": 15,
+            "reasoning_tokens": 5,
+            "usd": 0.0001,
+        },
+        {
+            "route": "tro_ly_hue",
+            "model": "qwen/qwen4-35b-a3b",
+            "ms": 420.0,
+            "input_tokens": 900,
+            "cached_tokens": 0,
+            "output_tokens": 180,
+            "reasoning_tokens": 20,
+            "usd": 0.0005,
+        },
+    ]
+    trace.vet["llm_calls"] = [
+        {"route": "router", "provider": "openai", "reasoning_effort": "low", "model": "gpt-6-luna"},
+        {"route": "tro_ly_hue", "provider": "openrouter", "reasoning_effort": "medium", "model": "qwen/qwen4-35b-a3b"},
+    ]
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    metrics.update(outcome="success", status_code=200, total_ms=520.0, model="qwen/qwen4-35b-a3b")
+
+    state = _make_state(
+        provider="openai",
+        model="gpt-6-luna",
+        reasoning_effort="medium",
+        treatment="native_hybrid_rrf",
+        rerank_active=True,
+        rerank_mode="all",
+        rerank_pool=12,
+        planner_engine="cpsat",
+        vision_enabled=True,
+        tra_web=True,
+    )
+    entry = lt.build_chat_trace_entry(
+        metrics,
+        ring=lt.LiveTraceRingBuffer(enabled=True, show_text=True),
+        state=state,
+        trace=trace,
+        provider="openai",
+        request_model="gpt-6-luna",
+        fallback_model="qwen/qwen4-35b-a3b",
+    )
+
+    assert len(entry["llm_calls"]) == 2
+    assert entry["llm_calls"][0]["provider"] == "openai"
+    assert entry["llm_calls"][0]["reasoning_effort"] == "low"
+    assert entry["llm_calls"][1]["provider"] == "openrouter"
+    assert entry["llm_calls"][1]["reasoning_effort"] == "medium"
+
+    assert entry["model_config"] == {
+        "provider": "openrouter",
+        "model": "qwen/qwen4-35b-a3b",
+        "reasoning_effort": "medium",
+        "retrieval_treatment": "native_hybrid_rrf",
+        "rerank_enabled": True,
+        "rerank_mode": "all",
+        "rerank_pool": 12,
+        "planner_engine": "cpsat",
+        "vision_cascade_enabled": True,
+        "tra_web_enabled": True,
+    }
+
+    assert len(entry["cited_sources"]) == 2
+    c1, c2 = entry["cited_sources"]
+    assert (c1["index"], c1["id"], c1["title"], c1["domain"]) == (1, 1, "Đại Nội Huế", "Di tích lịch sử")
+    assert c1["url"] is None and c1["article_id"] == "travel/places/dai_noi.md"
+    assert len(c1["snippet"]) <= lt.MAX_CITED_SNIPPET_CHARS
+    assert nl.GHI_CHU_NAM not in c1["snippet"]
+    assert (c2["index"], c2["id"], c2["domain"], c2["url"]) == (2, 2, "hue.gov.vn", "https://hue.gov.vn/dai-noi")
+
+    assert entry["citation_check"] == {
+        "checked_by_code": True,
+        "n_cited": 2,
+        "n_context": 2,
+        "citation_ms": 2.4,
+        "loi_kiem": None,
+        "kiem_so_go": {"nac": 1, "n_thoi_tiet": 0, "n_khoang_cach": 0, "so_ky_tu_go": 0},
+    }
+
+
+def test_call_log_captures_provider_and_reasoning_effort():
+    log = CallLog()
+    fake_agent = SimpleNamespace(
+        name="hue_assistant",
+        model=SimpleNamespace(provider="bedrock", model="anthropic.claude-sonnet"),
+        model_settings=SimpleNamespace(reasoning=SimpleNamespace(effort="high")),
+    )
+    fake_response = SimpleNamespace(
+        output=[],
+        usage=SimpleNamespace(
+            input_tokens=100,
+            output_tokens=20,
+            input_tokens_details=None,
+            output_tokens_details=None,
+        ),
+    )
+
+    async def _run():
+        await log.on_llm_start(None, fake_agent, "sys", [])
+        await log.on_llm_end(None, fake_agent, fake_response)
+
+    asyncio.run(_run())
+    assert log.chi_tiet[0]["provider"] == "bedrock"
+    assert log.chi_tiet[0]["reasoning_effort"] == "high"
+    # CallLog.calls remains unchanged (no unexpected keys)
+    assert "provider" not in log.calls[0]
+    assert "reasoning_effort" not in log.calls[0]
+
+
+def test_sqlite_wal_roundtrip_and_api_endpoint_preserve_xray_fields(tmp_path, monkeypatch):
+    fixed_date = dt.date(2026, 12, 20)
+    monkeypatch.setattr(nl, "hom_nay", lambda now=None: fixed_date)
+
+    trace = AnswerTrace()
+    src = PackedSource(
+        id=1,
+        title="Lịch dương – âm (giờ Việt Nam)",
+        heading_path=("Ngày và âm lịch Việt Nam",),
+        excerpts=("Hôm nay: 20/12/2026 dương lịch.",),
+        source="he-thong-lich",
+    )
+    trace.packed = PackedContext(text="[1] ...", sources=(src,), input_tokens=20, document_ids=("d1",))
+    trace.so_nguon = [src]
+    tp.nguon_lich_san(trace, "hôm nay là ngày bao nhiêu")
+    trace.cited = (src,)
+    trace.citation_ms = 1.1
+    trace.citation_error = CitationIntegrityError("Unknown citation IDs: [9]")
+    trace.llm_calls = [
+        {
+            "route": "tro_ly_hue",
+            "model": "gpt-6-luna",
+            "ms": 150.0,
+            "input_tokens": 300,
+            "cached_tokens": 100,
+            "output_tokens": 40,
+            "reasoning_tokens": 10,
+            "usd": 0.0002,
+        }
+    ]
+    trace.vet["llm_calls"] = [
+        {"route": "tro_ly_hue", "provider": "openai", "reasoning_effort": "low", "model": "gpt-6-luna"}
+    ]
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    metrics.update(turn_id="xray_rt_1", outcome="success", status_code=200, total_ms=200.0, model="gpt-6-luna")
+
+    entry = lt.build_chat_trace_entry(
+        metrics,
+        ring=lt.LiveTraceRingBuffer(enabled=True, show_text=True),
+        state=_make_state(reasoning_effort="low"),
+        trace=trace,
+        session_id="sess_xray",
+        client_ip="127.0.0.1",
+        raw_query="hôm nay là ngày bao nhiêu",
+        assistant_answer="Hôm nay là 20/12/2026.",
+    )
+
+    db = StateSQLite(tmp_path / "xray_state.sqlite3", async_writes=False)
+    try:
+        db.record_trace_log(entry)
+        loaded = db.list_trace_logs(limit=10)
+        assert len(loaded) == 1
+        rt = loaded[0]
+        assert rt["model_config"] == entry["model_config"]
+        assert rt["tools_used"] == entry["tools_used"]
+        assert rt["llm_calls"] == entry["llm_calls"]
+        assert rt["cited_sources"] == entry["cited_sources"]
+        assert rt["citation_check"] == entry["citation_check"]
+        assert rt["citation_check"]["loi_kiem"] == "ma_nguon_la"
+
+        app = create_app()
+        app.state.assistant_flags = AssistantFlags()
+        app.state.state_db = db
+        client = TestClient(app)
+        resp = client.get("/api/theo_doi/traces", headers=ADMIN_HEADERS)
+        assert resp.status_code == 200
+        api_trace = resp.json()["traces"][0]
+        assert api_trace["model_config"] == entry["model_config"]
+        assert api_trace["tools_used"][0]["mo_ta"] == lt.TOOL_DESCRIPTIONS["lich_san"]
+        assert "20/12/2026" in api_trace["tools_used"][0]["output_preview"]
+        assert api_trace["cited_sources"] == entry["cited_sources"]
+        assert api_trace["citation_check"] == entry["citation_check"]
+    finally:
+        db.close()
+
+
+def test_image_trace_entry_enriches_vision_tool_and_llm_call():
+    entry = lt.build_image_trace_entry(
+        {
+            "vision_cascade_decision": "escalate_vlm",
+            "vision_ms": 42.0,
+            "ms_xu_ly": 10.0,
+            "ms_model": 320.0,
+            "ms_tong": 350.0,
+            "n_ung_vien": 1,
+            "n_llm_calls": 1,
+            "model": "gpt-6-luna",
+            "outcome": "ok",
+            "status_code": 200,
+            "input_tokens": 200,
+            "output_tokens": 30,
+            "usd": 0.0001,
+        },
+        ring=lt.LiveTraceRingBuffer(),
+        candidates=[{"id": "dai_noi", "ten": "Đại Nội Huế"}],
+        calls=[{"model": "gpt-6-luna", "ms": 280.0, "input_tokens": 200, "output_tokens": 30, "usd": 0.0001}],
+    )
+    vtool = entry["tools_used"][0]
+    assert vtool["name"] == "vision_ood_onnx"
+    assert vtool["mo_ta"] == lt.TOOL_DESCRIPTIONS["vision_ood_onnx"]
+    assert vtool["by"] == "code"
+    assert vtool["args"] == {"decision": "escalate_vlm"}
+    assert "Đại Nội Huế" in vtool["output_preview"]
+    assert entry["llm_calls"][0]["provider"] == "openai"
+    assert entry["llm_calls"][0]["reasoning_effort"] is None

@@ -139,6 +139,7 @@ def lich_trinh_for_turn(
             vet_tool(
                 trace,
                 "lich_trinh",
+                by="model",
                 tham_so={
                     "so_ngay": so_ngay, "di_cung": di_cung, "kieu_di": kieu_di,
                     "so_thich": so_thich, "them_diem": them_diem,
@@ -185,9 +186,18 @@ async def dong_thoi_tiet_lich(bang, khung: dict, query: str, du_bao, trace: Answ
     trace.lich["thoi_tiet"] = {"trang_thai": kq.trang_thai, "loi": kq.loi, "ms": kq.ms, "tu_cache": kq.tu_cache}
     trace.tools.append({"name": "thoi_tiet", "ms": kq.ms, "by": "code", "trang_thai": kq.trang_thai, "loi": kq.loi})
     if kq.trang_thai != "ok":
+        vet_tool(
+            trace,
+            "thoi_tiet",
+            by="code",
+            tham_so={"nguon": "lich"},
+            ket_qua=f"{kq.trang_thai}: {kq.loi or tt.CAU_LOI}",
+            ms=kq.ms,
+        )
         return dong + [tt.CAU_LOI]
     bat_dau = do_ngay_di(query, kq.ngay[0]["ngay"])
     if bat_dau is None:
+        vet_tool(trace, "thoi_tiet", by="code", tham_so={"nguon": "lich"}, ket_qua=kq.trang_thai, ms=kq.ms)
         return dong
     co = set(ids)
     for k, ngay in enumerate(khung["ngay"]):
@@ -200,7 +210,16 @@ async def dong_thoi_tiet_lich(bang, khung: dict, query: str, du_bao, trace: Answ
             alt = _rain_replacement_line(bang, ngay, co)
             if alt:
                 dong.append(alt)
-    return dong + [tt.dong_nguon(kq)]
+    out_dong = dong + [tt.dong_nguon(kq)]
+    vet_tool(
+        trace,
+        "thoi_tiet",
+        by="code",
+        tham_so={"nguon": "lich", "so_ngay": len(khung["ngay"])},
+        ket_qua=" | ".join(out_dong),
+        ms=kq.ms,
+    )
+    return out_dong
 
 
 def nguon_thoi_tiet(trace: AnswerTrace, title: str, excerpts: tuple[str, ...]) -> str:
@@ -270,9 +289,17 @@ def thoi_tiet_for_turn(trace: AnswerTrace, du_bao, chong_lap: bool = False):
         finally:
             entry.setdefault("ms", 0.0)
             trace.tools.append(entry)
+            khoi_tt = (trace.thoi_tiet or {}).get("khoi")
             n_ngay = (trace.thoi_tiet or {}).get("n_ngay", 0)
-            kq_txt = "het_luot" if entry.get("het_luot") else f"{entry.get('trang_thai', '-')} ({n_ngay} ngày)"
-            vet_tool(trace, "thoi_tiet", tham_so=tham_so, ket_qua=kq_txt, ms=entry["ms"])
+            if entry.get("het_luot"):
+                kq_txt = "het_luot"
+            elif khoi_tt:
+                kq_txt = khoi_tt
+            elif entry.get("trang_thai") and entry.get("trang_thai") != "ok":
+                kq_txt = f"{entry.get('trang_thai')}: {entry.get('loi') or tt.CAU_LOI}"
+            else:
+                kq_txt = f"{entry.get('trang_thai', '-')} ({n_ngay} ngày)"
+            vet_tool(trace, "thoi_tiet", by="model", tham_so=tham_so, ket_qua=kq_txt, ms=entry["ms"])
 
     if (trace.thoi_tiet_ctx or {}).get("bao_lu_cong_cu"):
         return thoi_tiet_bao_lu(trace, du_bao, thoi_tiet, chong_lap=chong_lap)
@@ -298,11 +325,13 @@ async def _bao_lu_fetch(trace: AnswerTrace, du_bao, ctx: dict, tu_ngay: int, den
     finally:
         entry.setdefault("ms", 0.0)
         trace.tools.append(entry)
+        khoi_bl = (trace.thoi_tiet or {}).get("khoi")
         vet_tool(
             trace,
             "thoi_tiet",
+            by="model",
             tham_so={"loai": "bao_lu", "tu_ngay": tu_ngay, "den_ngay": den_ngay},
-            ket_qua=entry.get("trang_thai", "-"),
+            ket_qua=khoi_bl or entry.get("trang_thai", "-"),
             ms=entry["ms"],
         )
 
@@ -395,7 +424,7 @@ def ngay_lich_for_turn(trace: AnswerTrace, query: str = "", chong_lap: bool = Fa
             trace, title=nl.TIEU_DE_NGUON, heading_path=(nl.MUC_NGUON,), excerpts=tuple(dong), source=nl.NGUON_SOURCE
         )
         da_goi[khoa] = src.id
-        vet_tool(trace, "ngay_lich", tham_so=tham_so, ket_qua=dong[0] if dong else "", ms=0.0)
+        vet_tool(trace, "ngay_lich", by="model", tham_so=tham_so, ket_qua=" | ".join(dong), ms=0.0)
         return chu
 
     return ngay_lich
@@ -452,8 +481,7 @@ def tinh_ve_for_turn(
             la_cong_dan_vn=la_cong_dan_vn, cu_tru_hue=cu_tru_hue, bang_v2=bang, the_noi_bang=the_noi_bang,
         )
         entry["ms"] = elapsed_ms(started)
-        first_line = text_out.splitlines()[0] if text_out else ""
-        vet_tool(trace, "tinh_ve_va_gio_tham_quan", tham_so=tham_so, ket_qua=first_line, ms=entry["ms"])
+        vet_tool(trace, "tinh_ve_va_gio_tham_quan", by="model", tham_so=tham_so, ket_qua=text_out, ms=entry["ms"])
         trace.tinh_ve = (trace.tinh_ve or []) + [tham_so]
         src_rel = sources[0]
         src, chu = add_tool_source(
@@ -537,7 +565,12 @@ def goi_y_luu_tru_for_turn(
         entry["ms"] = elapsed_ms(started)
         entry["n_ket_qua"] = n
         vet_tool(
-            trace, "goi_y_luu_tru", tham_so={**tham_so, "so_khach": so_khach}, ket_qua=f"{n} cơ sở", ms=entry["ms"]
+            trace,
+            "goi_y_luu_tru",
+            by="model",
+            tham_so={**tham_so, "so_khach": so_khach},
+            ket_qua=(text_out if text_out else f"{n} cơ sở"),
+            ms=entry["ms"],
         )
         trace.goi_y_luu_tru = (trace.goi_y_luu_tru or []) + [{**tham_so, "n": n, "du_lieu": du_lieu}]
         src, chu = add_tool_source(
