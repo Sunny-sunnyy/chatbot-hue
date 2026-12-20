@@ -658,13 +658,16 @@ def _extract_embedding_retrieval_reranker(
     dense_ms = _num_or_none(metrics.get("dense_ms"))
     rerank_ms = _num_or_none(metrics.get("rerank_ms"))
     rerank_applied = bool(metrics.get("rerank_applied"))
+    n_docs_in = getattr(trace, "n_docs_in", None) if trace is not None else None
+    if n_docs_in is None:
+        n_docs_in = metrics.get("n_docs_in")
 
     has_retrieval = bool(
         tim_entries
         or search_ms is not None
         or dense_ms is not None
         or metrics.get("n_context_sources") is not None
-        or metrics.get("n_docs_in") is not None
+        or n_docs_in is not None
     )
     if not has_retrieval:
         return None, None, None
@@ -681,7 +684,7 @@ def _extract_embedding_retrieval_reranker(
         "server_rrf": bool(getattr(retrieval_service, "server_side_rrf", False)),
         "comparative_split": bool(getattr(retrieval_service, "comparative_split", False)),
         "search_ms": search_ms,
-        "n_docs_in": metrics.get("n_docs_in"),
+        "n_docs_in": n_docs_in,
         "n_docs_out": metrics.get("n_context_sources"),
         "docs": _collect_retrieval_docs(tim_entries, trace, rerank_applied=rerank_applied),
     }
@@ -734,6 +737,7 @@ def _build_chat_spans(
     provider: str,
     request_model: str | None,
     failover_used: bool,
+    n_docs_in: int | None = None,
 ) -> list[dict[str, Any]]:
     spans: list[dict[str, Any]] = []
     total_ms = _num_or_none(metrics.get("total_ms"))
@@ -764,6 +768,7 @@ def _build_chat_spans(
         raw_ret_ms = search_ms or 0.0
         if rerank_ms is not None and raw_ret_ms >= rerank_ms:
             raw_ret_ms = raw_ret_ms - rerank_ms
+        eff_n_docs_in = n_docs_in if n_docs_in is not None else metrics.get("n_docs_in")
         retriever_id, cursor = _append_span(
             spans,
             kind="RETRIEVER",
@@ -773,7 +778,7 @@ def _build_chat_spans(
             total_ms=total_ms,
             attrs={
                 "dense_ms": _num_or_none(metrics.get("dense_ms")),
-                "n_docs_in": metrics.get("n_docs_in"),
+                "n_docs_in": eff_n_docs_in,
                 "n_context_sources": metrics.get("n_context_sources"),
                 "context_ms": _num_or_none(metrics.get("context_ms")),
             },
@@ -1000,6 +1005,7 @@ def build_chat_trace_entry(
             provider=eff_provider,
             request_model=request_model,
             failover_used=failover_used,
+            n_docs_in=getattr(trace, "n_docs_in", None) if trace is not None else None,
         ),
         "feedback": None,
     }
