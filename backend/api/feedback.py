@@ -91,6 +91,20 @@ async def submit_feedback(body: FeedbackRequest, request: Request):
     payload = {"turn_id": body.turn_id, **turn, "rating": body.rating}
     logger.info("chat_feedback %s", json.dumps(payload))
     _append_feedback_event("chat_feedback", payload)
+    live_traces = getattr(request.app.state, "live_traces", None)
+    attach_fn = getattr(live_traces, "attach_feedback", None)
+    if callable(attach_fn):
+        try:
+            attach_fn(body.turn_id, body.rating)
+        except Exception:
+            logger.warning("Failed to attach feedback to live trace ring")
+    state_db = getattr(request.app.state, "state_db", None)
+    attach_db_fn = getattr(state_db, "attach_trace_feedback", None)
+    if callable(attach_db_fn):
+        try:
+            attach_db_fn(body.turn_id, body.rating)
+        except Exception:
+            logger.warning("Failed to attach feedback to SQLite trace_logs")
     return {"ok": True}
 
 

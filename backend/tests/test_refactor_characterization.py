@@ -85,6 +85,9 @@ EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {
     "/api/theo_doi/partners/{ma}/revoke": ["POST"],
     "/api/theo_doi/partners/{ma}/token": ["POST"],
     "/api/theo_doi/qr_scans": ["GET"],
+    "/api/theo_doi/runtime": ["GET"],
+    "/api/theo_doi/sessions": ["GET"],
+    "/api/theo_doi/traces": ["DELETE", "GET"],
     "/api/thoi_tiet": ["GET"],
     "/api/tinh_nang": ["GET"],
 }

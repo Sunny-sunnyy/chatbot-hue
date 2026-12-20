@@ -23,8 +23,17 @@ from zoneinfo import ZoneInfo
 from core.logging_setup import LOG_FILE_NAME, LOGS_DIR
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+from llm.web_fallback import SERPER_CACHE_MAX_ENTRIES
 
 from api.feedback import feedback_log_path
+from api.live_trace import (
+    LIVE_TRACE_CAPACITY,
+    LIVE_TRACE_TTL_MINUTES,
+    LiveTraceRingBuffer,
+    estimate_prompt_cache_saved_usd,
+    live_trace_ring_enabled,
+    live_trace_show_text_enabled,
+)
 from api.partner_store import (
     issue_partner_token,
     list_partner_statuses,
@@ -33,6 +42,7 @@ from api.partner_store import (
     revoke_partner_token,
 )
 from api.route_deps import get_flags
+from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("api")
 router = APIRouter()
@@ -44,7 +54,7 @@ SUMMARY_DAYS = 14
 ROTATED_BACKUP_COUNT = 3
 PROBE_MODEL = "probe"
 NON_ERROR_OUTCOMES = frozenset({
-    "success", "out_of_scope", "emergency", "hoi_lai", "sua_the", "lam_thay", "lap_lich_nhap",
+    "success", "out_of_scope", "emergency", "hoi_lai", "clarify_ambiguous", "sua_the", "lam_thay", "lap_lich_nhap",
 })
 FIXED_REFUSAL_OUTCOMES = frozenset({"max_turns", "refusal_no_sources"})
 CLIENT_DISCONNECT_OUTCOME = "client_disconnected"
@@ -223,6 +233,7 @@ def _empty_llm_turns_summary() -> dict:
     return {
         "ngay": [],
         "theo_route": [],
+        "theo_git_sha": [],
         "tong": {
             "luot": 0,
             "loi": 0,
@@ -496,6 +507,430 @@ def _article_titles_map(state) -> dict[str, str]:
     }
 
 
+def _read_ram_mb() -> tuple[float | None, float | None]:
+    """Read process VmRSS and host/cgroup memory total in MB from `/proc` (fail-open, 0 dependencies)."""
+    rss_mb: float | None = None
+    total_mb: float | None = None
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("VmRSS:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    rss_mb = round(int(parts[1]) / 1024.0, 1)
+                break
+    except OSError:
+        pass
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("MemTotal:"):
+                parts = line.split()
+                if len(parts) >= 2 and parts[1].isdigit():
+                    total_mb = round(int(parts[1]) / 1024.0, 1)
+                break
+    except OSError:
+        pass
+    try:
+        cg = Path("/sys/fs/cgroup/memory.max").read_text(encoding="utf-8").strip()
+        if cg.isdigit():
+            cg_mb = round(int(cg) / (1024.0 * 1024.0), 1)
+            if total_mb is None or (cg_mb > 0 and cg_mb < total_mb):
+                total_mb = cg_mb
+    except OSError:
+        pass
+    return rss_mb, total_mb
+
+
+def _serper_cache_snapshot(state) -> dict:
+    cache = getattr(state, "serper_cache", None)
+    snap_fn = getattr(cache, "snapshot", None)
+    if callable(snap_fn):
+        try:
+            return dict(snap_fn())
+        except Exception:
+            pass
+    return {
+        "enabled": False,
+        "size": 0,
+        "max_size": SERPER_CACHE_MAX_ENTRIES,
+        "hits": 0,
+        "misses": 0,
+        "hit_rate": None,
+        "saved_usd": 0.0,
+    }
+
+
+def _vision_stats_snapshot(state) -> dict:
+    stats = getattr(state, "vision_stats", None)
+    snap_fn = getattr(stats, "snapshot", None)
+    if callable(snap_fn):
+        try:
+            return dict(snap_fn())
+        except Exception:
+            pass
+    return {
+        "total": 0,
+        "direct_accept": 0,
+        "direct_reject": 0,
+        "escalate_vlm": 0,
+        "off": 0,
+        "local_zero_usd_rate": None,
+    }
+
+
+def _savings_payload(state, tong: Mapping[str, object]) -> dict:
+    cached_tokens = int(tong.get("cached_tokens") or 0)
+    input_tokens = int(tong.get("input_tokens") or 0)
+    serper = _serper_cache_snapshot(state)
+    vision = _vision_stats_snapshot(state)
+    vision_local = int(vision.get("direct_accept") or 0) + int(vision.get("direct_reject") or 0)
+    vision_total = int(vision.get("total") or 0)
+    return {
+        "prompt_cache_usd": round(estimate_prompt_cache_saved_usd(cached_tokens, 0), 6),
+        "cached_tokens": cached_tokens,
+        "input_tokens": input_tokens,
+        "serper_cache_hits": int(serper.get("hits") or 0),
+        "serper_cache_usd": round(float(serper.get("saved_usd") or 0.0), 6),
+        "vision_local_count": vision_local,
+        "vision_total_count": vision_total,
+        "vision_local_rate": vision.get("local_zero_usd_rate"),
+    }
+
+
+def _stage_avg_ms_from_state(state) -> dict | None:
+    ring = getattr(state, "live_traces", None)
+    fn = getattr(ring, "stage_avg_ms", None)
+    if callable(fn):
+        try:
+            return fn()
+        except Exception:
+            return None
+    return None
+
+
+def _circuit_breaker_snapshot(state) -> dict:
+    generator = getattr(state, "generator", None)
+    responses_model = getattr(generator, "responses_model", None)
+    primary_model = getattr(generator, "model", None)
+    fallback_obj = getattr(responses_model, "_fallback_model", None)
+    fallback_model = getattr(fallback_obj, "model", None) or (os.getenv("HUE_FALLBACK_MODEL", "").strip() or None)
+    breaker = getattr(responses_model, "_breaker", None)
+    cb_enabled = bool(getattr(breaker, "enabled", False))
+    state_fn = getattr(responses_model, "circuit_state", None)
+    if callable(state_fn):
+        try:
+            snap = dict(state_fn())
+            return {
+                "enabled": cb_enabled,
+                "state": snap.get("state", "CLOSED"),
+                "failures": int(snap.get("failures") or 0),
+                "opened_at": snap.get("opened_at"),
+                "fallback_configured": bool(snap.get("fallback_configured", False)),
+                "fallback_calls": int(snap.get("fallback_calls") or 0),
+                "primary_model": primary_model,
+                "fallback_model": fallback_model,
+            }
+        except Exception:
+            pass
+    return {
+        "enabled": cb_enabled,
+        "state": "CLOSED",
+        "failures": 0,
+        "opened_at": None,
+        "fallback_configured": fallback_obj is not None,
+        "fallback_calls": 0,
+        "primary_model": primary_model,
+        "fallback_model": fallback_model,
+    }
+
+
+def _onnx_snapshot(state) -> dict:
+    retrieval = getattr(state, "retrieval_service", None)
+    settings = getattr(state, "runtime_settings", None)
+    runtime_cfg = settings.get("full_corpus_runtime") if isinstance(settings, Mapping) else {}
+    runtime_cfg = runtime_cfg if isinstance(runtime_cfg, Mapping) else {}
+    image_cfg = settings.get("anh") if isinstance(settings, Mapping) else {}
+    image_cfg = image_cfg if isinstance(image_cfg, Mapping) else {}
+
+    treatment = getattr(retrieval, "retrieval_treatment", None) or runtime_cfg.get("retrieval_treatment")
+    rerank_ready = bool(getattr(retrieval, "_rerank_active", False))
+    rerank_mode = getattr(retrieval, "rerank_mode", None) or str(runtime_cfg.get("rerank_mode") or "off")
+    rerank_pool = getattr(retrieval, "rerank_pool", None)
+    if rerank_pool is None:
+        raw_pool = runtime_cfg.get("rerank_pool")
+        rerank_pool = int(raw_pool) if isinstance(raw_pool, int) else None
+    rerank_enabled = rerank_ready or bool(runtime_cfg.get("rerank_enabled"))
+
+    anh_state = getattr(state, "anh", None)
+    cascade = anh_state.get("cascade") if isinstance(anh_state, Mapping) else None
+    vision_ready = cascade is not None
+    vision_enabled = vision_ready or bool(image_cfg.get("vision_cascade_enabled"))
+    vision_alpha = getattr(cascade, "alpha_key", None) or (
+        str(image_cfg.get("vision_cascade_alpha")) if image_cfg.get("vision_cascade_alpha") else None
+    )
+
+    return {
+        "e5": {
+            "ready": bool(getattr(state, "retrieval_ready", False)),
+            "treatment": str(treatment) if treatment else None,
+        },
+        "reranker": {
+            "enabled": rerank_enabled,
+            "ready": rerank_ready,
+            "mode": str(rerank_mode),
+            "pool": rerank_pool,
+        },
+        "vision_ood": {
+            "enabled": vision_enabled,
+            "ready": vision_ready,
+            "alpha": vision_alpha,
+        },
+    }
+
+
+def _error_budget_24h_snapshot(state) -> dict:
+    state_db = getattr(state, "state_db", None)
+    budget_fn = getattr(state_db, "summarize_error_budget_24h", None)
+    if callable(budget_fn):
+        try:
+            return dict(budget_fn())
+        except Exception:
+            pass
+    ring = getattr(state, "live_traces", None)
+    if isinstance(ring, LiveTraceRingBuffer):
+        traces = [t for t in ring.list_traces(limit=ring.capacity) if t.get("kind") == "chat"]
+        total = len(traces)
+        errors = sum(
+            1
+            for t in traces
+            if (int(t.get("status_code") or 0) >= 500)
+            or (
+                t.get("outcome") is not None
+                and t.get("outcome") not in NON_ERROR_OUTCOMES
+                and t.get("outcome") not in FIXED_REFUSAL_OUTCOMES
+                and t.get("outcome") != CLIENT_DISCONNECT_OUTCOME
+            )
+        )
+        rate = round(errors / total, 4) if total > 0 else None
+        return {
+            "total_turns": total,
+            "error_turns": errors,
+            "error_rate": rate,
+            "slo_target": 0.02,
+            "within_budget": True if rate is None else (errors / total) <= 0.02,
+        }
+    return {
+        "total_turns": 0,
+        "error_turns": 0,
+        "error_rate": None,
+        "slo_target": 0.02,
+        "within_budget": True,
+    }
+
+
+def _runtime_snapshot(state) -> dict:
+    rss_mb, total_mb = _read_ram_mb()
+    state_db = getattr(state, "state_db", None)
+    limiter = getattr(state, "rate_limiter", None)
+    snap_rl = getattr(limiter, "snapshot", None)
+    if callable(snap_rl):
+        rl_info = dict(snap_rl())
+    else:
+        rl_info = {
+            "limit_per_minute": 0,
+            "limit_per_day": 0,
+            "total_limit_per_day": 0,
+            "blocked_429_minute": 0,
+            "blocked_429_today": 0,
+        }
+    ring = getattr(state, "live_traces", None)
+    has_sqlite_traces = state_db is not None and callable(getattr(state_db, "list_trace_logs", None))
+    storage_mode = "sqlite" if has_sqlite_traces else "ram"
+    count_override = None
+    if has_sqlite_traces and callable(getattr(state_db, "count_trace_logs", None)):
+        try:
+            count_override = int(state_db.count_trace_logs())
+        except Exception:
+            count_override = None
+    ring_status = (
+        ring.status(storage=storage_mode, count_override=count_override)
+        if isinstance(ring, LiveTraceRingBuffer)
+        else {
+            "enabled": live_trace_ring_enabled(),
+            "storage": storage_mode,
+            "show_text": live_trace_show_text_enabled(),
+            "capacity": LIVE_TRACE_CAPACITY,
+            "count": count_override or 0,
+            "ttl_minutes": LIVE_TRACE_TTL_MINUTES,
+        }
+    )
+    flags = getattr(state, "assistant_flags", None)
+    planner_engine = str(
+        getattr(flags, "planner_engine", None) or os.getenv("HUE_PLANNER_ENGINE", "greedy_v2").strip() or "greedy_v2"
+    )
+    started_at = getattr(state, "started_at_monotonic", None)
+    uptime_s = max(0, int(time.monotonic() - started_at)) if isinstance(started_at, (int, float)) else 0
+    return {
+        "circuit_breaker": _circuit_breaker_snapshot(state),
+        "onnx": _onnx_snapshot(state),
+        "planner_engine": planner_engine,
+        "serper_cache": _serper_cache_snapshot(state),
+        "vision_stats": _vision_stats_snapshot(state),
+        "ram_rss_mb": rss_mb,
+        "ram_total_mb": total_mb,
+        "sqlite_wal": {
+            "enabled": state_db is not None,
+            "journal_mode": getattr(state_db, "journal_mode", None),
+            "async_writes": bool(getattr(state_db, "async_writes", False)),
+        },
+        "rate_limit": rl_info,
+        "limit_per_minute": int(rl_info["limit_per_minute"]),
+        "rate_limit_429_minute": int(rl_info["blocked_429_minute"]),
+        "rate_limit_429_today": int(rl_info["blocked_429_today"]),
+        "error_budget_24h": _error_budget_24h_snapshot(state),
+        "live_trace_ring": ring_status,
+        "git_sha": GIT_SHA,
+        "uptime_s": uptime_s,
+        "doc_luc": _now_vn_label(),
+    }
+
+
+def _parse_limit_param(request: Request, *, default: int = 50, max_val: int = LIVE_TRACE_CAPACITY):
+    raw = request.query_params.get("limit")
+    if raw is None:
+        return default
+    try:
+        if not raw or len(raw) > 32:
+            raise ValueError("invalid limit")
+        return max(1, min(max_val, int(raw)))
+    except ValueError:
+        return JSONResponse(
+            {"error": {"code": "invalid_request", "message": "Tham số limit phải là số nguyên."}},
+            status_code=422,
+            headers=_NO_STORE_HEADERS,
+        )
+
+
+@router.get("/api/theo_doi/runtime")
+async def get_runtime_health(request: Request):
+    """Return lightweight live infrastructure & resilience status from RAM/state (no disk scan)."""
+    denied = _check_monitoring_auth(request, disabled_status=503)
+    if denied is not None:
+        return denied
+    payload = await asyncio.to_thread(_runtime_snapshot, request.app.state)
+    return JSONResponse(content=payload, headers=_NO_STORE_HEADERS)
+
+
+@router.get("/api/theo_doi/traces")
+async def get_live_traces(request: Request):
+    """Return up to 500 recent Langfuse-style Live Trace entries (SQLite WAL primary, RAM fallback)."""
+    denied = _check_monitoring_auth(request, disabled_status=503)
+    if denied is not None:
+        return denied
+    ring = getattr(request.app.state, "live_traces", None)
+    max_cap = ring.capacity if isinstance(ring, LiveTraceRingBuffer) else LIVE_TRACE_CAPACITY
+    parsed_limit = _parse_limit_param(request, default=min(50, max_cap), max_val=max_cap)
+    if isinstance(parsed_limit, JSONResponse):
+        return parsed_limit
+    kind = request.query_params.get("kind") or None
+    route = request.query_params.get("route") or None
+    outcome = request.query_params.get("outcome") or None
+    session_id = request.query_params.get("session_id") or None
+    client_ip = request.query_params.get("client_ip") or None
+
+    state_db = getattr(request.app.state, "state_db", None)
+    list_db_fn = getattr(state_db, "list_trace_logs", None)
+    enabled = ring.enabled if isinstance(ring, LiveTraceRingBuffer) else live_trace_ring_enabled()
+    show_text = ring.show_text if isinstance(ring, LiveTraceRingBuffer) else live_trace_show_text_enabled()
+
+    if state_db is not None and callable(list_db_fn):
+        storage = "sqlite"
+        traces = await asyncio.to_thread(
+            list_db_fn,
+            limit=parsed_limit,
+            kind=kind,
+            route=route,
+            outcome=outcome,
+            session_id=session_id,
+            client_ip=client_ip,
+        )
+    elif isinstance(ring, LiveTraceRingBuffer):
+        storage = "ram"
+        traces = ring.list_traces(
+            limit=parsed_limit,
+            kind=kind,
+            route=route,
+            outcome=outcome,
+            session_id=session_id,
+            client_ip=client_ip,
+        )
+    else:
+        storage = "ram"
+        traces = []
+
+    return JSONResponse(
+        content={
+            "enabled": enabled,
+            "storage": storage,
+            "show_text": show_text,
+            "capacity": max_cap,
+            "count": len(traces),
+            "traces": traces,
+            "doc_luc": _now_vn_label(),
+        },
+        headers=_NO_STORE_HEADERS,
+    )
+
+
+@router.get("/api/theo_doi/sessions")
+async def get_live_sessions(request: Request):
+    """Return session summaries grouped by `session_id` (SQLite WAL primary, RAM fallback)."""
+    denied = _check_monitoring_auth(request, disabled_status=503)
+    if denied is not None:
+        return denied
+    parsed_limit = _parse_limit_param(request, default=50, max_val=200)
+    if isinstance(parsed_limit, JSONResponse):
+        return parsed_limit
+    client_ip = request.query_params.get("client_ip") or None
+    state_db = getattr(request.app.state, "state_db", None)
+    sessions_db_fn = getattr(state_db, "summarize_sessions", None)
+    ring = getattr(request.app.state, "live_traces", None)
+    if state_db is not None and callable(sessions_db_fn):
+        storage = "sqlite"
+        sessions = await asyncio.to_thread(sessions_db_fn, limit=parsed_limit, client_ip=client_ip)
+    elif isinstance(ring, LiveTraceRingBuffer):
+        storage = "ram"
+        sessions = ring.summarize_sessions(limit=parsed_limit, client_ip=client_ip)
+    else:
+        storage = "ram"
+        sessions = []
+    return JSONResponse(
+        content={
+            "storage": storage,
+            "count": len(sessions),
+            "sessions": sessions,
+            "doc_luc": _now_vn_label(),
+        },
+        headers=_NO_STORE_HEADERS,
+    )
+
+
+@router.delete("/api/theo_doi/traces")
+async def delete_live_traces(request: Request):
+    """Immediately clear all Live Trace entries from both SQLite `trace_logs` and RAM ring-buffer."""
+    denied = _check_monitoring_auth(request, disabled_status=503)
+    if denied is not None:
+        return denied
+    ring = getattr(request.app.state, "live_traces", None)
+    ram_cleared = ring.clear() if isinstance(ring, LiveTraceRingBuffer) else 0
+    state_db = getattr(request.app.state, "state_db", None)
+    clear_db_fn = getattr(state_db, "clear_trace_logs", None)
+    sql_cleared = await asyncio.to_thread(clear_db_fn) if callable(clear_db_fn) else 0
+    return JSONResponse(
+        content={"cleared": max(ram_cleared, int(sql_cleared or 0)), "doc_luc": _now_vn_label()},
+        headers=_NO_STORE_HEADERS,
+    )
+
+
 @router.get("/api/theo_doi")
 async def get_monitoring_summary(request: Request):
     """Return daily aggregated metrics when the monitoring key header matches."""
@@ -525,10 +960,14 @@ async def get_llm_turns_summary(request: Request):
     clamped = parsed
     state_db = getattr(request.app.state, "state_db", None)
     summarize_fn = getattr(state_db, "summarize_llm_turns", None)
+    stage_avg_ms = _stage_avg_ms_from_state(request.app.state)
     if state_db is None or not callable(summarize_fn):
+        empty = _empty_llm_turns_summary()
         return JSONResponse(
             content={
-                **_empty_llm_turns_summary(),
+                **empty,
+                "savings": _savings_payload(request.app.state, empty["tong"]),
+                "stage_avg_ms": stage_avg_ms,
                 "state_db_bat": False,
                 "so_ngay": clamped,
                 "doc_luc": _now_vn_label(),
@@ -539,9 +978,12 @@ async def get_llm_turns_summary(request: Request):
         summary = await asyncio.to_thread(summarize_fn, limit_days=clamped)
     except Exception:
         logger.warning("Failed to summarize llm_turns in monitoring route")
+        empty = _empty_llm_turns_summary()
         return JSONResponse(
             content={
-                **_empty_llm_turns_summary(),
+                **empty,
+                "savings": _savings_payload(request.app.state, empty["tong"]),
+                "stage_avg_ms": stage_avg_ms,
                 "state_db_bat": True,
                 "loi_doc": True,
                 "so_ngay": clamped,
@@ -549,9 +991,13 @@ async def get_llm_turns_summary(request: Request):
             },
             headers=_NO_STORE_HEADERS,
         )
+    if "theo_git_sha" not in summary:
+        summary = {**summary, "theo_git_sha": []}
     return JSONResponse(
         content={
             **summary,
+            "savings": _savings_payload(request.app.state, summary.get("tong") or {}),
+            "stage_avg_ms": stage_avg_ms,
             "state_db_bat": True,
             "so_ngay": clamped,
             "doc_luc": _now_vn_label(),

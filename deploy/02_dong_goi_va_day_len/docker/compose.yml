@@ -4,6 +4,7 @@
 #   HUE_IMAGE            ảnh app, vd <account>.dkr.ecr.ap-southeast-1.amazonaws.com/hue-rag-app:<sha> hoặc hue-rag-app:<sha>
 #   HUE_SITE             tên miền cho HTTPS (vd 13-250-1-2.sslip.io); mặc định ":80" = http, chỉ để thử
 #   HUE_LUOT_MOI_NGAY    lượt gọi model mỗi địa chỉ mỗi ngày (mặc định 200) · HUE_LUOT_TONG_MOI_NGAY trần tổng cả máy mỗi ngày (mặc định 1000)
+#   HUE_LUOT_MOI_PHUT    lượt hỏi mỗi địa chỉ mỗi phút, cửa sổ trượt 60s (mặc định 15; đặt 0 để tắt)
 #   HUE_GIT_SHA          mã commit ghi vào log (ảnh không có git)
 #   HUE_TRA_WEB          "true" để bật mục tra web (khi đó phải có SERPER_API_KEY trong hue.khoa.env); mặc định tắt
 #   HUE_WEB_HTTP_POOL    "1" để dùng chung HTTP/2 pool khi gọi Serper (A2a, mặc định 0 = tắt)
@@ -22,6 +23,8 @@
 #   HUE_RETRIEVAL_SERVER_RRF "true" để gộp RRF 1-RPC phía Qdrant khi dùng native_hybrid_rrf (mặc định false)
 #   HUE_RETRIEVAL_COMPARATIVE_SPLIT "true" để bật tách câu so sánh H3 (mặc định false)
 #   HUE_UI_CARDS_ENABLED "true" để bật 4 thẻ Generative UI đóng qua SSE (mặc định false)
+#   HUE_LIVE_TRACE_RING  "1" để bật Live Trace kiểu Langfuse (SQLite WAL trace_logs + RAM, tối đa 500 lượt; mặc định 1)
+#   HUE_LIVE_TRACE_SHOW_TEXT "1" để lưu đầy đủ câu hỏi/câu trả lời trong trace_logs (mặc định 1 cho demo ĐATN; đặt 0 để ẩn)
 #   HUE_APP_MEM_LIMIT    trần RAM container app (mặc định 4500m Pha 1; Pha 2 đặt 9000m)
 #   HUE_QDRANT_MEM_LIMIT trần RAM container qdrant (mặc định 1536m Pha 1; Pha 2 đặt 3072m)
 #   HUE_CADDY_MEM_LIMIT  trần RAM container caddy (mặc định 256m)
@@ -66,6 +69,7 @@ services:
       HUE_WEB_SPECULATIVE: ${HUE_WEB_SPECULATIVE:-0}
       HUE_LUOT_MOI_NGAY: ${HUE_LUOT_MOI_NGAY:-200}
       HUE_LUOT_TONG_MOI_NGAY: ${HUE_LUOT_TONG_MOI_NGAY:-1000}
+      HUE_LUOT_MOI_PHUT: ${HUE_LUOT_MOI_PHUT:-15}
       HUE_COOKIE_SECURE: ${HUE_COOKIE_SECURE:-1}
       HUE_TAT_DOCS: "1"
       HUE_STATE_DB_PATH: ${HUE_STATE_DB_PATH:-/app/state/hue_state.sqlite3}
@@ -88,6 +92,8 @@ services:
       HUE_RETRIEVAL_SERVER_RRF: ${HUE_RETRIEVAL_SERVER_RRF:-false}
       HUE_RETRIEVAL_COMPARATIVE_SPLIT: ${HUE_RETRIEVAL_COMPARATIVE_SPLIT:-false}
       HUE_UI_CARDS_ENABLED: ${HUE_UI_CARDS_ENABLED:-false}
+      HUE_LIVE_TRACE_RING: ${HUE_LIVE_TRACE_RING:-1}
+      HUE_LIVE_TRACE_SHOW_TEXT: ${HUE_LIVE_TRACE_SHOW_TEXT:-1}
     command:
       - sh
       - -c

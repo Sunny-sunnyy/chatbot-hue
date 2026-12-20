@@ -12,7 +12,8 @@ from llm.generator_openai_full_corpus import CallLog
 from llm.image_recognition import AnhKhongHopLe, chuan_bi_anh, doan_ten
 
 from api.concurrency import PerLoopSemaphore
-from api.route_deps import error_response
+from api.live_trace import extract_client_ip, record_image_live_trace
+from api.route_deps import CONVERSATION_COOKIE, error_response
 from api.routes.chat_metrics import GIT_SHA
 
 logger = logging.getLogger("chat")
@@ -46,6 +47,7 @@ IMAGE_METRIC_FIELDS = (
     "reasoning_tokens",
     "usd",
     "ms_xu_ly",
+    "vision_ms",
     "ms_model",
     "ms_tong",
     "vision_cascade_decision",
@@ -139,6 +141,7 @@ async def _run_vision_cascade(jpeg: bytes, cfg: dict, metrics: dict) -> tuple[li
     timeout_s = float(getattr(cascade, "timeout_s", 2.0))
     sem = IMAGE_SEMAPHORE.get()
     acquired = False
+    t_vis = time.perf_counter()
     try:
         await asyncio.wait_for(sem.acquire(), timeout=min(IMAGE_SEMAPHORE_TIMEOUT_S, timeout_s))
         acquired = True
@@ -148,12 +151,14 @@ async def _run_vision_cascade(jpeg: bytes, cfg: dict, metrics: dict) -> tuple[li
         )
     except (TimeoutError, Exception) as exc:
         logger.warning("vision_cascade_fallback_vlm reason=%s", type(exc).__name__)
+        metrics["vision_ms"] = round((time.perf_counter() - t_vis) * 1000, 1)
         metrics["vision_cascade_decision"] = "escalate_vlm"
         return None, False
     finally:
         if acquired:
             sem.release()
 
+    metrics["vision_ms"] = round(float(res.latency_ms), 1)
     if res.decision == "direct_accept" and res.top_id in name_by_id:
         metrics["vision_cascade_decision"] = "direct_accept"
         extra = {"xac_nhan_truoc": True} if confirm_by_id.get(res.top_id) else {}
@@ -239,6 +244,21 @@ async def identify_image_candidates(request: Request):
         values = [c.get(key) for c in calls if c.get(key) is not None]
         metrics[key] = round(sum(values), 8) if values else (0.0 if handled_by_cascade and key == "usd" else None)
     flags = getattr(request.app.state, "assistant_flags", None)
+    vision_stats = getattr(request.app.state, "vision_stats", None)
+    record_vision_stat = getattr(vision_stats, "record", None)
+    if callable(record_vision_stat):
+        try:
+            record_vision_stat(metrics.get("vision_cascade_decision"))
+        except Exception:
+            logger.warning("Failed to record vision runtime stats")
+    record_image_live_trace(
+        request.app.state,
+        {**metrics, "status_code": 200},
+        session_id=request.cookies.get(CONVERSATION_COOKIE),
+        client_ip=extract_client_ip(request),
+        candidates=candidates,
+        calls=calls,
+    )
     debug_trace.write_debug_trace(
         getattr(flags, "so_vet", False) is True,
         "anh",

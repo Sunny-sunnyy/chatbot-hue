@@ -192,6 +192,8 @@ def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
             }
         ),
     )
+    if trace.n_docs_in is not None:
+        metrics["n_docs_in"] = trace.n_docs_in
     if trace.cuu_max_turns is not None:
         metrics["cuu_max_turns"] = trace.cuu_max_turns
     if trace.nhieu_y:
@@ -209,6 +211,24 @@ def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
                 "co_ngay_di": bool(v2_data["lich"]["tham_so"]["ngay_di"]),
             },
         )
+    raw_pmeta = None
+    if isinstance(trace.lich_v2, Mapping):
+        khung = trace.lich_v2.get("khung")
+        if isinstance(khung, Mapping) and isinstance(khung.get("planner_meta"), Mapping):
+            raw_pmeta = khung["planner_meta"]
+    if raw_pmeta is None and isinstance(trace.lich, Mapping) and isinstance(trace.lich.get("planner_meta"), Mapping):
+        raw_pmeta = trace.lich["planner_meta"]
+    if raw_pmeta is not None:
+        metrics["planner_meta"] = {
+            "engine_used": raw_pmeta.get("engine_used"),
+            "solver_status": raw_pmeta.get("solver_status"),
+            "solve_ms": raw_pmeta.get("solve_ms"),
+            **(
+                {"fallback_reason": raw_pmeta.get("fallback_reason")}
+                if raw_pmeta.get("fallback_reason") is not None
+                else {}
+            ),
+        }
     if trace.generated is not None:
         usage_fields = (
             "model",

@@ -23,6 +23,7 @@ from llm.full_corpus_prompt import REFUSAL_ANSWERS
 from llm.suggested_places_memory import lich_su_cho_luot
 from openai import OpenAIError
 
+from api.live_trace import extract_client_ip, record_chat_live_trace
 from api.route_deps import (
     GENERATION_FAILURE_MESSAGE,
     INTERNAL_ERROR_MESSAGE,
@@ -274,6 +275,15 @@ def _encode_stream_chunk(stream: StreamEvents, kind: str, data) -> bytes:
     return stream.itinerary_v2(kind, data)
 
 
+def _run_optional_callback(callback, label: str) -> None:
+    if callback is None:
+        return
+    try:
+        callback()
+    except Exception:
+        logger.warning("%s callback failed in stream", label)
+
+
 async def stream_answer_events(
     turn,
     trace: AnswerTrace,
@@ -294,6 +304,7 @@ async def stream_answer_events(
     request_model: str | None = None,
     flags=None,
     query: str = "",
+    ghi_live_trace=None,
 ):
     """Yield SSE bytes from core stream while shielding cleanup and logging `chat_metrics`."""
     metrics["status_code"] = 200
@@ -350,6 +361,7 @@ async def stream_answer_events(
                 bo_huy_giua=trace.bo_huy_giua,
             )
             log_chat_metrics(metrics, state_db=state_db, gen_ai_system=gen_ai_system, request_model=request_model)
+            _run_optional_callback(ghi_live_trace, "live_trace")
             try:
                 if not failed and metrics.get("outcome") != "client_disconnected":
                     _commit_once()
@@ -429,6 +441,12 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
                 if flags.sua_lich_them_khong_the and trace.goi_y_moi and metrics["outcome"] in ("success", "sua_the"):
                     conv_store.save_suggested_edits(conversation_id, trace.goi_y_moi)
 
+        fallback_model = getattr(
+            getattr(getattr(generator, "responses_model", None), "_fallback_model", None),
+            "model",
+            None,
+        )
+        client_ip = extract_client_ip(request)
         sse_gen = stream_answer_events(
             turn, trace, metrics, started, remember,
             lambda: new_turn_id(request, trace, metrics["outcome"]),
@@ -444,6 +462,18 @@ async def stream_chat_turn(body: ChatRequest, request: Request):
             request_model=getattr(generator, "model", None),
             flags=flags,
             query=raw_query,
+            ghi_live_trace=lambda: record_chat_live_trace(
+                state,
+                metrics,
+                trace=trace,
+                session_id=conversation_id,
+                client_ip=client_ip,
+                raw_query=body.query,
+                assistant_answer=getattr(trace, "answer", None),
+                provider=getattr(generator, "provider", None),
+                request_model=getattr(generator, "model", None),
+                fallback_model=fallback_model,
+            ),
         )
         response = ClosingStreamingResponse(
             sse_gen,

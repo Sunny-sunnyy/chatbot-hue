@@ -18,6 +18,7 @@ from llm.citations import normalize_citations
 from llm.evidence_recorder import get_current_recorder
 from llm.full_corpus_prompt import REFUSAL_ANSWERS
 
+from api.live_trace import extract_client_ip, record_chat_live_trace
 from api.route_deps import (
     CONVERSATION_COOKIE,
     GENERATION_FAILURE_MESSAGE,
@@ -152,8 +153,14 @@ async def chat_turn(body: ChatRequest, request: Request, response: Response):
     started = time.perf_counter()
     metrics = new_metrics_dict(METRIC_FIELDS)
     trace_box: dict = {}
+    conv_id: str | None = request.cookies.get(CONVERSATION_COOKIE)
+    answer_text: str | None = None
     try:
         result, conversation_id = await _execute_chat_turn(body, request, metrics, trace_box)
+        if conversation_id is not None:
+            conv_id = conversation_id
+        if hasattr(result, "answer") and isinstance(result.answer, str):
+            answer_text = result.answer
         set_outcome_metrics(result, metrics)
         set_conversation_cookie(result if isinstance(result, JSONResponse) else response, conversation_id)
         return result
@@ -168,6 +175,23 @@ async def chat_turn(body: ChatRequest, request: Request, response: Response):
             state_db=getattr(request.app.state, "state_db", None),
             gen_ai_system=getattr(generator, "provider", None),
             request_model=getattr(generator, "model", None),
+        )
+        fallback_model = getattr(
+            getattr(getattr(generator, "responses_model", None), "_fallback_model", None),
+            "model",
+            None,
+        )
+        record_chat_live_trace(
+            request.app.state,
+            metrics,
+            trace=trace_box.get("trace"),
+            session_id=conv_id,
+            client_ip=extract_client_ip(request),
+            raw_query=body.query,
+            assistant_answer=answer_text,
+            provider=getattr(generator, "provider", None),
+            request_model=getattr(generator, "model", None),
+            fallback_model=fallback_model,
         )
         write_chat_debug_trace(
             request.app.state,

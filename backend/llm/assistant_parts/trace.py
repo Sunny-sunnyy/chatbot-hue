@@ -49,6 +49,7 @@ class AnswerTrace:
     """Một lượt đã đi tới đâu. Lõi điền dần từng bước, nên khi một bước ném lỗi nơi gọi vẫn đọc được các bước trước."""
 
     documents: list[RetrievedDocument] | None = None
+    n_docs_in: int | None = None
     search_ms: float | None = None
     dense_ms: float | None = None
     rerank_ms: float | None = None

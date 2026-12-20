@@ -1,6 +1,7 @@
 """FastAPI application factory for Phase 6 Full-Corpus RAG API."""
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -36,8 +37,15 @@ from api.conversations import ConversationStore
 from api.feedback import FeedbackTurns
 from api.feedback import router as feedback_router
 from api.health import router as health_router
+from api.live_trace import LiveTraceRingBuffer, VisionRuntimeStats
 from api.monitoring import router as monitoring_router
-from api.rate_limit import TOTAL_DAILY_LIMIT_ENV, DailyRateLimiter, RateLimitMiddleware, limit_from_env
+from api.rate_limit import (
+    TOTAL_DAILY_LIMIT_ENV,
+    DailyRateLimiter,
+    RateLimitMiddleware,
+    limit_from_env,
+    minute_limit_from_env,
+)
 from api.routes.chat import GIT_SHA
 from api.routes.chat import router as chat_router
 from api.routes.export import router as export_router
@@ -388,9 +396,12 @@ def _register_routers(app: FastAPI) -> None:
 
 def _register_frontend_and_limits(app: FastAPI) -> None:
     per_ip_limit, total_limit = limit_from_env(), limit_from_env(TOTAL_DAILY_LIMIT_ENV)
+    per_minute_limit = minute_limit_from_env()
+    limiter = DailyRateLimiter(per_ip_limit, total_limit, per_minute_limit=per_minute_limit)
+    app.state.rate_limiter = limiter
     # Starlette wraps later middleware outermost:
     # SecurityHeaders -> (Auth if enabled) -> CrossSitePostGuard -> RateLimit.
-    app.add_middleware(RateLimitMiddleware, limiter=DailyRateLimiter(per_ip_limit, total_limit))
+    app.add_middleware(RateLimitMiddleware, limiter=limiter)
     app.add_middleware(CrossSitePostGuardMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
 
@@ -443,6 +454,10 @@ def create_app(settings=None):
             settings = load_settings(validate_private_paths=False)
         setup_logging()
         logger.info("Starting Hue Full-Corpus RAG API")
+        app.state.started_at_monotonic = time.monotonic()
+        app.state.runtime_settings = settings
+        app.state.live_traces = LiveTraceRingBuffer.from_env()
+        app.state.vision_stats = VisionRuntimeStats()
         app.state.assistant_flags = AssistantFlags.from_settings(settings)
         use_web = app.state.assistant_flags.tra_web
         app.state.web_http_client = (
@@ -451,6 +466,7 @@ def create_app(settings=None):
         web_cache = (
             SerperCache() if use_web and os.getenv("HUE_SERPER_CACHE", "").strip().lower() in TRUTHY else None
         )
+        app.state.serper_cache = web_cache
         app.state.tim_web = (
             build_web_search_fn(settings, http_client=app.state.web_http_client, cache=web_cache) if use_web else None
         )
@@ -471,6 +487,11 @@ def create_app(settings=None):
         **({"docs_url": None, "redoc_url": None, "openapi_url": None} if disable_docs else {}),
     )
     _reset_app_state(app)
+    app.state.started_at_monotonic = time.monotonic()
+    app.state.runtime_settings = settings
+    app.state.serper_cache = None
+    app.state.live_traces = LiveTraceRingBuffer.from_env()
+    app.state.vision_stats = VisionRuntimeStats()
     _register_routers(app)
     app.state.feedback_turns = FeedbackTurns()
     _register_frontend_and_limits(app)
