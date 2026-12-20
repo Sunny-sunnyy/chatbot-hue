@@ -228,13 +228,19 @@ _SUA_NHAP_CHUA_XEP = re.compile(
     r"(?<!\w)(?:"
     r"ngày\s+[1-7](?!\s*tháng\b)"
     r"|giữ\s+nguyên\s+(?:ngày|các\s+quán|lịch)"
-    r"|đổi\s+(?:lịch|sang|ngày(?!\s*tháng\b)|buổi)"
+    r"|đổi\s+(?:lịch|ngày(?!\s*tháng\b)|buổi)"
+    r"|đổi\s+sang\s+(?:toàn\s+)?(?:điểm|lịch|ngày(?!\s*tháng\b)|buổi|lăng|chùa|đại\s+nội|đồi|biển|bãi|"
+    r"bảo\s+tàng|nhà\s+thờ|trong\s+nhà|nhẹ\s+nhàng|cân\s+bằng|khám\s+phá|homestay|khách\s+sạn)\b"
     r"|bỏ\s+(?:tất\s+cả\s+)?(?:lăng|chùa|đại\s+nội|đồi|biển|bãi|cầu|chợ|bảo\s+tàng|nhà\s+thờ|vườn|làng|suối|đèo|hồ|phá|đầm|công\s+viên|cung|điện|phố)\b"
     r"|bỏ\s+(?:tất\s+cả\s+)?[^\n,.]{1,30}\s+khỏi\s+lịch"
     r"|(?:rút(?:\s+xuống)?|giảm(?:\s+xuống)?|tăng(?:\s+lên)?)\s+(?:còn|thành|lên)?\s*(?:[1-7]|một|hai|ba|bốn|năm|sáu|bảy)\s+ngày"
     r"|quay\s+lại\s+lịch(?:\s+trình)?\s+(?:ban\s+đầu|cũ)"
     r"|hoàn\s+tác\s+(?:lần\s+sửa|lịch)"
     r")(?!\w)",
+    re.I,
+)
+_CAU_HOI_THONG_TIN_NGOAI_SUA = re.compile(
+    r"(?<!\w)(?:có\s+(?:tiện|nên|ổn|xa|lâu|mở)\s+không|mất\s+bao\s+lâu|giá\s+bao\s+nhiêu|ở\s+đâu)(?!\w)",
     re.I,
 )
 
@@ -268,6 +274,7 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
             trace.nhap_lap_lich_truoc is None
             and _co_goi_y_lich_chu(trace.history)
             and _SUA_NHAP_CHUA_XEP.search(q_norm)
+            and not _CAU_HOI_THONG_TIN_NGOAI_SUA.search(q_norm)
             and not co_the_lap_lich(q_norm, co_lich_cu=False)
         ):
             set_fixed(
@@ -320,7 +327,8 @@ def _la_sua_tren_nhap_chua_xep(query: str, trace: AnswerTrace) -> bool:
     """True khi đang có bản nháp chưa xác nhận (`lich_luu is None`) mà người dùng nhắn lệnh sửa lịch từng ngày."""
     if trace.nhap_lap_lich_truoc is None or trace.lich_luu is not None:
         return False
-    return bool(_SUA_NHAP_CHUA_XEP.search(unicodedata.normalize("NFC", query or "")))
+    q_norm = unicodedata.normalize("NFC", query or "")
+    return bool(_SUA_NHAP_CHUA_XEP.search(q_norm) and not _CAU_HOI_THONG_TIN_NGOAI_SUA.search(q_norm))
 
 
 def _call_trich_lap_lich(generator, cau_trich: str, *, today: str, call_log: CallLog, history):

@@ -90,3 +90,11 @@ def test_qa390_f05_mixed_turn_personal_ack_exempt_only_with_cited_sentence(full_
     non_opening = "Đại Nội Huế mở cửa hằng ngày [1]. Đã ghi nhận giá vé miễn phí cho trẻ em."
     cc_mid = check_sentence_citations(non_opening)
     assert cc_mid["passed"] is False and cc_mid["missing_count"] == 1
+
+    # Âm tính chặt (G2-01): câu mở đầu nhồi dữ kiện du lịch (giá vé / giờ mở cửa / km / địa chỉ) -> KHÔNG miễn trừ!
+    sneaky = (
+        "Mình đã ghi nhận nhóm 4 người, giá vé Đại Nội là 999.000đ mở cửa lúc 5h sáng. "
+        "Chùa Thiên Mụ nằm bên sông Hương [1]."
+    )
+    cc_sneaky = check_sentence_citations(sneaky)
+    assert cc_sneaky["passed"] is False and cc_sneaky["missing_count"] == 1

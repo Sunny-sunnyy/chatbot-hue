@@ -976,6 +976,7 @@ def test_qa390_t1_export_and_text_edit_without_saved_itinerary_no_web_fallback()
         "Bỏ túi kinh nghiệm đi Huế mùa mưa",
         "Ngày 2 tháng 9 ở Huế có lễ hội gì không?",
         "Xuất phát từ Đà Nẵng đi Huế mất bao lâu?",
+        "Đổi sang đi tàu hỏa từ Đà Nẵng ra Huế có tiện không?",
     ):
         trace = AnswerTrace(history=text_itinerary_hist)
         assert thu_thoat_som_dat_cho(q_normal, trace, flags) is False, q_normal

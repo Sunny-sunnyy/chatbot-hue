@@ -238,14 +238,20 @@ _PERSONAL_ACK_RE = re.compile(
     r"đã\s+(?:ghi\s+nhận|lưu\s+ý|cập\s+nhật))\b",
     re.I,
 )
+_PERSONAL_ACK_FACTUAL_RE = re.compile(
+    r"(?<!\w)(?:giá\s+vé|mở\s+cửa|đóng\s+cửa|địa\s+chỉ|đồng\b|vnđ\b|vnd\b)"
+    r"|\d+(?:[.,]\d+)?\s*(?:đ\b|₫|vnđ\b|vnd\b|km\b|h\d{2}\b)"
+    r"|\b\d{1,2}h\b|\b\d{1,2}:\d{2}\b",
+    re.I,
+)
 
 
 def _is_opening_personal_ack(u: dict, all_units: list[dict], pos: int) -> bool:
-    """Miễn trừ hẹp câu mở đầu xác nhận lời dặn cá nhân CHỈ khi toàn câu trả lời còn >= 1 câu khác mang `[n]`."""
+    """Miễn trừ hẹp câu mở đầu xác nhận lời dặn cá nhân khi còn >= 1 câu khác có `[n]` và không nêu dữ kiện."""
     if pos != 0:
         return False
     s = unicodedata.normalize("NFC", u["text"]).strip()
-    if not s or len(s) > 220 or not _PERSONAL_ACK_RE.match(s):
+    if not s or len(s) > 220 or not _PERSONAL_ACK_RE.match(s) or _PERSONAL_ACK_FACTUAL_RE.search(s):
         return False
     return any(other["citations"] for idx, other in enumerate(all_units) if idx != pos)
 

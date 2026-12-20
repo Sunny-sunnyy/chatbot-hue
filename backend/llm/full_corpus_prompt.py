@@ -753,6 +753,10 @@ _LOAI_TRU_CAP_NHAT_CA_NHAN = re.compile(
     r"\?|"
     r"(?<!\w)(?:giá\s+vé|giá\s+phòng|giá\s+bao|mấy\s+giờ|ở\s+đâu|đi\s+đâu|bao\s+nhiêu|bao\s+xa|"
     r"nào\b|gì\b|sao\b|tư\s+vấn|gợi\s+ý|giới\s+thiệu|đề\s+xuất|so\s+sánh|kể\s+tên|"
+    r"muốn\s+(?:đi|ăn|thăm|tham\s+quan|xem|thử|ghé|ở|mua)|kể\s+(?:cho|về)|"
+    r"cho\s+(?:tôi|mình|em|anh|chị)\s+biết|đặc\s+sản|món\s+(?:ngon|ăn\s+ở|nổi\s+tiếng|huế)|"
+    r"cầu\s+|biển\s+|đồi\s+|sông\s+|chợ\s+|bún\s+bò|cơm\s+hến|bánh\s+(?:bèo|lọc|nậm|khoái|ép|ướt)|"
+    r"chè\s+huế|thời\s+tiết|mưa\b|vé\s+|ở\s+huế|đi\s+huế|"
     r"lập\s+lịch|lên\s+lịch|xếp\s+lịch|tạo\s+lịch|sửa\s+lịch|đổi\s+lịch|lịch\s+trình|"
     r"đại\s+nội|thiên\s+mụ|lăng\s+|chùa\s+|khách\s+sạn|homestay|quán\s+ăn|nhà\s+hàng|"
     r"xuất\s+|tải\s+file|tải\s+tệp|powerpoint|pptx|docx|word|pdf)(?!\w)",

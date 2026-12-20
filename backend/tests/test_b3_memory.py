@@ -284,7 +284,9 @@ def test_qa390_f05_la_cau_tom_tat_hoi_thoai_recap_update_and_negatives():
         "Đoàn mình tăng thêm 2 trẻ em nhé.",
         "Tóm tắt lại các yêu cầu của tôi.",
         "Ghi nhớ giúp tôi là không ăn cay nhé.",
-        "Tôi bị dị ứng hải sản nhé.",
+        "Nhà mình ăn chay nhé.",
+        "Tôi bị dị ứng hải sản.",
+        "Tôi kiêng món hải sản nhé.",
     ):
         assert la_cau_tom_tat_hoi_thoai(pos, hist) is True, pos
         assert la_cau_tom_tat_hoi_thoai(pos, ()) is False, pos
@@ -296,6 +298,10 @@ def test_qa390_f05_la_cau_tom_tat_hoi_thoai_recap_update_and_negatives():
         "Lập lịch đi Huế 3 ngày cho nhóm 4 người không ăn hải sản",
         "Nhóm có thêm 1 người lớn, tư vấn giúp mình quán ăn ngon",
         "Tôi không ăn hải sản. Chùa Thiên Mụ mấy giờ đóng cửa",
+        "Nhà mình có 4 người muốn đi thăm Cầu Trường Tiền và ăn bún bò Huế.",
+        "Tôi bị dị ứng hải sản, muốn ăn cơm hến và bánh bèo.",
+        "Nhóm tôi có 4 người muốn đi biển Thuận An.",
+        "Ghi nhớ giúp tôi là không ăn cay, kể cho tôi nghe về Cầu Trường Tiền.",
     ):
         assert la_cau_tom_tat_hoi_thoai(neg, hist) is False, neg
 
