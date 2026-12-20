@@ -490,7 +490,7 @@ def save_freeform_draft_if_needed(
     outcome: str | None,
     flags: AssistantFlags,
 ) -> None:
-    """Persist `thieu_ngay`/`can_bo_sung` freeform draft and clear stale draft after turn completion."""
+    """Persist freeform draft (`thieu_ngay`/`can_bo_sung`/`san_sang`) and clear stale draft after turn completion."""
     if not flags.lap_lich_tu_do or conversation_id is None:
         return
     store = getattr(request.app.state, "conversations", None)
@@ -499,7 +499,7 @@ def save_freeform_draft_if_needed(
     if (
         outcome == "lap_lich_nhap"
         and trace.lap_lich_nhap
-        and trace.lap_lich_nhap.get("trang_thai") in ("thieu_ngay", "can_bo_sung")
+        and trace.lap_lich_nhap.get("trang_thai") in ("thieu_ngay", "can_bo_sung", "san_sang")
     ):
         store.save_planning_draft(conversation_id, trace.lap_lich_nhap)
     elif trace.nhap_lap_lich_truoc is not None:

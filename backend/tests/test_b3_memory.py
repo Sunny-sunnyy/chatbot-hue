@@ -268,3 +268,119 @@ def test_starting_a_new_conversation_does_not_take_a_slot_until_the_first_turn()
     assert s.get_itinerary(cid) == {"khung": 1} and s.history(cid) and len(set(ma)) == 50
     moi = s.ensure(ma[0])  # lượt hỏi đầu của một người vừa tải trang: mã chưa có trong kho ⇒ được cấp cuộc mới
     assert moi != cid and s.history(moi) == () and s.get_itinerary(cid) == {"khung": 1}
+
+
+def test_qa390_f05_la_cau_tom_tat_hoi_thoai_recap_update_and_negatives():
+    """M0–M3 bước 05–06 & T1_21: nhận đúng hỏi lại lời dặn / tóm tắt yêu cầu / cập nhật cá nhân, giữ âm tính chặt."""
+    from llm.full_corpus_prompt import la_cau_tom_tat_hoi_thoai
+
+    hist = (
+        ("Nhóm mình có 4 người, cả nhóm không ăn hải sản. Đại Nội mở cửa mấy giờ?", "Đại Nội mở cửa hằng ngày."),
+        ("Lăng Tự Đức ở đâu?", "Lăng Tự Đức nằm ở Thủy Xuân."),
+    )
+    for pos in (
+        "Tôi đã nói nhóm có bao nhiêu người và kiêng gì?",
+        "Nhóm có thêm 1 người lớn đi cùng nhé.",
+        "Đoàn mình tăng thêm 2 trẻ em nhé.",
+        "Tóm tắt lại các yêu cầu của tôi.",
+        "Ghi nhớ giúp tôi là không ăn cay nhé.",
+        "Nhà mình ăn chay nhé.",
+        "Tôi bị dị ứng hải sản.",
+        "Tôi kiêng món hải sản nhé.",
+    ):
+        assert la_cau_tom_tat_hoi_thoai(pos, hist) is True, pos
+        assert la_cau_tom_tat_hoi_thoai(pos, ()) is False, pos
+
+    for neg in (
+        "Nhóm có thêm 1 người lớn, vậy giá vé Đại Nội hết bao nhiêu?",
+        "Gợi ý ăn sáng cho cả nhóm theo lưu ý ban đầu.",
+        "Tôi đã nói kiêng hải sản, có quán nào ở Huế phù hợp không?",
+        "Lập lịch đi Huế 3 ngày cho nhóm 4 người không ăn hải sản",
+        "Nhóm có thêm 1 người lớn, tư vấn giúp mình quán ăn ngon",
+        "Tôi không ăn hải sản. Chùa Thiên Mụ mấy giờ đóng cửa",
+        "Nhà mình có 4 người muốn đi thăm Cầu Trường Tiền và ăn bún bò Huế.",
+        "Tôi bị dị ứng hải sản, muốn ăn cơm hến và bánh bèo.",
+        "Nhóm tôi có 4 người muốn đi biển Thuận An.",
+        "Ghi nhớ giúp tôi là không ăn cay, kể cho tôi nghe về Cầu Trường Tiền.",
+    ):
+        assert la_cau_tom_tat_hoi_thoai(neg, hist) is False, neg
+
+
+def test_qa390_f05_stream_recap_and_update_use_route_tom_tat_no_retract():
+    """M0–M3 bước 05–06: chạy `answer_turn_stream_parallel` qua ROUTE_TOM_TAT, không citation_error, không tim_kho/tra_web."""
+    from llm.assistant_parts.streaming_parallel import answer_turn_stream_parallel
+    from llm.generation.schemas import GeneratedText
+
+    hist = (
+        ("Nhóm mình có 4 người và không ăn hải sản. Đại Nội mở mấy giờ?", "Đại Nội mở cửa từ 7h."),
+        ("Chùa Thiên Mụ nằm ở đâu?", "Chùa Thiên Mụ nằm trên đồi Hà Khê."),
+        ("Lăng Minh Mạng cách trung tâm bao xa?", "Khoảng 12 km."),
+        ("Cầu Trường Tiền dài bao nhiêu?", "Khoảng 402 m."),
+    )
+
+    class _FakeStreamResult:
+        def __init__(self, text: str) -> None:
+            self._text = text
+            self.final_output = text
+
+        async def stream_events(self):
+            yield SimpleNamespace(
+                type="raw_response_event",
+                data=SimpleNamespace(type="response.output_text.delta", delta=self._text),
+            )
+
+    class _RecapOnlyGen:
+        provider = "openai"
+        timeout = 30.0
+
+        async def route(self, query, call_log, history=()):
+            return "tro_ly_hue"
+
+        def start_history_recap_stream(self, query, history=()):
+            reply = (
+                "Bạn đã nói nhóm có 4 người và không ăn hải sản."
+                if "bao nhiêu" in query.lower()
+                else "Đã ghi nhận: nhóm hiện có 5 người lớn và không ăn hải sản."
+            )
+            return _FakeStreamResult(reply), SimpleNamespace(calls=[], chi_tiet=[])
+
+        def finish_answer_stream(self, result, call_log, started, tool_state=None):
+            return GeneratedText(
+                text=result.final_output,
+                model="gpt-6-luna",
+                response_id="r-recap",
+                input_tokens=50,
+                output_tokens=20,
+                total_tokens=70,
+                latency_ms=5.0,
+            )
+
+        def start_answer_stream(self, *a, **kw):
+            raise AssertionError("Không được vào nhánh Q&A đòi [n]")
+
+    class _NeverRetrieval:
+        def search(self, *a, **kw):
+            raise AssertionError("Không được gọi tim_kho")
+
+    async def _never_web(*a, **kw):
+        raise AssertionError("Không được gọi tra_web")
+
+    flags = AssistantFlags(router=True, tim_them=True, tra_web=True, song_song_tra_loi=True, nho_hoi_thoai=True)
+    for query, expected_substr in (
+        ("Tôi đã nói nhóm có bao nhiêu người và kiêng gì?", "4 người"),
+        ("Nhóm có thêm 1 người lớn đi cùng nhé.", "5 người"),
+    ):
+        trace = AnswerTrace(history=hist)
+
+        async def _collect():
+            return [
+                ev
+                async for ev in answer_turn_stream_parallel(
+                    query, _NeverRetrieval(), SimpleNamespace(), _RecapOnlyGen(), trace, flags, None, _never_web
+                )
+            ]
+
+        events = asyncio.run(_collect())
+        assert [d for k, d in events if k == "error"] == []
+        assert trace.citation_error is None and trace.web is None and trace.tools == []
+        assert expected_substr in (trace.answer or "")

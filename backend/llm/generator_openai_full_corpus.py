@@ -5,6 +5,7 @@ import dataclasses
 import logging
 import os
 import time
+from collections.abc import Sequence
 from typing import Any
 
 from agents import Agent, OpenAIChatCompletionsModel, Runner, RunResultStreaming
@@ -480,11 +481,18 @@ class OpenAIFullCorpusGenerator:
         return self._generated_text(result, "", started, call_log), parsed
 
     async def trich_lap_lich_tu_do(
-        self, query: str, today: str | None = None, call_log: CallLog | None = None
+        self,
+        query: str,
+        today: str | None = None,
+        call_log: CallLog | None = None,
+        history: Sequence[tuple[str, str]] = (),
     ) -> LapLichTuDoOutput:
         log = call_log if call_log is not None else CallLog()
         result = await self._run(
-            self.lap_lich_tu_do_agent, build_lap_lich_input(query, today), log, self.sua_lich_timeout
+            self.lap_lich_tu_do_agent,
+            build_lap_lich_input(query, today, history=history),
+            log,
+            self.sua_lich_timeout,
         )
         return _gen.validate_model_output(
             getattr(result, "final_output", None), LapLichTuDoOutput, "Invalid free-text schedule extraction output"

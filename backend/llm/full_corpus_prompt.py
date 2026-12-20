@@ -702,23 +702,30 @@ _TOM_TAT_MO_DAU = re.compile(
 _TOM_TAT_NGU_CANH = re.compile(
     r"(?<!\w)(?:vừa\s+(?:bàn|nói|dặn|nhắc|trao\s+đổi|gợi\s+ý|chọn|hỏi)|đã\s+(?:bàn|nói|dặn|nhắc|trao\s+đổi|gợi\s+ý)|"
     r"nãy\s+giờ|lúc\s+nãy|kế\s+hoạch\s+(?:buổi|vừa|đó|này)|địa\s+chỉ\s+[^.?!]{1,40}\s+vừa\s+nói|"
-    r"trong\s+(?:cuộc\s+trò\s+chuyện|hội\s+thoại)|chiều\s+nay\s+mình\s+đi\s+đâu)(?!\w)",
+    r"trong\s+(?:cuộc\s+trò\s+chuyện|hội\s+thoại)|chiều\s+nay\s+mình\s+đi\s+đâu|"
+    r"(?:các\s+)?(?:yêu\s+cầu|lưu\s+ý|ràng\s+buộc|thông\s+tin|điều\s+kiện)\s+"
+    r"(?:của\s+)?(?:tôi|mình|em|anh|chị|nhóm(?:\s+mình)?|đoàn(?:\s+mình)?|gia\s+đình(?:\s+mình)?))(?!\w)",
     re.I,
 )
 _HOI_LAI_LOI_DAN = re.compile(
     r"(?<!\w)(?:"
     r"(?:tôi|mình|em|anh|chị|tớ|bọn\s+mình|nhà\s+mình)\s+(?:đã|vừa|mới)\s+(?:nói|dặn|nhắc|bảo|nhắn|kể|nêu)"
     r"(?:\s+(?:với\s+)?(?:bạn|trợ\s+lý))?\s+"
-    r"(?:(?:sẽ\s+)?đi\s+(?:cùng|với)\s+(?:ai|mấy\s+người)|có\s+(?:ai|mấy\s+người|những\s+ai)|"
+    r"(?:(?:là\s+)?(?:nhóm|đoàn|gia\s+đình|nhà\s+mình|chuyến(?:\s+đi)?)(?:\s+(?:mình|tôi|này))?\s+)?"
+    r"(?:(?:sẽ\s+)?đi\s+(?:cùng|với)\s+(?:ai|mấy\s+người|bao\s+nhiêu\s+người)|"
+    r"có\s+(?:ai|mấy\s+người|bao\s+nhiêu\s+(?:người|tuổi|ngày)|những\s+ai)|"
+    r"gồm\s+(?:ai|những\s+ai|mấy\s+người|bao\s+nhiêu\s+người)|"
+    r"bao\s+nhiêu\s+(?:người|tuổi|ngày)|mấy\s+(?:người|tuổi|ngày)|"
     r"kiêng\s+(?:gì|món\s+gì|ăn\s+gì)|không\s+ăn\s+gì|thích\s+gì|ăn\s+chay|dị\s+ứng|tuổi|"
-    r"sở\s+thích|lưu\s+ý|yêu\s+cầu|ràng\s+buộc|những\s+gì|cái\s+gì|điều\s+gì|gì\b|sao\b)"
+    r"sở\s+thích|lưu\s+ý|yêu\s+cầu|ràng\s+buộc|ngân\s+sách|những\s+gì|cái\s+gì|điều\s+gì|gì\b|sao\b)"
     r"|(?:bạn\s+)?(?:còn\s+)?nhớ\s+(?:là\s+)?"
     r"(?:tôi|mình|em|anh|chị|tớ|bọn\s+mình|nhà\s+mình|đoàn(?:\s+mình)?|nhóm(?:\s+mình)?|"
     r"gia\s+đình(?:\s+mình)?|chuyến(?:\s+đi)?(?:\s+này)?)\s+"
     r"(?:đã\s+(?:nói|dặn|nhắc|bảo)|vừa\s+(?:nói|dặn|nhắc|bảo)|"
-    r"đi\s+(?:cùng|với)\s+(?:ai|mấy\s+người)|có\s+(?:ai|mấy\s+người|những\s+ai)|"
-    r"gồm\s+(?:ai|những\s+ai|mấy\s+người)|kiêng(?:\s+(?:gì|ăn\s+gì|món\s+gì))?|"
-    r"ăn\s+chay|dị\s+ứng|thích\s+gì|bao\s+nhiêu\s+(?:người|tuổi)|mấy\s+(?:người|tuổi)|"
+    r"đi\s+(?:cùng|với)\s+(?:ai|mấy\s+người|bao\s+nhiêu\s+người)|"
+    r"có\s+(?:ai|mấy\s+người|bao\s+nhiêu\s+(?:người|tuổi|ngày)|những\s+ai)|"
+    r"gồm\s+(?:ai|những\s+ai|mấy\s+người|bao\s+nhiêu\s+người)|kiêng(?:\s+(?:gì|ăn\s+gì|món\s+gì))?|"
+    r"ăn\s+chay|dị\s+ứng|thích\s+gì|bao\s+nhiêu\s+(?:người|tuổi|ngày)|mấy\s+(?:người|tuổi|ngày)|"
     r"(?:nói|dặn|nhắc|bảo)\s+gì)"
     r")(?!\w)",
     re.I,
@@ -727,7 +734,32 @@ _TOM_TAT_YEU_CAU_MOI = re.compile(
     r"(?<!\w)(?:gợi\s+ý\s+(?:thêm|giúp|cho|một|vài|quán|điểm|chỗ|nơi|món)|"
     r"tìm\s+(?:thêm|giúp|quán|điểm)|ăn\s+gì\s+thêm|thời\s+tiết|dự\s+báo|mưa\s+không|"
     r"đường\s+đi|cách\s+[^.?!]{1,30}\s+(?:bao\s+xa|mấy\s+km|bao\s+nhiêu\s+km)|"
-    r"mở\s+cửa\s+mấy\s+giờ|giá\s+vé\s+bao\s+nhiêu|quán\s+(?:nào|ăn\s+chay\s+nào)|có\s+quán\s+nào)(?!\w)",
+    r"mở\s+cửa\s+mấy\s+giờ|giá\s+vé(?:\s+[^.?!]{1,30})?\s+(?:hết\s+)?bao\s+nhiêu|"
+    r"quán\s+(?:nào|ăn\s+chay\s+nào)|có\s+quán\s+nào)(?!\w)",
+    re.I,
+)
+_CAP_NHAT_CA_NHAN = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:nhóm|đoàn|gia\s+đình|nhà\s+(?:tôi|mình)|tôi|mình|em|anh|chị|bọn\s+mình)(?:\s+(?:tôi|mình|này))?\s+"
+    r"(?:(?:có|sẽ)?\s*(?:thêm|tăng\s+thêm|bớt|giảm)\s+\d+|"
+    r"đổi\s+thành\s+\d+\s*(?:người|khách|thành\s+viên)|"
+    r"(?:hiện\s+)?có\s+\d+\s*(?:người|người\s+lớn|trẻ\s+em|em\s+bé)|"
+    r"(?:không\s+ăn|kiêng|(?:bị\s+)?dị\s+ứng|ăn\s+chay))"
+    r"|(?:nhớ|ghi\s+nhớ|lưu\s+ý)\s+(?:giúp|hộ|giùm)\s+(?:tôi|mình|em|anh|chị)"
+    r")(?!\w)",
+    re.I,
+)
+_LOAI_TRU_CAP_NHAT_CA_NHAN = re.compile(
+    r"\?|"
+    r"(?<!\w)(?:giá\s+vé|giá\s+phòng|giá\s+bao|mấy\s+giờ|ở\s+đâu|đi\s+đâu|bao\s+nhiêu|bao\s+xa|"
+    r"nào\b|gì\b|sao\b|tư\s+vấn|gợi\s+ý|giới\s+thiệu|đề\s+xuất|so\s+sánh|kể\s+tên|"
+    r"muốn\s+(?:đi|ăn|thăm|tham\s+quan|xem|thử|ghé|ở|mua)|kể\s+(?:cho|về)|"
+    r"cho\s+(?:tôi|mình|em|anh|chị)\s+biết|đặc\s+sản|món\s+(?:ngon|ăn\s+ở|nổi\s+tiếng|huế)|"
+    r"cầu\s+|biển\s+|đồi\s+|sông\s+|chợ\s+|bún\s+bò|cơm\s+hến|bánh\s+(?:bèo|lọc|nậm|khoái|ép|ướt)|"
+    r"chè\s+huế|thời\s+tiết|mưa\b|vé\s+|ở\s+huế|đi\s+huế|"
+    r"lập\s+lịch|lên\s+lịch|xếp\s+lịch|tạo\s+lịch|sửa\s+lịch|đổi\s+lịch|lịch\s+trình|"
+    r"đại\s+nội|thiên\s+mụ|lăng\s+|chùa\s+|khách\s+sạn|homestay|quán\s+ăn|nhà\s+hàng|"
+    r"xuất\s+|tải\s+file|tải\s+tệp|powerpoint|pptx|docx|word|pdf)(?!\w)",
     re.I,
 )
 
@@ -741,18 +773,28 @@ TOM_TAT_HOI_THOAI_INSTRUCTIONS = (
     "2. TUYỆT ĐỐI KHÔNG tự bịa thêm thông tin cá nhân, địa chỉ, giá vé, giờ mở cửa hoặc chi tiết mới chưa từng được nêu.\n"
     "3. Nếu một nội dung ở lượt trước trợ lý đã báo không tìm thấy đủ thông tin (hoặc chưa xác minh được), "
     "phải nói thẳng là ở lượt trước chưa ghi nhận được thông tin cho mục đó.\n"
-    "4. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng theo từng phần; không viết mã trích dẫn [1], [2]."
+    "4. Trả lời bằng tiếng Việt ngắn gọn, rõ ràng theo từng phần; không viết mã trích dẫn [1], [2].\n"
+    "5. Nếu người dùng vừa cập nhật thêm thành viên, số người, kiêng ăn hoặc lưu ý mới, hãy xác nhận ngắn gọn "
+    "thông tin tổng hợp mới nhất từ toàn bộ hội thoại (vd tổng số người mới kèm các lưu ý trước đó), không bịa thêm dữ kiện về Huế."
 )
 
 
+def _la_cap_nhat_ca_nhan_thuan(q: str) -> bool:
+    return len(q) <= 160 and not _LOAI_TRU_CAP_NHAT_CA_NHAN.search(q) and bool(_CAP_NHAT_CA_NHAN.search(q))
+
+
 def la_cau_tom_tat_hoi_thoai(query: str, history) -> bool:
-    """True khi lượt đã có lịch sử và người dùng yêu cầu tóm tắt nội dung vừa bàn hoặc hỏi lại lời dặn cá nhân."""
+    """True khi lượt đã có lịch sử và người dùng tóm tắt hội thoại, hỏi lại lời dặn hoặc cập nhật lưu ý cá nhân thuần."""
     if not history:
         return False
     q = unicodedata.normalize("NFC", query or "").strip()
     if not q or _TOM_TAT_YEU_CAU_MOI.search(q):
         return False
-    return bool((_TOM_TAT_MO_DAU.search(q) and _TOM_TAT_NGU_CANH.search(q)) or _HOI_LAI_LOI_DAN.search(q))
+    return bool(
+        (_TOM_TAT_MO_DAU.search(q) and _TOM_TAT_NGU_CANH.search(q))
+        or _HOI_LAI_LOI_DAN.search(q)
+        or _la_cap_nhat_ca_nhan_thuan(q)
+    )
 
 
 TU_WEB_LUAT_GPT6 = """

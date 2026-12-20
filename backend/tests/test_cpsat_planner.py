@@ -798,3 +798,64 @@ def test_g1_v4_no_forbidden_acronym():
     ]
     for path in targets:
         assert forbidden not in path.read_text(encoding="utf-8"), path
+
+
+def test_qa390_l06_drop_day1_does_not_autofill_preexisting_empty_slot_on_day5(bang_that, phut_khu_tam):
+    """L06_06 / Y0_06: bỏ Đồi Thiên An ngày 1 KHÔNG tự chèn Đèo Hải Vân vào buổi sáng ngày 5 vốn trống sẵn."""
+    bang, bkc, phut = bang_that
+    ts = lt2.ThamSoV2(
+        7,
+        nguoi_lon=4,
+        kieu_di="can_bang",
+        so_thich=("thien_nhien",),
+    )
+    toa_do = {k: tuple(v) for k, v in bkc.toa_do.items()} if hasattr(bkc, "toa_do") else None
+    khung_cu = lt2.plan_itinerary(
+        bang,
+        ts,
+        ngay_bat_dau=dt.date(2027, 1, 7),
+        engine="cpsat",
+        phut_bang=phut,
+        toa_do=toa_do,
+    )
+    # Tái hiện hình dạng L06_01: ngày 1 sáng có doi_thien_an, ngày 5 sang=[], chieu=['bach_ma'], chưa có buoi_trong.
+    day1 = next(ng for ng in khung_cu["ngay"] if ng["ngay"] == 1)
+    day5 = next(ng for ng in khung_cu["ngay"] if ng["ngay"] == 5)
+    assert "doi_thien_an" in day1["buoi"]["sang"]
+    assert day5["buoi"]["sang"] == [] and day5["buoi"]["chieu"] == ["bach_ma"]
+    assert not khung_cu.get("buoi_trong")
+
+    luu = sl.luu_tu_lich(khung_cu, "2027-01-07", None)
+    kq = sl.ap(
+        bang,
+        luu,
+        [sl.HanhDong(loai="bo_diem", ten="doi_thien_an")],
+        them_hoi_truoc=True,
+    )
+    khung_moi = kq["khung"]
+    assert lt2.kiem_khung_v2(bang, khung_moi) == []
+    assert kq["da_ap"] and kq["da_ap"][0]["loai"] == "bo_diem"
+    assert "lap" not in kq["da_ap"][0]
+    assert khung_moi["ngay"][0]["buoi"]["sang"] == []
+    assert khung_moi["ngay"][4]["buoi"] == day5["buoi"]
+    assert "deo_hai_van" not in lt2.diem_ban_ngay(khung_moi)
+    for idx in range(1, 7):
+        assert khung_moi["ngay"][idx]["buoi"] == khung_cu["ngay"][idx]["buoi"]
+
+    # Trên cùng lịch đó: vẫn cho phép chủ đích thêm điểm vào (5, "sang") (không bị trong_san khóa nhầm)
+    # và bo_buoi_nghi trên ngày 1 vẫn giữ nguyên ngày 5 trống sáng.
+    luu_add = sl.luu_tu_lich(khung_cu, "2027-01-07", None)
+    kq_add = sl.ap(
+        bang,
+        luu_add,
+        [sl.HanhDong(loai="them_diem", ten="Đèo Hải Vân", ngay=5, buoi="sang")],
+        them_hoi_truoc=True,
+    )
+    assert kq_add["da_ap"] and kq_add["da_ap"][0]["loai"] == "them_diem"
+    assert "deo_hai_van" in kq_add["khung"]["ngay"][4]["buoi"]["sang"]
+
+    luu_nghi = sl.luu_tu_lich(khung_cu, "2027-01-07", None)
+    kq_nghi = sl.bo_buoi_nghi(bang, luu_nghi, 1, "sang")
+    assert kq_nghi["da_ap"]
+    assert kq_nghi["khung"]["ngay"][0]["buoi"]["sang"] == []
+    assert kq_nghi["khung"]["ngay"][4]["buoi"] == day5["buoi"]

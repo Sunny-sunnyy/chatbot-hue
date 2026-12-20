@@ -52,7 +52,7 @@ EXPECTED_INSTRUCTION_SHA256: dict[str, tuple[int, str]] = {
     "sua_lich_toi_hoi_agent": (3283, "a67735628a5177229e5a9929afc2d0174aa9f827e8f190278d0284cec6286f81"),
     "sua_lich_toi_hoi_bo_agent": (3219, "6f055aaadda0d2a80f7bdc0938ee06c8b628e57cd46d978bd5e384b77c1225ac"),
     "web_agent": (2153, "c1b643022f9ac845e5f835e8acd8311951bca09108152a57f059604025a13061"),
-    "lap_lich_tu_do_agent": (2872, "f39a212511224f6de32797e06a350d37625f4f331b9a2a2e0195ae0ce07b6baf"),
+    "lap_lich_tu_do_agent": (3116, "7d340743d0fff4936a2e72d312c36043fccf113c0d39dec9cdbbafa24e2ae6ff"),
 }
 
 EXPECTED_HTTP_API_ROUTES: dict[str, list[str]] = {

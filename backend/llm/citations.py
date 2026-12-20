@@ -232,6 +232,30 @@ def _is_non_factual_meta(sent: str) -> bool:
     return any(lower.startswith(p) for p in meta_prefixes) and not re.search(r"\d", s)
 
 
+_PERSONAL_ACK_RE = re.compile(
+    r"^(?:(?:vâng|dạ|ok|được(?:\s+ạ|\s+rồi)?)[,!\s]+)?"
+    r"(?:mình\s+(?:đã\s+)?(?:ghi\s+nhận|lưu\s+ý|cập\s+nhật)|"
+    r"đã\s+(?:ghi\s+nhận|lưu\s+ý|cập\s+nhật))\b",
+    re.I,
+)
+_PERSONAL_ACK_FACTUAL_RE = re.compile(
+    r"(?<!\w)(?:giá\s+vé|mở\s+cửa|đóng\s+cửa|địa\s+chỉ|đồng\b|vnđ\b|vnd\b)"
+    r"|\d+(?:[.,]\d+)?\s*(?:đ\b|₫|vnđ\b|vnd\b|km\b|h\d{2}\b)"
+    r"|\b\d{1,2}h\b|\b\d{1,2}:\d{2}\b",
+    re.I,
+)
+
+
+def _is_opening_personal_ack(u: dict, all_units: list[dict], pos: int) -> bool:
+    """Miễn trừ hẹp câu mở đầu xác nhận lời dặn cá nhân khi còn >= 1 câu khác có `[n]` và không nêu dữ kiện."""
+    if pos != 0:
+        return False
+    s = unicodedata.normalize("NFC", u["text"]).strip()
+    if not s or len(s) > 220 or not _PERSONAL_ACK_RE.match(s) or _PERSONAL_ACK_FACTUAL_RE.search(s):
+        return False
+    return any(other["citations"] for idx, other in enumerate(all_units) if idx != pos)
+
+
 def check_sentence_citations(answer: str, *, exempt_short_verdict: bool = True, exempt_meta: bool = True) -> dict:
     """Kiểm từng câu trong `answer` xem có ít nhất 1 mã `[n]` không (`verdict_meta_exempt`)."""
     units = split_sentences_vi(answer)
@@ -245,6 +269,9 @@ def check_sentence_citations(answer: str, *, exempt_short_verdict: bool = True, 
             continue
         if exempt_meta and _is_non_factual_meta(u["text"]):
             exempted.append({"reason": "meta", **u})
+            continue
+        if exempt_meta and _is_opening_personal_ack(u, units, i):
+            exempted.append({"reason": "personal_ack", **u})
             continue
         missing.append(u)
     return {
