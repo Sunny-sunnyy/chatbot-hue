@@ -72,15 +72,18 @@ Viết cực ngắn + `"Keep everything else the same."` để tránh mô hình 
    - không biến dạng kiến trúc, vật thể hoặc gương mặt;
    - không phát sinh chữ rác, logo, hiệu ứng khói/lửa lạ hay người mấp máy môi.
 4. **Hậu kỳ `ffmpeg` chuẩn web (0% giật khung khi tải/hover):**
-   - Dùng **đúng ảnh keyframe gốc đã nén** làm `poster` (không cắt một frame khác màu/lệch nén từ giữa video).
+   - **Cắt nhẹ ~5% ngôi sao Gemini mờ góc dưới phải (nếu ảnh/video gốc còn dấu mờ):** áp dụng bộ lọc `crop=iw*0.95:ih*0.95:0:0,scale=1280:720` (giữ đúng tỷ lệ khung gốc; thay `1280:720` bằng kích thước đích nếu dùng tỷ lệ khác, hoặc crop đều 4 cạnh nếu muốn giữ tâm khung hình). **Luôn kiểm mắt khung sau crop** để chắc chắn không cắt mất chi tiết chính (mái tháp, mũi thuyền, mép đĩa đồ ăn).
+   - Dùng **đúng ảnh keyframe gốc đã nén** làm `poster` (nếu đã crop video 5% thì crop ảnh `poster` theo **cùng hệ số `0.95`** để khớp từng pixel, không nháy hình khi tải/hover).
    - Xuất song song cặp `.mp4` + `.webm` không âm thanh (`-an`) cho video nền:
 
    ```bash
-   # MP4 tương thích rộng (Safari, iOS, Chrome, phát ngay nhờ faststart)
-   ffmpeg -y -i raw_clip.mp4 -c:v libx264 -pix_fmt yuv420p -movflags +faststart -an out_loop.mp4
+   # MP4 tương thích rộng (Safari, iOS, Chrome, phát ngay nhờ faststart; ví dụ kèm crop ~5% dấu góc dưới phải)
+   ffmpeg -y -i raw_clip.mp4 -vf "crop=iw*0.95:ih*0.95:0:0,scale=1280:720" \
+     -c:v libx264 -pix_fmt yuv420p -movflags +faststart -an out_loop.mp4
 
    # WebM nhẹ dung lượng (VP9)
-   ffmpeg -y -i raw_clip.mp4 -c:v libvpx-vp9 -crf 33 -b:v 0 -an out_loop.webm
+   ffmpeg -y -i raw_clip.mp4 -vf "crop=iw*0.95:ih*0.95:0:0,scale=1280:720" \
+     -c:v libvpx-vp9 -crf 33 -b:v 0 -an out_loop.webm
    ```
 
    - Với **trailer đa cảnh**, chuẩn hóa cùng kích thước (`1280x720`), cùng `fps`, `yuv420p` trước khi nối chuyển mờ `xfade` (ví dụ `duration=0.5`, mỗi `offset` = tổng thời lượng các cảnh trước trừ `0.5 × số mối nối`):
@@ -101,7 +104,7 @@ Viết cực ngắn + `"Keep everything else the same."` để tránh mô hình 
 | Lặp bị giật mạnh lúc về đầu | Thiếu `last_frame` trùng `first_frame` hoặc có vật băng ngang khung | Truyền cùng ảnh vào cả `first_frame` + `last_frame` (`≤ 10s`), chỉ giữ chuyển động tại chỗ |
 | Vạch mưa/khói đứng đơ như vẽ | Ảnh `first_frame` vẽ sẵn vạch mưa/khói đặc | Quay lại sửa ảnh gốc cho trong trẻo (mặt đất ướt phản chiếu), để Omni sinh chuyển động |
 | Người trong cảnh tự mấp máy môi | Không khóa phủ định hội thoại | Thêm `"no dialogue"` ở cuối prompt và xuất `-an` |
-| Nháy hình khi mới tải hoặc hover | `poster` khác khung hình đầu tiên | Dùng chính ảnh keyframe gốc (`first_frame`) làm `poster` |
+| Nháy hình khi mới tải hoặc hover | `poster` khác khung hình đầu tiên hoặc lệch tỷ lệ crop | Dùng chính ảnh keyframe gốc (`first_frame`) làm `poster` và crop cùng hệ số `0.95` nếu video có crop dấu mờ |
 
 ## 5. Checklist trước khi bấm `flow_generate` video
 
@@ -110,4 +113,4 @@ Viết cực ngắn + `"Keep everything else the same."` để tránh mô hình 
 - [ ] Đã khóa `max_credits` đúng bảng giá; cảnh khó đã cân nhắc nháp `360p` (`1 cr/s`).
 - [ ] Loop đã gắn **cùng 1 ảnh** vào cả `first_frame` và `last_frame` bằng câu tự nhiên (không dùng `<FIRST_FRAME>`).
 - [ ] Prompt có đủ `"In a single continuous unbroken shot with a locked camera"` và `"No scene cuts, no camera jumps, no on-screen text, no subtitles, no logos, no dialogue."`.
-- [ ] Đã lên kế hoạch kiểm khung đầu/giữa/cuối bằng `read_file` và hậu kỳ cặp `.mp4` + `.webm` + `poster` gốc.
+- [ ] Đã lên kế hoạch kiểm khung đầu/giữa/cuối bằng `read_file`, hậu kỳ cặp `.mp4` + `.webm` + `poster` gốc (cắt nhẹ ~5% dấu mờ góc dưới phải đồng bộ nếu có và kiểm lại khung sau crop).

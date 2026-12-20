@@ -1,6 +1,6 @@
 ---
 name: tao-anh-nano-banana-3-flow
-description: Dùng khi cần tạo hoặc làm mới bộ ảnh mỹ thuật, ảnh Hero, banner, thẻ danh mục, ẩm thực, kiến trúc/di sản, ảnh nền Sáng↔Tối hoặc keyframe đầu vào cho video bằng Nano Banana 3 (0 credit, xuất 2K) qua MCP Google Flow. Cho quy trình Style Anchor 1 câu, văn xuôi tự nhiên 2–4 câu, tránh từ nhạy cảm/xám buồn/chữ rác, chừa túi chữ thoáng Light & Dark, mẹo tải ảnh gốc qua flow_assets và cổng kiểm mắt trước khi dựng HTML duyệt (duyet_media.html). Tuyệt đối cấm built-in image-generator; tạo video lặp từ ảnh đã duyệt ⇒ tao-video-omni-flash-flow.
+description: Dùng khi cần tạo hoặc làm mới bộ ảnh mỹ thuật, ảnh Hero, banner, thẻ danh mục, ẩm thực, kiến trúc/di sản, ảnh nền Sáng↔Tối hoặc keyframe đầu vào cho video bằng Nano Banana 3 (0 credit, xuất 2K) qua MCP Google Flow. Cho quy trình Style Anchor 1 câu, văn xuôi tự nhiên 2–4 câu, tránh từ nhạy cảm/xám buồn/chữ rác, chừa túi chữ thoáng Light & Dark, cổng kiểm chứng ảnh thật địa lý–kiến trúc (reference_images), mẹo tải gốc qua flow_assets/flow_download và cổng kiểm mắt trước khi dựng HTML duyệt 3 cột (duyet_media.html). Tuyệt đối cấm built-in image-generator; tạo video lặp từ ảnh đã duyệt ⇒ tao-video-omni-flash-flow.
 ---
 
 # Tạo ảnh bằng Nano Banana 3 qua MCP Google Flow
@@ -67,26 +67,40 @@ Use the attached image as the exact camera position, architecture, and framing. 
 
 Đặt người ở cự ly trung–xa (*medium-to-far distance*), tư thế tự nhiên không tạo dáng cứng (*candid unposed posture*), hạn chế cận cảnh gương mặt đám đông sát ống kính để tránh méo chi tiết.
 
+### 3.7. Cổng bắt buộc: kiểm chứng ảnh thật & tính đúng địa lý/kiến trúc (`reference_images`)
+
+Với mọi công trình, di tích hoặc địa danh có thật, **tuyệt đối không để AI tự ghép bố cục giả tưởng từ text**:
+- **Bắt buộc mở ảnh chụp thật** của công trình/địa danh đó để đối chiếu trước khi chốt prompt (và trước khi dựng HTML duyệt), đồng thời truyền ảnh thật vào **`reference_images: [abs_path]`** khi vẽ lại hoặc dựng từ đầu.
+- **Ví dụ đặc trưng di tích Huế cần khóa bằng ảnh thật:**
+  - **Ngọ Môn – Kỳ Đài – Phu Văn Lâu – sông Hương:** giữ đúng khoảng cách thực địa (đường phố, công viên, Hộ Thành Hà, quảng trường ở giữa — không dính sông sát chân Ngọ Môn).
+  - **Điện Thái Hòa:** đúng **1 tầng mái kép (*trùng thiềm điệp ốc*)** kèm Sân Đại Triều Nghi phía trước (không vẽ thành nhà lầu 2 tầng có lan can).
+  - **Cửu Đỉnh:** đúng **9 đỉnh đồng** trước Thế Tổ Miếu (không đặt 2 đỉnh đối xứng trước cổng Ngọ Môn giả tưởng).
+  - **Cầu Trường Tiền:** đúng **6 vài 12 nhịp** thép khi lấy trọn hai bờ sông.
+  - **Chùa Thiên Mụ:** tháp Phước Duyên **7 tầng** đặt cao trên **đồi Hà Khê**, phía dưới là cổng Tam Quan, **2 nhà bia lục giác** và trục đường ven sông.
+- **Các lỗi thực tế đã bắt gặp ngày `20/12/2026` cần soi kỹ bằng mắt:** ghép sông sát Ngọ Môn, Điện Thái Hòa thành 2 tầng, Cầu Trường Tiền chỉ còn 3 vài, xích lô có khách và tài xế quay ngược chiều nhau, vật thể hiện đại/chi tiết thừa (điều hòa trắng trên tường cổ, dùi trống thừa), biểu tượng Thái Cực do từ `"yin-yang"`.
+
 ## 4. Quy trình thực chiến 5 bước
 
 1. **Khóa khung chuẩn:** chốt 1 câu Style Anchor, bảng slot, tỷ lệ khung và kiểm tra tham số `max_credits: 0`.
 2. **Soạn & rà prompt:** viết 2–4 câu tiếng Anh tự nhiên cho từng slot; rà nhanh danh sách từ cấm (`yin-yang`, `checkerboard`, từ kéo xám buồn, mưa/khói cứng).
 3. **Sinh ảnh & tải an toàn (`3` nháp/slot, `0` credit):**
-   - Gọi `flow_generate` với Nano Banana 3, `max_credits: 0`, đúng `aspect_ratio`.
-   - **Mẹo thực chiến (đã kiểm chứng ngày `20/12`):** nếu `download_quality: "upscaled"` hay vướng lỗi giao diện `"Flow's tile menu did not open."`, ưu tiên **`download_quality: "original"`** (Nano Banana 3 vốn đã xuất `2K` ở bản gốc) và kiểm lại/tải tệp qua **`flow_assets`**.
-4. **Kiểm mắt 100% ảnh bằng `read_file`:** mở từng ảnh thật (không tin log thành công hay tên tệp), soát 5 điểm:
-   - đúng bản sắc/kiến trúc dự án;
+   - Gọi `flow_generate` với Nano Banana 3, `max_credits: 0`, đúng `aspect_ratio`; với địa danh/công trình có thật, luôn truyền **`reference_images: [abs_path]`** ảnh chụp thật.
+   - **Mẹo thực chiến (đã kiểm chứng ngày `20/12`):** nếu `download_quality: "upscaled"` hay vướng lỗi giao diện `"Flow's tile menu did not open."`, ưu tiên **`download_quality: "original"`** (Nano Banana 3 vốn đã xuất `2K` ở bản gốc), hoặc dùng **`flow_assets` + `flow_download`** để tải trực tiếp tệp đã sinh mà **không cần vẽ lại**.
+4. **Kiểm mắt 100% ảnh bằng `read_file`:** mở từng ảnh thật (không tin log thành công hay tên tệp), soát 6 điểm:
+   - đúng bản sắc/kiến trúc và **đúng địa lý thực địa** khi đặt cạnh ảnh chụp thật (số tầng mái, số nhịp cầu, khoảng cách bờ sông/quảng trường, hướng ngồi người/xe);
    - không chữ rác, không ký tự/biểu tượng lạ (đặc biệt trên mái, cổng, bảng hiệu);
-   - đúng tỷ lệ vật lý giữa các vật thể;
+   - đúng tỷ lệ vật lý giữa các vật thể và không lọt chi tiết hiện đại/thừa (điều hòa, dùi trống thừa, vật trôi nổi);
    - không đường cắt/ghép thô, không ô caro, không vạch mưa/khói vẽ cứng;
-   - đủ tương phản và vùng thoáng chữ ở cả Light mode lẫn Dark mode.
-5. **Dựng cổng duyệt HTML (`duyet_media.html`):** ghi `manifest.json` và trang duyệt Cũ ↔ Mới (đặt trong thư mục duyệt ngoài git) có: so sánh cạnh nhau, công tắc giả lập lớp phủ scrim + chữ tiêu đề Light/Dark cho Hero/banner, nút chọn phương án `v1/v2/v3`, chip ghi chú sửa nhanh và nút xuất Markdown/JSON. **Chỉ tích hợp hoặc chuyển sang dựng video khi chủ dự án đã chốt ảnh.**
+   - đủ tương phản và vùng thoáng chữ ở cả Light mode lẫn Dark mode;
+   - ghi nhận dấu ngôi sao mờ góc dưới phải (nếu có) để cắt nhẹ ~5% ở khâu hậu kỳ xuất ảnh/video.
+5. **Dựng cổng duyệt HTML (`duyet_media.html`):** ghi `manifest.json` và trang duyệt bố cục **3 cột: Ảnh cũ → Ảnh thật đối chiếu → Ảnh mới** (đặt trong thư mục duyệt ngoài git), có: công tắc giả lập lớp phủ scrim + chữ tiêu đề Light/Dark cho Hero/banner, nút chọn phương án `v1/v2/v3`, chip ghi chú sửa nhanh và nút xuất Markdown/JSON. **Chỉ tích hợp hoặc chuyển sang dựng video khi chủ dự án đã chốt ảnh.**
 
 ## 5. Xử lý nhanh lỗi thường gặp
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách sửa 1 dòng |
 | :--- | :--- | :--- |
-| Lỗi `"Flow's tile menu did not open."` khi tải | Gọi `download_quality: "upscaled"` kẹt menu UI của Flow | Chuyển sang `download_quality: "original"` (vẫn đạt `2K`) và kiểm lại bằng `flow_assets` |
+| Lỗi `"Flow's tile menu did not open."` khi tải | Gọi `download_quality: "upscaled"` kẹt menu UI của Flow | Chuyển sang `download_quality: "original"` (vẫn đạt `2K`), hoặc dùng `flow_assets` + `flow_download` tải trực tiếp không cần vẽ lại |
+| Sai địa lý/kiến trúc (số tầng mái, số nhịp cầu, ghép sát sông) | Sinh địa danh thật chỉ từ text | Mở ảnh chụp thật đối chiếu và truyền vào `reference_images: [abs_path]` |
 | Mái/cổng xuất hiện biểu tượng Thái Cực lạ | Có từ `"yin-yang"` trong prompt | Đổi thành `"curved ribbed terracotta roof tiles"` |
 | Ảnh xám xịt, lạnh lẽo, buồn | Prompt chứa `moody`, `overcast`, `heavy fog`, `desaturated`, `rainy grey` | Xóa từ buồn; thay bằng ánh nắng vàng ấm / đèn hổ phách + nền trời chàm sâu |
 | Bản Sáng và Tối thành 2 địa điểm khác nhau | Sinh 2 ảnh độc lập từ text | Truyền bản Sáng làm `ref` và chỉ yêu cầu đổi ánh sáng |
@@ -96,7 +110,8 @@ Use the attached image as the exact camera position, architecture, and framing. 
 ## 6. Checklist trước khi qua bước video / tích hợp
 
 - [ ] Toàn bộ lượt gọi đều khóa `max_credits: 0` và dùng Nano Banana 3 (không dùng `image-generator`).
-- [ ] Đã kiểm mắt 100% ảnh bằng `read_file` (không sót chữ rác, biểu tượng lạ hay sai tỷ lệ).
+- [ ] Mọi công trình/địa danh có thật đã đối chiếu ảnh chụp thật và truyền `reference_images: [abs_path]` khi cần.
+- [ ] Đã kiểm mắt 100% ảnh bằng `read_file` (không sót chữ rác, biểu tượng lạ, sai địa lý/hướng ngồi, chi tiết thừa hay sai tỷ lệ).
 - [ ] Ảnh Hero/banner đã kiểm thử chữ đè trên cả Light mode và Dark mode.
 - [ ] Ảnh làm `first_frame` video sạch vạch mưa/khói cứng và đúng tỷ lệ đích.
-- [ ] Chủ dự án đã duyệt trên `duyet_media.html` trước khi chép vào thư mục public hoặc chạy `tao-video-omni-flash-flow`.
+- [ ] Chủ dự án đã duyệt trên `duyet_media.html` (bố cục 3 cột: Ảnh cũ → Ảnh thật đối chiếu → Ảnh mới) trước khi chép vào thư mục public hoặc chạy `tao-video-omni-flash-flow`.
