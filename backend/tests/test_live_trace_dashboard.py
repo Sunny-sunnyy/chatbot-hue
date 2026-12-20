@@ -652,3 +652,104 @@ def test_review_fixes_ip_session_filter_xff_rightmost_and_prestream_trace(full_f
         assert ram_traces[0]["session_id"] is None and ram_traces[0]["client_ip"] == "198.51.100.99"
     finally:
         db.close()
+
+
+def test_waterfall_parallel_router_no_double_count_and_bounded():
+    """Tái hiện lượt thật 'đại nội huế' (`total_ms=3872.3`) chạy song song: không đếm lặp router và không tràn 100%."""
+    ring = lt.LiveTraceRingBuffer(capacity=10, show_text=True)
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    metrics.update(
+        turn_id="tr_dai_noi_parallel",
+        route="tro_ly_hue",
+        outcome="success",
+        status_code=200,
+        total_ms=3872.3,
+        first_text_ms=1120.0,
+        routing_ms=3398.0,
+        search_ms=753.0,
+        dense_ms=110.0,
+        rerank_ms=583.0,
+        rerank_applied=True,
+        n_context_sources=10,
+        citation_ms=4.2,
+        model="gpt-6-luna",
+        llm_calls=[
+            {"route": "router", "model": "gpt-6-luna", "ms": 3390.0, "input_tokens": 300, "output_tokens": 12},
+            {"route": "tro_ly_hue", "model": "gpt-6-luna", "ms": 3080.0, "input_tokens": 2200, "output_tokens": 180},
+        ],
+    )
+    entry = lt.build_chat_trace_entry(
+        metrics,
+        ring=ring,
+        raw_query="đại nội huế",
+        provider="openai",
+        request_model="gpt-6-luna",
+    )
+    spans = entry["spans"]
+    router_span = next(s for s in spans if s["kind"] == "ROUTER")
+    router_llm = next(s for s in spans if s["kind"] == "LLM" and s["attrs"].get("route") == "router")
+    main_llm = next(s for s in spans if s["kind"] == "LLM" and s["attrs"].get("route") == "tro_ly_hue")
+    ret_span = next(s for s in spans if s["kind"] == "RETRIEVER")
+    rerank_span = next(s for s in spans if s["kind"] == "RERANKER")
+
+    assert router_llm["parent_id"] == router_span["id"]
+    assert router_llm["start_ms"] == 0.0
+    assert ret_span["start_ms"] == 0.0
+    assert rerank_span["parent_id"] == ret_span["id"]
+    assert rerank_span["start_ms"] == ret_span["end_ms"]
+    assert main_llm["start_ms"] == rerank_span["end_ms"]
+    assert max(s["end_ms"] for s in spans) <= 3872.3
+    for sp in spans:
+        assert 0.0 <= sp["start_ms"] <= sp["end_ms"] <= 3872.3
+        assert sp["pct_left"] >= 0.0 and sp["pct_width"] >= 0.0
+        assert sp["pct_left"] + sp["pct_width"] <= 100.1
+
+
+def test_waterfall_sequential_spans_ordered_without_overlap():
+    """Lượt tuần tự (`sum <= total_ms`) giữ đúng thứ tự nối tiếp và vẫn gắn `router` LLM làm con của `ROUTER`."""
+    ring = lt.LiveTraceRingBuffer(capacity=10, show_text=True)
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    metrics.update(
+        turn_id="tr_seq_1",
+        route="tro_ly_hue",
+        outcome="success",
+        status_code=200,
+        total_ms=2000.0,
+        routing_ms=120.0,
+        search_ms=280.0,
+        dense_ms=40.0,
+        rerank_ms=180.0,
+        rerank_applied=True,
+        n_context_sources=8,
+        citation_ms=5.0,
+        model="gpt-6-luna",
+        llm_calls=[
+            {"route": "router", "model": "gpt-6-luna", "ms": 115.0},
+            {"route": "tro_ly_hue", "model": "gpt-6-luna", "ms": 1100.0},
+        ],
+    )
+    spans = lt.build_chat_trace_entry(metrics, ring=ring, provider="openai", request_model="gpt-6-luna")["spans"]
+    by_key = {
+        "ROUTER": next(s for s in spans if s["kind"] == "ROUTER"),
+        "ROUTER_LLM": next(s for s in spans if s["kind"] == "LLM" and s["attrs"].get("route") == "router"),
+        "RETRIEVER": next(s for s in spans if s["kind"] == "RETRIEVER"),
+        "RERANKER": next(s for s in spans if s["kind"] == "RERANKER"),
+        "MAIN_LLM": next(s for s in spans if s["kind"] == "LLM" and s["attrs"].get("route") == "tro_ly_hue"),
+        "GUARDRAIL": next(s for s in spans if s["kind"] == "GUARDRAIL"),
+    }
+    assert by_key["ROUTER"]["start_ms"] == 0.0 and by_key["ROUTER"]["end_ms"] == 120.0
+    assert by_key["ROUTER_LLM"]["parent_id"] == by_key["ROUTER"]["id"] and by_key["ROUTER_LLM"]["start_ms"] == 0.0
+    assert by_key["RETRIEVER"]["start_ms"] == 120.0 and by_key["RETRIEVER"]["end_ms"] == 220.0
+    assert by_key["RERANKER"]["start_ms"] == 220.0 and by_key["RERANKER"]["end_ms"] == 400.0
+    assert by_key["MAIN_LLM"]["start_ms"] == 400.0 and by_key["MAIN_LLM"]["end_ms"] == 1500.0
+    assert by_key["GUARDRAIL"]["start_ms"] == 1500.0 and by_key["GUARDRAIL"]["end_ms"] == 1505.0
+    assert all(sp["pct_left"] + sp["pct_width"] <= 100.1 for sp in spans)
+
+    # Biên siêu nhỏ (0 < total_ms < 0.05 làm tròn về 0.0): không ném ZeroDivisionError
+    tiny_metrics = new_metrics_dict(METRIC_FIELDS)
+    tiny_metrics.update(
+        turn_id="tr_tiny", route="tro_ly_hue", outcome="success", status_code=200, total_ms=0.04, routing_ms=0.04
+    )
+    tiny_entry = lt.build_chat_trace_entry(tiny_metrics, ring=ring, provider="openai", request_model="gpt-6-luna")
+    tiny_spans = tiny_entry["spans"]
+    assert len(tiny_spans) == 1 and tiny_spans[0]["pct_left"] == 0.0 and tiny_spans[0]["pct_width"] == 0.0
