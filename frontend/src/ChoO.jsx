@@ -11,6 +11,7 @@ import "./co.css";
 // Trang "Chỗ ở": mọi cơ sở lưu trú (khách sạn, homestay) theo khu & hạng sao / loại hình (`/api/cho_o`).
 // Thẻ lưu trú thống nhất dùng `<TheKhachSan>` 3 nút + `<Lightbox>` (0 ghi công ảnh).
 const coDau = s => String(s || "").normalize("NFC").toLowerCase();
+const TRANG_CHO_O = 18;
 
 export function ChoO({ khu }) {
   const [du, setDu] = useState(() => docChoOCache());
@@ -18,6 +19,7 @@ export function ChoO({ khu }) {
   const [chon, setChon] = useState(khu || null);
   const [muc, setMuc] = useState(null);
   const [tuKhoa, setTuKhoa] = useState("");
+  const [soHien, setSoHien] = useState(TRANG_CHO_O);
   const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function ChoO({ khu }) {
       .catch(() => { if (!huy) setLoi(true); });
     return () => { huy = true; };
   }, [du]);
-  useEffect(() => setChon(khu || null), [khu]);
+  useEffect(() => { setChon(khu || null); setSoHien(TRANG_CHO_O); }, [khu]);
 
   const khopKhu = n => !!chon && (n.khu === chon || n.khu.startsWith(chon + ":"));
   const coKhop = du ? du.nhom.some(khopKhu) : false;
@@ -60,6 +62,26 @@ export function ChoO({ khu }) {
     }).filter(n => n.muc.length > 0);
     return { nhom, tong, tenMuc };
   }, [du, coKhop, chon, muc, qTrim, qBo, qDau]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nhomHien = useMemo(() => {
+    let conLai = soHien;
+    const out = [];
+    for (const n of ketQua.nhom) {
+      if (conLai <= 0) break;
+      const mucOut = [];
+      for (const m of n.muc) {
+        if (conLai <= 0) break;
+        const cat = m.co_so.slice(0, conLai);
+        if (cat.length > 0) {
+          mucOut.push({ ...m, co_so: cat });
+          conLai -= cat.length;
+        }
+      }
+      if (mucOut.length > 0) out.push({ ...n, muc: mucOut });
+    }
+    return out;
+  }, [ketQua.nhom, soHien]);
+  const daHien = Math.min(soHien, ketQua.tong);
 
   if (loi) return <div className="khung co-than"><p className="loi">Chưa tải được danh sách chỗ ở. Thử tải lại trang.</p></div>;
   if (!du) {
@@ -109,15 +131,15 @@ export function ChoO({ khu }) {
 
       <div className="co-bo-loc">
         <div className="co-loc" role="group" aria-label="Khu">
-          <button type="button" className="chip chip-sm" aria-pressed={!coKhop} onClick={() => setChon(null)}>Mọi khu</button>
+          <button type="button" className="chip chip-sm" aria-pressed={!coKhop} onClick={() => { setChon(null); setSoHien(TRANG_CHO_O); }}>Mọi khu</button>
           {du.nhom.map(n => (
-            <button key={n.khu} type="button" className="chip chip-sm" aria-pressed={khopKhu(n)} onClick={() => setChon(n.khu)}>{n.ten}</button>
+            <button key={n.khu} type="button" className="chip chip-sm" aria-pressed={khopKhu(n)} onClick={() => { setChon(n.khu); setSoHien(TRANG_CHO_O); }}>{n.ten}</button>
           ))}
         </div>
         <div className="co-loc" role="group" aria-label="Hạng sao hoặc loại hình">
-          <button type="button" className="chip chip-sm" aria-pressed={!muc} onClick={() => setMuc(null)}>Mọi hạng</button>
+          <button type="button" className="chip chip-sm" aria-pressed={!muc} onClick={() => { setMuc(null); setSoHien(TRANG_CHO_O); }}>Mọi hạng</button>
           {ketQua.tenMuc.map(t => (
-            <button key={t} type="button" className="chip chip-sm" aria-pressed={muc === t} onClick={() => setMuc(t)}>{t}</button>
+            <button key={t} type="button" className="chip chip-sm" aria-pressed={muc === t} onClick={() => { setMuc(t); setSoHien(TRANG_CHO_O); }}>{t}</button>
           ))}
         </div>
         <div className="co-tim-hang">
@@ -127,28 +149,30 @@ export function ChoO({ khu }) {
             <input
               type="search"
               value={tuKhoa}
-              onChange={e => setTuKhoa(e.target.value)}
-              placeholder="Tìm khách sạn, homestay hoặc tên đường..."
+              onChange={e => { setTuKhoa(e.target.value); setSoHien(TRANG_CHO_O); }}
+              placeholder="Tìm tên chỗ ở hoặc tên đường…"
             />
             {tuKhoa && (
-              <button type="button" className="bd-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => setTuKhoa("")}>
+              <button type="button" className="bd-tim-xoa" aria-label="Xoá nội dung tìm kiếm" onClick={() => { setTuKhoa(""); setSoHien(TRANG_CHO_O); }}>
                 <X size={15} aria-hidden="true" />
               </button>
             )}
           </label>
-          {qTrim && <span className="co-dem" role="status">Tìm thấy <b>{ketQua.tong}</b> kết quả</span>}
+          <span className="co-dem" role="status">
+            {qTrim ? <>Tìm thấy <b>{ketQua.tong}</b> kết quả</> : <>Đang hiện <b>{daHien}</b> / {ketQua.tong} chỗ ở</>}
+          </span>
         </div>
       </div>
 
       {ketQua.nhom.length === 0 ? (
         <div className="co-rong" role="status">
           <p>Chưa thấy chỗ ở nào khớp bộ lọc hiện tại.</p>
-          <button type="button" className="chip chip-sm" onClick={() => { setChon(null); setMuc(null); setTuKhoa(""); }}>
+          <button type="button" className="chip chip-sm" onClick={() => { setChon(null); setMuc(null); setTuKhoa(""); setSoHien(TRANG_CHO_O); }}>
             Xem tất cả chỗ ở
           </button>
         </div>
       ) : (
-        ketQua.nhom.map(n => (
+        nhomHien.map(n => (
           <section key={n.khu} className="co-nhom" aria-label={n.ten}>
             <h2>{n.ten}</h2>
             {n.muc.map(m => (
@@ -169,6 +193,14 @@ export function ChoO({ khu }) {
             ))}
           </section>
         ))
+      )}
+
+      {ketQua.tong > soHien && (
+        <p className="ds-them">
+          <button type="button" className="btn-glass nhan-nut" onClick={() => setSoHien(n => n + TRANG_CHO_O)}>
+            Xem thêm chỗ ở (còn {ketQua.tong - soHien})
+          </button>
+        </p>
       )}
 
       <p className="co-nguon">Nguồn tham khảo: {du.nguon}.</p>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Sparkles, Utensils, X, ZoomIn } from "lucide-react";
+import { Calendar, Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Utensils, X, ZoomIn } from "lucide-react";
 import { renderArticleHtml } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
 import { ANH_DAU_TRANG, ANH_LINH_VUC, ANH_SON_MAI } from "./anh.js";
@@ -25,10 +25,65 @@ const BANNER_ANH = [
 const ICON_LV = {
   foods: Utensils,
   heritages: Landmark,
-  festivals: Sparkles,
+  festivals: Calendar,
   performing_arts: Music,
   travel: Compass,
 };
+// Thứ tự bài tiêu biểu cho tab "Tất cả" để du khách thấy ngay các biểu tượng Huế trước khi xen kẽ đều 5 lĩnh vực.
+const BAI_TIEU_BIEU = [
+  "Đại Nội Huế.md",
+  "bun bo hue.md",
+  "Chùa Thiên Mụ.md",
+  "Cầu Trường Tiền.md",
+  "Lăng Khải Định.md",
+  "com hen.md",
+  "Ca Huế trên sông Hương.md",
+  "Phá Tam Giang.md",
+  "ca phe muoi.md",
+  "Lăng Tự Đức.md",
+  "Chợ Đông Ba.md",
+  "Festival Huế.md",
+  "Vịnh Lăng Cô.md",
+  "Lăng Minh Mạng.md",
+  "Nhã nhạc cung đình Huế.md",
+];
+const THU_TU_LV = ["heritages", "foods", "travel", "performing_arts", "festivals"];
+
+function sapXepMacDinhKhamPha(ds) {
+  if (!ds.length) return ds;
+  const daChon = new Set();
+  const dau = [];
+  for (const duoi of BAI_TIEU_BIEU) {
+    const found = ds.find(b => b.id.endsWith(duoi) && !daChon.has(b.id));
+    if (found) {
+      daChon.add(found.id);
+      dau.push(found);
+    }
+  }
+  const theoNhom = new Map(THU_TU_LV.map(k => [k, []]));
+  const khac = [];
+  for (const b of ds) {
+    if (daChon.has(b.id)) continue;
+    if (theoNhom.has(b.linh_vuc)) theoNhom.get(b.linh_vuc).push(b);
+    else khac.push(b);
+  }
+  for (const list of theoNhom.values()) {
+    list.sort((a, b) => Number(Boolean(anhCuaBai(b.id))) - Number(Boolean(anhCuaBai(a.id))));
+  }
+  const conLai = [];
+  let con = true;
+  for (let i = 0; con; i++) {
+    con = false;
+    for (const k of THU_TU_LV) {
+      const list = theoNhom.get(k);
+      if (i < list.length) {
+        conLai.push(list[i]);
+        con = true;
+      }
+    }
+  }
+  return [...dau, ...conLai, ...khac];
+}
 const MO_TA_LV = {
   _all: "Tổng hợp điểm đến, di tích, món ngon, lễ hội và kinh nghiệm đi lại quanh Huế.",
   foods: "Từ bữa cơm cung đình cầu kỳ đến gánh chè hẻm, tô bún bò sáng sớm và ly cà phê muối đậm vị.",
@@ -59,10 +114,11 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
 
   const theoLv = useMemo(() => (bai || []).filter(b => !lv || b.linh_vuc === lv), [bai, lv]);
   const cacLoai = useMemo(() => (lv ? [...new Set(theoLv.map(loaiCua))] : []), [theoLv, lv]);
-  const loc = timBai(theoLv.filter(b => loai === null || loaiCua(b) === loai), tim);
+  const qTrim = tim.trim();
+  const locTho = timBai(theoLv.filter(b => loai === null || loaiCua(b) === loai), tim);
+  const loc = useMemo(() => (!lv && !qTrim ? sapXepMacDinhKhamPha(locTho) : locTho), [lv, qTrim, locTho]);
   const chonLv = id => { setLv(id); setLoai(null); setSoHien(TRANG); };
   const thongTin = LINH_VUC.find(x => x.id === lv);
-  const qTrim = tim.trim();
   const anhHien = lv && ANH_LINH_VUC[lv] ? lv : BANNER_ANH[anhIdx].key;
   const lvSonMai = lv ? ANH_SON_MAI.linhVuc[lv]?.src : null;
 

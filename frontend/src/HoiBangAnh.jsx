@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, RotateCcw, Sparkles, X } from "lucide-react";
+import { Camera, MessageSquare, RotateCcw, X } from "lucide-react";
 import { boDau } from "./timBai.js";
 
 const KIEU = ["image/jpeg", "image/png", "image/webp"];
@@ -256,7 +256,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
 
   const kemGoiY = state?.phase === "kem" && (
     <div className="hoi-anh-goi-y" role="group" aria-label="Câu hỏi nhanh kèm ảnh">
-      <span className="hoi-anh-goi-y-nhan"><Sparkles size={13} aria-hidden="true" /> Hỏi nhanh với ảnh này:</span>
+      <span className="hoi-anh-goi-y-nhan"><MessageSquare size={13} aria-hidden="true" /> Hỏi nhanh với ảnh này:</span>
       {GOI_Y_ANH.map(q => (
         <button key={q} type="button" className="chip chip-sm" disabled={disabled}
                 onClick={() => nhanAnh(state.file, state.preview, q)}>

@@ -12,9 +12,8 @@ import {
   Sun,
   ZoomIn,
 } from "lucide-react";
-import { ANH_SON_MAI } from "./anh.js";
+import { ANH_DAU_TRANG, ANH_SON_MAI, MAN_NHO } from "./anh.js";
 import { LINH_VUC } from "./chung.jsx";
-import { AmbientVideo } from "./components/AmbientVideo.jsx";
 import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
 import { HueTrailerModal } from "./components/HueTrailerModal.jsx";
 import { TiltCard } from "./components/MotionEffects.jsx";
@@ -65,7 +64,7 @@ const DIEM = [
     bai: "Đồi Thiên An.md",
     ten: "Đồi Thiên An",
     tag: "Thủy Xuân",
-    mo: "Rừng thông lộng gió bên hồ Thủy Tiên, mát rượi để dạo bước lúc nắng xế.",
+    mo: "Đồi thông xanh và công trình rồng độc đáo bên hồ Thủy Tiên.",
   },
   {
     id: "pha_tam_giang",
@@ -135,20 +134,22 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
   const muaNay = useMemo(() => muaNayOHue(bai), [bai]);
   const coBanDo = Boolean(tinhNang?.ban_do_lich);
   const coLich = Boolean(tinhNang?.lich_trinh_bieu_mau);
-  const heroMedia = ANH_SON_MAI.heroDarkVideo;
+  const heroAnh = ANH_DAU_TRANG.song;
 
   return (
     <>
       <section className="hero-wrap" aria-labelledby="hero-h">
         <div className="hero-bg" aria-hidden="true">
-          <AmbientVideo
-            className="show"
-            webmSrc={heroMedia.webm}
-            mp4Src={heroMedia.mp4}
-            poster={heroMedia.poster}
-            alt="Cố đô Huế trong tranh sơn mài"
-            fetchPriority="high"
-          />
+          <picture>
+            <source media={MAN_NHO} srcSet={heroAnh.srcNho} />
+            <img
+              className="show hero-ken-burns"
+              src={heroAnh.src}
+              alt="Cầu Trường Tiền soi bóng trên dòng sông Hương, Huế"
+              fetchPriority="high"
+              decoding="async"
+            />
+          </picture>
         </div>
         <div className="hero-scrim" aria-hidden="true" />
 
@@ -207,7 +208,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                 <a className="door-card" href="#/len-ke-hoach">
                   <strong>
                     <CalendarRange size={16} className="door-ic-gold" aria-hidden="true" />
-                    Xếp lịch trình
+                    Lịch trình
                   </strong>
                   <span>Chia buổi &amp; bản đồ</span>
                 </a>
@@ -215,7 +216,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
               <a className="door-card" href="#/cho-o">
                 <strong>
                   <BedDouble size={16} className="door-ic-coral" aria-hidden="true" />
-                  Chỗ ở Huế
+                  Chỗ ở
                 </strong>
                 <span>Khách sạn &amp; homestay</span>
               </a>
@@ -223,7 +224,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                 <a className="door-card" href="#/ban-do">
                   <strong>
                     <Map size={16} className="door-ic-jade" aria-hidden="true" />
-                    Bản đồ Huế
+                    Bản đồ
                   </strong>
                   <span>Điểm đến, quán &amp; chỗ ở</span>
                 </a>
@@ -231,7 +232,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
               <a className="door-card" href="#/kham-pha">
                 <strong>
                   <Compass size={16} className="door-ic-gold" aria-hidden="true" />
-                  Khám phá Huế
+                  Khám phá
                 </strong>
                 <span>Di tích, ẩm thực, lễ hội</span>
               </a>
@@ -309,7 +310,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                       )}
                       <button
                         type="button"
-                        className="btn-coral spot-act-btn"
+                        className="btn-soft-accent spot-act-btn"
                         onClick={() => onAskAbout(d.ten)}
                       >
                         Hỏi trợ lý
@@ -402,7 +403,12 @@ function ThoiTiet({ tt, ngay }) {
       </div>
       <p className="weather-meta">
         {coDuLieu
-          ? `${xs_mua != null ? `Khả năng mưa cao nhất ${xs_mua}% · ` : ""}Cập nhật lúc ${tt.cap_nhat}`
+          ? (
+            <>
+              {xs_mua != null ? `Khả năng mưa ${xs_mua}% · ` : ""}
+              <span className="weather-updated">Cập nhật {tt.cap_nhat}</span>
+            </>
+          )
           : "Gợi ý điểm đến và lịch trình phù hợp thời tiết từng ngày"}
       </p>
     </aside>

@@ -140,7 +140,11 @@ html[data-theme="light"] .co-hero .co-h {
 }
 
 @media (max-width: 1060px) { .co-luoi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 680px) { .co-luoi { grid-template-columns: 1fr; } }
+@media (max-width: 680px) {
+  .co-luoi { grid-template-columns: 1fr; }
+  .co-loc { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+  .co-loc .chip { white-space: nowrap; flex: none; }
+}
 
 /* Trang Bản đồ đa lớp + Split View */
 .bd-lop-hang { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -214,9 +218,10 @@ html[data-theme="light"] .co-hero .co-h {
 .bd-tieu-de { margin: 0; font-size: var(--text-phu); font-weight: 600; color: var(--ink); }
 .bd-chu-giai { font-size: var(--text-chu-thich); color: var(--muted); }
 .bd-trong { font-size: var(--text-nho); color: var(--muted); margin: 4px 0; }
-.bd-ds li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius-s); }
+.bd-ds li { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--radius-s); }
 .bd-ds li.is-active { background: var(--accent-soft); }
-.bd-ds-gmap { margin-left: auto; color: var(--muted); display: inline-flex; align-items: center; padding: 4px; border-radius: 6px; }
+.bd-ds li .bd-ds-nut, .bd-ds li .bd-ds-ten { flex: 1; min-width: 0; }
+.bd-ds-gmap { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; align-items: center; padding: 4px; border-radius: 6px; }
 .bd-ds-gmap:hover { color: var(--accent); background: var(--surface-hover); }
 .bd-ds-ten { font-size: var(--text-phu); color: var(--ink); }
 .bd-ds-thieu { color: var(--muted); font-size: var(--text-nho); }

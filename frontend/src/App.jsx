@@ -73,6 +73,8 @@ export default function App() {
   const openerRef = useRef(null);
   const daMoRef = useRef(false);
   const onTroLy = route.page === "tro-ly";
+  const onTheoDoi = route.page === "theo-doi";
+  const anChatNoi = onTroLy || onTheoDoi;
 
   const taiBai = useCallback(() => {
     setBaiLoi("");
@@ -95,7 +97,7 @@ export default function App() {
 
   // Hạng #10 (tối ưu 4G di động): bỏ bão prefetch bản đồ / chỗ ở lúc mới mở trang; chỉ tải theo trang hoặc khi rê chuột (`preTaiTrang`).
 
-  useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
+  useEffect(() => { if (anChatNoi) setPanelOpen(false); }, [anChatNoi]);
   useEffect(() => { batHoanTac(chat.hoanTac); batDoiMua(chat.doiMua); }, [chat.hoanTac, chat.doiMua]);
 
   useEffect(() => {
@@ -387,7 +389,7 @@ export default function App() {
         </footer>
       )}
 
-      {!onTroLy && !panelOpen && (
+      {!anChatNoi && !panelOpen && (
         <button
           ref={noiRef}
           type="button"
@@ -404,7 +406,7 @@ export default function App() {
         </button>
       )}
 
-      {!onTroLy && panelOpen && (
+      {!anChatNoi && panelOpen && (
         <section id="khung-tro-ly" ref={panelRef} tabIndex={-1} className={`chat${chatRong ? " chat-rong" : ""}`} role="dialog" aria-label={TEN_TRO_LY}>
           <div className="chat-dau">
             <span className="chat-ten">{TEN_TRO_LY}</span>
