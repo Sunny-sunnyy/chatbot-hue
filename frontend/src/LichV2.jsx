@@ -543,8 +543,8 @@ function AnUong({ an }) {
 function NoiO({ o, ngayNhan = "", ngayTra = "", soNguoi = 0, onZoom = null }) {
   const ds = (o.co_so || []).filter(c => c.ten);
   if (!ds.length) return null;
-  const nhanO = o.nhan || "Gợi ý theo vị trí và hạng sao. Hãy xem giá và phòng còn trống trên trang đặt phòng.";
-  const nhacO = /trang đặt phòng/i.test(nhanO) ? nhanO : `${nhanO} Xem giá và phòng còn trống trên trang đặt phòng.`;
+  const nhanO = o.nhan || "Gợi ý theo vị trí và hạng sao. Bấm Tìm giá để kiểm tra giá phòng thực tế.";
+  const nhacO = nhanO.replace(/\s*trên trang đặt phòng/giu, "");
   return (
     <section className="lkh-o" aria-label="Nơi ở gợi ý">
       <div className="lkh-o-dau">
@@ -675,7 +675,7 @@ function XuatLich({ lichRev = null }) {
   );
 }
 
-const DONG_CUOI_LICH = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
+const DONG_CUOI_LICH = "Từ Trợ lý AI — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 
 export function vanBanLich(turn, answerText, items) {
   const links = items.filter(item => typeof item.map_url === "string" && item.map_url.startsWith(MAP_PREFIX));

@@ -241,7 +241,7 @@ export function useBenDangDoc(ds) {
   return dangDoc;
 }
 
-const DONG_CUOI = "Từ Trợ lý Huế — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
+const DONG_CUOI = "Từ Trợ lý AI — giờ mở cửa, giá vé có thể thay đổi theo thời điểm, hãy kiểm lại trước khi đi.";
 
 export function SoTay({ soTay, lichRevHienHanh = null }) {
   const { pha, danY, muc, loi, revDaTao, tao } = soTay;

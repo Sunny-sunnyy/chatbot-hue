@@ -33,7 +33,7 @@ const NHAN_LOAI_DIEM = {
 const THU_TU_LOAI_DIEM = ["di_tich", "thien_nhien", "am_thuc", "le_hoi_nghe_thuat", "chup_anh"];
 const GHI_CHU_KHU_VUC_MAC_DINH = "Gợi ý theo khu vực (chưa có tọa độ chính xác)";
 const HUONG_DAN_STANDEE =
-  "Quét mã QR để xem quán ngon, điểm tham quan quanh đây và hỏi Trợ lý Huế (không cần tải app, không cần đăng nhập)";
+  "Quét mã QR để xem quán ngon, điểm tham quan quanh đây và hỏi Trợ lý AI (không cần tải app, không cần đăng nhập)";
 
 function anhNoiBo(src) {
   if (typeof src !== "string") return "";
@@ -135,7 +135,7 @@ function StandeeA5({ ten, phuDe, qrSrc, shareUrl }) {
   return (
     <article className="cn-standee">
       <div className="cn-standee-inner">
-        <p className="cn-standee-brand">Huế Cố Đô · Cẩm nang du lịch</p>
+        <p className="cn-standee-brand">Cố đô Huế · Cẩm nang du lịch</p>
         <span className="cn-standee-rule" aria-hidden="true" />
         <h2 className={`cn-standee-ten${tenDai ? " cn-standee-ten-dai" : ""}`}>{ten}</h2>
         {phuDe && <p className="cn-standee-sub">{phuDe}</p>}
@@ -420,7 +420,7 @@ export function CamNangLuuTru({ ma = null, tuQr = false }) {
               <div className="cn-actions-main">
                 <a className="btn-gold" href="#/tro-ly">
                   <MessageCircle size={16} aria-hidden="true" />
-                  Hỏi Trợ lý Huế
+                  Hỏi Trợ lý AI
                 </a>
                 <a className="btn-coral cn-btn-plan" href="#/len-ke-hoach">
                   <CalendarRange size={16} aria-hidden="true" />

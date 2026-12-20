@@ -310,8 +310,8 @@ export function Bai({ baiId, bai, onAskAbout }) {
         </div></section>
         <div className="khung kp2-hai-cot">
           <div className="kp2-bai-than kp2-cho-bai" role="status">Đang tải bài…</div>
-          <div className="kp2-ben">{anhCuaBai(baiId) && (
-            <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" /></figure>)}</div>
+          <div className="kp2-ben">{anhCuaBai(baiId) && !anhLoi && (
+            <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" onError={() => setAnhLoi(true)} /></figure>)}</div>
         </div>
       </div>
     );

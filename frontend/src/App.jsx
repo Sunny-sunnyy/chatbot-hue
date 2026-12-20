@@ -40,9 +40,9 @@ const LenKeHoachV2 = lazy(() => import("./LenKeHoach.jsx").then(m => ({ default:
 
 const TINH_NANG_TAT = { lich_trinh_bieu_mau: false, thoi_tiet: false, anh: false, tra_web: false, ban_do_lich: false };
 const TEN_DAY_DU = "Huế · Trải nghiệm văn hóa & du lịch";
-const TEN_THUONG_HIEU = "Huế Cố Đô";
+const TEN_THUONG_HIEU = "Cố đô Huế";
 const TEN_PHU = "Văn hóa & Du lịch";
-const TEN_TRO_LY = "Trợ lý Huế";
+const TEN_TRO_LY = "Trợ lý AI";
 
 function getJson(url) {
   return fetch(url).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
@@ -96,7 +96,7 @@ export default function App() {
   // Hạng #10 (tối ưu 4G di động): bỏ bão prefetch bản đồ / chỗ ở lúc mới mở trang; chỉ tải theo trang hoặc khi rê chuột (`preTaiTrang`).
 
   useEffect(() => { if (onTroLy) setPanelOpen(false); }, [onTroLy]);
-  useEffect(() => { batHoanTac(chat.hoanTac); batDoiMua(chat.doiMua); });
+  useEffect(() => { batHoanTac(chat.hoanTac); batDoiMua(chat.doiMua); }, [chat.hoanTac, chat.doiMua]);
 
   useEffect(() => {
     if (!panelOpen) {

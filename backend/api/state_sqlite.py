@@ -18,9 +18,14 @@ import sqlite3
 import threading
 import time
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from api.live_trace import (
+    estimate_prompt_cache_saved_usd,
+    summarize_sessions_from_entries,
+)
 
 if TYPE_CHECKING:
     from api.conversations import Conversation
@@ -39,8 +44,11 @@ _OP_DELETE_CONVS = "delete_convs"
 _OP_SAVE_TOPIC = "save_topic"
 _OP_INC_QR = "inc_qr"
 _OP_RECORD_LLM_TURN = "record_llm_turn"
+_OP_RECORD_TRACE_LOG = "record_trace_log"
+_OP_ATTACH_TRACE_FEEDBACK = "attach_trace_feedback"
 _OP_FLUSH = "flush"
 _OP_STOP = "stop"
+TRACE_LOGS_MAX_ROWS = 500
 
 LLM_TURN_COLUMNS = (
     "turn_id",
@@ -67,6 +75,7 @@ _NON_ERROR_OUTCOMES = frozenset({
     "out_of_scope",
     "emergency",
     "hoi_lai",
+    "clarify_ambiguous",
     "sua_the",
     "lam_thay",
     "lap_lich_nhap",
@@ -101,6 +110,17 @@ _INC_QR_SQL = (
 _INSERT_LLM_TURN_SQL = (
     f"INSERT INTO llm_turns ({', '.join(LLM_TURN_COLUMNS)}) "
     f"VALUES ({', '.join('?' for _ in LLM_TURN_COLUMNS)})"
+)
+_INSERT_TRACE_LOG_SQL = (
+    "INSERT OR REPLACE INTO trace_logs ("
+    "turn_id, session_id, client_ip, ts_utc, kind, route, outcome, status_code, "
+    "git_sha, total_ms, usd, input_tokens, output_tokens, feedback, payload_json"
+    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+_PRUNE_TRACE_LOGS_SQL = (
+    "DELETE FROM trace_logs WHERE turn_id NOT IN ("
+    "SELECT turn_id FROM trace_logs ORDER BY ts_utc DESC, rowid DESC LIMIT ?"
+    ")"
 )
 
 _SCHEMA_SQL = """
@@ -149,6 +169,29 @@ CREATE INDEX IF NOT EXISTS idx_llm_turns_ts_utc
     ON llm_turns (ts_utc);
 CREATE INDEX IF NOT EXISTS idx_llm_turns_route
     ON llm_turns (route);
+CREATE TABLE IF NOT EXISTS trace_logs (
+    turn_id TEXT PRIMARY KEY,
+    session_id TEXT,
+    client_ip TEXT,
+    ts_utc TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    route TEXT,
+    outcome TEXT,
+    status_code INTEGER,
+    git_sha TEXT,
+    total_ms REAL,
+    usd REAL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    feedback TEXT,
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trace_logs_ts_utc
+    ON trace_logs (ts_utc DESC);
+CREATE INDEX IF NOT EXISTS idx_trace_logs_session
+    ON trace_logs (session_id);
+CREATE INDEX IF NOT EXISTS idx_trace_logs_client_ip
+    ON trace_logs (client_ip);
 """
 
 
@@ -230,6 +273,36 @@ def _normalize_llm_turn(payload: object) -> tuple | None:
     )
 
 
+def _normalize_trace_log(entry: object) -> tuple | None:
+    """Normalize a Live Trace dict into a `trace_logs` row tuple."""
+    if not isinstance(entry, Mapping):
+        return None
+    turn_id = _opt_str(entry.get("turn_id"))
+    if turn_id is None:
+        return None
+    ts_utc = _opt_str(entry.get("ts_utc")) or _utc_now_iso()
+    kind = _opt_str(entry.get("kind")) or "chat"
+    tokens = entry.get("tokens") if isinstance(entry.get("tokens"), Mapping) else {}
+    payload_json = json.dumps(dict(entry), ensure_ascii=False)
+    return (
+        turn_id,
+        _opt_str(entry.get("session_id")),
+        _opt_str(entry.get("client_ip")),
+        ts_utc,
+        kind,
+        _opt_str(entry.get("route")),
+        _opt_str(entry.get("outcome")),
+        _opt_int(entry.get("status_code")),
+        _opt_str(entry.get("git_sha")),
+        _opt_float(entry.get("total_ms")),
+        _opt_float(entry.get("usd")),
+        _opt_int(tokens.get("input")),
+        _opt_int(tokens.get("output")),
+        _opt_str(entry.get("feedback")),
+        payload_json,
+    )
+
+
 def _coalesce_batch(
     batch: list[tuple],
 ) -> tuple[
@@ -237,12 +310,16 @@ def _coalesce_batch(
     list[tuple[str, str, float, str | None, str | None]],
     dict[tuple[str, str], int],
     list[tuple],
+    list[tuple],
+    list[tuple[str, str]],
 ]:
     """Coalesce queued batch ops: latest state per `conversation_id`, summed `(ma, ngay)` QR counts."""
     conv_ops: dict[str, tuple[float, float, str] | None] = {}
     topic_ops: list[tuple[str, str, float, str | None, str | None]] = []
     qr_deltas: dict[tuple[str, str], int] = {}
     llm_turns: list[tuple] = []
+    trace_logs: list[tuple] = []
+    trace_feedbacks: list[tuple[str, str]] = []
     for item in batch:
         op, data = item[0], item[1]
         if op == _OP_UPSERT_CONV:
@@ -257,7 +334,11 @@ def _coalesce_batch(
             qr_deltas[data] = qr_deltas.get(data, 0) + 1
         elif op == _OP_RECORD_LLM_TURN:
             llm_turns.append(data)
-    return conv_ops, topic_ops, qr_deltas, llm_turns
+        elif op == _OP_RECORD_TRACE_LOG:
+            trace_logs.append(data)
+        elif op == _OP_ATTACH_TRACE_FEEDBACK:
+            trace_feedbacks.append(data)
+    return conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks
 
 
 def _percentile(values: list[float], quantile: float) -> float | None:
@@ -332,7 +413,12 @@ def _format_llm_bucket(bucket: dict, *, include_git_sha: bool) -> dict:
 
 
 def _empty_llm_summary() -> dict:
-    return {"ngay": [], "theo_route": [], "tong": _format_llm_bucket(_new_llm_bucket(), include_git_sha=False)}
+    return {
+        "ngay": [],
+        "theo_route": [],
+        "theo_git_sha": [],
+        "tong": _format_llm_bucket(_new_llm_bucket(), include_git_sha=False),
+    }
 
 
 def serialize_conversation(conv: Conversation) -> str:
@@ -461,8 +547,11 @@ class StateSQLite:
             except OSError:
                 logger.warning("Could not chmod 0700 on state directory %s", self.path.parent)
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False, timeout=5.0)
+        self._journal_mode: str | None = None
         try:
-            self._conn.execute("PRAGMA journal_mode=WAL;")
+            jm_row = self._conn.execute("PRAGMA journal_mode=WAL;").fetchone()
+            if jm_row and jm_row[0] is not None:
+                self._journal_mode = str(jm_row[0]).strip().lower()
             self._conn.execute("PRAGMA synchronous=NORMAL;")
             self._conn.execute("PRAGMA busy_timeout=5000;")
             self._conn.executescript(_SCHEMA_SQL)
@@ -481,6 +570,10 @@ class StateSQLite:
     @property
     def async_writes(self) -> bool:
         return self._async_writes
+
+    @property
+    def journal_mode(self) -> str | None:
+        return self._journal_mode
 
     @property
     def dropped_writes(self) -> int:
@@ -585,6 +678,28 @@ class StateSQLite:
         finally:
             self._finish_writer_loop(q, in_flight_flushes, crashed)
 
+    def _apply_trace_feedback_locked(self, turn_id: str, rating: str) -> bool:
+        row = self._conn.execute(
+            "SELECT payload_json FROM trace_logs WHERE turn_id = ?",
+            (turn_id,),
+        ).fetchone()
+        if row is None:
+            return False
+        try:
+            payload = json.loads(row[0])
+            if isinstance(payload, dict):
+                payload["feedback"] = rating
+                updated_json = json.dumps(payload, ensure_ascii=False)
+            else:
+                updated_json = row[0]
+        except ValueError:
+            updated_json = row[0]
+        self._conn.execute(
+            "UPDATE trace_logs SET feedback = ?, payload_json = ? WHERE turn_id = ?",
+            (rating, updated_json, turn_id),
+        )
+        return True
+
     def _apply_batch_locked(
         self,
         conv_ops: dict[str, tuple[float, float, str] | None],
@@ -605,10 +720,21 @@ class StateSQLite:
         if llm_turns:
             self._conn.executemany(_INSERT_LLM_TURN_SQL, llm_turns)
 
+    def _apply_trace_batch_locked(
+        self,
+        trace_logs: list[tuple],
+        trace_feedbacks: list[tuple[str, str]],
+    ) -> None:
+        if trace_logs:
+            self._conn.executemany(_INSERT_TRACE_LOG_SQL, trace_logs)
+            self._conn.execute(_PRUNE_TRACE_LOGS_SQL, (TRACE_LOGS_MAX_ROWS,))
+        for turn_id, rating in trace_feedbacks:
+            self._apply_trace_feedback_locked(turn_id, rating)
+
     def _flush_batch(self, batch: list[tuple]) -> None:
         if not batch:
             return
-        conv_ops, topic_ops, qr_deltas, llm_turns = _coalesce_batch(batch)
+        conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks = _coalesce_batch(batch)
         with self._lock:
             if self._closed:
                 with self._lifecycle_lock:
@@ -616,6 +742,7 @@ class StateSQLite:
                 return
             try:
                 self._apply_batch_locked(conv_ops, topic_ops, qr_deltas, llm_turns)
+                self._apply_trace_batch_locked(trace_logs, trace_feedbacks)
                 self._commit_locked()
             except Exception as exc:
                 try:
@@ -978,7 +1105,7 @@ class StateSQLite:
                     "SELECT substr(ts_utc, 1, 10), route, outcome, status_code, "
                     "total_ms, first_text_ms, usd, gen_ai_usage_input_tokens, "
                     "gen_ai_usage_output_tokens, gen_ai_usage_cached_tokens, "
-                    "gen_ai_usage_reasoning_tokens, n_llm_calls, has_web_section, git_sha "
+                    "gen_ai_usage_reasoning_tokens, n_llm_calls, has_web_section, git_sha, ts_utc "
                     "FROM llm_turns "
                     "WHERE substr(ts_utc, 1, 10) IN ("
                     "SELECT DISTINCT substr(ts_utc, 1, 10) FROM llm_turns ORDER BY 1 DESC LIMIT ?"
@@ -991,17 +1118,32 @@ class StateSQLite:
 
         by_day: dict[str, dict] = {}
         by_route: dict[str, dict] = {}
+        by_sha: dict[str, dict] = {}
         total = _new_llm_bucket()
         for row in rows:
             day_iso, route, outcome, status_code = str(row[0]), row[1] or "khong_ro", row[2], row[3]
+            ts_utc = str(row[14] or "")
             is_error = (status_code is not None and int(status_code) >= 500) or (
                 outcome is not None and outcome not in _NON_ERROR_OUTCOMES
             )
             track_latency = not is_error and outcome not in _NO_LATENCY_OUTCOMES
-            metrics_slice = row[4:]
+            metrics_slice = row[4:14]
             _add_llm_row(by_day.setdefault(day_iso, _new_llm_bucket()), metrics_slice, is_error, track_latency)
             _add_llm_row(by_route.setdefault(str(route), _new_llm_bucket()), metrics_slice, is_error, track_latency)
             _add_llm_row(total, metrics_slice, is_error, track_latency)
+            sha_key = str(row[13]).strip() if row[13] else "khong_ro"
+            sha_entry = by_sha.get(sha_key)
+            if sha_entry is None:
+                sha_entry = {"bucket": _new_llm_bucket(), "tu_ngay": day_iso, "den_ngay": day_iso, "last_ts": ts_utc}
+                by_sha[sha_key] = sha_entry
+            else:
+                if day_iso < sha_entry["tu_ngay"]:
+                    sha_entry["tu_ngay"] = day_iso
+                if day_iso > sha_entry["den_ngay"]:
+                    sha_entry["den_ngay"] = day_iso
+                if ts_utc > sha_entry["last_ts"]:
+                    sha_entry["last_ts"] = ts_utc
+            _add_llm_row(sha_entry["bucket"], metrics_slice, is_error, track_latency)
 
         day_rows = [
             {"ngay": day_iso, **_format_llm_bucket(bucket, include_git_sha=True)}
@@ -1018,7 +1160,229 @@ class StateSQLite:
             }
             for route_name, bucket in sorted(by_route.items(), key=lambda kv: (-kv[1]["luot"], kv[0]))
         ]
-        return {"ngay": day_rows, "theo_route": route_rows, "tong": _format_llm_bucket(total, include_git_sha=False)}
+        sha_rows = []
+        for sha_key, entry in sorted(
+            by_sha.items(),
+            key=lambda kv: (kv[1]["den_ngay"], kv[1]["last_ts"], kv[1]["bucket"]["luot"]),
+            reverse=True,
+        )[:5]:
+            b = entry["bucket"]
+            usd_val = round(b["usd"], 6)
+            usd_per_100 = round((b["usd"] / b["luot"]) * 100.0, 6) if b["luot"] > 0 else 0.0
+            saved_est = round(estimate_prompt_cache_saved_usd(b["cached_tokens"], 0), 6)
+            sha_rows.append({
+                "git_sha": sha_key,
+                "tu_ngay": entry["tu_ngay"],
+                "den_ngay": entry["den_ngay"],
+                "luot": b["luot"],
+                "loi": b["loi"],
+                "p50_ms": _percentile(b["ms"], 0.5),
+                "p95_ms": _percentile(b["ms"], 0.95),
+                "p50_first_text_ms": _percentile(b["first_text_ms"], 0.5),
+                "input_tokens": b["input_tokens"],
+                "cached_tokens": b["cached_tokens"],
+                "output_tokens": b["output_tokens"],
+                "usd": usd_val,
+                "usd_per_100_turns": usd_per_100,
+                "saved_usd_cache_estimate": saved_est,
+            })
+        return {
+            "ngay": day_rows,
+            "theo_route": route_rows,
+            "theo_git_sha": sha_rows,
+            "tong": _format_llm_bucket(total, include_git_sha=False),
+        }
+
+    def summarize_error_budget_24h(
+        self,
+        *,
+        slo_target: float = 0.02,
+        now_utc: datetime | None = None,
+    ) -> dict:
+        """Compute rolling 24h error-budget counters from `llm_turns` (fail-open)."""
+        self.flush(timeout=1.0)
+        ref = now_utc or datetime.now(timezone.utc)
+        cutoff = (ref - timedelta(hours=24)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        with self._lock:
+            if self._closed:
+                return {
+                    "total_turns": 0,
+                    "error_turns": 0,
+                    "error_rate": None,
+                    "slo_target": slo_target,
+                    "within_budget": True,
+                }
+            try:
+                rows = self._conn.execute(
+                    "SELECT outcome, status_code FROM llm_turns WHERE ts_utc >= ?",
+                    (cutoff,),
+                ).fetchall()
+            except Exception:
+                logger.warning("Failed to compute 24h error budget from SQLite state")
+                return {
+                    "total_turns": 0,
+                    "error_turns": 0,
+                    "error_rate": None,
+                    "slo_target": slo_target,
+                    "within_budget": True,
+                }
+        total = len(rows)
+        errors = sum(
+            1
+            for outcome, status_code in rows
+            if (status_code is not None and int(status_code) >= 500)
+            or (outcome is not None and outcome not in _NON_ERROR_OUTCOMES)
+        )
+        rate = round(errors / total, 4) if total > 0 else None
+        return {
+            "total_turns": total,
+            "error_turns": errors,
+            "error_rate": rate,
+            "slo_target": slo_target,
+            "within_budget": True if rate is None else (errors / total) <= slo_target,
+        }
+
+    def record_trace_log(self, entry: Mapping[str, object]) -> None:
+        """Persist a Langfuse-style trace entry into `trace_logs` (pruned to 500 newest rows, fail-open)."""
+        try:
+            row = _normalize_trace_log(entry)
+        except Exception:
+            logger.warning("Failed to normalize trace_logs entry")
+            return
+        if row is None:
+            return
+        if self._async_writes:
+            self._enqueue((_OP_RECORD_TRACE_LOG, row))
+            return
+        with self._lock:
+            if self._closed:
+                return
+            try:
+                self._conn.execute(_INSERT_TRACE_LOG_SQL, row)
+                self._conn.execute(_PRUNE_TRACE_LOGS_SQL, (TRACE_LOGS_MAX_ROWS,))
+                self._commit_locked()
+            except Exception as exc:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    pass
+                logger.warning("Failed to record trace_logs row: %s", type(exc).__name__)
+
+    def attach_trace_feedback(self, turn_id: str | None, rating: str) -> bool:
+        """Attach thumbs up/down feedback to a stored `trace_logs` entry (fail-open)."""
+        if not turn_id or rating not in ("up", "down"):
+            return False
+        if self._async_writes:
+            self._enqueue((_OP_ATTACH_TRACE_FEEDBACK, (str(turn_id), rating)))
+            return True
+        with self._lock:
+            if self._closed:
+                return False
+            try:
+                updated = self._apply_trace_feedback_locked(str(turn_id), rating)
+                if updated:
+                    self._commit_locked()
+                return updated
+            except Exception as exc:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    pass
+                logger.warning("Failed to attach feedback to trace_logs: %s", type(exc).__name__)
+                return False
+
+    def list_trace_logs(
+        self,
+        *,
+        limit: int = 50,
+        kind: str | None = None,
+        route: str | None = None,
+        outcome: str | None = None,
+        session_id: str | None = None,
+        client_ip: str | None = None,
+    ) -> list[dict]:
+        """Return newest-first trace entries from `trace_logs` matching optional filters."""
+        self.flush(timeout=1.0)
+        clamped = max(1, min(TRACE_LOGS_MAX_ROWS, int(limit)))
+        clauses: list[str] = []
+        params: list[object] = []
+        if kind:
+            clauses.append("kind = ?")
+            params.append(kind)
+        if route:
+            clauses.append("route = ?")
+            params.append(route)
+        if outcome:
+            clauses.append("outcome = ?")
+            params.append(outcome)
+        if session_id:
+            if session_id.startswith("ip:"):
+                clauses.append("(session_id IS NULL OR session_id = '') AND COALESCE(client_ip, 'unknown') = ?")
+                params.append(session_id[3:])
+            else:
+                clauses.append("session_id = ?")
+                params.append(session_id)
+        if client_ip:
+            clauses.append("client_ip = ?")
+            params.append(client_ip)
+        where_sql = f"WHERE {' AND '.join(clauses)} " if clauses else ""
+        sql = f"SELECT payload_json, feedback FROM trace_logs {where_sql}ORDER BY ts_utc DESC, rowid DESC LIMIT ?"
+        params.append(clamped)
+        with self._lock:
+            if self._closed:
+                return []
+            try:
+                rows = self._conn.execute(sql, tuple(params)).fetchall()
+            except Exception:
+                logger.warning("Failed to list trace_logs from SQLite state")
+                return []
+        out: list[dict] = []
+        for payload_json, fb in rows:
+            try:
+                obj = json.loads(payload_json)
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                if fb is not None:
+                    obj["feedback"] = fb
+                out.append(obj)
+        return out
+
+    def count_trace_logs(self) -> int:
+        self.flush(timeout=1.0)
+        with self._lock:
+            if self._closed:
+                return 0
+            try:
+                row = self._conn.execute("SELECT COUNT(*) FROM trace_logs").fetchone()
+                return int(row[0]) if row else 0
+            except Exception:
+                return 0
+
+    def clear_trace_logs(self) -> int:
+        """Delete all rows in `trace_logs` and return the count cleared."""
+        self.flush(timeout=1.0)
+        with self._lock:
+            if self._closed:
+                return 0
+            try:
+                row = self._conn.execute("SELECT COUNT(*) FROM trace_logs").fetchone()
+                count = int(row[0]) if row else 0
+                self._conn.execute("DELETE FROM trace_logs")
+                self._commit_locked()
+                return count
+            except Exception as exc:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    pass
+                logger.warning("Failed to clear trace_logs: %s", type(exc).__name__)
+                return 0
+
+    def summarize_sessions(self, *, limit: int = 50, client_ip: str | None = None) -> list[dict]:
+        """Group recent `trace_logs` into session summaries ordered by newest activity."""
+        entries = self.list_trace_logs(limit=TRACE_LOGS_MAX_ROWS, client_ip=client_ip)
+        return summarize_sessions_from_entries(entries, limit=limit, client_ip=client_ip)
 
 
 def open_state_db(

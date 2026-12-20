@@ -1,4 +1,4 @@
-/* Trang Trợ lý Huế & Khung chat + Hỏi bằng ảnh (Mẫu 3 Sáng/Tối tokens) */
+/* Trang Trợ lý AI & Khung chat + Hỏi bằng ảnh (Mẫu 3 Sáng/Tối tokens) */
 
 .tro-ly-trang.khung { max-width: 1280px; }
 .tl-cot { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; padding-top: 24px; padding-bottom: 36px; }

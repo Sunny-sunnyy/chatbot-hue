@@ -6,7 +6,7 @@ const LECH_UTC_PHUT = 7 * 60;
 const TZID = "Asia/Ho_Chi_Minh";
 const NHAC = "Giờ gợi ý theo thời lượng tham quan — kiểm lại giờ mở cửa trước khi đi.";
 const NHAC_CA_NGAY = "Chưa có khung giờ cố định — kiểm lại giờ mở cửa trước khi đi.";
-const DISCLAIMER_O_DAU = "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống với nơi ở hoặc trên trang đặt phòng.";
+const DISCLAIMER_O_DAU = "Đây là giờ gợi ý. Hãy xác nhận giờ, giá và phòng còn trống trực tiếp với nơi ở trước khi đi.";
 const MAP_PREFIX = "https://www.google.com/maps/search/";
 const GIO = /(\d{1,2}):(\d{2})/g;
 

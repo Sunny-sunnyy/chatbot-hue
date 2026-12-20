@@ -13,7 +13,7 @@ export function LenKeHoach({ bat, prefill, pending, onSubmit }) {
     return (
       <div className="khung khoi-trang">
         <h1 className="trang-h">Lên kế hoạch</h1>
-        <p className="khoi-p">Tính năng này chưa bật. Bạn vẫn có thể hỏi <a href="#/tro-ly">Trợ lý Huế</a> về các điểm muốn đi.</p>
+        <p className="khoi-p">Tính năng này chưa bật. Bạn vẫn có thể hỏi <a href="#/tro-ly">Trợ lý AI</a> về các điểm muốn đi.</p>
       </div>
     );
   }
@@ -162,7 +162,7 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
         </>
       )}
       {t.lichV2 && t.phase === "done" && (
-        <p className="lkh-chi-dan">Muốn chỉnh nhanh bằng lời (ví dụ “bỏ điểm đầu ngày 2” hoặc “đổi sang CỦI Coffee”): mở <b>Trợ lý Huế</b> để nhắn — lịch ở đây tự cập nhật.</p>
+        <p className="lkh-chi-dan">Muốn chỉnh nhanh bằng lời (ví dụ “bỏ điểm đầu ngày 2” hoặc “đổi sang CỦI Coffee”): mở <b>Trợ lý AI</b> để nhắn — lịch ở đây tự cập nhật.</p>
       )}
     </div>
   );

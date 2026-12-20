@@ -82,3 +82,46 @@ export function dinhDangPhanTram(tu, mau) {
 export function dinhDangSo(val) {
   return typeof val === "number" && Number.isFinite(val) ? val.toLocaleString("vi-VN") : "0";
 }
+
+export function dinhDangMs(ms) {
+  if (typeof ms !== "number" || !Number.isFinite(ms)) return "–";
+  if (ms >= 1000) return `${(ms / 1000).toFixed(2)} s`;
+  return `${Math.round(ms)} ms`;
+}
+
+export function dinhDangTiLe(rate) {
+  if (typeof rate !== "number" || !Number.isFinite(rate)) return "–";
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+export function dinhDangGioVn(iso) {
+  if (typeof iso !== "string" || !iso) return "–";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(11, 19) || iso;
+    return new Intl.DateTimeFormat("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Ho_Chi_Minh",
+    }).format(d);
+  } catch {
+    return iso.slice(11, 19) || iso;
+  }
+}
+
+export function taiJsonTep(tenTep, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = tenTep;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

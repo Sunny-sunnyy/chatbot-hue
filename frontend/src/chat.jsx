@@ -5,8 +5,8 @@ import { streamAnswer } from "./stream.js";
 import { useHoiBangAnh } from "./HoiBangAnh.jsx";
 import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
-import { linhVuc, trangTriTraLoi } from "./song/nhin.js";
-import { LOAI_MOT_NOI, anhTraLoi, loaiCuaMa } from "./anhTraLoi.js";
+import { trangTriTraLoi } from "./song/nhin.js";
+import { anhTraLoi } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
 import { layChoO } from "./duLieuCache.js";
 import { baiHref } from "./route.js";
@@ -74,35 +74,10 @@ function ghiChuCoLink(chu) {
   return <>{chu.slice(0, i)}<a href="#/len-ke-hoach">{TEN_TRANG_LKH}</a>{chu.slice(i + TEN_TRANG_LKH.length)}</>;
 }
 
-const BAI_TONG_HOP_RE = /^(?:vé\s|giá vé|tổng quan|danh sách|lưu trú|di chuyển|kinh nghiệm|hướng dẫn|lịch trình|thời tiết|thông tin|cẩm nang|lịch sử|quần thể|các\s)/iu;
-const TRUNG_DAI_NOI_RE = /đại nội|kinh thành huế|hoàng thành|tử cấm thành|ngọ môn/iu;
-
-function laBaiCuThe(src) {
-  if (!src || typeof src.title !== "string" || !src.title.trim()) return false;
-  if (BAI_TONG_HOP_RE.test(src.title.trim())) return false;
-  if (typeof src.bai_id !== "string" || !src.bai_id) return false;
-  return LOAI_MOT_NOI.has(loaiCuaMa(src.bai_id));
-}
-
-function goiYHoiTiep(turn) {
-  if (!turn || turn.phase !== "done" || turn.outcome !== "success" || turn.tuChoiKho || turn.lichV2 || turn.clarify || turn.lapLichNhap || turn.luuTru) {
-    return [];
-  }
-  const src = Array.isArray(turn.sources) ? turn.sources.find(laBaiCuThe) : null;
-  if (!src) return [];
-  const ten = src.title.trim();
-  const lv = linhVuc(src.bai_id);
-  const qLower = (turn.question || "").toLowerCase();
-  const cand = [];
-  if (lv === "foods") {
-    cand.push(`${ten} mở cửa mấy giờ?`, `Gần ${ten} có điểm tham quan nào?`, "Ở Huế còn món đặc sản nào nên thử?");
-  } else if (lv === "festivals" || lv === "performing_arts") {
-    cand.push(`${ten} diễn ra ở đâu và lúc nào?`, `Cần lưu ý gì khi xem ${ten}?`, "Gần khu vực này buổi tối đi đâu?");
-  } else {
-    cand.push(`Giờ mở cửa & giá vé ${ten}?`, `Gần ${ten} có quán ăn nào ngon?`);
-    if (!TRUNG_DAI_NOI_RE.test(ten)) cand.push(`Từ Đại Nội qua ${ten} mất bao lâu?`);
-  }
-  return cand.filter(q => q.toLowerCase() !== qLower).slice(0, 3);
+const GHI_CHU_THAY_DOI_RE = /Giờ mở cửa,\s*giá vé,\s*lịch lễ hội có thể đã thay đổi[^.\n]*\.?/gu;
+function locGhiChuBoQua(chu) {
+  if (typeof chu !== "string" || !chu) return "";
+  return chu.replace(GHI_CHU_THAY_DOI_RE, "").replace(/\s{2,}/g, " ").trim();
 }
 
 export function useChat({ onNew, giuPhienBanDau = false } = {}) {
@@ -420,7 +395,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
   const anh = !!tinhNang.anh;
   return (
     <div className="khung tro-ly-trang">
-      <h1 className="sr-only">Trợ lý Huế</h1>
+      <h1 className="sr-only">Trợ lý AI</h1>
       <div className="tl-cot">
         <aside className="tl-ben" aria-label="Thông tin trợ lý">
           <section className="tl-hop">
@@ -441,7 +416,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
                 <Sparkles size={19} />
               </span>
               <span>
-                <b>Trợ lý Huế</b>
+                <b>Trợ lý AI</b>
                 <small>Hỏi đáp văn hoá, ẩm thực &amp; lên lịch trình Huế</small>
               </span>
             </div>
@@ -702,9 +677,10 @@ function Turn({
   const html = useMemo(() => renderAnswerHtml(chuHienThanThien), [chuHienThanThien]);
   const coTheKsDuLieu = !turn.lichV2 && !turn.suaThe && turn.phase === "done" && !turn.lich && !turn.clarify
     && Array.isArray(turn.luuTru?.co_so) && turn.luuTru.co_so.length > 0;
-  const noticeHien = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
+  const noticeGoc = coTheKsDuLieu && turn.luuTru?.nhan && typeof turn.notice === "string"
     ? turn.notice.replace(turn.luuTru.nhan, "").replace(/\s{2,}/g, " ").trim()
     : turn.notice;
+  const noticeHien = locGhiChuBoQua(noticeGoc);
   const dangGiongTuChoiKho = Boolean(chuTrim) && (CAU_TU_CHOI.startsWith(chuTrim) || chuTrim === CAU_TU_CHOI);
   // Khi đang xử lý ngầm (chưa có chữ hoặc đang stream câu từ chối kho tạm), giữ 3 dấu chấm để không nhấp nháy/lộ 2 tầng mâu thuẫn
   const anBongBongTam = pending && (!chuTrim || dangGiongTuChoiKho);
@@ -716,7 +692,6 @@ function Turn({
     if (!pending && answerRef.current) trangTriTraLoi(answerRef.current);
   }, [html, pending]);
 
-  const followUps = useMemo(() => (laCuoi ? goiYHoiTiep(turn) : []), [laCuoi, turn]);
   const uiCards = Array.isArray(turn.uiCards) ? turn.uiCards : [];
   const showUiCards = turn.phase === "done" && turn.outcome !== "out_of_scope" && !turn.tuChoiKho && uiCards.length > 0;
   const hasVisualTray = showUiCards && uiCards.some(c => c?.kind === "visual_evidence_tray");
@@ -792,13 +767,6 @@ function Turn({
                   <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHienThanThien} />
                 </div>
               )}
-              {followUps.length > 0 && (
-                <div className="followup-row" role="group" aria-label="Gợi ý hỏi tiếp">
-                  {followUps.map(q => (
-                    <button key={q} type="button" className="chip chip-sm" disabled={chatPending} onClick={() => onAsk(q)}>{q}</button>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 
@@ -823,7 +791,10 @@ function Turn({
           )}
           {turn.phase === "done" && turn.suaThe && <SuaTheCard the={turn.suaThe} onAsk={onAsk} nutMoi={laCuoi} />}
           {turn.phase === "done" && turn.suaThe && !turn.lichV2 && (
-            <>{turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}{turn.notice && <p className="notice">{turn.notice}</p>}</>
+            <>
+              {turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}
+              {locGhiChuBoQua(turn.notice) && <p className="notice">{locGhiChuBoQua(turn.notice)}</p>}
+            </>
           )}
           {turn.phase === "done" && turn.lich && !turn.lichV2 && (
             <LichExtras
@@ -947,7 +918,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
     return (
       <div className="clarify bubble lap-lich-nhap">
         {nhap.tom_tat && <p className="clarify-sub">Đã ghi nhận: {nhap.tom_tat}</p>}
-        <p className="clarify-title">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 5 ngày)"}</p>
+        <p className="clarify-title">{nhap.cau_hoi || "Bạn muốn đi Huế mấy ngày? (từ 1 đến 7 ngày)"}</p>
         <div className="clarify-row">
           {luaChon.map(c => (
             <button key={c.so_ngay} type="button" className="chip chip-sm" disabled={khoaNgay}
@@ -1179,7 +1150,7 @@ function ChatKhachSan({ turn, onZoom }) {
   if (!rawDs.length) return null;
 
   const ghiChuNoiHang = tuDuLieu && turn.luuTru?.da_noi_hang ? turn.luuTru.ghi_chu_noi_hang : null;
-  const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục lưu trú. Xem giá và phòng còn trống trên trang đặt phòng.";
+  const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục lưu trú Huế. Bấm Tìm giá để kiểm tra giá phòng thực tế.";
 
   return (
     <div className="the-ks-wrap">
@@ -1231,9 +1202,9 @@ function AnhTraLoi({ turn }) {
     <div className="anh-tra-loi-hang">
       {ds.map(a => (
         <a key={a.baiId} className="anh-tra-loi-o" href={baiHref(a.baiId)} aria-label={`Đọc bài “${a.ten}”`}>
-          <span className="anh-tra-loi-khung">
-            <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async"
-                 onError={e => { e.currentTarget.style.display = "none"; }} />
+          <span className="anh-tra-loi-khung" aria-hidden="true">
+            <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt="" loading="lazy" decoding="async"
+                 onError={e => { const tile = e.currentTarget.closest(".anh-tra-loi-o"); if (tile) tile.style.display = "none"; }} />
           </span>
           <span className="anh-tra-loi-ten">{a.ten}</span>
         </a>

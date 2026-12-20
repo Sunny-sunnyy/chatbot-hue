@@ -1,9 +1,11 @@
 import { RotateCcw } from "lucide-react";
+import LlmChartsSvg from "./LlmChartsSvg.jsx";
 import {
   dinhDangGiay,
   dinhDangNgayVn,
   dinhDangPhanTram,
   dinhDangSo,
+  dinhDangTiLe,
   dinhDangUsd,
 } from "./studioApi.js";
 
@@ -19,9 +21,21 @@ const COT_LOG_CU = [
 ];
 const MOC_NGAY = [7, 14, 30, 90];
 
+function deltaPct(curr, prev, lowerIsBetter = true) {
+  if (typeof curr !== "number" || typeof prev !== "number" || !Number.isFinite(curr) || !Number.isFinite(prev) || prev === 0) {
+    return null;
+  }
+  const diff = ((curr - prev) / Math.abs(prev)) * 100;
+  if (Math.abs(diff) < 0.5) return null;
+  const good = lowerIsBetter ? diff < 0 : diff > 0;
+  const arrow = diff > 0 ? "▲" : "▼";
+  return { text: `${arrow} ${Math.abs(diff).toFixed(0)}%`, cls: good ? "stu-txt-ok" : "stu-txt-err" };
+}
+
 export default function TabSucKhoeLlm({
   duLog,
   duLlm,
+  duRuntime,
   days,
   dangTai,
   loi,
@@ -31,6 +45,30 @@ export default function TabSucKhoeLlm({
   const tong = duLlm?.tong || null;
   const ngayLlm = Array.isArray(duLlm?.ngay) ? duLlm.ngay : [];
   const routes = Array.isArray(duLlm?.theo_route) ? duLlm.theo_route : [];
+  const theoSha = Array.isArray(duLlm?.theo_git_sha) ? duLlm.theo_git_sha : [];
+  const savings = duLlm?.savings || null;
+  const stageAvg = duLlm?.stage_avg_ms || null;
+
+  const serperRt = duRuntime?.serper_cache || null;
+  const visionRt = duRuntime?.vision_stats || null;
+
+  const promptSavedUsd = Number(savings?.prompt_cache_usd || 0);
+  const serperSavedUsd = Number(savings?.serper_cache_usd ?? serperRt?.saved_usd ?? 0);
+  const serperHits = Number(savings?.serper_cache_hits ?? serperRt?.hits ?? 0);
+  const serperMisses = Number(serperRt?.misses || 0);
+  const visionLocal = Number(savings?.vision_local_count ?? ((visionRt?.direct_accept || 0) + (visionRt?.direct_reject || 0)));
+  const visionTotal = Number(savings?.vision_total_count ?? visionRt?.total ?? 0);
+  const visionRate = savings?.vision_local_rate ?? visionRt?.local_zero_usd_rate ?? (visionTotal > 0 ? visionLocal / visionTotal : null);
+  const totalSavedUsd = promptSavedUsd + serperSavedUsd;
+
+  const inputTok = Number(savings?.input_tokens ?? tong?.input_tokens ?? 0);
+  const cachedTok = Number(savings?.cached_tokens ?? tong?.cached_tokens ?? 0);
+  const cacheRatePct = inputTok > 0 ? Math.min(100, (cachedTok / inputTok) * 100) : 0;
+  const visionRatePct = visionRate != null ? Math.min(100, visionRate * 100) : 0;
+  const serperTotal = serperHits + serperMisses;
+  const serperRatePct = serperTotal > 0 ? Math.min(100, (serperHits / serperTotal) * 100) : 0;
+
+  const avgCalls = tong && tong.luot > 0 ? (Number(tong.n_llm_calls || 0) / tong.luot).toFixed(2) : "0";
 
   const maxLog = duLog && Array.isArray(duLog.ngay) && duLog.ngay.length > 0
     ? Math.max(1, ...duLog.ngay.map(n => n.luot))
@@ -82,7 +120,30 @@ export default function TabSucKhoeLlm({
           <div className="stu-kpi">
             <span className="stu-kpi-label">Tổng lượt</span>
             <span className="stu-kpi-val is-accent">{dinhDangSo(tong.luot)}</span>
-            <span className="stu-kpi-sub">{dinhDangSo(tong.n_llm_calls)} lần gọi model</span>
+            <span className="stu-kpi-sub">{dinhDangSo(tong.n_llm_calls)} gọi model ({avgCalls}/lượt)</span>
+          </div>
+          <div className="stu-kpi">
+            <span className="stu-kpi-label">Độ trễ p50 / p95</span>
+            <span className="stu-kpi-val">
+              {dinhDangGiay(tong.p50_ms)} / {dinhDangGiay(tong.p95_ms)} s
+            </span>
+            <span className="stu-kpi-sub">
+              TTFT: {dinhDangGiay(tong.p50_first_text_ms)} / {dinhDangGiay(tong.p95_first_text_ms)} s
+            </span>
+          </div>
+          <div className="stu-kpi">
+            <span className="stu-kpi-label">Chi phí thực trả</span>
+            <span className="stu-kpi-val">{dinhDangUsd(tong.usd)}</span>
+            <span className={`stu-kpi-sub${totalSavedUsd > 0 ? " stu-txt-ok" : ""}`}>
+              {totalSavedUsd > 0 ? `Tiết kiệm ước tính ${dinhDangUsd(totalSavedUsd)}` : `Trong ${duLlm.so_ngay} ngày gần nhất`}
+            </span>
+          </div>
+          <div className="stu-kpi">
+            <span className="stu-kpi-label">Prompt Cache (90%)</span>
+            <span className="stu-kpi-val">{dinhDangPhanTram(tong.cached_tokens, tong.input_tokens)}</span>
+            <span className="stu-kpi-sub">
+              {dinhDangSo(tong.cached_tokens)} / {dinhDangSo(tong.input_tokens)} token vào
+            </span>
           </div>
           <div className="stu-kpi">
             <span className="stu-kpi-label">Tỉ lệ lỗi</span>
@@ -92,30 +153,139 @@ export default function TabSucKhoeLlm({
             <span className="stu-kpi-sub">{dinhDangSo(tong.loi)} lượt lỗi</span>
           </div>
           <div className="stu-kpi">
-            <span className="stu-kpi-label">Chi phí ước tính</span>
-            <span className="stu-kpi-val">{dinhDangUsd(tong.usd)}</span>
-            <span className="stu-kpi-sub">Trong {duLlm.so_ngay} ngày gần nhất</span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Trúng bộ nhớ đệm</span>
-            <span className="stu-kpi-val">{dinhDangPhanTram(tong.cached_tokens, tong.input_tokens)}</span>
-            <span className="stu-kpi-sub">
-              {dinhDangSo(tong.cached_tokens)} / {dinhDangSo(tong.input_tokens)} token vào
-            </span>
-          </div>
-          <div className="stu-kpi">
-            <span className="stu-kpi-label">Độ trễ p50 / p95</span>
-            <span className="stu-kpi-val">
-              {dinhDangGiay(tong.p50_ms)} / {dinhDangGiay(tong.p95_ms)} s
-            </span>
-            <span className="stu-kpi-sub">
-              Chữ đầu: {dinhDangGiay(tong.p50_first_text_ms)} / {dinhDangGiay(tong.p95_first_text_ms)} s
-            </span>
-          </div>
-          <div className="stu-kpi">
             <span className="stu-kpi-label">Có tra web</span>
             <span className="stu-kpi-val">{dinhDangSo(tong.web)}</span>
             <span className="stu-kpi-sub">{dinhDangPhanTram(tong.web, tong.luot)} tổng lượt</span>
+          </div>
+          <div className="stu-kpi">
+            <span className="stu-kpi-label">Vision ONNX ($0)</span>
+            <span className="stu-kpi-val">{visionTotal > 0 ? dinhDangTiLe(visionRate) : "–"}</span>
+            <span className="stu-kpi-sub">
+              {visionTotal > 0 ? `${dinhDangSo(visionLocal)}/${dinhDangSo(visionTotal)} ảnh xử lý tại chỗ` : "Mốc ĐATN: 73,4%"}
+            </span>
+          </div>
+        </section>
+      )}
+
+      {duLlm?.state_db_bat && (ngayLlm.length > 0 || routes.length > 0 || stageAvg) && (
+        <LlmChartsSvg ngayLlm={ngayLlm} routes={routes} tong={tong} stageAvg={stageAvg} />
+      )}
+
+      {(savings || serperRt || visionRt) && (
+        <section className="stu-card" aria-labelledby="stu-econ-h">
+          <div className="stu-card-head">
+            <h2 id="stu-econ-h" className="stu-card-h">Kinh tế học &amp; Tiết kiệm (Kiến trúc lai Local ONNX + Cache)</h2>
+            <p className="stu-card-meta">Đơn giá thật theo pricing.py (Prompt Cache giảm 90% · Serper $0,001/lần · ONNX $0)</p>
+          </div>
+          <div className="stu-econ-grid">
+            <div className="stu-econ-item">
+              <div className="stu-econ-top">
+                <span>OpenAI Prompt Cache (giảm 90% token đệm)</span>
+                <b className="stu-txt-ok">Tiết kiệm {dinhDangUsd(promptSavedUsd)}</b>
+              </div>
+              <div className="stu-bar-track" aria-hidden="true">
+                <div className="stu-bar-fill is-ok" style={{ width: `${cacheRatePct.toFixed(1)}%` }} />
+              </div>
+              <p className="stu-card-meta">
+                Trúng đệm {dinhDangPhanTram(cachedTok, inputTok)} ({dinhDangSo(cachedTok)} / {dinhDangSo(inputTok)} token vào)
+              </p>
+            </div>
+
+            <div className="stu-econ-item">
+              <div className="stu-econ-top">
+                <span>Vision OOD ONNX d2_v3 ($0/ảnh)</span>
+                <b className="stu-txt-ok">{visionTotal > 0 ? `${dinhDangSo(visionLocal)}/${dinhDangSo(visionTotal)} ảnh $0` : "0 lượt ảnh"}</b>
+              </div>
+              <div className="stu-bar-track" aria-hidden="true">
+                <div className="stu-bar-fill is-vision" style={{ width: `${visionRatePct.toFixed(1)}%` }} />
+              </div>
+              <p className="stu-card-meta">
+                Tỉ lệ tại chỗ: {visionTotal > 0 ? dinhDangTiLe(visionRate) : "chưa có mẫu phiên này"} · Mốc thực nghiệm ĐATN: 73,36% @ 95,95%
+              </p>
+            </div>
+
+            <div className="stu-econ-item">
+              <div className="stu-econ-top">
+                <span>Serper Web Cache ($0,001/hit)</span>
+                <b className="stu-txt-ok">Tiết kiệm {dinhDangUsd(serperSavedUsd)}</b>
+              </div>
+              <div className="stu-bar-track" aria-hidden="true">
+                <div className="stu-bar-fill is-web" style={{ width: `${serperRatePct.toFixed(1)}%` }} />
+              </div>
+              <p className="stu-card-meta">
+                {dinhDangSo(serperHits)} trúng / {dinhDangSo(serperMisses)} mới
+                {serperRt ? ` · Đang giữ ${dinhDangSo(serperRt.size || 0)}/${dinhDangSo(serperRt.max_size || 500)} mục` : ""}
+              </p>
+            </div>
+          </div>
+          <p className="stu-card-meta">
+            Tác vụ cục bộ $0 USD: Reranker INT8 (CPU) · Bộ giải CP-SAT lập lịch · Xuất .pptx / .docx thuần code.
+          </p>
+        </section>
+      )}
+
+      {theoSha.length > 0 && (
+        <section className="stu-card" aria-labelledby="stu-sha-h">
+          <div className="stu-card-head">
+            <h2 id="stu-sha-h" className="stu-card-h">So sánh trước–sau theo phiên bản code (git_sha)</h2>
+            <p className="stu-card-meta">Tối đa 5 bản gần nhất trong cửa sổ {duLlm?.so_ngay || days} ngày</p>
+          </div>
+          <div className="td-cuon">
+            <table className="td-bang">
+              <thead>
+                <tr>
+                  <th className="stu-left">Bản code</th>
+                  <th>Khoảng ngày</th>
+                  <th>Lượt</th>
+                  <th>Lỗi %</th>
+                  <th>p50 / p95 (s)</th>
+                  <th>TTFT (s)</th>
+                  <th>Cache %</th>
+                  <th>$/100 lượt</th>
+                  <th>Tiết kiệm đệm</th>
+                </tr>
+              </thead>
+              <tbody>
+                {theoSha.map((row, idx) => {
+                  const prev = theoSha[idx + 1] || null;
+                  const dP50 = prev ? deltaPct(row.p50_ms, prev.p50_ms, true) : null;
+                  const currCache = row.input_tokens > 0 ? row.cached_tokens / row.input_tokens : null;
+                  const prevCache = prev && prev.input_tokens > 0 ? prev.cached_tokens / prev.input_tokens : null;
+                  const dCache = prev ? deltaPct(currCache, prevCache, false) : null;
+                  const dUsd = prev ? deltaPct(row.usd_per_100_turns, prev.usd_per_100_turns, true) : null;
+                  const errPct = row.luot > 0 ? `${((row.loi / row.luot) * 100).toFixed(1)}%` : "–";
+
+                  return (
+                    <tr key={row.git_sha || idx}>
+                      <td className="stu-left td-sha">
+                        <b>{row.git_sha || "–"}</b>
+                        {idx === 0 && <span className="stu-badge stu-badge-xs is-ok" style={{ marginLeft: 6 }}>Mới nhất</span>}
+                      </td>
+                      <td>
+                        {dinhDangNgayVn(row.tu_ngay)}
+                        {row.den_ngay && row.den_ngay !== row.tu_ngay ? `–${dinhDangNgayVn(row.den_ngay)}` : ""}
+                      </td>
+                      <td><b>{dinhDangSo(row.luot)}</b></td>
+                      <td className={row.loi > 0 ? "td-loi" : undefined}>{errPct}</td>
+                      <td>
+                        {dinhDangGiay(row.p50_ms)} / {dinhDangGiay(row.p95_ms)}
+                        {dP50 && <small className={`stu-delta ${dP50.cls}`}>{dP50.text}</small>}
+                      </td>
+                      <td>{dinhDangGiay(row.p50_first_text_ms)}</td>
+                      <td>
+                        {dinhDangPhanTram(row.cached_tokens, row.input_tokens)}
+                        {dCache && <small className={`stu-delta ${dCache.cls}`}>{dCache.text}</small>}
+                      </td>
+                      <td>
+                        {dinhDangUsd(row.usd_per_100_turns)}
+                        {dUsd && <small className={`stu-delta ${dUsd.cls}`}>{dUsd.text}</small>}
+                      </td>
+                      <td className="stu-txt-ok">{dinhDangUsd(row.saved_usd_cache_estimate)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </section>
       )}

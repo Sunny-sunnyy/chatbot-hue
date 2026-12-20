@@ -26,7 +26,7 @@ def _extract_stage_scores(retrieval_trace: Any) -> dict[str, dict[str, float]]:
     if not isinstance(stages, dict):
         return {}
     by_chunk: dict[str, dict[str, float]] = {}
-    for stage_name in ("dense", "bm25", "sparse", "rrf"):
+    for stage_name in ("dense", "bm25", "sparse", "rrf", "rerank"):
         entries = stages.get(stage_name)
         if not isinstance(entries, list):
             continue

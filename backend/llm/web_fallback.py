@@ -10,6 +10,7 @@ import math
 import os
 import re
 import secrets
+import threading
 import time
 import unicodedata
 from collections import OrderedDict
@@ -265,7 +266,24 @@ class SerperCache:
         self._ttl_seconds = float(ttl_seconds)
         self._max_entries = int(max_entries)
         self._clock = clock
+        self._lock = threading.Lock()
         self._entries: OrderedDict[str, tuple[float, KetQuaWeb]] = OrderedDict()
+        self._hits = 0
+        self._misses = 0
+
+    @property
+    def hits(self) -> int:
+        with self._lock:
+            return self._hits
+
+    @property
+    def misses(self) -> int:
+        with self._lock:
+            return self._misses
+
+    @property
+    def max_size(self) -> int:
+        return self._max_entries
 
     @staticmethod
     def _cache_key(cau: str, *, gl: str = "vn", hl: str = "vi", num: int = MAX_RESULTS, location: str = "") -> str:
@@ -280,14 +298,18 @@ class SerperCache:
         if not co_the_cache_web(cau):
             return None
         key = self._cache_key(cau, location=location)
-        entry = self._entries.get(key)
-        if entry is None:
-            return None
-        if entry[0] <= self._clock():
-            del self._entries[key]
-            return None
-        self._entries.move_to_end(key)
-        cached = entry[1]
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                self._misses += 1
+                return None
+            if entry[0] <= self._clock():
+                del self._entries[key]
+                self._misses += 1
+                return None
+            self._entries.move_to_end(key)
+            self._hits += 1
+            cached = entry[1]
         return KetQuaWeb(trang_thai=cached.trang_thai, so_web=[dict(s) for s in cached.so_web], tu_cache=True)
 
     def put(self, cau: str, ket_qua: KetQuaWeb, *, location: str = "") -> None:
@@ -295,16 +317,35 @@ class SerperCache:
             return
         key = self._cache_key(cau, location=location)
         snapshot = KetQuaWeb(trang_thai=ket_qua.trang_thai, so_web=[dict(s) for s in ket_qua.so_web])
-        self._entries.pop(key, None)
-        self._entries[key] = (self._clock() + self._ttl_seconds, snapshot)
-        while len(self._entries) > self._max_entries:
-            self._entries.popitem(last=False)
+        with self._lock:
+            self._entries.pop(key, None)
+            self._entries[key] = (self._clock() + self._ttl_seconds, snapshot)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+
+    def snapshot(self) -> dict[str, object]:
+        with self._lock:
+            size = len(self._entries)
+            hits = self._hits
+            misses = self._misses
+        total = hits + misses
+        return {
+            "enabled": True,
+            "size": size,
+            "max_size": self._max_entries,
+            "hits": hits,
+            "misses": misses,
+            "hit_rate": round(hits / total, 4) if total > 0 else None,
+            "saved_usd": round(hits * SERPER_USD_PER_CALL, 6),
+        }
 
     def clear(self) -> None:
-        self._entries.clear()
+        with self._lock:
+            self._entries.clear()
 
     def __len__(self) -> int:
-        return len(self._entries)
+        with self._lock:
+            return len(self._entries)
 
 
 _NGAY_SERPER = re.compile(r"(\d{1,2}) thg (\d{1,2}), (\d{4})")

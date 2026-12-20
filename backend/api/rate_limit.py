@@ -7,8 +7,11 @@ Client IP is taken from `scope["client"]` (behind proxy, run uvicorn with `--pro
 """
 import json
 import logging
+import math
 import os
-from collections import OrderedDict
+import threading
+import time
+from collections import OrderedDict, deque
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
@@ -22,6 +25,9 @@ logger = logging.getLogger("api")
 
 DAILY_LIMIT_PER_IP_ENV = "HUE_LUOT_MOI_NGAY"
 TOTAL_DAILY_LIMIT_ENV = "HUE_LUOT_TONG_MOI_NGAY"
+MINUTE_LIMIT_PER_IP_ENV = "HUE_LUOT_MOI_PHUT"
+DEFAULT_MINUTE_LIMIT_PER_IP = 15
+MINUTE_WINDOW_SECONDS = 60.0
 
 # Weighted model-call units per route path (prevents cost amplification on multi-call endpoints).
 ROUTE_WEIGHTS: dict[str, int] = {
@@ -42,6 +48,7 @@ MAX_TRACKED_IPS = 20_000
 _MAX_INSPECT_BODY_BYTES = 4096
 _CONVERSATION_COOKIE_NAME = "conversation_id"
 RATE_LIMIT_MESSAGE = "Bạn đã dùng hết số lượt hỏi hôm nay. Vui lòng quay lại vào ngày mai."
+MINUTE_RATE_LIMIT_MESSAGE = "Bạn đang gửi quá nhiều câu hỏi trong 1 phút. Vui lòng chờ một lát rồi thử lại."
 TOTAL_RATE_LIMIT_MESSAGE = "Hôm nay trợ lý đã nhận đủ số lượt hỏi cho phép. Vui lòng quay lại vào ngày mai."
 FILE_DOWNLOAD_LIMIT_MESSAGE = "Bạn đã tải file quá số lần cho phép hôm nay. Vui lòng quay lại vào ngày mai."
 FEEDBACK_LIMIT_MESSAGE = "Bạn đã gửi quá nhiều phản hồi hôm nay. Vui lòng thử lại vào ngày mai."
@@ -102,6 +109,21 @@ def limit_from_env(env_name: str = DAILY_LIMIT_PER_IP_ENV) -> int:
         return max(int(os.getenv(env_name, "0").strip() or 0), 0)
     except ValueError:
         return 0
+
+
+def minute_limit_from_env(
+    env_name: str = MINUTE_LIMIT_PER_IP_ENV,
+    *,
+    default: int = DEFAULT_MINUTE_LIMIT_PER_IP,
+) -> int:
+    """Read per-IP per-minute sliding-window cap (defaults to 15; set `0` to disable)."""
+    raw = os.getenv(env_name)
+    if raw is None or not raw.strip():
+        return max(0, int(default))
+    try:
+        return max(int(raw.strip()), 0)
+    except ValueError:
+        return max(0, int(default))
 
 
 def _is_slide_cache_hit(state, scope: dict, payload: object) -> bool:
@@ -185,17 +207,134 @@ def _is_answer_cache_hit(state, scope: dict, payload: object) -> bool:
 
 
 class DailyRateLimiter:
-    """In-memory per-IP and total daily quota tracker with LRU eviction resetting at Vietnam midnight."""
+    """In-memory per-IP daily, total daily, and per-minute sliding-window quota tracker."""
 
-    def __init__(self, per_ip_limit: int, total_limit: int = 0, *, max_tracked_ips: int = MAX_TRACKED_IPS):
+    def __init__(
+        self,
+        per_ip_limit: int,
+        total_limit: int = 0,
+        *,
+        per_minute_limit: int = 0,
+        max_tracked_ips: int = MAX_TRACKED_IPS,
+        clock=time.monotonic,
+    ):
         self.per_ip_limit = per_ip_limit
         self.total_limit = total_limit
+        self.per_minute_limit = max(0, int(per_minute_limit))
         self.max_tracked_ips = max_tracked_ips
+        self._clock = clock
+        self._lock = threading.Lock()
         self._current_day = None
         self._counts: OrderedDict[str, int] = OrderedDict()
         self._file_counts: OrderedDict[str, int] = OrderedDict()
         self._feedback_counts: OrderedDict[str, int] = OrderedDict()
+        self._minute_hits: OrderedDict[str, deque[float]] = OrderedDict()
         self._total_count = 0
+        self._blocked_429_today = 0
+        self._blocked_429_minute_today = 0
+
+    def blocked_429_today(self, today=None) -> int:
+        """Return total HTTP 429 blocks recorded on the current Vietnam date."""
+        day = today or datetime.now(_VIETNAM_TZ).date()
+        with self._lock:
+            return self._blocked_429_today if day == self._current_day else 0
+
+    def blocked_429_minute_today(self, today=None) -> int:
+        """Return HTTP 429 blocks caused by the per-minute sliding window today."""
+        day = today or datetime.now(_VIETNAM_TZ).date()
+        with self._lock:
+            return self._blocked_429_minute_today if day == self._current_day else 0
+
+    def snapshot(self, today=None) -> dict[str, int]:
+        day = today or datetime.now(_VIETNAM_TZ).date()
+        with self._lock:
+            same_day = day == self._current_day
+            return {
+                "limit_per_minute": self.per_minute_limit,
+                "limit_per_day": self.per_ip_limit,
+                "total_limit_per_day": self.total_limit,
+                "blocked_429_minute": self._blocked_429_minute_today if same_day else 0,
+                "blocked_429_today": self._blocked_429_today if same_day else 0,
+            }
+
+    def check_with_retry(
+        self,
+        ip: str,
+        today=None,
+        file_download: bool = False,
+        weight: int = 1,
+        *,
+        feedback: bool = False,
+    ) -> tuple[str | None, int | None]:
+        """Consume quota for `ip`; return `(message, retry_after_s)` if capped, else `(None, None)`."""
+        if not file_download and not feedback and weight < 1:
+            raise ValueError("weight must be >= 1")
+        today = today or datetime.now(_VIETNAM_TZ).date()
+        with self._lock:
+            if today != self._current_day:
+                self._current_day = today
+                self._counts = OrderedDict()
+                self._file_counts = OrderedDict()
+                self._feedback_counts = OrderedDict()
+                self._total_count = 0
+                self._blocked_429_today = 0
+                self._blocked_429_minute_today = 0
+
+            if feedback:
+                bucket, cap, step, limit_msg = (
+                    self._feedback_counts,
+                    MAX_FEEDBACK_PER_DAY,
+                    1,
+                    FEEDBACK_LIMIT_MESSAGE,
+                )
+            elif file_download:
+                bucket, cap, step, limit_msg = (
+                    self._file_counts,
+                    MAX_FILE_DOWNLOADS_PER_DAY,
+                    1,
+                    FILE_DOWNLOAD_LIMIT_MESSAGE,
+                )
+            else:
+                bucket, cap, step, limit_msg = self._counts, self.per_ip_limit, weight, RATE_LIMIT_MESSAGE
+
+            current = bucket.get(ip, 0)
+            if cap and current + step > cap:
+                if ip in bucket:
+                    bucket.move_to_end(ip)
+                self._blocked_429_today += 1
+                return limit_msg, _seconds_until_vn_midnight()
+            if not file_download and not feedback and self.total_limit and self._total_count + step > self.total_limit:
+                self._blocked_429_today += 1
+                return TOTAL_RATE_LIMIT_MESSAGE, _seconds_until_vn_midnight()
+
+            # Sliding-window per-minute cap for model routes (`not file_download and not feedback`).
+            if not file_download and not feedback and self.per_minute_limit > 0:
+                now_mono = self._clock()
+                cutoff = now_mono - MINUTE_WINDOW_SECONDS
+                hits = self._minute_hits.get(ip)
+                if hits is None:
+                    hits = deque()
+                    self._minute_hits[ip] = hits
+                else:
+                    while hits and hits[0] <= cutoff:
+                        hits.popleft()
+                self._minute_hits.move_to_end(ip)
+                if len(hits) >= self.per_minute_limit:
+                    retry_s = max(1, min(60, int(math.ceil(MINUTE_WINDOW_SECONDS - (now_mono - hits[0])))))
+                    self._blocked_429_minute_today += 1
+                    self._blocked_429_today += 1
+                    return MINUTE_RATE_LIMIT_MESSAGE, retry_s
+                hits.append(now_mono)
+                while len(self._minute_hits) > self.max_tracked_ips:
+                    self._minute_hits.popitem(last=False)
+
+            bucket[ip] = current + step
+            bucket.move_to_end(ip)
+            while len(bucket) > self.max_tracked_ips:
+                bucket.popitem(last=False)
+            if not file_download and not feedback:
+                self._total_count += step
+            return None, None
 
     def check(
         self,
@@ -207,37 +346,8 @@ class DailyRateLimiter:
         feedback: bool = False,
     ) -> str | None:
         """Consume `weight` units for `ip`; return Vietnamese error message if capped, else None."""
-        if not file_download and not feedback and weight < 1:
-            raise ValueError("weight must be >= 1")
-        today = today or datetime.now(_VIETNAM_TZ).date()
-        if today != self._current_day:
-            self._current_day = today
-            self._counts = OrderedDict()
-            self._file_counts = OrderedDict()
-            self._feedback_counts = OrderedDict()
-            self._total_count = 0
-        if feedback:
-            bucket, cap, step, limit_msg = self._feedback_counts, MAX_FEEDBACK_PER_DAY, 1, FEEDBACK_LIMIT_MESSAGE
-        elif file_download:
-            bucket, cap, step, limit_msg = self._file_counts, MAX_FILE_DOWNLOADS_PER_DAY, 1, FILE_DOWNLOAD_LIMIT_MESSAGE
-        else:
-            bucket, cap, step, limit_msg = self._counts, self.per_ip_limit, weight, RATE_LIMIT_MESSAGE
-
-        current = bucket.get(ip, 0)
-        if cap and current + step > cap:
-            if ip in bucket:
-                bucket.move_to_end(ip)
-            return limit_msg
-        if not file_download and not feedback and self.total_limit and self._total_count + step > self.total_limit:
-            return TOTAL_RATE_LIMIT_MESSAGE
-
-        bucket[ip] = current + step
-        bucket.move_to_end(ip)
-        while len(bucket) > self.max_tracked_ips:
-            bucket.popitem(last=False)
-        if not file_download and not feedback:
-            self._total_count += step
-        return None
+        message, _ = self.check_with_retry(ip, today, file_download=file_download, weight=weight, feedback=feedback)
+        return message
 
     def allow(self, ip: str, today=None, weight: int = 1) -> bool:
         """Return True if `ip` has enough remaining quota for `weight` units."""
@@ -254,8 +364,9 @@ class RateLimitMiddleware:
     def _request_weight(self, scope: dict) -> tuple[bool, bool, int | None]:
         method, path = scope["method"], scope["path"]
         is_feedback = method == "POST" and path in FEEDBACK_PATHS
-        has_model_caps = bool(self.limiter.per_ip_limit or self.limiter.total_limit)
-        file_download = has_model_caps and method == "GET" and path in FILE_DOWNLOAD_PATHS
+        has_daily_caps = bool(self.limiter.per_ip_limit or self.limiter.total_limit)
+        has_model_caps = has_daily_caps or bool(self.limiter.per_minute_limit)
+        file_download = has_daily_caps and method == "GET" and path in FILE_DOWNLOAD_PATHS
         weight = ROUTE_WEIGHTS.get(path) if (has_model_caps and method == "POST") else None
         if method == "POST" and path == FILE_DOWNLOAD_PATH:
             flags = getattr(getattr(scope.get("app"), "state", None), "assistant_flags", None)
@@ -348,7 +459,7 @@ class RateLimitMiddleware:
                     weight = None
             if file_download or is_feedback or weight is not None:
                 client_ip = (scope.get("client") or ("unknown", 0))[0]
-                message = self.limiter.check(
+                message, retry_after = self.limiter.check_with_retry(
                     client_ip,
                     file_download=file_download,
                     weight=weight or 1,
@@ -359,7 +470,7 @@ class RateLimitMiddleware:
                     resp = JSONResponse(
                         status_code=429,
                         content={"error": {"code": "rate_limited", "message": message}},
-                        headers={"Retry-After": str(_seconds_until_vn_midnight())},
+                        headers={"Retry-After": str(retry_after or _seconds_until_vn_midnight())},
                     )
                     await resp(scope, receive, send)
                     return
