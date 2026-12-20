@@ -1,10 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Info, RotateCcw, Send, Square } from "lucide-react";
+import { Info, RotateCcw, Send, Square } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
 import { useHoiBangAnh } from "./HoiBangAnh.jsx";
 import { toaDoHopLe } from "./toaDo.js";
-import { SourceLine } from "./SourceLine.jsx";
 import { trangTriTraLoi } from "./song/nhin.js";
 import { anhTraLoi } from "./anhTraLoi.js";
 import { phangCoSo, theKhachSan } from "./theKhachSan.js";
@@ -581,7 +580,6 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
 
       <form onSubmit={submit} className="chat-form">
         {hoiAnh.the}
-        {hoiAnh.kemGoiY}
         <div className={hoiAnh.nut ? "composer composer-co-nut" : "composer"}>
           {hoiAnh.nut}
           {hoiAnh.kem}
@@ -633,22 +631,6 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
         onClose={() => setZoom(null)}
       />
     </div>
-  );
-}
-
-function CopyAnswerBtn({ getText }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(getText());
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch { /* ignore */ }
-  }
-  return (
-    <button type="button" className="copy-ans-btn" onClick={copy} aria-label="Sao chép câu trả lời">
-      {copied ? <><Check size={13} aria-hidden="true" /> Đã chép</> : <><Copy size={13} aria-hidden="true" /> Chép</>}
-    </button>
   );
 }
 
@@ -763,18 +745,12 @@ function Turn({
               {showUiCards && (
                 <Suspense fallback={null}><UiCardRenderer cards={uiCards} /></Suspense>
               )}
-              {turn.sources?.length > 0 && <SourceLine turn={turn} />}
               {turn.noticeAnToan && <p className="notice notice-an-toan" role="note"><Info size={15} aria-hidden="true" /><span>{turn.noticeAnToan}</span></p>}
               {noticeHien && (
                 <p className="notice">
                   <Info size={15} aria-hidden="true" />
                   <span>{ghiChuCoLink(noticeHien)}</span>
                 </p>
-              )}
-              {turn.phase === "done" && chuHienThanThien && (
-                <div className="bubble-foot-bar">
-                  <CopyAnswerBtn getText={() => answerRef.current?.innerText || chuHienThanThien} />
-                </div>
               )}
             </div>
           )}

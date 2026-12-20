@@ -39,7 +39,7 @@ html[data-theme="dark"] .hero-bg img.hero-ken-burns {
   filter: brightness(0.76) saturate(0.96) sepia(0.10);
 }
 html[data-theme="light"] .hero-bg img.hero-ken-burns {
-  filter: saturate(1.05) contrast(1.02);
+  filter: saturate(1.12) contrast(1.06);
 }
 @keyframes heroKenBurns {
   0% { transform: scale(1) translate3d(0, 0, 0); }

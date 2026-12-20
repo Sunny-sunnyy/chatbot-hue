@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, MessageSquare, RotateCcw, X } from "lucide-react";
+import { Camera, RotateCcw, X } from "lucide-react";
 import { boDau } from "./timBai.js";
 
 const KIEU = ["image/jpeg", "image/png", "image/webp"];
@@ -11,13 +11,6 @@ export const ANH_MAU_HUYEN = [
   { id: "kinh_thanh", ten: "Ngọ Môn – Kinh thành Huế", src: `${import.meta.env.BASE_URL}anh/dau_trang_ngo_mon_nho.jpg`, hoi: "Đây là đâu và có gì đặc biệt?" },
   { id: "bun_bo", ten: "Bún bò Huế", src: `${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`, hoi: "Món này là gì và ăn ở đâu ngon?" },
   { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: `${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`, hoi: "Công trình này có kiến trúc và giá vé thế nào?" },
-];
-
-const GOI_Y_ANH = [
-  "Đây là đâu / món gì?",
-  "Giờ mở cửa & giá vé?",
-  "Gần đây có gì ăn ngon?",
-  "Đường đi thế nào?",
 ];
 
 function laCauNghiVanAnh(chu) {
@@ -254,17 +247,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     </span>
   );
 
-  const kemGoiY = state?.phase === "kem" && (
-    <div className="hoi-anh-goi-y" role="group" aria-label="Câu hỏi nhanh kèm ảnh">
-      <span className="hoi-anh-goi-y-nhan"><MessageSquare size={13} aria-hidden="true" /> Hỏi nhanh với ảnh này:</span>
-      {GOI_Y_ANH.map(q => (
-        <button key={q} type="button" className="chip chip-sm" disabled={disabled}
-                onClick={() => nhanAnh(state.file, state.preview, q)}>
-          {q}
-        </button>
-      ))}
-    </div>
-  );
+  const kemGoiY = null;
 
   const the = state && state.phase !== "kem" && (
     <div className="hoi-anh" ref={rootRef}>
@@ -282,7 +265,6 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
         )}
         {state.phase === "dang" && (
           <div className="hoi-anh-trang-thai">
-            <p>Đang nhận diện địa điểm / món ăn…</p>
             <button type="button" className="retry" onClick={huy}>Huỷ</button>
           </div>
         )}
