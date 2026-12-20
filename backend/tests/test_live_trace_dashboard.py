@@ -259,7 +259,7 @@ def test_full_trace_capture_sqlite_pruning_feedback_and_zero_pii_in_llm_turns(fu
             reasoning_tokens=40,
             usd=0.000125,
         )
-        assert metrics["n_docs_in"] == 2
+        assert "n_docs_in" not in metrics
         assert metrics["planner_meta"]["engine_used"] == "cpsat"
         assert metrics["planner_meta"]["solve_ms"] == 42.5
 
@@ -304,6 +304,8 @@ def test_full_trace_capture_sqlite_pruning_feedback_and_zero_pii_in_llm_turns(fu
         assert item["web"]["tu_cache"] is True and item["web"]["n_results"] == 4
         span_kinds = {s["kind"] for s in item["spans"]}
         assert {"ROUTER", "RETRIEVER", "RERANKER", "PLANNER", "WEB_SEARCH", "LLM", "GUARDRAIL"} <= span_kinds
+        ret_span = next(s for s in item["spans"] if s["kind"] == "RETRIEVER")
+        assert ret_span["attrs"]["n_docs_in"] == 2
 
         # Verify llm_turns remains 0-PII (no query/answer/IP columns)
         cols = [r[1] for r in db._conn.execute("PRAGMA table_info(llm_turns)").fetchall()]

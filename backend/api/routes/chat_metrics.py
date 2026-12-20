@@ -192,8 +192,6 @@ def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
             }
         ),
     )
-    if trace.n_docs_in is not None:
-        metrics["n_docs_in"] = trace.n_docs_in
     if trace.cuu_max_turns is not None:
         metrics["cuu_max_turns"] = trace.cuu_max_turns
     if trace.nhieu_y:
