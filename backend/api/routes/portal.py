@@ -670,12 +670,13 @@ def _cam_nang_suggestions(
     return quan_gan, diem_gan
 
 
-def _record_qr_scan(request: Request, ma: str) -> None:
+async def _record_qr_scan(request: Request, ma: str) -> None:
     state_db = getattr(request.app.state, "state_db", None)
     if state_db is None:
         return
     try:
-        state_db.increment_qr_scan(ma, datetime.now(_VIETNAM_TZ).date().isoformat())
+        ngay = datetime.now(_VIETNAM_TZ).date().isoformat()
+        await asyncio.to_thread(state_db.increment_qr_scan, ma, ngay)
     except Exception:
         logger.warning("Failed to record QR scan for %s", ma)
 
@@ -741,7 +742,7 @@ async def get_lodging_guide(request: Request, response: Response, ma: str, nguon
     idx, facility, luu_tru_bang = found
     if nguon == "qr":
         response.headers["Cache-Control"] = "no-store"
-        _record_qr_scan(request, ma)
+        await _record_qr_scan(request, ma)
 
     coords = _valid_coords(facility.get("toa_do") or facility.get("toa_do_uoc"))
     khu = facility.get("khu")

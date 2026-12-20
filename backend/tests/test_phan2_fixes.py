@@ -2,6 +2,7 @@
 import asyncio
 import copy
 
+import pytest
 from api.route_deps import build_saved_itinerary
 from api.routes.undo import RainSwapRequest
 from llm import freeform_planning as fp
@@ -137,6 +138,50 @@ def test_parallel_serper_queries_for_hotel_and_homestay():
     assert len(qs) == 2
     assert any("khách sạn" in q.lower() for q in qs)
     assert any("homestay" in q.lower() for q in qs)
+
+
+@pytest.mark.parametrize(
+    "cau, expected",
+    [
+        (
+            "homestay hoặc khách sạn gần Đại Nội giá 500k",
+            ["khách sạn gần Đại Nội giá 500k Huế", "homestay gần Đại Nội giá 500k Huế"],
+        ),
+        (
+            "khách sạn, homestay dưới 1 triệu",
+            ["khách sạn dưới 1 triệu Huế", "homestay dưới 1 triệu Huế"],
+        ),
+        (
+            "homestay, khách sạn dưới 1 triệu",
+            ["khách sạn dưới 1 triệu Huế", "homestay dưới 1 triệu Huế"],
+        ),
+        (
+            "Ở Huế tầm 500k, homestay hay khách sạn gần cầu Trường Tiền?",
+            [
+                "Ở Huế tầm 500k, khách sạn gần cầu Trường Tiền?",
+                "Ở Huế tầm 500k, homestay gần cầu Trường Tiền?",
+            ],
+        ),
+        (
+            "Ở Huế, khách sạn và homestay nào giá 500k?",
+            ["Ở Huế, khách sạn nào giá 500k?", "Ở Huế, homestay nào giá 500k?"],
+        ),
+        (
+            "khách sạn/homestay ở Huế dưới 800k",
+            ["khách sạn ở Huế dưới 800k", "homestay ở Huế dưới 800k"],
+        ),
+    ],
+)
+def test_be12_parallel_serper_queries_homestay_first_and_comma_variants(cau, expected):
+    assert _cac_cau_tim_web(cau) == expected
+
+
+def test_be12_parallel_serper_queries_non_adjacent_and_single_type():
+    qs = _cac_cau_tim_web("Tìm homestay gần sông Hương hoặc khách sạn gần Đại Nội tầm 500k")
+    assert len(qs) == 2
+    assert "khách sạn" in qs[0].lower() and "homestay" not in qs[0].lower()
+    assert "homestay" in qs[1].lower() and "khách sạn" not in qs[1].lower()
+    assert _cac_cau_tim_web("khách sạn gần Đại Nội 500k") == ["khách sạn gần Đại Nội 500k Huế"]
 
 
 def test_f04_move_place_keeps_source_slot_empty_without_injecting_new_place():

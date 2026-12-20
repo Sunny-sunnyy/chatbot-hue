@@ -394,3 +394,74 @@ def test_cam_nang_qr_png_public_base_url_and_middlewares(full_flags, monkeypatch
         monkeypatch.setenv(PUBLIC_BASE_URL_ENV, bad_url)
         info_bad = client.get("/api/cam_nang/116").json()
         assert info_bad["url_chia_se"] == "http://testserver/?noi_o=116&nguon=qr", bad_url
+
+
+def test_be05_record_qr_scan_runs_off_event_loop_thread_in_sync_sqlite_mode(full_flags, tmp_path):
+    import asyncio
+    import inspect
+    import threading
+
+    import httpx
+    from api.routes import portal
+
+    assert inspect.iscoroutinefunction(portal._record_qr_scan)
+
+    started = threading.Event()
+    release = threading.Event()
+    recorded: list[tuple[str, str, int]] = []
+
+    class SlowSyncDB:
+        def increment_qr_scan(self, ma: str, ngay: str) -> None:
+            recorded.append((ma, ngay, threading.get_ident()))
+            started.set()
+            assert release.wait(timeout=2.0)
+
+    async def _run_non_blocking_check():
+        loop_tid = threading.get_ident()
+        fake_req = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(state_db=SlowSyncDB())))
+        task = asyncio.create_task(portal._record_qr_scan(fake_req, "116"))
+
+        # Chờ worker thread vào increment_qr_scan mà không chặn event loop
+        other_ticks = 0
+        while not started.is_set() and other_ticks < 200:
+            other_ticks += 1
+            await asyncio.sleep(0.005)
+        assert started.is_set(), "increment_qr_scan phải chạy trong worker thread song song với event loop"
+
+        # Khi increment_qr_scan đang bị khóa, coroutine khác trên cùng event loop vẫn tiến triển bình thường
+        other_done = False
+
+        async def _other_coro():
+            nonlocal other_done
+            await asyncio.sleep(0)
+            other_done = True
+
+        await _other_coro()
+        assert other_done is True
+        release.set()
+        await task
+        assert len(recorded) == 1
+        assert recorded[0][0] == "116"
+        assert recorded[0][2] != loop_tid
+
+    asyncio.run(_run_non_blocking_check())
+
+    # End-to-end với StateSQLite(async_writes=False) qua ASGI thật
+    db = StateSQLite(tmp_path / "sync_qr.sqlite3", async_writes=False)
+    try:
+        app = create_app()
+        app.state.assistant_flags = full_flags
+        app.state.state_db = db
+
+        async def _call_route():
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+                resp = await client.get("/api/cam_nang/116?nguon=qr")
+                assert resp.status_code == 200
+                assert resp.headers.get("cache-control") == "no-store"
+
+        asyncio.run(_call_route())
+        today_vn = datetime.now(VN_TZ).date().isoformat()
+        assert db.list_qr_scans(ma="116") == [{"ma": "116", "ngay": today_vn, "luot": 1}]
+    finally:
+        db.close()

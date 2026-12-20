@@ -92,13 +92,37 @@ def _co_ngan_sach_luu_tru(query: str) -> bool:
     return tw.la_cau_luu_tru(q) and bool(_NGAN_SACH_LUU_TRU.search(q))
 
 
+_CAP_LUU_TRU_SEP = r"(?:\s*[,/&]\s*(?:(?:hoặc|hay|và)(?!\w)\s*)?|\s+(?:hoặc|hay|và)\s+)"
+_CAP_LUU_TRU = re.compile(
+    rf"(?<!\w)(?:khách\s+sạn{_CAP_LUU_TRU_SEP}homestay|homestay{_CAP_LUU_TRU_SEP}khách\s+sạn)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _bo_tu_luu_tru(text: str, term_pat: str) -> str:
+    """Bỏ một loại lưu trú (`homestay` hoặc `khách sạn`) kèm liên từ/dấu ngăn khi 2 cụm đứng tách nhau."""
+    out = re.sub(rf"\s+(?:hoặc|hay|và)\s+(?<!\w){term_pat}(?!\w)", "", text, flags=re.IGNORECASE)
+    out = re.sub(rf"(?<!\w){term_pat}(?!\w)\s+(?:hoặc|hay|và)(?!\w)\s+", "", out, flags=re.IGNORECASE)
+    out = re.sub(rf"\s*[,/&]\s*(?<!\w){term_pat}(?!\w)", "", out, flags=re.IGNORECASE)
+    out = re.sub(rf"(?<!\w){term_pat}(?!\w)\s*[,/&]\s*", "", out, flags=re.IGNORECASE)
+    out = re.sub(rf"(?<!\w){term_pat}(?!\w)", "", out, flags=re.IGNORECASE)
+    out = re.sub(r"\s+([,/?!.;:])", r"\1", out)
+    out = re.sub(r"^\s*[,/&]\s*|\s*[,/&]\s*$", "", out)
+    return " ".join(out.split())
+
+
 def _cac_cau_tim_web(cau_web: str) -> list[str]:
     """Tối đa 2 query song song khi câu hỏi lưu trú nhắc cả khách sạn và homestay; ngược lại 1 query."""
-    chuan = tw.cau_tim_web(cau_web)
-    low = unicodedata.normalize("NFC", cau_web or "").casefold()
-    if "khách sạn" in low and "homestay" in low:
-        q_ks = tw.cau_tim_web(re.sub(r"\b(?:hoặc|hay|và)\s+homestay\b", "", cau_web, flags=re.I))
-        q_hs = tw.cau_tim_web(re.sub(r"\bkhách\s+sạn\s*(?:hoặc|hay|và)?\s*", "", cau_web, flags=re.I))
+    norm = unicodedata.normalize("NFC", cau_web or "")
+    chuan = tw.cau_tim_web(norm)
+    low = norm.casefold()
+    if re.search(r"(?<!\w)khách\s+sạn(?!\w)", low) and re.search(r"(?<!\w)homestay(?!\w)", low):
+        if _CAP_LUU_TRU.search(norm):
+            q_ks = tw.cau_tim_web(_CAP_LUU_TRU.sub("khách sạn", norm))
+            q_hs = tw.cau_tim_web(_CAP_LUU_TRU.sub("homestay", norm))
+        else:
+            q_ks = tw.cau_tim_web(_bo_tu_luu_tru(norm, "homestay"))
+            q_hs = tw.cau_tim_web(_bo_tu_luu_tru(norm, r"khách\s+sạn"))
         ds = [q for q in dict.fromkeys((q_ks, q_hs)) if q.strip()]
         if len(ds) >= 2:
             return ds[:2]
