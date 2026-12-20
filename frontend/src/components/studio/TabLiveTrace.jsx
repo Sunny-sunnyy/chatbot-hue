@@ -23,10 +23,63 @@ const SPAN_META = {
 
 const SLOW_THRESHOLD_MS = 8000;
 
+const ERROR_OUTCOMES = new Set([
+  "error",
+  "failed",
+  "timeout",
+  "generation_failed",
+  "stream_error_after_text",
+  "retracted",
+  "loi_model",
+  "internal_error",
+  "generator_unavailable",
+  "qua_tai",
+]);
+
+const REFUSAL_OUTCOMES = new Set([
+  "refusal",
+  "refusal_no_sources",
+  "max_turns",
+  "out_of_scope",
+  "insufficient",
+  "tu_choi",
+  "ngoai_pham_vi",
+  "khong_nhan_ra",
+]);
+
+const DISCONNECT_OUTCOMES = new Set(["client_disconnect", "cancelled", "stopped"]);
+
+function normOutcome(t) {
+  return String(t?.outcome || "").toLowerCase();
+}
+
 function isErrorTrace(t) {
   if (!t) return false;
   if (typeof t.status_code === "number" && t.status_code >= 400) return true;
-  return ["error", "failed", "timeout"].includes(String(t.outcome || "").toLowerCase());
+  const o = normOutcome(t);
+  return ERROR_OUTCOMES.has(o) || o.startsWith("loi_");
+}
+
+function isRefusalTrace(t) {
+  if (!t) return false;
+  const o = normOutcome(t);
+  return REFUSAL_OUTCOMES.has(o) || o.startsWith("tu_choi_");
+}
+
+function isDisconnectTrace(t) {
+  if (!t) return false;
+  return DISCONNECT_OUTCOMES.has(normOutcome(t));
+}
+
+function isSuccessTrace(t) {
+  if (!t) return false;
+  return !isErrorTrace(t) && !isRefusalTrace(t) && !isDisconnectTrace(t);
+}
+
+function effectiveSessionId(t) {
+  if (!t) return "";
+  if (t.session_id) return t.session_id;
+  return t.client_ip ? `ip:${t.client_ip}` : "";
 }
 
 function hasTool(trace, name) {
@@ -37,11 +90,10 @@ function hasTool(trace, name) {
 function outcomeBadge(t) {
   if (t.failover_used) return { text: "FALLBACK", cls: "is-warn" };
   if (isErrorTrace(t)) return { text: "LỖI", cls: "is-revoked" };
+  if (isDisconnectTrace(t)) return { text: "NGẮT", cls: "is-warn" };
+  if (isRefusalTrace(t)) return { text: "TỪ CHỐI", cls: "is-warn" };
   if (t.kind === "anh" && Number(t.usd || 0) === 0) return { text: "ONNX $0", cls: "is-ok" };
   if (t.web || hasTool(t, "tra_web")) return { text: "WEB", cls: "is-ro" };
-  if (["refusal", "out_of_scope", "insufficient"].includes(String(t.outcome || ""))) {
-    return { text: "TỪ CHỐI", cls: "is-warn" };
-  }
   return { text: "OK", cls: "is-ok" };
 }
 
@@ -243,7 +295,10 @@ export default function TabLiveTrace({
   const sessionOptions = useMemo(() => {
     const set = new Set();
     for (const s of sessions) if (s.session_id) set.add(s.session_id);
-    for (const t of traces) if (t.session_id) set.add(t.session_id);
+    for (const t of traces) {
+      const sid = effectiveSessionId(t);
+      if (sid) set.add(sid);
+    }
     return [...set];
   }, [sessions, traces]);
 
@@ -258,12 +313,18 @@ export default function TabLiveTrace({
     return traces.filter(t => {
       if (kindFilter !== "all" && t.kind !== kindFilter) return false;
       if (routeFilter !== "all" && t.route !== routeFilter) return false;
-      if (outcomeFilter === "success" && t.outcome !== "success") return false;
-      if (outcomeFilter === "refusal" && !["refusal", "out_of_scope", "insufficient"].includes(String(t.outcome || ""))) return false;
+      if (outcomeFilter === "success" && !isSuccessTrace(t)) return false;
+      if (outcomeFilter === "refusal" && !isRefusalTrace(t)) return false;
       if (outcomeFilter === "error" && !isErrorTrace(t)) return false;
       if (modelFilter === "__failover__" && !t.failover_used) return false;
       if (modelFilter !== "all" && modelFilter !== "__failover__" && t.model !== modelFilter) return false;
-      if (sessionFilter !== "all" && t.session_id !== sessionFilter) return false;
+      if (sessionFilter !== "all") {
+        if (sessionFilter.startsWith("ip:")) {
+          if (t.session_id || `ip:${t.client_ip || ""}` !== sessionFilter) return false;
+        } else if (t.session_id !== sessionFilter) {
+          return false;
+        }
+      }
       if (ipFilter !== "all" && t.client_ip !== ipFilter) return false;
       if (onlySlowOrErr && !isErrorTrace(t) && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
       return true;
@@ -582,14 +643,14 @@ export default function TabLiveTrace({
                   <p className="stu-card-meta">
                     IP: <b className="td-sha">{activeTrace.client_ip || activeTrace.client_hash || "–"}</b>
                     {" · "}Phiên:{" "}
-                    {activeTrace.session_id ? (
+                    {effectiveSessionId(activeTrace) ? (
                       <button
                         type="button"
                         className="stu-inline-link td-sha"
-                        title={`Lọc theo phiên ${activeTrace.session_id}`}
-                        onClick={() => setSessionFilter(activeTrace.session_id)}
+                        title={`Lọc theo phiên ${effectiveSessionId(activeTrace)}`}
+                        onClick={() => setSessionFilter(effectiveSessionId(activeTrace))}
                       >
-                        {shortId(activeTrace.session_id, 14)}
+                        {shortId(effectiveSessionId(activeTrace), 14)}
                       </button>
                     ) : "–"}
                     {" · "}sha <span className="td-sha">{activeTrace.git_sha || "–"}</span>

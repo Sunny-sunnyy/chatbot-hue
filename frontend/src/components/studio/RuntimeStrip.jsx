@@ -104,8 +104,11 @@ export default function RuntimeStrip({ du, dangTai, loi, onTaiLai }) {
         </span>
 
         {limitPerMin != null && (
-          <span className={`stu-chip ${blockedMin > 0 ? "is-warn" : "is-ok"}`} title="Giới hạn tốc độ theo phút trên từng IP (HUE_LUOT_MOI_PHUT)">
-            Giới hạn: {dinhDangSo(limitPerMin)} câu/phút
+          <span
+            className={`stu-chip ${limitPerMin <= 0 ? "is-muted" : blockedMin > 0 ? "is-warn" : "is-ok"}`}
+            title="Giới hạn tốc độ theo phút trên từng IP (HUE_LUOT_MOI_PHUT)"
+          >
+            {limitPerMin > 0 ? `Giới hạn: ${dinhDangSo(limitPerMin)} câu/phút` : "Không giới hạn/phút"}
           </span>
         )}
       </div>

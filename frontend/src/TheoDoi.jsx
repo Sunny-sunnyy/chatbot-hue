@@ -71,7 +71,7 @@ export default function TheoDoi() {
     setTraceState(prev => ({ ...prev, dang: true, loi: "" }));
     setSessionState(prev => ({ ...prev, dang: true, loi: "" }));
     const [resTraces, resSessions] = await Promise.allSettled([
-      goiStudioJson("/api/theo_doi/traces?limit=200", khoa),
+      goiStudioJson("/api/theo_doi/traces?limit=500", khoa),
       goiStudioJson("/api/theo_doi/sessions?limit=50", khoa),
     ]);
     if (phienRef.current !== phien) return;
