@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Info, RotateCcw, Send, Sparkles, Square } from "lucide-react";
+import { Check, Copy, Info, RotateCcw, Send, Square } from "lucide-react";
 import { displayNumbers, renderAnswerHtml, renderWebHtml } from "./markdown.js";
 import { streamAnswer } from "./stream.js";
 import { useHoiBangAnh } from "./HoiBangAnh.jsx";
@@ -391,6 +391,15 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
   return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, doiMua, chonNgayNhap, giuPhien };
 }
 
+function HueMark({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 16c3-2 6 2 9 0s6 2 11 0" />
+      <path d="M6 12l6-5 6 5" />
+    </svg>
+  );
+}
+
 export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) {
   const anh = !!tinhNang.anh;
   return (
@@ -413,7 +422,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
           <div className="tl-chat-dau">
             <div className="tl-chat-dau-trai">
               <span className="tra-av" aria-hidden="true">
-                <Sparkles size={19} />
+                <HueMark size={19} />
               </span>
               <span>
                 <b>Trợ lý AI</b>
@@ -710,7 +719,7 @@ function Turn({
 
       <div className="tra">
         <span className="tra-av" aria-hidden="true">
-          <Sparkles size={16} />
+          <HueMark size={16} />
         </span>
         <div className="tra-noi">
           {anBongBongTam && (

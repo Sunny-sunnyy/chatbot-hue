@@ -104,13 +104,15 @@ html[data-theme="dark"] {
   --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.30);
   --card-shadow-hover: 0 18px 44px rgba(0, 0, 0, 0.52), 0 0 28px rgba(226, 182, 89, 0.12);
 
-  --hero-photo-opacity: 0.78;
+  --hero-photo-opacity: 0.72;
   --hero-scrim:
-    linear-gradient(104deg, rgba(13, 11, 10, 0.84) 0%, rgba(13, 11, 10, 0.54) 44%, rgba(13, 11, 10, 0.14) 76%, rgba(13, 11, 10, 0.34) 100%),
-    linear-gradient(180deg, rgba(13, 11, 10, 0.58) 0%, rgba(13, 11, 10, 0.18) 38%, rgba(13, 11, 10, 0.82) 84%, #0D0B0A 100%);
+    linear-gradient(104deg, rgba(13, 11, 10, 0.88) 0%, rgba(13, 11, 10, 0.64) 44%, rgba(13, 11, 10, 0.24) 76%, rgba(13, 11, 10, 0.42) 100%),
+    linear-gradient(180deg, rgba(13, 11, 10, 0.56) 0%, rgba(13, 11, 10, 0.16) 36%, rgba(13, 11, 10, 0.78) 84%, #0D0B0A 100%);
   --hero-h1-color: #FAF6EE;
   --hero-em-color: #EBC36B;
   --hero-lead-color: #E2DBD0;
+  --hero-h1-shadow: 0 4px 28px rgba(13, 11, 10, 0.56);
+  --hero-lead-shadow: 0 2px 16px rgba(13, 11, 10, 0.62);
   --hero-eyebrow-bg: rgba(226, 182, 89, 0.14);
   --hero-eyebrow-border: rgba(226, 182, 89, 0.40);
   --hero-eyebrow-color: #EBC36B;
@@ -188,16 +190,18 @@ html[data-theme="light"] {
   --card-shadow: 0 6px 20px rgba(24, 20, 14, 0.06);
   --card-shadow-hover: 0 16px 36px rgba(24, 20, 14, 0.12), 0 0 0 1px rgba(143, 91, 20, 0.14);
 
-  --hero-photo-opacity: 0.94;
+  --hero-photo-opacity: 0.98;
   --hero-scrim:
-    linear-gradient(104deg, rgba(18, 13, 9, 0.76) 0%, rgba(18, 13, 9, 0.48) 44%, rgba(18, 13, 9, 0.12) 76%, rgba(18, 13, 9, 0.24) 100%),
-    linear-gradient(180deg, rgba(18, 13, 9, 0.44) 0%, rgba(18, 13, 9, 0.16) 40%, rgba(18, 13, 9, 0.64) 84%, rgba(250, 248, 244, 0.84) 95%, #FAF8F4 100%);
-  --hero-h1-color: #FFFFFF;
-  --hero-em-color: #FCD385;
-  --hero-lead-color: #F7F3EA;
-  --hero-eyebrow-bg: rgba(20, 14, 10, 0.56);
-  --hero-eyebrow-border: rgba(252, 211, 133, 0.44);
-  --hero-eyebrow-color: #FCD385;
+    linear-gradient(100deg, rgba(250, 248, 244, 0.88) 0%, rgba(250, 248, 244, 0.66) 34%, rgba(250, 248, 244, 0.12) 60%, rgba(250, 248, 244, 0) 100%),
+    linear-gradient(180deg, rgba(250, 248, 244, 0.28) 0%, rgba(250, 248, 244, 0) 30%, rgba(250, 248, 244, 0.48) 84%, #FAF8F4 100%);
+  --hero-h1-color: #1A1714;
+  --hero-em-color: #8F5B14;
+  --hero-lead-color: #3F3932;
+  --hero-h1-shadow: none;
+  --hero-lead-shadow: none;
+  --hero-eyebrow-bg: rgba(250, 248, 244, 0.84);
+  --hero-eyebrow-border: rgba(143, 91, 20, 0.36);
+  --hero-eyebrow-color: #8F5B14;
   --hero-chip-bg: rgba(250, 248, 244, 0.92);
   --spot-tag-bg: rgba(250, 248, 244, 0.92);
   --spot-tag-border: #E6DFD3;
@@ -528,6 +532,18 @@ picture { display: contents; }
   transition: background-color 180ms var(--ease-mau3), border-color 180ms var(--ease-mau3), color 180ms var(--ease-mau3), box-shadow 180ms var(--ease-mau3);
 }
 .btn-glass:hover, .nut-phu:hover { background: var(--surface-hover); border-color: var(--border-hover); }
+
+.btn-soft-accent {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 8px 14px; border-radius: var(--radius-pill);
+  background: var(--accent-soft); border: 1px solid var(--line-accent); color: var(--accent);
+  font-size: 13.5px; font-weight: 600; text-decoration: none; cursor: pointer;
+  transition: background-color 180ms var(--ease-mau3), border-color 180ms var(--ease-mau3), color 180ms var(--ease-mau3), transform 180ms var(--ease-mau3);
+}
+.btn-soft-accent:hover {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+  transform: translateY(-1px);
+}
 
 /* Nút xem phim ngắn nổi bật tinh tế trên cả nền tối và nền sáng */
 .btn-trailer {

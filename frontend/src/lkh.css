@@ -276,7 +276,9 @@ html[data-theme="light"] .date-in { color-scheme: light; }
 .lkh-o-h { margin: 0; font-family: var(--font-serif); font-weight: 600; font-size: var(--text-tieu-de-nho); color: var(--ink); }
 .lkh-o-ly { margin: 4px 0 0; font-size: var(--text-nho); color: var(--muted); }
 .lkh-o-xem-them { font-size: var(--text-chu-thich); padding: 6px 12px; text-decoration: none; }
-.lkh-o-luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.lkh-o-luoi { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; }
+.lkh-o-luoi .stay-card-compact { grid-template-columns: 1fr; }
+.lkh-o-luoi .stay-card-compact .stay-media { aspect-ratio: 16 / 9; min-height: 0; height: auto; }
 .lkh-o-nhan { margin: 12px 0 0; color: var(--muted); font-size: var(--text-chu-thich); }
 .lkh-o-them { margin: 10px 0 0; font-size: var(--text-nho); color: var(--muted); }
 .lkh-o-them a { color: var(--accent); font-weight: 600; text-decoration: underline; }

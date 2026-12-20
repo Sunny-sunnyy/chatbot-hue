@@ -60,7 +60,7 @@ const BON_MUA = [
     mo_ta: "Mưa giăng nhẹ qua tường thành rêu phong — khoảnh khắc tuyệt nhất để thưởng thức tô bún bò nóng hổi, nhâm nhi cà phê muối và lắng nghe ca Huế về đêm.",
     anh: "lich/kinh_thanh",
     linh_vuc: "foods",
-    bai_duoi: "Đại Nội Huế.md",
+    bai_duoi: "bun bo hue.md",
   },
 ];
 
