@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Utensils, X, ZoomIn } from "lucide-react";
 import { renderArticleHtml } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
@@ -314,6 +314,7 @@ export function Bai({ baiId, bai, onAskAbout }) {
   });
   const [zoom, setZoom] = useState(null);
   const [anhLoi, setAnhLoi] = useState(false);
+  const articleRef = useRef(null);
   const coTrongDs = bai === null ? null : bai.some(b => b.id === baiId);
 
   useEffect(() => {
@@ -340,6 +341,17 @@ export function Bai({ baiId, bai, onAskAbout }) {
   const loi = trang.id === baiId ? trang.loi : "";
   const tach = useMemo(() => (data ? tachThongTin(data.markdown) : { nhanh: [], md: "" }), [data]);
   const html = useMemo(() => (data ? renderArticleHtml(tach.md) : ""), [data, tach]);
+  useEffect(() => {
+    const root = articleRef.current;
+    if (!root) return;
+    for (const tbl of root.querySelectorAll("table")) {
+      if (tbl.parentElement?.classList.contains("kp2-bang-cuon")) continue;
+      const wrap = document.createElement("div");
+      wrap.className = "kp2-bang-cuon";
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    }
+  }, [html]);
   const lv = data && LINH_VUC.find(x => x.id === data.linh_vuc);
   const khac = data && bai ? bai.filter(b => b.linh_vuc === data.linh_vuc && b.loai_con === data.loai_con && b.id !== data.id) : [];
   const lienQuan = [...khac.filter(b => anhCuaBai(b.id)), ...khac.filter(b => !anhCuaBai(b.id))].slice(0, 3);
@@ -358,16 +370,17 @@ export function Bai({ baiId, bai, onAskAbout }) {
   if (!data) {
     const meta = bai?.find(b => b.id === baiId);
     return (
-      <div className="reading-paper" aria-busy="true">
-        <section className="kp2-bai-dau"><div className="khung">
+      <div className="reading-paper kp2-bai-trang" aria-busy="true">
+        <section className="kp2-bai-dau"><div className="khung kp2-mot-cot">
           <p className="vet">&nbsp;</p>
           <h1 className="kp2-bai-h">{meta ? meta.tieu_de : "Đang tải bài…"}</h1>
           <p className="kp2-dia">&nbsp;</p>
         </div></section>
-        <div className="khung kp2-hai-cot">
+        <div className="khung kp2-mot-cot kp2-bai-noi">
+          {anhCuaBai(baiId) && !anhLoi && (
+            <figure className="kp2-dau-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" onError={() => setAnhLoi(true)} /></figure>
+          )}
           <div className="kp2-bai-than kp2-cho-bai" role="status">Đang tải bài…</div>
-          <div className="kp2-ben">{anhCuaBai(baiId) && !anhLoi && (
-            <figure className="kp2-ben-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" onError={() => setAnhLoi(true)} /></figure>)}</div>
         </div>
       </div>
     );
@@ -378,85 +391,85 @@ export function Bai({ baiId, bai, onAskAbout }) {
   return (
     <div className="reading-paper kp2-bai-trang">
       <section className="kp2-bai-dau">
-        <div className="khung">
+        <div className="khung kp2-mot-cot">
           <p className="vet vao" style={{ "--n": 0 }}>
             <a href="#/">Trang chủ</a> / <a href="#/kham-pha">Khám phá</a> / {lv ? <a href={`#/kham-pha/${lv.id}`}>{lv.ten}</a> : data.linh_vuc}
           </p>
           <h1 className="kp2-bai-h vao" style={{ "--n": 1 }}>{data.tieu_de}</h1>
-          <p className="kp2-dia vao" style={{ "--n": 2 }}>{diaDiem ? <><MapPin size={18} aria-hidden="true" /><span>{diaDiem}</span></> : "\u00a0"}</p>
+          {diaDiem && <p className="kp2-dia vao" style={{ "--n": 2 }}><MapPin size={18} aria-hidden="true" /><span>{diaDiem}</span></p>}
         </div>
       </section>
 
-      <div className="khung kp2-hai-cot">
-        <article className="ct-bai answer kp2-bai-than" dangerouslySetInnerHTML={{ __html: html }} />
-        <aside className="kp2-ben" aria-label="Ảnh và thông tin nhanh">
-          {heroSrc && !anhLoi && (
-            <figure className="kp2-ben-anh">
-              <button
-                type="button"
-                className="kp2-zoom-btn"
-                onClick={() => setZoom({ src: heroSrc, title: data.tieu_de })}
-                aria-label={`Phóng to ảnh ${data.tieu_de}`}
-              >
-                <img
-                  src={heroSrc}
-                  alt={data.tieu_de}
-                  decoding="async"
-                  onError={() => setAnhLoi(true)}
-                />
-                <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>
-              </button>
-            </figure>
-          )}
+      <div className="khung kp2-mot-cot kp2-bai-noi">
+        {heroSrc && !anhLoi && (
+          <figure className="kp2-dau-anh">
+            <button
+              type="button"
+              className="kp2-zoom-btn"
+              onClick={() => setZoom({ src: heroSrc, title: data.tieu_de })}
+              aria-label={`Phóng to ảnh ${data.tieu_de}`}
+            >
+              <img
+                src={heroSrc}
+                alt={data.tieu_de}
+                decoding="async"
+                onError={() => setAnhLoi(true)}
+              />
+              <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>
+            </button>
+          </figure>
+        )}
 
-          <div className="kp2-nhanh">
-            {tach.nhanh.length > 0 && (
-              <>
-                <h2 className="kp2-nhanh-h">Thông tin nhanh</h2>
-                <dl>{tach.nhanh.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.replace(/\*\*/g, "")}</dd></div>)}</dl>
-                <p className="kp2-luu">Giờ mở cửa và giá vé có thể thay đổi theo mùa — bạn nên kiểm tra lại trước khi đi.</p>
-              </>
-            )}
-            <div className="kp2-hanh-dong">
-              <button type="button" className="btn-coral ct-hoi" onClick={() => onAskAbout(data.tieu_de)}>
-                <MessageCircle size={16} aria-hidden="true" />
-                Hỏi trợ lý về điểm này
-              </button>
-              {data.ban_do_id && (
-                <a className="btn-glass ct-ban-do" href={banDoHref(data.ban_do_id)}>
-                  <MapPin size={16} aria-hidden="true" />
-                  Xem trên Bản đồ
-                </a>
-              )}
-            </div>
-            <BaoSai key={data.id} baiId={data.id} />
+        <div className="kp2-hanh-dong-ngang">
+          <button type="button" className="btn-coral ct-hoi" onClick={() => onAskAbout(data.tieu_de)}>
+            <MessageCircle size={16} aria-hidden="true" />
+            Hỏi trợ lý về điểm này
+          </button>
+          {data.ban_do_id && (
+            <a className="btn-glass ct-ban-do" href={banDoHref(data.ban_do_id)}>
+              <MapPin size={16} aria-hidden="true" />
+              Xem trên Bản đồ
+            </a>
+          )}
+          <BaoSai key={data.id} baiId={data.id} />
+        </div>
+
+        {tach.nhanh.length > 0 && (
+          <div className="kp2-nhanh kp2-nhanh-ngang">
+            <h2 className="kp2-nhanh-h">Thông tin nhanh</h2>
+            <dl className="kp2-nhanh-luoi">
+              {tach.nhanh.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v.replace(/\*\*/g, "")}</dd></div>)}
+            </dl>
+            <p className="kp2-luu">Giờ mở cửa và giá vé có thể thay đổi theo mùa — bạn nên kiểm tra lại trước khi đi.</p>
           </div>
+        )}
 
-          {diemGan.length > 0 && (
-            <section className="kp2-gan" aria-label="Điểm gần đây">
-              <h2 className="kp2-nhanh-h">Gần đây (&lt; 15 phút đi)</h2>
-              <ul className="kp2-gan-ds">
-                {diemGan.map(g => {
-                  const anhSrc = typeof g.anh === "string" && g.anh.startsWith("/anh/") ? `${import.meta.env.BASE_URL}${g.anh.slice(1)}` : null;
-                  const href = typeof g.bai_id === "string" && g.bai_id ? baiHref(g.bai_id) : banDoHref(g.id);
-                  return (
-                    <li key={g.id}>
-                      <a href={href} className="kp2-gan-item">
-                        {anhSrc && (
-                          <img src={anhSrc} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.display = "none"; }} />
-                        )}
-                        <span className="kp2-gan-than">
-                          <strong>{g.ten}</strong>
-                          <small><Clock size={12} aria-hidden="true" /> {g.phut} phút{g.km != null ? ` · ${g.km} km` : ""}</small>
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-        </aside>
+        <article ref={articleRef} className="ct-bai answer kp2-bai-than" dangerouslySetInnerHTML={{ __html: html }} />
+
+        {diemGan.length > 0 && (
+          <section className="kp2-gan" aria-label="Điểm gần đây">
+            <h2 className="kp2-nhanh-h">Gần đây (&lt; 15 phút đi)</h2>
+            <ul className="kp2-gan-ds kp2-gan-luoi">
+              {diemGan.map(g => {
+                const anhSrc = typeof g.anh === "string" && g.anh.startsWith("/anh/") ? `${import.meta.env.BASE_URL}${g.anh.slice(1)}` : null;
+                const href = typeof g.bai_id === "string" && g.bai_id ? baiHref(g.bai_id) : banDoHref(g.id);
+                return (
+                  <li key={g.id}>
+                    <a href={href} className="kp2-gan-item">
+                      {anhSrc && (
+                        <img src={anhSrc} alt="" loading="lazy" decoding="async" onError={e => { e.currentTarget.style.display = "none"; }} />
+                      )}
+                      <span className="kp2-gan-than">
+                        <strong>{g.ten}</strong>
+                        <small><Clock size={12} aria-hidden="true" /> {g.phut} phút{g.km != null ? ` · ${g.km} km` : ""}</small>
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
 
       {lienQuan.length > 0 && (

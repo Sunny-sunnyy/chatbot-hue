@@ -190,15 +190,15 @@ html[data-theme="light"] {
   --card-shadow: 0 6px 20px rgba(24, 20, 14, 0.06);
   --card-shadow-hover: 0 16px 36px rgba(24, 20, 14, 0.12), 0 0 0 1px rgba(143, 91, 20, 0.14);
 
-  --hero-photo-opacity: 0.98;
+  --hero-photo-opacity: 1;
   --hero-scrim:
-    linear-gradient(100deg, rgba(250, 248, 244, 0.88) 0%, rgba(250, 248, 244, 0.66) 34%, rgba(250, 248, 244, 0.12) 60%, rgba(250, 248, 244, 0) 100%),
-    linear-gradient(180deg, rgba(250, 248, 244, 0.28) 0%, rgba(250, 248, 244, 0) 30%, rgba(250, 248, 244, 0.48) 84%, #FAF8F4 100%);
+    linear-gradient(96deg, rgba(250, 248, 244, 0.80) 0%, rgba(250, 248, 244, 0.46) 28%, rgba(250, 248, 244, 0.05) 50%, rgba(250, 248, 244, 0) 70%),
+    linear-gradient(180deg, rgba(250, 248, 244, 0.14) 0%, rgba(250, 248, 244, 0) 18%, rgba(250, 248, 244, 0) 76%, rgba(250, 248, 244, 0.52) 91%, #FAF8F4 100%);
   --hero-h1-color: #1A1714;
   --hero-em-color: #8F5B14;
   --hero-lead-color: #3F3932;
-  --hero-h1-shadow: none;
-  --hero-lead-shadow: none;
+  --hero-h1-shadow: 0 1px 18px rgba(250, 248, 244, 0.72);
+  --hero-lead-shadow: 0 1px 12px rgba(250, 248, 244, 0.85);
   --hero-eyebrow-bg: rgba(250, 248, 244, 0.84);
   --hero-eyebrow-border: rgba(143, 91, 20, 0.36);
   --hero-eyebrow-color: #8F5B14;
@@ -893,7 +893,7 @@ dialog.lightbox-dialog::backdrop {
 }
 .ask-chon { opacity: 0.9; font-size: var(--text-nho); }
 .bubble {
-  max-width: 72ch; padding: 18px 22px;
+  max-width: 72ch; padding: 14px 20px;
   border: 1px solid var(--line); border-radius: 6px var(--radius-l) var(--radius-l) var(--radius-l);
   background: var(--bg-alt); color: var(--ink); box-shadow: var(--card-shadow);
 }

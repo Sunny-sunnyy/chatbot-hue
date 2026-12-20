@@ -7,7 +7,6 @@ import {
   ImageOff,
   Map,
   MapPin,
-  Play,
   Search,
   Sun,
   ZoomIn,
@@ -15,7 +14,6 @@ import {
 import { ANH_DAU_TRANG, ANH_SON_MAI, MAN_NHO } from "./anh.js";
 import { LINH_VUC } from "./chung.jsx";
 import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
-import { HueTrailerModal } from "./components/HueTrailerModal.jsx";
 import { TiltCard } from "./components/MotionEffects.jsx";
 import { muaNayOHue } from "./homNay.js";
 import Lightbox from "./Lightbox.jsx";
@@ -120,7 +118,6 @@ function formatNgayViet(date = new Date()) {
 export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAskAbout, dai = null }) {
   const [cau, setCau] = useState("");
   const [lightbox, setLightbox] = useState(null);
-  const [trailerOpen, setTrailerOpen] = useState(false);
   const [hnHover, setHnHover] = useState(false);
   const [lvHoverId, setLvHoverId] = useState(null);
   const ngayHomNay = useMemo(() => formatNgayViet(), []);
@@ -190,12 +187,6 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                     Xếp lịch
                   </a>
                 )}
-                <button type="button" className="btn-glass btn-trailer nhan-nut" onClick={() => setTrailerOpen(true)}>
-                  <span className="btn-trailer-ic" aria-hidden="true">
-                    <Play size={12} fill="currentColor" />
-                  </span>
-                  Xem phim ngắn về Huế (20s)
-                </button>
               </div>
             </form>
           </div>
@@ -256,8 +247,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                   imgSrc={ANH_SON_MAI.mua[muaNay.id]?.src || ANH_SON_MAI.mua.thu.src}
                   fallbackImgSrc={ANH_SON_MAI.mua[muaNay.id]?.fallback || ANH_SON_MAI.mua.thu.src}
                   alt={muaNay.tieu_de}
-                  webmSrc={ANH_SON_MAI.mua[muaNay.id]?.webm}
-                  mp4Src={ANH_SON_MAI.mua[muaNay.id]?.mp4}
+                  webmSrc={muaNay.id === "dong" ? undefined : ANH_SON_MAI.mua[muaNay.id]?.webm}
+                  mp4Src={muaNay.id === "dong" ? undefined : ANH_SON_MAI.mua[muaNay.id]?.mp4}
                   hovered={hnHover}
                 />
               </figure>
@@ -378,8 +369,6 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
         caption={lightbox?.caption}
         onClose={() => setLightbox(null)}
       />
-
-      <HueTrailerModal open={trailerOpen} onClose={() => setTrailerOpen(false)} />
     </>
   );
 }
