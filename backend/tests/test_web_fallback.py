@@ -150,6 +150,46 @@ def test_lodging_section_allows_snippet_money_but_blocks_ungrounded_money():
     assert tw.kiem_muc_web("Giá 999.000đ [w1].", SO, luu_tru=True) == ["tien_ngoai_trich"]
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Khách sạn A có giá tham khảo 300.000đ trên Booking.com [w1].",
+        "Giá phòng 300.000đ theo agoda.com và TRAVELOKA.COM [w1].",
+        "Trên **Booking.com**: phòng giá từ 300.000đ (nguồn Agoda.com) [w1].",
+        "Xem giá tham khảo tại Traveloka.com. [w1]",
+    ],
+)
+def test_be13_safe_bare_ota_brand_names_allowed(text):
+    assert tw.kiem_muc_web(text, SO, luu_tru=True) == []
+    assert tw.kiem_muc_web(text, SO, luu_tru=False) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Xem https://Booking.com [w1].",
+        "Xem http://agoda.com [w1].",
+        "Xem www.booking.com [w1].",
+        "Xem //traveloka.com [w1].",
+        "Xem m.booking.com [w1].",
+        "Xem evil.booking.com [w1].",
+        "Xem fake-booking.com [w1].",
+        "Xem Booking.com/hotel/vn/hue [w1].",
+        "Xem Agoda.com?aid=123 [w1].",
+        "Xem Traveloka.com#top [w1].",
+        "Xem Booking.com:8080 [w1].",
+        "Xem Booking.com.evil.vn [w1].",
+        "Liên hệ info@booking.com [w1].",
+        "Xem [Booking.com](https://evil.vn) [w1].",
+        "Xem [đặt ngay](Booking.com) [w1].",
+        'Xem <a href="Booking.com">đây</a> [w1].',
+        "Trên Booking.com và evil.example.vn [w1].",
+    ],
+)
+def test_be13_urls_paths_subdomains_and_links_stay_blocked(text):
+    assert "url" in tw.kiem_muc_web(text, SO, luu_tru=True)
+
+
 # ---------- D1 cổng (luật một chỗ) ----------
 
 @pytest.mark.parametrize("trace, flags, opened", [

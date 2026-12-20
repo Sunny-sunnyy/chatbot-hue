@@ -50,6 +50,20 @@ _URL = re.compile(
     r"\b[\w-]+(?:\.[\w-]+)*\.(?:com\.vn|net\.vn|org\.vn|edu\.vn|gov\.vn|vn|com|net|org|info|io|biz)\b",
     re.IGNORECASE,
 )
+# Tên nền tảng lưu trú hay xuất hiện tự nhiên trong snippet web; chỉ bỏ qua khi đứng trần
+# (không scheme, subdomain, path, query, port hay email).
+_THUONG_HIEU_WEB_AN_TOAN = ("booking.com", "agoda.com", "traveloka.com")
+_THUONG_HIEU_WEB_RE = re.compile(
+    r"(?<![\w./:@\\-])(?:"
+    + "|".join(re.escape(ten) for ten in _THUONG_HIEU_WEB_AN_TOAN)
+    + r")(?![\w/?#\\-]|\.\w|:[\d/])",
+    re.IGNORECASE,
+)
+
+
+def _co_url_trong_muc_web(text: str) -> bool:
+    """True khi chữ mục web chứa URL/domain không thuộc danh sách tên thương hiệu trần an toàn."""
+    return bool(_URL.search(_THUONG_HIEU_WEB_RE.sub(" ", text)))
 LUU_TRU_TU = ("khách sạn", "homestay", "resort", "nhà nghỉ", "phòng nghỉ", "villa")
 
 _THIEN_TAI = re.compile(
@@ -725,7 +739,7 @@ def kiem_muc_web(
         loi.append("doan_khong_ma")
     if _KHO_CODE.search(_WEB_CODE.sub("", text)):
         loi.append("ma_kho")
-    if _URL.search(text):
+    if _co_url_trong_muc_web(text):
         loi.append("url")
     _check_web_prices(doan, so_theo_id, text, luu_tru, loi)
     _check_web_numbers(doan, so_theo_id, text, thoi_gian_thuc, cau_hoi, loi)
