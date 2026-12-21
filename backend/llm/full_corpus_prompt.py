@@ -864,7 +864,8 @@ _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP = re.compile(
 
 
 _CAU_HOI_RANG_BUOC_CA_NHAN_NGAN = re.compile(
-    r"(?<!\w)(?:mẹ|bố|ba|cha|ông|bà|con|bé|vợ|chồng|nhóm|đoàn|nhà|gia\s+đình)(?!\w)"
+    r"(?<!\w)(?:mẹ|bố|ba|cha|ông|bà|con|bé|vợ|chồng|nhóm|đoàn|nhà|gia\s+đình)"
+    r"\s+(?:mình|tôi|em|anh|chị|tớ|này|ta|ấy)(?!\w)"
     r"[^.?!,]{0,30}(?<!\w)(?:ngại|sợ|kiêng|dị\s+ứng|không\s+(?:ăn\s+được|leo\s+được|đi\s+được))(?!\w)"
     r"[^.?!,]{0,20}(?<!\w)(?:gì|nào|sao|nhỉ|không|ko)(?!\w)",
     re.IGNORECASE,

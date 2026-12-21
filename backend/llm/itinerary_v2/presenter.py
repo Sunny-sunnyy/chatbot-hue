@@ -365,7 +365,7 @@ def dong_lich_dang_co(bang: BangV2, luu: dict, sua_gan_nhat: Sequence[str] = ())
             + f" ({in_thoi_luong(dai)})",
         ]
     dong.append("Cả lịch — số do hệ thống tính: " + "; ".join(ca) + ".")
-    dong_sua = [s.strip().rstrip(".") for s in sua_gan_nhat[:5] if s and s.strip()]
+    dong_sua = [c for s in sua_gan_nhat[:5] if s and (c := " ".join(s.split()).rstrip("."))]
     if dong_sua:
         dong.append("Lần sửa lịch gần nhất đã áp dụng: " + "; ".join(dong_sua) + ".")
     dong.append(DONG_TIEN_VE_CHUA_CO)

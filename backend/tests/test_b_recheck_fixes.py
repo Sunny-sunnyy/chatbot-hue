@@ -18,7 +18,7 @@ from api.conversations import ConversationStore
 from api.route_deps import load_conversation_state
 from llm import itinerary_v2 as v2
 from llm import schedule_edit as s
-from llm.assistant_parts.rewrite import _LUU_Y_CHINH_LICH_CHUA_AP, before_model
+from llm.assistant_parts.rewrite import _LUU_Y_CHINH_LICH_CHUA_AP, _la_hoi_chinh_lich_chua_ap, before_model
 from llm.assistant_parts.trace import AnswerTrace
 from llm.assistant_parts.web_gate import web_gate_open
 from llm.full_corpus_prompt import INSUFFICIENT_ANSWER, la_cau_tom_tat_hoi_thoai
@@ -40,12 +40,23 @@ def _lich_2_ngay(bang: v2.BangV2, *, kieu_di: str = "can_bang", so_thich: tuple[
 def test_m2_short_personal_constraint_recall_and_exclusions():
     hist = (("Chuyến này mình đi cùng mẹ, mẹ mình ngại leo bậc thang.", "Mình đã ghi nhận."),)
     assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại gì nhỉ?", hist) is True
+    assert la_cau_tom_tat_hoi_thoai("Bố tôi sợ gì nhỉ?", hist) is True
+    assert la_cau_tom_tat_hoi_thoai("Nhóm mình dị ứng gì nhỉ?", hist) is True
     assert la_cau_tom_tat_hoi_thoai("Con mình dị ứng gì không?", hist) is True
+    assert la_cau_tom_tat_hoi_thoai("Con mình không ăn được gì?", hist) is True
     assert la_cau_tom_tat_hoi_thoai("Bố mình không ăn được gì?", hist) is True
+    assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại gì?", ()) is False
     assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại gì nhỉ?", ()) is False
     assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại gì khi nấu phở?", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Nên đi lăng nào ở Huế?", hist) is False
     assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại leo thì nên đi lăng nào ở Huế?", hist) is False
     assert la_cau_tom_tat_hoi_thoai("Mẹ mình ngại leo thì giá vé Đại Nội bao nhiêu?", hist) is False
+    # Các câu giả dương tính từ review #36
+    assert la_cau_tom_tat_hoi_thoai("Nhà hàng nào kiêng dùng bột ngọt không?", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Quán chay Bà Hoa có món gì người dị ứng hải sản ăn không?", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Bà con Huế kiêng gì ngày Tết không?", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Nhà vua thời Nguyễn kiêng gì không?", hist) is False
+    assert la_cau_tom_tat_hoi_thoai("Con đường nào ở Huế sợ bị ngập không?", hist) is False
     cau_dai = "Mẹ mình ngại leo bậc thang lắm " + ("và đi bộ rất mệt " * 4) + "thì ngại gì nhỉ?"
     assert len(cau_dai) > 80
     assert la_cau_tom_tat_hoi_thoai(cau_dai, hist) is False
@@ -93,10 +104,11 @@ def test_t6_dong_lich_dang_co_preserves_invariants_and_includes_last_edit():
     dong_co = v2.dong_lich_dang_co(
         bang,
         luu,
-        sua_gan_nhat=("Đã bỏ Đầm Chuồn.", "  ", "Đã thêm Đồi Vọng Cảnh."),
+        sua_gan_nhat=("Đã bỏ Đầm Chuồn.", "  ", "Đã thêm Đồi Vọng Cảnh.\n   thêm dòng"),
     )
     assert len(dong_co) == 8
-    assert dong_co[-2] == "Lần sửa lịch gần nhất đã áp dụng: Đã bỏ Đầm Chuồn; Đã thêm Đồi Vọng Cảnh."
+    assert dong_co[-2] == "Lần sửa lịch gần nhất đã áp dụng: Đã bỏ Đầm Chuồn; Đã thêm Đồi Vọng Cảnh. thêm dòng."
+    assert "\n" not in dong_co[-2]
     assert dong_co[-1] == v2.DONG_TIEN_VE_CHUA_CO
 
 
@@ -106,18 +118,30 @@ def test_t6_web_gate_blocks_personal_itinerary_but_allows_external_facts():
     flags = flags_from(tra_web=True, tim_them=True, sua_lich_v2=True, lich_vao_hoi_thuong=True)
     trace = AnswerTrace(answer=INSUFFICIENT_ANSWER, lich_luu=luu)
 
-    assert (
-        web_gate_open(
-            trace,
-            flags,
-            object(),
-            query="Tóm tắt lịch ngày thứ hai vừa sửa và chỉ rõ điểm nào đã được thay",
-        )
-        is False
-    )
-    assert web_gate_open(trace, flags, object(), query="Lịch hiện tại có mấy ngày?") is False
-    assert web_gate_open(trace, flags, object(), query="Thời tiết ngày 2 trong lịch có mưa không?") is True
-    assert web_gate_open(trace, flags, object(), query="Giá vé Lăng Tự Đức ngày 2 bao nhiêu?") is True
+    # Dương tính chặn web (gồm toàn bộ ca bỏ sót từ review #36)
+    for q_block in (
+        "Tóm tắt lịch ngày thứ hai vừa sửa và chỉ rõ điểm nào đã được thay",
+        "Lịch hiện tại có mấy ngày?",
+        "Ngày 2 vừa đổi những gì?",
+        "Ngày 2 vừa đổi",
+        "Ngày thứ hai vừa đổi có điểm nào?",
+        "Lịch ngày 2 vừa đổi gồm những đâu?",
+        "Điểm nào đã bị bỏ khỏi lịch?",
+    ):
+        assert web_gate_open(trace, flags, object(), query=q_block) is False, q_block
+
+    # Âm tính: câu hỏi dữ kiện ngoài phải vẫn mở được web (gồm toàn bộ ca chặn nhầm từ review #36)
+    for q_allow in (
+        "Thời tiết ngày 2 trong lịch có mưa không?",
+        "Giá vé Lăng Tự Đức ngày 2 bao nhiêu?",
+        "Có quán ăn mới nào ngon gần các điểm trong lịch hiện tại không?",
+        "Trong lịch hiện tại có quán cà phê nào mới khai trương không?",
+        "Các điểm trong lịch của tôi có cần đặt vé trước không? Số điện thoại liên hệ?",
+        "Giá ăn uống ước tính cho lịch hiện tại khoảng bao nhiêu?",
+        "Từ điểm cuối ngày 2 của lịch hiện tại đi sân bay bao nhiêu tiền?",
+    ):
+        assert web_gate_open(trace, flags, object(), query=q_allow) is True, q_allow
+
     # Khi chưa có lịch lưu thì không áp luật chặn lịch cá nhân
     trace_no_lich = AnswerTrace(answer=INSUFFICIENT_ANSWER, lich_luu=None)
     assert web_gate_open(trace_no_lich, flags, object(), query="Tóm tắt lịch hiện tại") is True
@@ -153,6 +177,29 @@ def test_e7_day_count_then_param_change_compares_against_initial_itinerary():
 
 
 # ---------- R5 ----------
+
+def test_r5_regex_rejects_cultural_questions_from_review():
+    for q_edit in (
+        "Thay lăng Khải Định bằng một nơi ít bậc thang nếu có trong lịch",
+        "Đổi điểm chiều ngày 2 sang chỗ ít bậc thang hơn",
+        "Bỏ điểm đầu ngày 2 giúp mình",
+        "Đổi lịch đi Lăng Khải Định sang ngày 2, chỗ đó có gì thay đổi?",
+    ):
+        assert _la_hoi_chinh_lich_chua_ap(q_edit) is True, q_edit
+
+    for q_cultural in (
+        "Chùa Thiên Mụ đổi tên khi nào?",
+        "Lăng Khải Định có điểm nào được sửa chữa gần đây không?",
+        "Lịch sử triều Nguyễn thay đổi thế nào dưới thời Tự Đức?",
+        "Chùa Thiên Mụ từng bị sửa lại năm nào?",
+        "Điểm nhấn kiến trúc lăng Minh Mạng có thêm gì mới?",
+        "Nơi nào ở Huế đổi gió buổi tối?",
+        "Lịch sử chùa Báo Quốc có thay đổi gì không?",
+        "Kiến trúc lăng Khải Định có gì đặc biệt?",
+        "Đi bộ từ cầu Trường Tiền sang Đại Nội có nên đi thêm gì?",
+    ):
+        assert _la_hoi_chinh_lich_chua_ap(q_cultural) is False, q_cultural
+
 
 def test_r5_before_model_appends_unapplied_edit_note_only_when_relevant():
     bang = _bang_v2()

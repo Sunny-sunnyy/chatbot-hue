@@ -452,10 +452,14 @@ async def viet_lai_trich_dan_cau(
     return not restored
 
 
+_HOI_CHINH_LICH_BO_CUM = re.compile(
+    r"(?<!\w)(?:lịch\s+sử|đổi\s+(?:tên|gió)|sửa\s+(?:chữa|lại)|thay\s+đổi|điểm\s+nhấn|có\s+thêm\s+gì)(?!\w)",
+    re.IGNORECASE,
+)
 _HOI_CHINH_LICH_CHUA_AP = re.compile(
     r"(?<!\w)(?:thay|đổi|bỏ|xóa|xoá|thêm|dời|chuyển|chỉnh|sửa)(?!\w)"
-    r".{0,50}(?<!\w)(?:lịch|ngày\s+\d|buổi|lăng|chùa|điểm|nơi)(?!\w)"
-    r"|(?<!\w)(?:lịch|ngày\s+\d|buổi|lăng|chùa|điểm|nơi)(?!\w)"
+    r".{0,50}(?<!\w)(?:lịch(?!\s+sử\b)|ngày\s+\d|buổi|lăng|chùa|điểm|nơi)(?!\w)"
+    r"|(?<!\w)(?:lịch(?!\s+sử\b)|ngày\s+\d|buổi|lăng|chùa|điểm|nơi)(?!\w)"
     r".{0,50}(?<!\w)(?:thay|đổi|bỏ|xóa|xoá|thêm|dời|chuyển|chỉnh|sửa)(?!\w)",
     re.IGNORECASE,
 )
@@ -465,6 +469,15 @@ _LUU_Y_CHINH_LICH_CHUA_AP = (
     "'Gợi ý tham khảo (lịch hiện tại chưa thay đổi):' và nhắc khách nhắn rõ tên điểm cần đổi "
     "(ví dụ: 'Thay <điểm cũ> bằng <điểm mới>') để áp dụng."
 )
+
+
+def _la_hoi_chinh_lich_chua_ap(query: str) -> bool:
+    """True khi câu hỏi nhờ chỉnh lịch/điểm nhưng không phải hỏi lịch sử/đổi tên/sửa chữa."""
+    norm = unicodedata.normalize("NFC", query or "")
+    if not norm:
+        return False
+    cleaned = _HOI_CHINH_LICH_BO_CUM.sub(" ", norm)
+    return bool(_HOI_CHINH_LICH_CHUA_AP.search(cleaned))
 
 
 def nguon_lich_dang_co(trace: AnswerTrace, bang: "lt2.BangV2") -> str:
@@ -555,7 +568,7 @@ async def before_model(
         context = f"{context}\n\n{nguon_khoang_cach_san(trace, flags.khoang_cach_bang, cap)}"
     if flags.lich_vao_hoi_thuong and trace.lich_luu is not None and trace.fixed_outcome is None:
         context = f"{context}\n\n{nguon_lich_dang_co(trace, flags.bang_lich_v2)}"
-        if _HOI_CHINH_LICH_CHUA_AP.search(unicodedata.normalize("NFC", query or "")):
+        if _la_hoi_chinh_lich_chua_ap(query):
             context = f"{context}\n\n{_LUU_Y_CHINH_LICH_CHUA_AP}"
     the = the_noi_sau_tim(trace, flags, query) if trace.fixed_outcome is None else ""
     if the:

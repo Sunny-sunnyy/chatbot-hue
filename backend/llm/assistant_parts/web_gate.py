@@ -202,17 +202,21 @@ class WebPrefetch:
 
 
 _LICH_CA_NHAN_NGOAI = re.compile(
-    r"(?<!\w)(?:giá\s+vé|giá\s+phòng|thời\s+tiết|mưa|bão|mở\s+cửa|đóng\s+cửa|giờ\s+mở|"
-    r"khách\s+sạn|homestay|khoảng\s+cách|bao\s+xa|taxi|xe\s+buýt)(?!\w)",
+    r"(?<!\w)(?:giá\s+vé|giá\s+phòng|giá\s+ăn|chi\s+phí|bao\s+nhiêu\s+tiền|"
+    r"thời\s+tiết|mưa|bão|mở\s+cửa|đóng\s+cửa|giờ\s+mở|"
+    r"khách\s+sạn|homestay|quán\s+ăn|quán\s+cà\s+phê|khai\s+trương|mới\s+mở|"
+    r"đặt\s+vé|số\s+điện\s+thoại|sđt|sân\s+bay|"
+    r"khoảng\s+cách|bao\s+xa|taxi|xe\s+buýt)(?!\w)",
     re.IGNORECASE,
 )
 _LICH_CA_NHAN_HOI = re.compile(
-    r"(?<!\w)(?:lịch\s+(?:hiện\s+tại|đang\s+có|vừa\s+sửa|của\s+(?:tôi|mình|em|anh|chị|nhóm|đoàn))|"
+    r"(?<!\w)(?:lịch\s+(?:hiện\s+tại|đang\s+có|vừa\s+(?:sửa|đổi)|của\s+(?:tôi|mình|em|anh|chị|nhóm|đoàn))|"
     r"tóm\s+tắt\s+lịch|"
     r"ngày\s+(?:thứ\s+)?(?:\d+|một|hai|ba|bốn|năm|sáu|bảy|đầu|cuối)[^?.!]{0,40}"
-    r"(?:vừa\s+sửa|đã\s+(?:được\s+)?(?:thay|sửa|đổi|bỏ|thêm)|đi\s+đâu|đi\s+những\s+đâu)|"
-    r"điểm\s+nào\s+(?:đã\s+)?(?:được\s+)?(?:thay|sửa|đổi|bỏ|thêm)|"
-    r"vừa\s+(?:thay|sửa|đổi|bỏ|thêm)\s+(?:điểm|gì|lịch))(?!\w)",
+    r"(?:vừa\s+(?:sửa|đổi|thay|bỏ|thêm)|(?:đã|bị)\s+(?:được\s+)?(?:thay|sửa|đổi|bỏ|thêm)|đi\s+đâu|đi\s+những\s+đâu)|"
+    r"điểm\s+nào\s+(?:đã\s+)?(?:(?:được|bị)\s+)?(?:thay|sửa|đổi|bỏ|thêm)|"
+    r"vừa\s+(?:thay|sửa|đổi|bỏ|thêm)\s+(?:điểm|gì|lịch)|"
+    r"bị\s+bỏ\s+khỏi\s+lịch)(?!\w)",
     re.IGNORECASE,
 )
 
