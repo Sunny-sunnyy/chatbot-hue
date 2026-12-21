@@ -138,8 +138,9 @@ async def answer_turn_stream_parallel(
     lai.emergency_by = khan_cap_lan_dau
     if co_lich and flags.lich_vao_hoi_thuong:
         lai.lich_luu = trace.lich_luu
+        lai.lich_sua_gan_nhat = trace.lich_sua_gan_nhat
     chay_lai = _resolve_answer_core() if co_lich else luot_stream
-    giu_cua_luot = ("sua", "lich_luu", "sua_chon") if co_lich else ()
+    giu_cua_luot = ("sua", "lich_luu", "lich_sua_gan_nhat", "sua_chon") if co_lich else ()
     vet_sua = trace.vet.get("sua") if co_lich else None
     ctx_lan_dau = trace.thoi_tiet_ctx if (trace.thoi_tiet_ctx or {}).get("bao_lu_model") else None
     lai.bao_lu_lan_dau = ctx_lan_dau is not None
@@ -202,7 +203,7 @@ async def luot_stream(
 
 def _merge_sua_phu(trace: AnswerTrace, phu: AnswerTrace, sua, goi_truoc: list, khan_cap: bool) -> None:
     for item in dataclasses.fields(AnswerTrace):
-        if item.name not in ("llm_calls", "sua", "lich_luu", "sua_chon", "vet"):
+        if item.name not in ("llm_calls", "sua", "lich_luu", "lich_sua_gan_nhat", "sua_chon", "vet"):
             setattr(trace, item.name, getattr(phu, item.name))
     vet_truoc = dict(trace.vet)
     trace.vet = {**phu.vet, **trace.vet}
@@ -288,6 +289,7 @@ async def sua_song_song(
     phu = AnswerTrace(**{k: getattr(trace, k) for k in ROUTE_INPUTS})
     if flags.lich_vao_hoi_thuong:
         phu.lich_luu = trace.lich_luu
+        phu.lich_sua_gan_nhat = trace.lich_sua_gan_nhat
     hang: asyncio.Queue = asyncio.Queue()
     da_quyet = asyncio.Event()
     viec = _spawn_normal_branch(
@@ -372,6 +374,7 @@ async def _run_parallel_core(
     spec = AnswerTrace(**{name: getattr(trace, name) for name in ROUTE_INPUTS})
     if flags.lich_vao_hoi_thuong:
         spec.lich_luu = trace.lich_luu
+        spec.lich_sua_gan_nhat = trace.lich_sua_gan_nhat
     queue: asyncio.Queue = asyncio.Queue()
 
     async def run_spec() -> None:

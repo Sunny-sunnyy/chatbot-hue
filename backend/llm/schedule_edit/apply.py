@@ -93,8 +93,8 @@ def _apply_trip_params(s: m.EditState, h: m.HanhDong, vt: dict) -> None:
         s.reject(m.NHAN_HANH_DONG[h.loai], "khong_hop_luat")
         return
     s.kq["doi_truong"] += [(f, getattr(s.ts, f), v) for f, v in doi.items()]
+    s.truoc_doi = s.truoc_doi or s.khung
     if h.loai == "doi_tham_so":
-        s.truoc_doi = s.truoc_doi or s.khung
         s.kq["xep_lai"] = m.so_cho(s.truoc_doi, k)
     s.khung, s.ts = k, ts_moi
     s.kq["da_ap"].append({"loai": h.loai})

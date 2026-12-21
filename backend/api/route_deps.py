@@ -465,6 +465,11 @@ def load_conversation_state(
     store = request.app.state.conversations
     if (load_edit and flags.sua_lich_v2) or flags.lap_lich_tu_do:
         trace.lich_luu, trace.rev_lich_cu = store.get_itinerary_and_rev(conversation_id)
+        trace.lich_sua_gan_nhat = (
+            store.get_last_edit_lines(conversation_id)
+            if (trace.lich_luu is not None and hasattr(store, "get_last_edit_lines"))
+            else ()
+        )
     if load_edit and flags.sua_lich_v2:
         if body.edit_choice is None or trace.lich_luu is None:
             trace.sua_chon = None

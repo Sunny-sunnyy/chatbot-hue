@@ -93,6 +93,7 @@ class AnswerTrace:
     lich_kiem: list[str] | None = None
     lich_v2: dict | None = None
     lich_luu: dict | None = None
+    lich_sua_gan_nhat: tuple[str, ...] = ()
     rev_lich_cu: str | None = None
     sua_chon: dict | None = None
     nhap_lap_lich_truoc: dict | None = None
