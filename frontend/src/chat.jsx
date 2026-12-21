@@ -898,6 +898,17 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
   const khoaNgay = pending || daDung || !laCuoi || !onChonNgay;
   const khoaSua = pending || daDung || !laCuoi;
   const luaChon = Array.isArray(nhap.lua_chon_ngay) ? nhap.lua_chon_ngay : [];
+  const luuYChuaLoc = (() => {
+    const ds = Array.isArray(nhap.ghi_chu_han_che)
+      ? nhap.ghi_chu_han_che.map(x => String(x || "").trim()).filter(Boolean)
+      : [];
+    if (ds.length > 0) return `Lưu ý chưa tự lọc được: ${ds.join("; ")}.`;
+    const ch = typeof nhap.cau_hoi === "string" ? nhap.cau_hoi.trim() : "";
+    if (/^Lưu ý/i.test(ch)) {
+      return ch.replace(/^Lưu ý:\s*(?:hệ thống\s+)?chưa tự lọc được\s*/i, "Lưu ý chưa tự lọc được: ");
+    }
+    return "";
+  })();
 
   if (nhap.trang_thai === "thieu_ngay") {
     return (
@@ -991,6 +1002,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
         {(nhap.co_lich_cu === true || coLichHienHanh) && (
           <p className="clarify-sub">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
         )}
+        {luuYChuaLoc && <p className="clarify-sub" role="note">{luuYChuaLoc}</p>}
         <div className="clarify-actions">
           <button type="button" className="btn-gold" disabled={khoa} onClick={guiBoSung}>Xếp lịch theo lựa chọn</button>
           <button type="button" className="btn-glass" disabled={khoa} onClick={guiNhanh}>{bs.xep_nhanh?.nhan || "Xếp nhanh ngay"}</button>
@@ -1013,6 +1025,7 @@ function LapLichTuDoCard({ nhap, onAsk, onEditPlan, onChonNgay, pending = false,
       {(nhap.co_lich_cu === true || coLichHienHanh) && (
         <p className="clarify-sub">Dùng lịch mới này (sẽ thay lịch đang mở)</p>
       )}
+      {luuYChuaLoc && <p className="clarify-sub" role="note">{luuYChuaLoc}</p>}
       <div className="clarify-actions">
         <button type="button" className="send" disabled={khoa}
                 onClick={() => {

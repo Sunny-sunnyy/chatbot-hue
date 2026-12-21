@@ -71,6 +71,7 @@ class TruongInput(BaseModel):
     lon_tuoi: Annotated[bool, Field(strict=True)] | None = None
     ngay_di: Annotated[dt.date, BeforeValidator(_ngay_iso)] | None = None
     ngan_sach: Literal["binh_dan", "vua", "cao", "homestay"] | None = None  # chỗ ở theo hạng sao / homestay
+    loai_tru: Annotated[list[Annotated[str, Field(min_length=1, max_length=64)]], Field(max_length=12)] | None = None
 
     @model_validator(mode="after")
     def _khong_mau_thuan(self):
@@ -94,7 +95,7 @@ DI_CUNG_MOI = {
     "nguoi_lon_tuoi": {"nguoi_lon": 2, "lon_tuoi": True},
     "nhom_ban": {"nguoi_lon": 4},
 }
-TRUONG_CHI_MOI = ("nguoi_lon", "tre_em", "lon_tuoi", "ngay_di", "ngan_sach")
+TRUONG_CHI_MOI = ("nguoi_lon", "tre_em", "lon_tuoi", "ngay_di", "ngan_sach", "loai_tru")
 NGAY_DI_TOI_DA = 180  # spec §5: ngày đi từ hôm nay tới + 180 ngày
 # Giới hạn biểu mẫu báo ở `/api/tinh_nang` (mở 1–7 ngày và chọn thoải mái các sở thích đang hiện)
 SO_NGAY_TOI_DA = 7

@@ -48,6 +48,37 @@ function getJson(url) {
   return fetch(url).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
 }
 
+function hopNhatTruongTuLich(gocTruong, lichV2) {
+  const base = gocTruong && typeof gocTruong === "object" ? { ...gocTruong } : {};
+  const ts = lichV2?.tham_so;
+  if (!ts || typeof ts !== "object") return Object.keys(base).length ? base : null;
+  delete base.di_cung;
+  const out = { ...base };
+  const soNgayRaw = ts.so_ngay ?? lichV2?.ngay?.length;
+  if (soNgayRaw != null) {
+    const s = String(soNgayRaw);
+    if (["1", "2", "3", "4", "5", "6", "7", "4+"].includes(s)) out.so_ngay = s;
+  }
+  if (Number.isInteger(ts.nguoi_lon) && ts.nguoi_lon >= 1 && ts.nguoi_lon <= 10) out.nguoi_lon = ts.nguoi_lon;
+  if (Number.isInteger(ts.tre_em) && ts.tre_em >= 0 && ts.tre_em <= 6) out.tre_em = ts.tre_em;
+  if (typeof ts.lon_tuoi === "boolean") out.lon_tuoi = ts.lon_tuoi;
+  if (["nhe_nhang", "can_bang", "kham_pha"].includes(ts.kieu_di)) out.kieu_di = ts.kieu_di;
+  if (Array.isArray(ts.so_thich)) out.so_thich = [...ts.so_thich];
+  else if (typeof ts.so_thich === "string" && ts.so_thich) out.so_thich = [ts.so_thich];
+  const ngayDi = typeof ts.ngay_di === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ts.ngay_di)
+    ? ts.ngay_di
+    : (typeof lichV2?.ngay?.[0]?.ngay_thang === "string" && /^\d{4}-\d{2}-\d{2}$/.test(lichV2.ngay[0].ngay_thang)
+      ? lichV2.ngay[0].ngay_thang
+      : "");
+  if (ngayDi) out.ngay_di = ngayDi;
+  else delete out.ngay_di;
+  if (["binh_dan", "vua", "cao", "homestay"].includes(ts.ngan_sach)) out.ngan_sach = ts.ngan_sach;
+  else delete out.ngan_sach;
+  if (Array.isArray(ts.loai_tru) && ts.loai_tru.length) out.loai_tru = [...ts.loai_tru];
+  else delete out.loai_tru;
+  return out;
+}
+
 export default function App() {
   const route = useRoute();
   const { isLight, toggleTheme } = useTheme();
@@ -68,6 +99,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [chatRong, setChatRong] = useState(false);
   const [planPrefill, setPlanPrefill] = useState(null);
+  const xoaPlanPrefill = useCallback(() => setPlanPrefill(null), []);
   const panelRef = useRef(null);
   const noiRef = useRef(null);
   const openerRef = useRef(null);
@@ -180,6 +212,7 @@ export default function App() {
   }
 
   function submitPlan(truong, summary) {
+    setPlanPrefill(null);
     chat.ask(CAU_BIEU_MAU, { truong, summary, bieuMau: true });
     if (!tinhNang.len_ke_hoach_v2) window.location.hash = "#/tro-ly";
   }
@@ -201,8 +234,17 @@ export default function App() {
   const viTriSua = suaTurn ? chat.turns.indexOf(suaTurn) : -1;
   const loiXepSau = Boolean(bieuMauMoi && !dangXepMoi && gocTurn && viTriSua < viTriGocCuoi);
   const lichTot = suaTurn
-    ? voiBao({ ...suaTurn, key: `${suaTurn.key}-cot`, truong: gocTurn.truong, question: gocTurn.question, summary: gocTurn.summary, daSua: true })
-    : gocTurn ? voiBao(gocTurn) : null;
+    ? voiBao({
+      ...suaTurn,
+      key: `${suaTurn.key}-cot`,
+      truong: hopNhatTruongTuLich(gocTurn.truong, suaTurn.lichV2),
+      question: gocTurn.question,
+      summary: gocTurn.summary,
+      daSua: true,
+    })
+    : gocTurn
+      ? voiBao({ ...gocTurn, truong: hopNhatTruongTuLich(gocTurn.truong, gocTurn.lichV2) })
+      : null;
   const lichTurn = dangXepMoi
     ? bieuMauMoi
     : lichTot
@@ -338,6 +380,7 @@ export default function App() {
                 <LenKeHoachV2
                   cauHinh={tinhNang.len_ke_hoach_v2}
                   prefill={planPrefill}
+                  onPrefillConsumed={xoaPlanPrefill}
                   pending={chat.pending}
                   onSubmit={submitPlan}
                   lichTurn={lichTurn}
