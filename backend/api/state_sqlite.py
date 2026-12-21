@@ -1326,7 +1326,10 @@ class StateSQLite:
             clauses.append("client_ip = ?")
             params.append(client_ip)
         where_sql = f"WHERE {' AND '.join(clauses)} " if clauses else ""
-        sql = f"SELECT payload_json, feedback FROM trace_logs {where_sql}ORDER BY ts_utc DESC, rowid DESC LIMIT ?"
+        sql = (
+            f"SELECT rowid, payload_json, feedback FROM trace_logs {where_sql}"
+            "ORDER BY ts_utc DESC, rowid DESC LIMIT ?"
+        )
         params.append(clamped)
         with self._lock:
             if self._closed:
@@ -1337,12 +1340,14 @@ class StateSQLite:
                 logger.warning("Failed to list trace_logs from SQLite state")
                 return []
         out: list[dict] = []
-        for payload_json, fb in rows:
+        for seq_id, payload_json, fb in rows:
             try:
                 obj = json.loads(payload_json)
             except ValueError:
                 continue
             if isinstance(obj, dict):
+                if seq_id is not None:
+                    obj["seq"] = int(seq_id)
                 if fb is not None:
                     obj["feedback"] = fb
                 out.append(obj)

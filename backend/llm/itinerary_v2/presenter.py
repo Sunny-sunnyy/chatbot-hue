@@ -228,6 +228,19 @@ def _build_notes(bang: BangV2, khung: dict, them_ghi_chu: list[dict], ts: dict) 
         {"ma": "thieu_uu_tien", "cau": CAU_GHI_CHU["thieu_uu_tien"].format(so_thich=NHAN_LOAI[s])}
         for s in khung["thieu_uu_tien"]
     ]
+    loai_tru_ids = [i for i in (ts.get("loai_tru") or ()) if i in bang.theo_id]
+    if loai_tru_ids:
+        ten_loai = ", ".join(bang.theo_id[i]["ten"] for i in loai_tru_ids)
+        ghi_chu.append({"ma": "loai_tru", "cau": f"Đã loại trừ theo yêu cầu: {ten_loai}."})
+    if khung.get("loai_tru_thieu"):
+        ngay_thieu = ", ".join(str(d) for d in khung["loai_tru_thieu"])
+        ghi_chu.append({
+            "ma": "loai_tru_thieu",
+            "cau": (
+                f"Danh sách loại trừ làm thiếu điểm hợp lệ cho ngày {ngay_thieu} — "
+                "bạn có thể bớt điểm loại trừ hoặc giảm số ngày."
+            ),
+        })
     ghi_chu += [
         {"ma": k["ma_luat"], "cau": CAU_KHONG_XEP[k["ma_luat"]].format(diem=k["diem"])}
         for k in khung["khong_xep"]

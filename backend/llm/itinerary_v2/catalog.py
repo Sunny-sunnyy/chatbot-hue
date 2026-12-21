@@ -178,6 +178,8 @@ class ThamSoV2:
     toi_chon: tuple[tuple[int, str], ...] = ()
     # Kiểu đi của lịch là mức MẶC ĐỊNH, người dùng chưa chọn (theo khung qua mọi lượt sửa).
     kieu_chua_chon: bool = False
+    # Danh sách id điểm khách yêu cầu loại trừ (không đi / bỏ qua / tránh) ngay khi lập lịch.
+    loai_tru: tuple[str, ...] = ()
 
     @property
     def han_che(self) -> bool:
@@ -187,6 +189,8 @@ class ThamSoV2:
 def tu_truong(moi: dict) -> ThamSoV2:
     """Giá trị biểu mẫu khuôn mới (`hoi_lai.doi_sang_moi` đã áp cho giá trị cũ) ⇒ tham số bộ xếp."""
     so_thich = moi.get("so_thich") or ()
+    raw_lt = moi.get("loai_tru") or ()
+    loai_tru = tuple(dict.fromkeys(str(x).strip() for x in raw_lt if isinstance(x, str) and str(x).strip()))
     return ThamSoV2(
         so_ngay=int(moi["so_ngay"]),
         tre_em=moi.get("tre_em") or 0,
@@ -195,6 +199,7 @@ def tu_truong(moi: dict) -> ThamSoV2:
         so_thich=tuple([so_thich] if isinstance(so_thich, str) else so_thich),
         nguoi_lon=moi.get("nguoi_lon"),
         ngan_sach=moi.get("ngan_sach"),
+        loai_tru=loai_tru,
     )
 
 

@@ -327,6 +327,7 @@ def ts_from_dict(tham_so: dict) -> v2.ThamSoV2:
         ngan_sach=tham_so.get("ngan_sach"), toi_trong=tuple(tham_so.get("toi_trong") or ()),
         toi_chon=tuple((int(n), j) for n, j in tham_so.get("toi_chon") or ()),
         kieu_chua_chon=bool(tham_so.get("kieu_chua_chon")),
+        loai_tru=tuple(dict.fromkeys(tham_so.get("loai_tru") or ())),
     )
 
 

@@ -130,9 +130,12 @@ def ds_diem_thay_mua(
     *,
     chi_cung_cum: bool = False,
     uu_tien_gon: bool = False,
+    extra_loai_tru=None,
 ) -> list[dict]:
     """Liệt kê và xếp hạng các điểm trong nhà / có mái che thay cho `old` khi trời mưa."""
-    loai_tru = _LOAI_THAY_MUA_THEO_DIEM.get(old["id"], ())
+    loai_tru = set(_LOAI_THAY_MUA_THEO_DIEM.get(old["id"], ()))
+    if extra_loai_tru:
+        loai_tru.update(extra_loai_tru)
     old_phut = lt2.PHUT.get(old.get("thoi_luong")) if uu_tien_gon else None
     ung_vien = [
         d
@@ -167,9 +170,13 @@ def chon_diem_thay_mua(
     ngay_thuc: dt.date | None,
     *,
     chi_cung_cum: bool = False,
+    extra_loai_tru=None,
 ) -> dict | None:
     """Chọn 1 điểm trong nhà / có mái che thay cho `old` khi trời mưa (dùng chung cho gợi ý & F5)."""
-    ds = ds_diem_thay_mua(bang, old, buoi, da_dung, han_che, ngay_thuc, chi_cung_cum=chi_cung_cum)
+    ds = ds_diem_thay_mua(
+        bang, old, buoi, da_dung, han_che, ngay_thuc,
+        chi_cung_cum=chi_cung_cum, extra_loai_tru=extra_loai_tru,
+    )
     return ds[0] if ds else None
 
 
@@ -191,7 +198,10 @@ def dong_neu_mua(bang, khung: dict, ng: dict) -> str:
             if by_id[j]["trong_nha"] != "ngoai_troi":
                 continue
             ngoai.append(j)
-            cand = chon_diem_thay_mua(bang, by_id[j], b, da_dung, han_che, ngay_thuc, chi_cung_cum=True)
+            cand = chon_diem_thay_mua(
+                bang, by_id[j], b, da_dung, han_che, ngay_thuc,
+                chi_cung_cum=True, extra_loai_tru=ts.get("loai_tru"),
+            )
             if cand is not None:
                 nhan = "trong nhà" if cand["trong_nha"] == "trong_nha" else "có phần trong nhà"
                 return f"Nếu mưa ngày {ng['ngay']}: có thể thay {by_id[j]['ten']} bằng {cand['ten']} ({nhan})."
@@ -239,7 +249,8 @@ async def chuan_bi(
     mua = ngay_mua_xep(db)
     if khung is None:
         engine = _resolve_planner_engine(flags)
-        plan_kw: dict = {"engine": engine}
+        loai_tru = frozenset(i for i in ts.loai_tru if i in bang.theo_id)
+        plan_kw: dict = {"engine": engine, **({"loai": loai_tru} if loai_tru else {})}
         if engine != "greedy_v2" and lt2.PHUT_KHU is None and flags.khoang_cach_bang is not None:
             plan_kw["phut_bang"] = lt2.bu_phut_khu(bang, kc.bang_phut(flags.khoang_cach_bang))
         if engine != "greedy_v2" and flags.toa_do_lich is not None:

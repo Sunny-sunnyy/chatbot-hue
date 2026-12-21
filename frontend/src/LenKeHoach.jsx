@@ -49,7 +49,7 @@ const KIEU_DI = [
   ["kham_pha", "Khám phá nhiều", "tới 4 điểm một ngày"],
 ];
 const SO_THICH = BIEU_MAU.find(t => t.ten === "so_thich").chon;
-const MAC_DINH_V2 = { so_ngay: 2, nguoi_lon: 2, tre_em: 0, lon_tuoi: false, kieu_di: null, so_thich: [], ngay_di: "", ngan_sach: null };
+const MAC_DINH_V2 = { so_ngay: 2, nguoi_lon: 2, tre_em: 0, lon_tuoi: false, kieu_di: null, so_thich: [], ngay_di: "", ngan_sach: null, loai_tru: [] };
 const NGAN_SACH = [
   ["binh_dan", "1 sao / đạt chuẩn"],
   ["vua", "2–3 sao"],
@@ -70,6 +70,8 @@ function tuTruong(truong) {
     so_ngay: Number(truong.so_ngay === "4+" ? 4 : truong.so_ngay || 2),
     so_thich: Array.isArray(st) ? st : st ? [st] : [],
     ngay_di: truong.ngay_di || "",
+    ngan_sach: truong.ngan_sach || null,
+    loai_tru: Array.isArray(truong.loai_tru) ? [...truong.loai_tru] : [],
   };
 }
 
@@ -169,19 +171,37 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
   );
 }
 
-export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, onEditPlan, onAsk = null }) {
+export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pending, onSubmit, lichTurn, onEditPlan, onAsk = null }) {
   const [chon, setChon] = useState(() => tuTruong(prefill ?? lichTurn?.truong));
   const [moBieuMau, setMoBieuMau] = useState(!lichTurn);
+  const daSuaTayRef = useRef(false);
+  const lichSyncKey = lichTurn?.phase === "done" && lichTurn?.truong
+    ? `${lichTurn.key ?? ""}|${lichTurn.lichV2?.lich_rev ?? ""}`
+    : "";
+  const prevSyncKeyRef = useRef(lichSyncKey);
 
   useEffect(() => {
     if (prefill) {
       setChon(tuTruong(prefill));
+      daSuaTayRef.current = false;
       setMoBieuMau(true);
+      onPrefillConsumed?.();
     }
-  }, [prefill]);
+  }, [prefill, onPrefillConsumed]);
+
+  useEffect(() => {
+    if (!lichSyncKey || lichSyncKey === prevSyncKeyRef.current) return;
+    prevSyncKeyRef.current = lichSyncKey;
+    if (!daSuaTayRef.current) {
+      setChon(tuTruong(lichTurn.truong));
+    }
+  }, [lichSyncKey, lichTurn]);
 
   const hien = new Set(cauHinh.o_hien);
-  const doi = (ten, giaTri) => setChon(old => ({ ...old, [ten]: giaTri }));
+  const doi = (ten, giaTri) => {
+    daSuaTayRef.current = true;
+    setChon(old => ({ ...old, [ten]: giaTri }));
+  };
   const homNay = new Date();
   const toiDa = new Date(homNay.getFullYear(), homNay.getMonth(), homNay.getDate() + 180);
   const soNgay = Math.min(chon.so_ngay, cauHinh.so_ngay_toi_da);
@@ -194,6 +214,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
   if (hien.has("so_thich") && chon.so_thich.length) truong.so_thich = chon.so_thich.slice(0, cauHinh.so_thich_toi_da);
   if (hien.has("ngay_di") && chon.ngay_di) truong.ngay_di = chon.ngay_di;
   if (hien.has("ngan_sach") && chon.ngan_sach) truong.ngan_sach = chon.ngan_sach;
+  if (Array.isArray(chon.loai_tru) && chon.loai_tru.length) truong.loai_tru = [...chon.loai_tru];
 
   const tomTat = [
     `${soNgay} ngày`,
@@ -207,6 +228,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
   ].filter(Boolean).join(" · ");
 
   function bamSoThich(v) {
+    daSuaTayRef.current = true;
     setChon(old => {
       if (old.so_thich.includes(v)) return { ...old, so_thich: old.so_thich.filter(x => x !== v) };
       const moi = [...old.so_thich, v];
@@ -215,8 +237,17 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
   }
 
   function handleMoEdit(chonCu, truongCu) {
+    daSuaTayRef.current = false;
     setMoBieuMau(true);
     onEditPlan?.(chonCu, truongCu);
+  }
+
+  function toggleBieuMau() {
+    const seMo = !moBieuMau;
+    if (seMo && !daSuaTayRef.current && lichTurn?.phase === "done" && lichTurn?.truong) {
+      setChon(tuTruong(lichTurn.truong));
+    }
+    setMoBieuMau(seMo);
   }
 
   return (
@@ -232,7 +263,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
               </p>
             </div>
             {lichTurn && (
-              <button type="button" className="btn-glass" onClick={() => setMoBieuMau(v => !v)}>
+              <button type="button" className="btn-glass" onClick={toggleBieuMau}>
                 {moBieuMau ? <><ChevronUp size={16} aria-hidden="true" /> Thu gọn biểu mẫu</> : <><ChevronDown size={16} aria-hidden="true" /> Mở biểu mẫu</>}
               </button>
             )}
@@ -252,6 +283,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
           onSubmit={e => {
             e.preventDefault();
             if (!pending) {
+              daSuaTayRef.current = false;
               setMoBieuMau(false);
               onSubmit(truong, tomTat);
             }

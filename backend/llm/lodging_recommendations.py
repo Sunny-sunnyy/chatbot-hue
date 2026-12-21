@@ -77,6 +77,15 @@ def km_den(c: dict, cum_id: str | None) -> float:
     return 999.0
 
 
+def dinh_dang_vi_tri(ten_cum: str | None, km_val: float) -> str:
+    """Hiển thị khoảng cách thật tới cụm; khi km <= 0 (tọa độ ước trùng tâm cụm) chỉ ghi cùng khu vực."""
+    if not ten_cum or km_val >= 999.0:
+        return ""
+    if km_val <= 0.0:
+        return f"cùng khu vực {ten_cum}"
+    return f"cách cụm {ten_cum} khoảng {km_val:.1f} km"
+
+
 def _parse_date(s: str) -> dt.date | None:
     raw = (s or "").strip()
     if not raw:
@@ -242,7 +251,7 @@ def ket_qua_co_kieu(
         cum_entry = bang_v2.cum.get(cum_ref) if (bang_v2 is not None and cum_ref) else cum_ref
         ten_cum = cum_entry.get("ten") if isinstance(cum_entry, dict) else (cum_entry or cum_ref)
         km_val = km_den(c, cum_ref)
-        vi_tri_ngan = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
+        vi_tri_ngan = dinh_dang_vi_tri(ten_cum, km_val)
         vi_tri = f" · {vi_tri_ngan}" if vi_tri_ngan else ""
         links_md = " · ".join(
             f"[{_TEN_NUT_LUU_TRU[san]}]({url})"
@@ -318,8 +327,8 @@ _MO_TA_CACH_DUNG = (
     "phia_tay (Kim Long, Thủy Xuân, yên tĩnh), "
     "ven_bien_bac (Thuận An, Phá Tam Giang, Đầm Chuồn), "
     "ven_bien_nam (Lăng Cô, Chân Mây, Đầm Lập An, Phú Lộc), bat_ky.\n"
-    "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn), "
-    "homestay (khi khách hỏi riêng homestay), tat_ca.\n"
+    "- hang_sao: cao (4–5★), vua (2–3★), binh_dan (1★/nhà nghỉ/Đạt chuẩn — chọn khi khách nêu giá rẻ, "
+    "bình dân hoặc ngân sách thấp như dưới 500 nghìn/đêm), homestay (khi khách hỏi riêng homestay), tat_ca.\n"
     "- gan_diem: mã điểm trong bảng hệ thống (nếu hỏi gần một điểm cụ thể) hoặc `khong`.\n"
     "- ngay_nhan, ngay_tra (YYYY-MM-DD nếu có), so_khach (chỉ truyền khi khách nêu số người, không nêu để 0); "
     "gắn đúng [n] ngay cuối từng mục/câu gợi ý, không tự gán mức giá phòng cụ thể cho từng cơ sở "

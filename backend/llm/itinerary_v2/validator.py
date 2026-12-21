@@ -156,7 +156,8 @@ def _check_day_zones_and_season(
     loi: list[str],
 ) -> None:
     empty_slots = {tuple(x) for x in khung.get("buoi_trong") or ()}
-    if so == 0 and not all((ng["ngay"], b) in empty_slots for b in BUOI_NGAY):
+    loai_tru_thieu = set(khung.get("loai_tru_thieu") or ())
+    if so == 0 and ng["ngay"] not in loai_tru_thieu and not all((ng["ngay"], b) in empty_slots for b in BUOI_NGAY):
         loi.append("ngay_rong")
     if (len(cums) > 2 and not khu) or (CUM_XA in cums and len(cums) > 1):
         loi.append("qua_2_cum")
@@ -196,6 +197,9 @@ def kiem_khung_v2(bang: BangV2, khung: dict) -> list[str]:
         _check_day_zones_and_season(by_id, khung, ng, cums, so, n, han_che, day, khu, loi)
     ban_ngay = [j for ng in khung["ngay"] for b in BUOI_NGAY for j in ng["buoi"][b]]
     toi_all = [j for ng in khung["ngay"] for j in ng["buoi"].get("toi") or []]
+    loai_tru_set = set(ts.get("loai_tru") or ())
+    if loai_tru_set and (set(ban_ngay) | set(toi_all)) & loai_tru_set:
+        loi.append("vi_pham_loai_tru")
     if len(ban_ngay) != len(set(ban_ngay)) or set(ban_ngay) & set(toi_all):
         loi.append("trung_diem")
     if any(toi_all.count(j) > 1 and by_id[j].get("ngay_hoat_dong") for j in set(toi_all)):

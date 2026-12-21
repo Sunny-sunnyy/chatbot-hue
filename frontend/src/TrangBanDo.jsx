@@ -177,12 +177,21 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   const { isDark } = useTheme();
   const khung = useRef(null);
   const mapRef = useRef(null);
+  const aliveRef = useRef(false);
   const tileGroupRef = useRef(null);
   const markerGroupRef = useRef(null);
   const markersRef = useRef(new Map());
   const bayXongRef = useRef(null);
   const pendingTargetRef = useRef(null);
   const onAskRef = useRef(null);
+
+  function mapGanVaoDom(map, alive = aliveRef.current) {
+    return Boolean(alive && map && mapRef.current === map && map._mapPane && map.getContainer?.()?.isConnected);
+  }
+
+  function mapConSong(map, alive = aliveRef.current) {
+    return Boolean(alive && map && mapRef.current === map && map._loaded && map._mapPane && map.getContainer?.()?.isConnected);
+  }
 
   onAskRef.current = d => {
     if (onAskAbout) onAskAbout(d.ten);
@@ -215,21 +224,34 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   const goiY = useMemo(() => timDiem(duLieu?.tatCa || [], tuKhoa), [duLieu, tuKhoa]);
   const hienGoiY = moGoiY && Boolean(qTrim) && goiY.length > 0;
 
-  // Khởi tạo cố định 1 L.map instance (tránh nhấp nháy khi đổi lớp lọc hay đổi theme)
+  // Khởi tạo cố định 1 L.map instance (tắt zoom/fade animation để tránh timer 250 ms của Leaflet 1.9.4 sau unmount)
   useEffect(() => {
     if (!nguon || !khung.current || !duLieu) return undefined;
-    const map = L.map(khung.current, { ...TUY_CHON_BAN_DO, dragging: true, scrollWheelZoom: true });
+    aliveRef.current = true;
+    const map = L.map(khung.current, {
+      ...TUY_CHON_BAN_DO,
+      dragging: true,
+      scrollWheelZoom: true,
+      zoomAnimation: false,
+      fadeAnimation: false,
+      markerZoomAnimation: false,
+    });
     mapRef.current = map;
     tileGroupRef.current = L.layerGroup().addTo(map);
     markerGroupRef.current = L.layerGroup().addTo(map);
     return () => {
+      aliveRef.current = false;
       bayXongRef.current?.();
       bayXongRef.current = null;
       markersRef.current.clear();
       tileGroupRef.current = null;
       markerGroupRef.current = null;
       mapRef.current = null;
-      map.remove();
+      try { map._animatingZoom = false; } catch { /* ignore */ }
+      try { map.off(); } catch { /* ignore */ }
+      try { map.stop(); } catch { /* ignore */ }
+      try { map.closePopup(); } catch { /* ignore */ }
+      try { if (map._container) map.remove(); } catch { /* ignore */ }
     };
   }, [Boolean(nguon), Boolean(duLieu)]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -237,7 +259,7 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
   useEffect(() => {
     const map = mapRef.current;
     const group = tileGroupRef.current;
-    if (!map || !group || !nguon) return;
+    if (!mapGanVaoDom(map) || !group || !nguon) return;
     group.clearLayers();
     for (const lop of chonLopTile(nguon, isDark)) {
       L.tileLayer(lop.url, { maxZoom: lop.maxZoom, maxNativeZoom: lop.maxNativeZoom }).addTo(group);
@@ -246,9 +268,10 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
 
   // Vẽ marker + tách ghim chồng nhau
   useEffect(() => {
+    let alive = true;
     const map = mapRef.current;
     const group = markerGroupRef.current;
-    if (!map || !group || !nguon) return undefined;
+    if (!mapGanVaoDom(map, alive) || !group || !nguon) return undefined;
     group.clearLayers();
     markersRef.current.clear();
 
@@ -276,49 +299,67 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
         autoPanPaddingTopLeft: laManHep ? [16, 72] : [16, 20],
         autoPanPaddingBottomRight: [16, 20],
       });
-      m.on("click", () => setActiveUid(d.uid));
+      m.on("click", () => {
+        if (!alive || !aliveRef.current) return;
+        setActiveUid(d.uid);
+      });
       m.addTo(group);
       markersRef.current.set(d.uid, m);
       return m;
     });
 
     function tachGhim() {
+      if (!alive || !aliveRef.current || !map || mapRef.current !== map || !map._loaded || !map._mapPane || !map.getContainer()?.isConnected) return;
       // Xoắn ốc góc vàng (Golden Angle ~137,5°): tách đều tới 60 ghim chồng nhau ở trung tâm Huế
       const GOC_VANG = 2.399963229728653;
       const MAX_BUOC = 60;
       const daVe = [];
-      hien.forEach((d, i) => {
-        const p = map.latLngToContainerPoint(d.toa_do);
-        let lechX = 0, lechY = 0;
-        for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
-          const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
-          const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
-          const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
-          if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 22 && Math.abs(q.y - (p.y + dy)) < 22)) {
-            lechX = dx;
-            lechY = dy;
-            break;
+      try {
+        for (let i = 0; i < hien.length; i += 1) {
+          if (!alive || !aliveRef.current || !map._mapPane || !map.getContainer()?.isConnected) return;
+          const d = hien[i];
+          const p = map.latLngToContainerPoint(d.toa_do);
+          let lechX = 0, lechY = 0;
+          for (let buoc = 0; buoc < MAX_BUOC; buoc += 1) {
+            const r = buoc === 0 ? 0 : 15 * Math.sqrt(buoc);
+            const dx = Math.round(r * Math.cos(buoc * GOC_VANG));
+            const dy = Math.round(r * Math.sin(buoc * GOC_VANG));
+            if (!daVe.some(q => Math.abs(q.x - (p.x + dx)) < 22 && Math.abs(q.y - (p.y + dy)) < 22)) {
+              lechX = dx;
+              lechY = dy;
+              break;
+            }
           }
+          daVe.push({ x: p.x + lechX, y: p.y + lechY });
+          markers[i].setIcon(bieuTuong(d, lechX, lechY));
         }
-        daVe.push({ x: p.x + lechX, y: p.y + lechY });
-        markers[i].setIcon(bieuTuong(d, lechX, lechY));
-      });
+      } catch {
+        // Bỏ qua nếu bản đồ bị gỡ khỏi DOM giữa khung zoom/chuyển trang.
+      }
     }
 
     map.on("zoomend", tachGhim);
     if (!pendingTargetRef.current) {
-      map.fitBounds(L.latLngBounds(hien.map(d => d.toa_do)), { padding: [28, 28], maxZoom: 15 });
+      try {
+        map.fitBounds(L.latLngBounds(hien.map(d => d.toa_do)), { padding: [28, 28], maxZoom: 15, animate: false });
+      } catch {
+        return () => {
+          alive = false;
+          try { map.off("zoomend", tachGhim); } catch { /* ignore */ }
+        };
+      }
     }
     tachGhim();
 
     if (pendingTargetRef.current) {
       const target = hien.find(x => x.uid === pendingTargetRef.current);
       pendingTargetRef.current = null;
-      if (target) toiDiem(target);
+      if (target && mapConSong(map, alive)) toiDiem(target);
     }
 
     return () => {
-      map.off("zoomend", tachGhim);
+      alive = false;
+      try { map.off("zoomend", tachGhim); } catch { /* ignore */ }
     };
   }, [khoa, Boolean(nguon), Boolean(duLieu)]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -336,33 +377,49 @@ export default function TrangBanDo({ diemId = null, onAskAbout = null }) {
     bayXongRef.current = null;
     const map = mapRef.current;
     const marker = markersRef.current.get(d.uid);
-    if (!map || !marker) return;
-    if (giamChuyenDong()) {
-      map.setView(d.toa_do, 16, { animate: false });
-      marker.openPopup();
-    } else if (map.getZoom() === 16 && map.getCenter().distanceTo(L.latLng(d.toa_do)) < 5) {
-      marker.openPopup();
-    } else {
-      const onMoveEnd = () => {
-        if (bayXongRef.current === huy) bayXongRef.current = null;
-        if (mapRef.current === map) marker.openPopup();
-      };
-      const huy = () => map.off("moveend", onMoveEnd);
-      bayXongRef.current = huy;
-      map.once("moveend", onMoveEnd);
-      map.flyTo(d.toa_do, 16, { duration: 0.55 });
+    if (!mapConSong(map) || !marker) return;
+    try {
+      if (giamChuyenDong()) {
+        map.setView(d.toa_do, 16, { animate: false });
+        marker.openPopup();
+      } else if (map.getZoom() === 16 && map.getCenter().distanceTo(L.latLng(d.toa_do)) < 5) {
+        marker.openPopup();
+      } else {
+        const onMoveEnd = () => {
+          if (bayXongRef.current === huy) bayXongRef.current = null;
+          if (!mapConSong(map)) return;
+          try { marker.openPopup(); } catch { /* ignore */ }
+        };
+        const huy = () => {
+          try { map.off("moveend", onMoveEnd); } catch { /* ignore */ }
+          try { if (map._mapPane) map.stop(); } catch { /* ignore */ }
+        };
+        bayXongRef.current = huy;
+        map.once("moveend", onMoveEnd);
+        try {
+          map.flyTo(d.toa_do, 16, { duration: 0.55 });
+        } catch {
+          huy();
+          if (bayXongRef.current === huy) bayXongRef.current = null;
+        }
+      }
+    } catch {
+      return;
     }
     khung.current?.scrollIntoView?.({ behavior: giamChuyenDong() ? "auto" : "smooth", block: "nearest" });
   }
 
   function resetZoom() {
     const map = mapRef.current;
-    if (!map || hien.length === 0) return;
+    if (!mapConSong(map) || hien.length === 0) return;
+    bayXongRef.current?.();
+    bayXongRef.current = null;
     setActiveUid(null);
-    map.closePopup();
-    const bounds = L.latLngBounds(hien.map(d => d.toa_do));
-    if (giamChuyenDong()) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15, animate: false });
-    else map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15 });
+    try {
+      map.closePopup();
+      const bounds = L.latLngBounds(hien.map(d => d.toa_do));
+      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 15, animate: false });
+    } catch { /* ignore */ }
   }
 
   // Hỗ trợ route `#/ban-do/<id>`

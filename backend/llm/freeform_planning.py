@@ -11,10 +11,12 @@ Luồng 3 bước (0 USD trước model → Structured Output `reasoning="low"` 
    dựng tải `lap_lich_nhap` gửi frontend xác nhận trước khi gọi `/api/chat/stream` (`bieu_mau: true`).
 """
 import datetime as dt
+import functools
 import re
 import secrets
 import unicodedata
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -265,12 +267,203 @@ _RANG_BUOC_CHUA_LOC: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def phat_hien_rang_buoc_chua_loc(query: str) -> list[str]:
+_DEFAULT_DIEM_PATH = Path(__file__).resolve().parents[2] / "data" / "phase_9" / "lich_trinh" / "diem_v17.json"
+_COMBINING_MARKS_RE = re.compile(r"[\u0300-\u036f]")
+_TOKEN_RE = re.compile(r"[^\W_]+", re.U)
+_LOAI_TRU_TRIGGER_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:không|khong)\s+(?:(?:muốn|muon|cần|can|nên|nen|định|dinh)\s+)?"
+    r"(?:đi|di|ghé|ghe|vào|vao|xếp|xep|tham\s+quan|tới|toi|đến|den|cho)"
+    r"|(?:đừng|dung)\s+(?:đi|di|ghé|ghe|vào|vao|xếp|xep|tham\s+quan|đưa|dua|thêm|them|cho)"
+    r"|(?:bỏ|bo)\s+qua"
+    r"|(?:bỏ|bo)\s+(?:điểm|diem)"
+    r"|bỏ"
+    r"|(?:tránh|tranh)(?:\s+(?:đi|di|ghé|ghe|vào|vao))?"
+    r"|(?:loại|loai)\s+(?:trừ|tru|bỏ|bo)"
+    r"|(?:ngoại|ngoai)\s+(?:trừ|tru)"
+    r")(?!\w)",
+)
+_LOAI_TRU_SEP_RE = re.compile(
+    r"^\s*(?:,|/|&|\bvà\b|\bva\b|\bhay\b|\bhoặc\b|\bhoac\b|\blẫn\b|\blan\b|\bcũng\s+như\b|\bcung\s+nhu\b)\s*"
+)
+_LOAI_TRU_CLAUSE_END_RE = re.compile(r"[;.\n?!]")
+_LOAI_TRU_FILLER_TOKENS = frozenset({"diem", "cho", "noi", "o", "tai", "ghe", "vao", "di", "cai"})
+_LOAI_TRU_PREFIX_INHERIT = frozenset({"lang", "chua", "doi", "dam", "bien", "cho", "cau", "bao", "cung", "pho"})
+_ALIAS_SKIP_SUBSTR = ("dan gian", "tien than", "tuyen duong", "tuyen pho", "bieu dien", "chuong trinh")
+_ALIAS_SKIP_SINGLE = frozenset({"time", "ru"})
+_RANG_BUOC_PHU_RE = re.compile(
+    r"(?<!\w)(?:không\s+(?:ăn|dùng)|ăn\s+chay|chay\s+trường|dị\s+ứng|kiêng|hải\s+sản|"
+    r"nghỉ\s+trưa|về\s+(?:trước|lúc)|xe\s+lăn|bậc\s+thang|leo\s+bậc|wheelchair|"
+    r"thú\s+cưng|chó|mèo|chỗ\s+đông|đông\s+người|ồn|yên\s+tĩnh)(?!\w)",
+    re.I,
+)
+_MAX_LOAI_TRU = 12
+
+
+@functools.lru_cache(maxsize=1)
+def _nap_bang_diem_mac_dinh():
+    if not _DEFAULT_DIEM_PATH.is_file():
+        return None
+    from llm.itinerary_v2.catalog import nap_bang_v2
+
+    try:
+        return nap_bang_v2(_DEFAULT_DIEM_PATH)
+    except (OSError, ValueError):
+        return None
+
+
+def _bo_dau_thuong(s: str) -> str:
+    nfd = unicodedata.normalize("NFD", (s or "").lower().replace("đ", "d"))
+    return _COMBINING_MARKS_RE.sub("", nfd)
+
+
+def _tokens_voi_vi_tri(text: str) -> list[tuple[str, int, int]]:
+    return [(_bo_dau_thuong(m.group(0)), m.start(), m.end()) for m in _TOKEN_RE.finditer(text)]
+
+
+def _xay_dung_chi_muc_alias(bang) -> list[tuple[tuple[str, ...], str]]:
+    """Tạo danh sách `(alias_tokens, place_id)` sắp dài → ngắn để khớp chính xác nhất trước."""
+    pairs: dict[tuple[str, ...], str] = {}
+
+    def _them(raw: str, place_id: str) -> None:
+        toks = tuple(_bo_dau_thuong(m.group(0)) for m in _TOKEN_RE.finditer(raw or ""))
+        if not toks:
+            return
+        joined = " ".join(toks)
+        if any(sub in joined for sub in _ALIAS_SKIP_SUBSTR):
+            return
+        if len(toks) == 1 and (toks[0] in _ALIAS_SKIP_SINGLE or len(toks[0]) < 4):
+            return
+        pairs.setdefault(toks, place_id)
+
+    for d in bang.diem:
+        pid = d["id"]
+        ten = str(d.get("ten") or "")
+        candidates = [ten]
+        no_paren = re.sub(r"\s*\([^)]*\)\s*", " ", ten).strip()
+        if no_paren and no_paren != ten:
+            candidates.append(no_paren)
+        candidates.extend(str(a) for a in (d.get("ten_khac") or ()))
+        for cand in candidates:
+            _them(cand, pid)
+            toks = tuple(_bo_dau_thuong(m.group(0)) for m in _TOKEN_RE.finditer(cand))
+            if len(toks) >= 3 and toks[-1] == "hue":
+                _them(" ".join(toks[:-1]), pid)
+            if len(toks) >= 4 and toks[:3] == ("vuon", "quoc", "gia"):
+                _them(" ".join(toks[3:]), pid)
+            if len(toks) >= 3 and toks[0] == "truong":
+                _them(" ".join(toks[1:]), pid)
+                if toks[-1] == "hue" and len(toks) >= 4:
+                    _them(" ".join(toks[1:-1]), pid)
+            if len(toks) >= 3 and toks[0] == "bai" and toks[1] == "bien":
+                _them(" ".join(toks[1:]), pid)
+    return sorted(pairs.items(), key=lambda kv: (-len(kv[0]), kv[0], kv[1]))
+
+
+def _khop_alias_dau(
+    tok_strs: list[str],
+    idx: list[tuple[tuple[str, ...], str]],
+    *,
+    prev_prefix: str = "",
+) -> tuple[str, int] | None:
+    """Khớp tiền tố dài nhất của `tok_strs` với bảng alias; trả `(place_id, so_token_da_dung)`."""
+    if not tok_strs:
+        return None
+    for alias_toks, pid in idx:
+        n = len(alias_toks)
+        if n <= len(tok_strs) and tuple(tok_strs[:n]) == alias_toks:
+            return pid, n
+    if prev_prefix:
+        pref_toks = [prev_prefix, *tok_strs]
+        for alias_toks, pid in idx:
+            n = len(alias_toks)
+            if n <= len(pref_toks) and n >= 2 and tuple(pref_toks[:n]) == alias_toks:
+                return pid, n - 1
+    if tok_strs[0] in _LOAI_TRU_FILLER_TOKENS and len(tok_strs) >= 2:
+        sub = _khop_alias_dau(tok_strs[1:], idx, prev_prefix=prev_prefix)
+        if sub is not None:
+            return sub[0], sub[1] + 1
+    return None
+
+
+def trich_loai_tru_voi_vi_tri(query: str, bang=None) -> tuple[list[str], list[tuple[int, int]]]:
+    """Trích tất định (0 USD) các `id` điểm trong `diem_v17` khách yêu cầu loại trừ + vùng ký tự khớp."""
+    q = _chuan_hoa_chu_vao(query)
+    if not q:
+        return [], []
+    bang_eff = bang if bang is not None else _nap_bang_diem_mac_dinh()
+    if bang_eff is None:
+        return [], []
+    q_low = q.lower()
+    idx = _xay_dung_chi_muc_alias(bang_eff)
+    ids: list[str] = []
+    seen: set[str] = set()
+    spans: list[tuple[int, int]] = []
+    for m in _LOAI_TRU_TRIGGER_RE.finditer(q_low):
+        tail_start = m.end()
+        end_m = _LOAI_TRU_CLAUSE_END_RE.search(q_low, tail_start)
+        clause_end = end_m.start() if end_m else len(q_low)
+        pos = tail_start
+        prev_prefix = ""
+        matched_any = False
+        last_end = tail_start
+        step = 0
+        while pos < clause_end:
+            if step > 0:
+                sep_m = _LOAI_TRU_SEP_RE.match(q_low[pos:clause_end])
+                if not sep_m:
+                    break
+                pos += sep_m.end()
+            else:
+                ws_m = re.match(r"^\s+", q_low[pos:clause_end])
+                if not ws_m:
+                    break
+                pos += ws_m.end()
+            toks = _tokens_voi_vi_tri(q_low[pos:clause_end])
+            if not toks:
+                break
+            hit = _khop_alias_dau([t[0] for t in toks], idx, prev_prefix=prev_prefix)
+            if hit is None:
+                break
+            pid, used_n = hit
+            matched_any = True
+            if pid not in seen and len(ids) < _MAX_LOAI_TRU:
+                seen.add(pid)
+                ids.append(pid)
+            first_tok = toks[0][0]
+            if first_tok in _LOAI_TRU_PREFIX_INHERIT:
+                prev_prefix = first_tok
+            end_in_clause = toks[used_n - 1][2]
+            pos += end_in_clause
+            last_end = pos
+            step += 1
+        if matched_any:
+            spans.append((m.start(), last_end))
+    return ids, spans
+
+
+def trich_loai_tru(query: str, bang=None) -> list[str]:
+    """Trích tất định (0 USD) danh sách `id` điểm khách yêu cầu không đi / bỏ qua / tránh."""
+    return trich_loai_tru_voi_vi_tri(query, bang)[0]
+
+
+def _che_vung_ky_tu(text: str, spans: Sequence[tuple[int, int]]) -> str:
+    if not spans:
+        return text
+    buf = list(text)
+    for s, e in spans:
+        for i in range(max(0, s), min(len(buf), e)):
+            buf[i] = " "
+    return "".join(buf)
+
+
+def phat_hien_rang_buoc_chua_loc(query: str, *, loai_tru_spans: Sequence[tuple[int, int]] = ()) -> list[str]:
     """Liệt kê (0 USD) các ràng buộc cá nhân ngoài schema để thông báo trung thực ngay ở thẻ nháp."""
     q = _chuan_hoa_chu_vao(query)
     if not q:
         return []
-    return [nhan for pat, nhan in _RANG_BUOC_CHUA_LOC if pat.search(q)]
+    q_masked = _che_vung_ky_tu(q, loai_tru_spans)
+    return [nhan for pat, nhan in _RANG_BUOC_CHUA_LOC if pat.search(q_masked)]
 
 
 class LapLichTuDoOutput(BaseModel):
@@ -442,7 +635,7 @@ def la_bo_sung_nhap_lap_lich(query: str) -> bool:
     return bool(_BO_SUNG_NGAY_RE.search(q) or _NGAY_VUOT_TRAN.search(q))
 
 
-def tom_tat_truong(truong: dict) -> str:
+def tom_tat_truong(truong: dict, *, bang=None) -> str:
     """Tóm tắt ngắn đọc được từ dict `truong` chuẩn."""
     phan: list[str] = []
     if truong.get("so_ngay"):
@@ -466,6 +659,13 @@ def tom_tat_truong(truong: dict) -> str:
             pass
     if truong.get("ngan_sach") in _NHAN_NGAN_SACH:
         phan.append(_NHAN_NGAN_SACH[truong["ngan_sach"]])
+    loai_tru_raw = [x for x in (truong.get("loai_tru") or ()) if isinstance(x, str) and x.strip()]
+    if loai_tru_raw:
+        bang_eff = bang if bang is not None else _nap_bang_diem_mac_dinh()
+        if bang_eff is not None:
+            ten_lt = [bang_eff.theo_id[i]["ten"] for i in loai_tru_raw if i in bang_eff.theo_id]
+            if ten_lt:
+                phan.append(f"tránh {', '.join(ten_lt)}")
     return " · ".join(phan)
 
 
@@ -591,6 +791,25 @@ def _trich_so_nguoi_tu_chu(texts: Sequence[str], tre_em: int | None) -> tuple[in
     return None, has_delta
 
 
+def _chuan_hoa_loai_tru(raw: dict, loai_tru_extra: Sequence[str], bang) -> list[str]:
+    bang_eff = bang if bang is not None else _nap_bang_diem_mac_dinh()
+    loai_tru: list[str] = []
+    seen_lt: set[str] = set()
+    for item in (*list(raw.get("loai_tru") or ()), *list(loai_tru_extra or ())):
+        if not isinstance(item, str):
+            continue
+        pid = item.strip()
+        if not pid or pid in seen_lt:
+            continue
+        if bang_eff is not None and pid not in bang_eff.theo_id:
+            continue
+        seen_lt.add(pid)
+        loai_tru.append(pid)
+        if len(loai_tru) >= _MAX_LOAI_TRU:
+            break
+    return loai_tru
+
+
 def _chuan_hoa_truong_dict(
     raw: dict,
     *,
@@ -599,6 +818,8 @@ def _chuan_hoa_truong_dict(
     fill_defaults: bool = True,
     query: str = "",
     history: Sequence[tuple[str, str]] = (),
+    loai_tru_extra: Sequence[str] = (),
+    bang=None,
 ) -> dict:
     """Chuẩn hoá trường qua `TruongInput` + `loi_v2`; chỉ điền mặc định `nguoi_lon`/`kieu_di` khi `fill_defaults`."""
     hom_nay = hom_nay or nl.hom_nay()
@@ -646,6 +867,7 @@ def _chuan_hoa_truong_dict(
             ngay_di = None
 
     ngan_sach = raw.get("ngan_sach") if raw.get("ngan_sach") in _NHAN_NGAN_SACH else None
+    loai_tru = _chuan_hoa_loai_tru(raw, loai_tru_extra, bang)
 
     truong = TruongInput(
         so_ngay=so_ngay,
@@ -656,6 +878,7 @@ def _chuan_hoa_truong_dict(
         so_thich=so_thich,
         ngay_di=ngay_di,
         ngan_sach=ngan_sach,
+        loai_tru=loai_tru or None,
     )
     if loi_v2(truong, hom_nay, so_thich_hien) is not None:
         truong = TruongInput(
@@ -666,6 +889,7 @@ def _chuan_hoa_truong_dict(
             kieu_di=kieu_di,
             so_thich=[],
             ngan_sach=ngan_sach,
+            loai_tru=loai_tru or None,
         )
     return truong.model_dump(exclude_none=True, mode="json")
 
@@ -680,13 +904,38 @@ def _can_bo_sung(raw: dict, query: str) -> bool:
     return raw.get("tre_em") is None and not raw.get("lon_tuoi")
 
 
-def _hop_nhat_rang_buoc(raw: dict, query: str) -> list[str]:
-    """Chuẩn hoá `rang_buoc_chua_loc` do LLM trích; chỉ fallback regex khi model không trích được mục nào."""
+def _la_ghi_chu_da_loc(
+    item: str,
+    loai_tru_set: set[str],
+    bang,
+) -> bool:
+    """True nếu dòng `item` trong `rang_buoc_chua_loc` chỉ nhắc loại trừ điểm đã nằm trong `loai_tru`."""
+    if not loai_tru_set:
+        return False
+    ids_item, spans_item = trich_loai_tru_voi_vi_tri(item, bang)
+    if not ids_item or not set(ids_item) <= loai_tru_set:
+        return False
+    con_lai = _che_vung_ky_tu(item, spans_item)
+    return not _RANG_BUOC_PHU_RE.search(con_lai)
+
+
+def _hop_nhat_rang_buoc(
+    raw: dict,
+    query: str,
+    *,
+    loai_tru: Sequence[str] = (),
+    loai_tru_spans: Sequence[tuple[int, int]] = (),
+    bang=None,
+) -> list[str]:
+    """Chuẩn hoá `rang_buoc_chua_loc`, loại các mục chỉ nhắc điểm đã tự lọc vào `loai_tru`."""
+    loai_tru_set = set(loai_tru)
     clean: list[str] = []
     seen: set[str] = set()
     for item in raw.get("rang_buoc_chua_loc") or ():
         s = " ".join(str(item or "").split()).strip(" .;,")
         if not s:
+            continue
+        if _la_ghi_chu_da_loc(s, loai_tru_set, bang):
             continue
         key = s.casefold()
         if key not in seen:
@@ -696,7 +945,9 @@ def _hop_nhat_rang_buoc(raw: dict, query: str) -> list[str]:
             break
     if clean:
         return clean
-    return phat_hien_rang_buoc_chua_loc(query)
+    if raw.get("rang_buoc_chua_loc"):
+        return []
+    return phat_hien_rang_buoc_chua_loc(query, loai_tru_spans=loai_tru_spans)
 
 
 def _tao_payload(
@@ -708,7 +959,10 @@ def _tao_payload(
     rev_lich_cu: str | None = None,
     query: str = "",
     history: Sequence[tuple[str, str]] = (),
+    bang=None,
 ) -> dict:
+    bang_eff = bang if bang is not None else _nap_bang_diem_mac_dinh()
+    loai_tru_q, loai_tru_spans = trich_loai_tru_voi_vi_tri(query, bang_eff)
     has_days = raw.get("so_ngay") in _SO_NGAY_HOP_LE
     can_bo_sung = has_days and _can_bo_sung(raw, query)
     fill_defaults = has_days and not can_bo_sung
@@ -719,8 +973,17 @@ def _tao_payload(
         fill_defaults=fill_defaults,
         query=query,
         history=history,
+        loai_tru_extra=loai_tru_q,
+        bang=bang_eff,
     )
-    han_che = _hop_nhat_rang_buoc(raw, query)
+    loai_tru_final = list(truong.get("loai_tru") or ())
+    han_che = _hop_nhat_rang_buoc(
+        raw,
+        query,
+        loai_tru=loai_tru_final,
+        loai_tru_spans=loai_tru_spans,
+        bang=bang_eff,
+    )
     if not has_days:
         trang_thai = "thieu_ngay"
         cau_hoi = CAU_HOI_VUOT_TRAN_NGAY if _NGAY_VUOT_TRAN.search(query or "") else CAU_HOI_THIEU_NGAY
@@ -738,7 +1001,7 @@ def _tao_payload(
         "ma_nhap": secrets.token_hex(6),
         "trang_thai": trang_thai,
         "cau_hoi": cau_hoi,
-        "tom_tat": tom_tat_truong(truong),
+        "tom_tat": tom_tat_truong(truong, bang=bang_eff),
         "co_lich_cu": bool(co_lich_cu),
         "rev_lich_cu": rev_lich_cu if co_lich_cu else None,
         "truong": truong,
@@ -749,13 +1012,20 @@ def _tao_payload(
     if trang_thai == "thieu_ngay":
         can_bs_sau = _can_bo_sung({**raw, "so_ngay": "2"}, query)
         mac_dinh = _chuan_hoa_truong_dict(
-            raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True, query=query, history=history
+            raw,
+            so_thich_hien=so_thich_hien,
+            hom_nay=hom_nay,
+            fill_defaults=True,
+            query=query,
+            history=history,
+            loai_tru_extra=loai_tru_q,
+            bang=bang_eff,
         )
         payload["cau_goc"] = query
         payload["can_bo_sung_khi_co_ngay"] = can_bs_sau
         payload["truong_mac_dinh"] = mac_dinh
         payload["tinh_chinh_khi_co_ngay"] = goi_y_tinh_chinh({**mac_dinh, "so_ngay": "2"})
-        payload["tom_tat_khi_co_ngay"] = tom_tat_truong(mac_dinh)
+        payload["tom_tat_khi_co_ngay"] = tom_tat_truong(mac_dinh, bang=bang_eff)
         if can_bs_sau:
             payload["bo_sung"] = {
                 "ly_do": CAU_HOI_BO_SUNG,
@@ -768,7 +1038,14 @@ def _tao_payload(
             }
     elif trang_thai == "can_bo_sung":
         mac_dinh = _chuan_hoa_truong_dict(
-            raw, so_thich_hien=so_thich_hien, hom_nay=hom_nay, fill_defaults=True, query=query, history=history
+            raw,
+            so_thich_hien=so_thich_hien,
+            hom_nay=hom_nay,
+            fill_defaults=True,
+            query=query,
+            history=history,
+            loai_tru_extra=loai_tru_q,
+            bang=bang_eff,
         )
         payload["bo_sung"] = {
             "ly_do": CAU_HOI_BO_SUNG,
@@ -791,6 +1068,7 @@ def chuan_hoa_nhap(
     hom_nay: dt.date | None = None,
     query: str = "",
     history: Sequence[tuple[str, str]] = (),
+    bang=None,
 ) -> dict | None:
     """Hậu kiểm đầu ra model ⇒ tải SSE `lap_lich_nhap`, hoặc `None` nếu `ngoai_nhanh`."""
     if out is None or out.intent != "tao_lich":
@@ -803,6 +1081,7 @@ def chuan_hoa_nhap(
         rev_lich_cu=rev_lich_cu,
         query=query,
         history=history,
+        bang=bang,
     )
 
 
@@ -816,6 +1095,7 @@ def gan_so_ngay_nhap(
     hom_nay: dt.date | None = None,
     query: str = "",
     history: Sequence[tuple[str, str]] = (),
+    bang=None,
 ) -> dict | None:
     """Gắn `so_ngay` từ câu trả lời lượt kế (vd \"3 ngày\") vào nháp `thieu_ngay`."""
     if not isinstance(nhap, dict) or so_ngay not in _SO_NGAY_HOP_LE:
@@ -832,4 +1112,5 @@ def gan_so_ngay_nhap(
         rev_lich_cu=rev_lich_cu,
         query=query or str(nhap.get("cau_goc") or ""),
         history=history,
+        bang=bang,
     )

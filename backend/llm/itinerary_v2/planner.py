@@ -63,7 +63,7 @@ def thu_tu_xet(
     uu = _xen_ke([[i for i in bang.uu_tien.get(k, []) if i not in bo] for k in khoa])
     loai = list(so_thich) or ["di_tich"]
     hop = _xen_ke([[d["id"] for d in bang.diem if loai_id in d["loai"] and d["id"] not in bo] for loai_id in loai])
-    lap = [d["id"] for d in bang.diem if "di_tich" in d["loai"]]
+    lap = [d["id"] for d in bang.diem if "di_tich" in d["loai"] and d["id"] not in bo]
     return uu + [i for i in hop if i not in uu], lap, set(uu)
 
 
@@ -322,16 +322,20 @@ def xep_v2(
 ) -> dict:
     """Khung tham quan sáng / chiều + bước (e) buổi tối theo luật ở đầu module."""
     n = ts.so_ngay
-    giu = {i: v for i, v in (giu or {}).items() if v[0] <= n and v[1] in BUOI_NGAY and i not in loai}
+    loai_tru_hop_le = tuple(dict.fromkeys(i for i in ts.loai_tru if i in bang.theo_id))
+    loai_eff = frozenset(loai) | frozenset(loai_tru_hop_le)
+    giu = {i: v for i, v in (giu or {}).items() if v[0] <= n and v[1] in BUOI_NGAY and i not in loai_eff}
     ngays = [None if ngay_bat_dau is None else ngay_bat_dau + dt.timedelta(days=i - 1) for i in range(1, n + 1)]
     kieu = ts.kieu_di or KIEU_DI_MAC_DINH
     chua_chon = ts.kieu_di is None or ts.kieu_chua_chon
     quy = None if ts.han_che else QUY[kieu]
-    bo = ({d["id"] for d in bang.diem if d["cum"] == CUM_XA} if n < 3 else set()) | set(loai)
+    bo = ({d["id"] for d in bang.diem if d["cum"] == CUM_XA} if n < 3 else set()) | set(loai_eff)
     pool_goc, lap_goc, uu = thu_tu_xet(bang, ts.so_thich, bo)
-    lap_goc = [j for j in lap_goc if j not in loai]
+    lap_goc = [j for j in lap_goc if j not in loai_eff]
     hop_so_thich = set(pool_goc) - uu if ts.so_thich else set()
-    thien_nhien = [d["id"] for d in bang.diem if not ts.so_thich and "thien_nhien" in d["loai"] and d["id"] not in loai]
+    thien_nhien = [
+        d["id"] for d in bang.diem if not ts.so_thich and "thien_nhien" in d["loai"] and d["id"] not in loai_eff
+    ]
     by_id = bang.theo_id
     used: set[str] = set(giu)
     bi_thay: dict[str, str] = {}
@@ -411,7 +415,7 @@ def xep_v2(
             )
         ngay.append({"ngay": i, "buoi": slots})
 
-    toi_nghi = _xep_toi(bang, ts, ngay, ngays, set(used) | set(loai))
+    toi_nghi = _xep_toi(bang, ts, ngay, ngays, set(used) | set(loai_eff))
     da_xep = [j for ng in ngay for b in BUOI for j in ng["buoi"][b]]
     toi_all = [x for ng in ngay for x in ng["buoi"]["toi"]]
     ngoai = [j for j in da_xep if ts.so_thich and not set(ts.so_thich) & set(by_id[j]["loai"]) and j not in toi_all]
@@ -423,6 +427,17 @@ def xep_v2(
         + (["so_thich"] if not ts.so_thich else [])
     )
     tam_dung_uu = [j for j in uu if j not in da_xep and any(tam_dung(by_id[j], x) for x in ngays)]
+    loai_tru_thieu = (
+        [
+            ng["ngay"]
+            for ng in ngay
+            if not ng["buoi"]["sang"]
+            and not ng["buoi"]["chieu"]
+            and not all((ng["ngay"], b) in trong for b in BUOI_NGAY)
+        ]
+        if loai_tru_hop_le
+        else []
+    )
     return {
         "phien_ban": 2,
         "tham_so": {
@@ -436,6 +451,7 @@ def xep_v2(
             **({"toi_trong": list(ts.toi_trong)} if ts.toi_trong else {}),
             **({"toi_chon": [list(x) for x in ts.toi_chon]} if ts.toi_chon else {}),
             **({"kieu_chua_chon": True} if chua_chon else {}),
+            **({"loai_tru": list(loai_tru_hop_le)} if loai_tru_hop_le else {}),
         },
         "ngay": ngay,
         "ngoai_so_thich": ngoai,
@@ -450,6 +466,7 @@ def xep_v2(
         "mua_mua": bool(bang.nhac_mua_chung)
         and any(x is not None and x.month in bang.nhac_mua_chung["thang"] for x in ngays),
         "khong_xep": [],
+        **({"loai_tru_thieu": loai_tru_thieu} if loai_tru_thieu else {}),
     }
 
 
@@ -786,12 +803,15 @@ def dong_goi_khung(
     hop_so_thich: set[str],
     bi_thay: dict[str, str],
     khong_xep: list[dict] | None = None,
+    trong: frozenset[tuple[int, str]] = frozenset(),
 ) -> dict:
     """Đóng gói khung chuẩn `phien_ban=2` (dùng chung cho bộ giải mới để khớp `xep_v2` và `kiem_khung_v2`)."""
     by_id = bang.theo_id
     kieu = ts.kieu_di or KIEU_DI_MAC_DINH
     chua_chon = ts.kieu_di is None or ts.kieu_chua_chon
-    toi_nghi = _xep_toi(bang, ts, ngay, ngays, set(used_day) | set(loai))
+    loai_tru_hop_le = tuple(dict.fromkeys(i for i in ts.loai_tru if i in bang.theo_id))
+    loai_eff = frozenset(loai) | frozenset(loai_tru_hop_le)
+    toi_nghi = _xep_toi(bang, ts, ngay, ngays, set(used_day) | set(loai_eff))
     da_xep = [j for ng in ngay for b in BUOI for j in ng["buoi"][b]]
     toi_all = [x for ng in ngay for x in ng["buoi"]["toi"]]
     ngoai = [j for j in da_xep if ts.so_thich and not set(ts.so_thich) & set(by_id[j]["loai"]) and j not in toi_all]
@@ -803,6 +823,17 @@ def dong_goi_khung(
         + (["so_thich"] if not ts.so_thich else [])
     )
     tam_dung_uu = [j for j in uu if j not in da_xep and any(tam_dung(by_id[j], x) for x in ngays)]
+    loai_tru_thieu = (
+        [
+            ng["ngay"]
+            for ng in ngay
+            if not ng["buoi"]["sang"]
+            and not ng["buoi"]["chieu"]
+            and not all((ng["ngay"], b) in trong for b in BUOI_NGAY)
+        ]
+        if loai_tru_hop_le
+        else []
+    )
     return {
         "phien_ban": 2,
         "tham_so": {
@@ -816,6 +847,7 @@ def dong_goi_khung(
             **({"toi_trong": list(ts.toi_trong)} if ts.toi_trong else {}),
             **({"toi_chon": [list(x) for x in ts.toi_chon]} if ts.toi_chon else {}),
             **({"kieu_chua_chon": True} if chua_chon else {}),
+            **({"loai_tru": list(loai_tru_hop_le)} if loai_tru_hop_le else {}),
         },
         "ngay": ngay,
         "ngoai_so_thich": ngoai,
@@ -830,6 +862,7 @@ def dong_goi_khung(
         "mua_mua": bool(bang.nhac_mua_chung)
         and any(x is not None and x.month in bang.nhac_mua_chung["thang"] for x in ngays),
         "khong_xep": list(khong_xep or ()),
+        **({"loai_tru_thieu": loai_tru_thieu} if loai_tru_thieu else {}),
     }
 
 
@@ -863,7 +896,7 @@ def plan_itinerary(
     eng = (engine or "greedy_v2").strip().lower()
     if eng not in VALID_PLANNER_ENGINES:
         raise ValueError(f"engine không hợp lệ: {engine!r} (chỉ nhận {VALID_PLANNER_ENGINES})")
-    loai_all = frozenset(loai) | frozenset(khong_muon)
+    loai_all = frozenset(loai) | frozenset(khong_muon) | frozenset(i for i in ts.loai_tru if i in bang.theo_id)
     if eng == "greedy_v2":
         return xep_v2(
             bang, ts, ngay_1_khong_xa=ngay_1_khong_xa, ngay_bat_dau=ngay_bat_dau,

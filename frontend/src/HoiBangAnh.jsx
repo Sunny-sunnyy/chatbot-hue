@@ -53,7 +53,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     abortRef.current?.abort();
   }, []);
   useEffect(() => {
-    if (bat && nhacChonAnh) nutRef.current?.focus();
+    if (bat && nhacChonAnh) nutRef.current?.focus({ preventScroll: true });
   }, [bat, nhacChonAnh]);
   useEffect(() => {
     if (state && rootRef.current?.closest(".tro-ly-trang")) window.scrollTo({ top: document.documentElement.scrollHeight });

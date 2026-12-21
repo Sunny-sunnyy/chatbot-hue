@@ -387,6 +387,9 @@ def test_llm_calls_provider_reasoning_model_config_and_citations():
         "checked_by_code": True,
         "n_cited": 2,
         "n_context": 2,
+        "n_context_initial": 2,
+        "n_unique_articles": 2,
+        "max_cited_id": 2,
         "citation_ms": 2.4,
         "loi_kiem": None,
         "kiem_so_go": {"nac": 1, "n_thoi_tiet": 0, "n_khoang_cach": 0, "so_ky_tu_go": 0},
@@ -580,3 +583,184 @@ def test_tim_kho_output_preview_shows_shown_ratio_over_8():
     out2 = trace2.vet["tools"][-1]["ket_qua"]
     assert out2.startswith("2 đoạn mới: ")
     assert "(hiện " not in out2
+
+
+def test_trace_monotonic_seq_in_sqlite_and_ram_ring(tmp_path):
+    """(1) `seq` đơn điệu tăng theo thứ tự ghi, không đảo khi `ts_utc` lùi (Tsession/Esession)."""
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True, capacity=10)
+    t4 = {
+        "turn_id": "t4_create",
+        "session_id": "sess_t",
+        "ts_utc": "2026-12-21T10:27:40.044Z",
+        "kind": "chat",
+        "route": "tro_ly_hue",
+        "outcome": "success",
+        "user_query": "Lập lịch trình du lịch Huế",
+    }
+    t5 = {
+        "turn_id": "t5_edit",
+        "session_id": "sess_t",
+        "ts_utc": "2026-12-21T10:27:37.421Z",  # lùi 2,623 s
+        "kind": "chat",
+        "route": "tro_ly_hue",
+        "outcome": "success",
+        "user_query": "Thay Lăng Khải Định bằng Lăng Thiệu Trị.",
+    }
+    ring.record(t4)
+    ring.record(t5)
+    ram_rows = ring.list_traces(limit=10, session_id="sess_t")
+    ram_by_id = {r["turn_id"]: r for r in ram_rows}
+    assert ram_by_id["t4_create"]["seq"] < ram_by_id["t5_edit"]["seq"]
+    # Input dicts are not mutated
+    assert "seq" not in t4 and "seq" not in t5
+
+    db = StateSQLite(tmp_path / "seq_order.sqlite3", async_writes=False)
+    try:
+        db.record_trace_log(t4)
+        db.record_trace_log(t5)
+        db_rows = db.list_trace_logs(limit=10, session_id="sess_t")
+        db_by_id = {r["turn_id"]: r for r in db_rows}
+        assert db_by_id["t4_create"]["seq"] < db_by_id["t5_edit"]["seq"]
+        # Khi sắp xếp theo (seq ASC, ts_utc ASC), T4 đứng trước T5 dù ts_utc lùi.
+        ordered = sorted(db_rows, key=lambda r: (r["seq"], r["ts_utc"]))
+        assert [r["turn_id"] for r in ordered] == ["t4_create", "t5_edit"]
+    finally:
+        db.close()
+
+
+def test_client_outcome_distinguishes_all_states():
+    """(2) Phân biệt `client_outcome` / `client_summary` cho tr_Acx, tr_WyP, E1/E2/F3/F4, clarify, refusal, error."""
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
+
+    # 1. retracted (tr_Acx)
+    t_ret = AnswerTrace()
+    t_ret.citation_error = CitationIntegrityError("Grounded answer has no citation")
+    m_ret = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(t_ret, m_ret)
+    m_ret.update(outcome="retracted", status_code=200, route="tro_ly_hue")
+    e_ret = lt.build_chat_trace_entry(m_ret, ring=ring, trace=t_ret, assistant_answer="Bạn nói mẹ ngại leo bậc.")
+    assert e_ret["client_outcome"] == "retracted"
+    assert e_ret["retracted_reason"] == "khong_trich_dan"
+    assert "thu hồi" in e_ret["client_summary"].lower()
+
+    # 2. lap_lich_nhap (tr_WyP)
+    t_draft = AnswerTrace()
+    t_draft.lap_lich_nhap = {"trang_thai": "san_sang"}
+    m_draft = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(t_draft, m_draft)
+    m_draft.update(outcome="lap_lich_nhap", status_code=200, route="tro_ly_hue")
+    e_draft = lt.build_chat_trace_entry(m_draft, ring=ring, trace=t_draft, assistant_answer="")
+    assert e_draft["client_outcome"] == "lap_lich_nhap"
+    assert "xác nhận" in e_draft["client_summary"].lower()
+    assert "sẵn sàng" in e_draft["client_summary"].lower()
+
+    # 3. itinerary_unchanged (E1/E2/F3/F4: n_hanh_dong=1, n_ap=0)
+    m_unchanged = new_metrics_dict(METRIC_FIELDS)
+    m_unchanged.update(
+        outcome="success",
+        status_code=200,
+        route="tro_ly_hue",
+        sua_lich={"n_hanh_dong": 1, "n_ap": 0, "n_khong": 1, "the": False},
+    )
+    e_unchanged = lt.build_chat_trace_entry(m_unchanged, ring=ring)
+    assert e_unchanged["client_outcome"] == "itinerary_unchanged"
+    assert e_unchanged["sua_lich_n_hanh_dong"] == 1
+    assert e_unchanged["sua_lich_n_ap"] == 0
+    assert "giữ nguyên" in e_unchanged["client_summary"].lower()
+
+    # 4. itinerary_updated (n_ap > 0)
+    m_updated = new_metrics_dict(METRIC_FIELDS)
+    m_updated.update(
+        outcome="success",
+        status_code=200,
+        route="tro_ly_hue",
+        sua_lich={"n_hanh_dong": 2, "n_ap": 1, "n_khong": 1, "the": False},
+    )
+    e_updated = lt.build_chat_trace_entry(m_updated, ring=ring)
+    assert e_updated["client_outcome"] == "itinerary_updated"
+    assert e_updated["sua_lich_n_ap"] == 1
+    assert "1/2" in e_updated["client_summary"]
+
+    # 5. clarify
+    m_clarify = new_metrics_dict(METRIC_FIELDS)
+    m_clarify.update(outcome="hoi_lai", status_code=200, route="tro_ly_hue")
+    assert lt.build_chat_trace_entry(m_clarify, ring=ring)["client_outcome"] == "clarify"
+
+    # 6. refusal
+    m_refusal = new_metrics_dict(METRIC_FIELDS)
+    m_refusal.update(outcome="out_of_scope", status_code=200, route="ngoai_pham_vi", refusal=True)
+    assert lt.build_chat_trace_entry(m_refusal, ring=ring)["client_outcome"] == "refusal"
+
+    # 7. error
+    m_err = new_metrics_dict(METRIC_FIELDS)
+    m_err.update(outcome="generation_failed", status_code=502, route="tro_ly_hue")
+    assert lt.build_chat_trace_entry(m_err, ring=ring)["client_outcome"] == "error"
+
+    # 8. answered (normal Q&A even when sua_lich fallthrough has n_hanh_dong=0 without n_ap)
+    m_ans = new_metrics_dict(METRIC_FIELDS)
+    m_ans.update(outcome="success", status_code=200, route="tro_ly_hue", sua_lich={"n_hanh_dong": 0})
+    e_ans = lt.build_chat_trace_entry(m_ans, ring=ring, assistant_answer="Ngày 2 bạn đi Lăng Tự Đức.")
+    assert e_ans["client_outcome"] == "answered"
+    assert e_ans["sua_lich_n_ap"] is None
+
+
+def test_citation_check_uses_full_context_and_counts_unique_articles():
+    """(3) Không còn lỗi `[35]/10` (KHpKRz) và đếm đúng bài riêng (K4Ejw8)."""
+    trace = AnswerTrace()
+    # Vòng 1 đóng gói 10 đoạn ban đầu.
+    initial_sources = tuple(
+        PackedSource(
+            id=i,
+            title=f"Bài chung {((i - 1) % 2) + 1}",
+            heading_path=("Di tích",),
+            excerpts=(f"Đoạn {i}",),
+            source=f"travel/bai_{((i - 1) % 2) + 1}.md",
+        )
+        for i in range(1, 11)
+    )
+    trace.packed = PackedContext(text="ctx", sources=initial_sources, input_tokens=100)
+    trace.so_nguon = list(initial_sources)
+    # Các vòng tìm thêm / công cụ đẩy thêm 25 đoạn (tổng 35 đoạn).
+    for i in range(11, 36):
+        trace.so_nguon.append(
+            PackedSource(
+                id=i,
+                title="Vé biểu diễn" if i in (12, 14, 35) else f"Nguồn thêm {i}",
+                heading_path=("Sự kiện",),
+                excerpts=(f"Chi tiết {i}",),
+                source="travel/ve_bieu_dien.md" if i in (12, 14, 35) else f"travel/extra_{i}.md",
+            )
+        )
+    # Trích dẫn 6 đoạn thuộc 3 bài riêng (id=1,4 -> bai_1; id=2 -> bai_2; id=12,14,35 -> ve_bieu_dien).
+    cited_ids = {1, 2, 4, 12, 14, 35}
+    trace.cited = tuple(s for s in trace.so_nguon if s.id in cited_ids)
+    trace.citation_ms = 0.5
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    assert metrics["n_context_sources"] == 10  # chỉ vòng đầu
+
+    entry = lt.build_chat_trace_entry(metrics, ring=lt.LiveTraceRingBuffer(), state=_make_state(), trace=trace)
+    cc = entry["citation_check"]
+    assert cc["n_cited"] == 6
+    assert cc["n_context"] == 35
+    assert cc["n_context_initial"] == 10
+    assert cc["n_context"] >= cc["max_cited_id"] == 35
+    assert cc["n_unique_articles"] == 3
+
+    # Bất biến an toàn: không bao giờ tự nâng giả n_context theo max_cited_id ngoài so_nguon.
+    trace_bad = AnswerTrace()
+    trace_bad.packed = PackedContext(text="ctx", sources=initial_sources, input_tokens=100)
+    trace_bad.so_nguon = list(initial_sources)  # chỉ id 1..10
+    trace_bad.cited = (
+        PackedSource(id=35, title="Ngoài ngữ cảnh", heading_path=(), excerpts=(), source="travel/unknown.md"),
+    )
+    m_bad = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace_bad, m_bad)
+    cc_bad = lt.build_chat_trace_entry(
+        m_bad, ring=lt.LiveTraceRingBuffer(), state=_make_state(), trace=trace_bad
+    )["citation_check"]
+    assert cc_bad["n_context"] == 10
+    assert cc_bad["n_context_initial"] == 10
+    assert cc_bad["max_cited_id"] == 35
+    assert cc_bad["n_unique_articles"] == 1

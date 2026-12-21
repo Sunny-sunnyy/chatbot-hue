@@ -49,7 +49,7 @@ _CO_PHONG_LUU_TRU = re.compile(
     re.IGNORECASE,
 )
 _PHU_DINH_PHONG = re.compile(
-    r"(?:chưa\s+(?:thể\s+(?:kiểm\s+tra|xác\s+(?:nhận|minh)|biết)|kiểm(?:\s+tra)?|xác\s+(?:nhận|minh)|biết|cập\s+nhật)|"
+    r"(?:chưa\s+(?:thể\s+(?:kiểm\s+tra|xác\s+(?:nhận|minh)|biết)|kiểm(?:\s+tra)?|xác\s+(?:nhận|minh)|biết|cập\s+nhật|có\s+(?:thông\s+tin|dữ\s+liệu))|"
     r"không\s+(?:thể\s+(?:kiểm\s+tra|xác\s+(?:nhận|minh)|đảm\s+bảo|biết)|có\s+(?:thông\s+tin|dữ\s+liệu)|kiểm\s+tra(?:\s+được)?|rõ|"
     r"(?:xác\s+nhận|xác\s+minh|biết|đảm\s+bảo|cập\s+nhật|nêu|hiển\s+thị)(?:\s+được)?)|"
     r"chưa\s+rõ|tự\s+kiểm\s+tra|"

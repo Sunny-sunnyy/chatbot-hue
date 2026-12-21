@@ -70,6 +70,11 @@ function dinhDangKm(km) {
   return `${km.toFixed(1).replace(".", ",")} km`;
 }
 
+function vietHoaDau(s) {
+  const t = String(s || "").trim();
+  return t ? t.charAt(0).toLocaleUpperCase("vi-VN") + t.slice(1) : "";
+}
+
 function nhanLoaiDiem(loai) {
   if (Array.isArray(loai)) {
     for (const key of THU_TU_LOAI_DIEM) {
@@ -406,7 +411,7 @@ export function CamNangLuuTru({ ma = null, tuQr = false }) {
                     </p>
                   )}
                   {coSo.ten_khu && (
-                    <p className="cn-meta-khu">Khu vực: {coSo.ten_khu}</p>
+                    <p className="cn-meta-khu">Khu vực: {vietHoaDau(coSo.ten_khu)}</p>
                   )}
                 </div>
               )}

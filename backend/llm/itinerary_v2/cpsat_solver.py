@@ -407,6 +407,7 @@ def _build_problem(
     bat_dau = GIO_BAT_DAU["kham_pha" if kieu == "kham_pha" and not ts.han_che else "khac"]
     ngays = [None if ngay_bat_dau is None else ngay_bat_dau + dt.timedelta(days=i) for i in range(n_days)]
     ids = tuple(d["id"] for d in bang.diem if set(d["buoi"]) & set(BUOI_NGAY))
+    loai_all = frozenset(loai_all) | frozenset(i for i in ts.loai_tru if i in by_id)
     id_set = set(ids)
     idx_of = {i: k for k, i in enumerate(ids)}
     giu_clean = {
@@ -1174,7 +1175,7 @@ def _build_khung_from_days(
                     bi_thay[u] = thay
     khung = dong_goi_khung(
         prob.bang, ts_eff, ngay, prob.ngays, gio, used_day, prob.loai_all,
-        uu=prob.uu, hop_so_thich=prob.hop_so_thich, bi_thay=bi_thay,
+        uu=prob.uu, hop_so_thich=prob.hop_so_thich, bi_thay=bi_thay, trong=trong,
     )
     khung["khong_xep"] = _unscheduled_bat_buoc(prob, khung)
     if trong:
@@ -1427,11 +1428,12 @@ def solve_cpsat(
     num_search_workers: int | None = None,
 ) -> dict:
     """Giải lịch trình TD-OPTW bằng OR-Tools CP-SAT; fallback mượt về `xep_v2` khi thiếu gói/quá giờ/lỗi."""
+    loai_eff = frozenset(loai) | frozenset(i for i in ts.loai_tru if i in bang.theo_id)
     cp_model = _load_cp_model()
     t0 = time.perf_counter()
     fb_kw: dict[str, Any] = dict(
         ngay_1_khong_xa=ngay_1_khong_xa, ngay_bat_dau=ngay_bat_dau, mua=mua, giu=giu,
-        loai=loai, trong=trong, bat_buoc=bat_buoc, locked_days=locked_days, khung_cu=khung_cu, t0=t0,
+        loai=loai_eff, trong=trong, bat_buoc=bat_buoc, locked_days=locked_days, khung_cu=khung_cu, t0=t0,
     )
     if cp_model is None:
         return _fallback_greedy(bang, ts, solver_status="UNAVAILABLE", fallback_reason="ortools_missing", **fb_kw)
@@ -1442,7 +1444,7 @@ def solve_cpsat(
     try:
         return _solve_cpsat_body(
             cp_model, bang, ts, ngay_1_khong_xa=ngay_1_khong_xa, ngay_bat_dau=ngay_bat_dau,
-            mua=mua, giu=giu, loai=loai, trong=trong, bat_buoc=bat_buoc, locked_days=locked_days,
+            mua=mua, giu=giu, loai=loai_eff, trong=trong, bat_buoc=bat_buoc, locked_days=locked_days,
             khung_cu=khung_cu, phut_bang=phut_bang, toa_do=toa_do, max_time_in_seconds=max_time_in_seconds,
             max_deterministic_time=max_deterministic_time, random_seed=random_seed,
             num_search_workers=num_search_workers, t0=t0, fb_kw=fb_kw,

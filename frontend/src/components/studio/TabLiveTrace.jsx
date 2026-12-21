@@ -11,7 +11,6 @@ import {
   goiStudioJson,
   isErrorTrace,
   isRefusalTrace,
-  isUnchangedItineraryTrace,
   nhanLuuTru,
   nhanNhanh,
   phanLoaiKetQuaTrace,
@@ -20,6 +19,261 @@ import {
 } from "./studioApi.js";
 
 const SLOW_THRESHOLD_MS = 8000;
+
+const RETRACTED_REASON_LABELS = {
+  khong_trich_dan: "Câu trả lời không có trích dẫn nguồn",
+  tu_choi_kem_trich_dan: "Câu từ chối nhưng lại kèm trích dẫn",
+  ma_nguon_la: "Chứa mã trích dẫn không tồn tại trong ngữ cảnh",
+  kiem_lich: "Lịch trình không đạt kiểm tra ràng buộc",
+  so_thoi_tiet: "Số liệu thời tiết không khớp nguồn",
+  so_khoang_cach: "Số liệu khoảng cách không khớp nguồn",
+  gia_phong_luu_tru: "Thông tin giá phòng/lưu trú không khớp nguồn",
+  khac: "Không đạt kiểm tra trích dẫn hoặc an toàn",
+};
+
+function normalizeViSearch(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .trim();
+}
+
+function formatUserQueryLabel(trace, fallback = "(Không có nội dung câu hỏi)") {
+  if (trace?.user_query) return trace.user_query;
+  if (trace?.kind === "anh") return "(Nhận diện ảnh — không có câu hỏi chữ)";
+  return fallback;
+}
+
+function compareTracesChronological(a, b) {
+  const aHasSeq = typeof a?.seq === "number" && Number.isFinite(a.seq);
+  const bHasSeq = typeof b?.seq === "number" && Number.isFinite(b.seq);
+  if (aHasSeq && bHasSeq && a.seq !== b.seq) return a.seq - b.seq;
+  return String(a?.ts_utc || "").localeCompare(String(b?.ts_utc || ""));
+}
+
+function getClientOutcomeInfo(trace) {
+  if (!trace) return { key: "answered", label: "Chưa rõ", tone: "neutral", summary: "", retractedReason: null };
+  const rawOutcome = String(trace.outcome || "").toLowerCase();
+  const explicitKey = String(trace.client_outcome || "").toLowerCase();
+  const nHd = typeof trace.sua_lich_n_hanh_dong === "number" ? trace.sua_lich_n_hanh_dong : null;
+  const nAp = typeof trace.sua_lich_n_ap === "number" ? trace.sua_lich_n_ap : null;
+  const reasonCode = trace.retracted_reason || trace.citation_check?.loi_kiem || null;
+
+  let key = explicitKey;
+  if (!key) {
+    if (rawOutcome === "retracted") {
+      key = "retracted";
+    } else if (isErrorTrace(trace)) {
+      key = "error";
+    } else if (rawOutcome === "lap_lich_nhap") {
+      key = "lap_lich_nhap";
+    } else if (["hoi_lai", "clarify_ambiguous", "clarify", "sua_the", "cho_xac_nhan", "pending_confirm", "needs_confirm", "nhap"].includes(rawOutcome) || rawOutcome.includes("xac_nhan") || rawOutcome.includes("confirm")) {
+      key = "clarify";
+    } else if (isRefusalTrace(trace) || rawOutcome === "lam_thay") {
+      key = "refusal";
+    } else if (nAp === 0) {
+      key = "itinerary_unchanged";
+    } else if (nAp != null && nAp > 0) {
+      key = "itinerary_updated";
+    } else if (String(trace.route || "").includes("sua_lich") && (trace.planner?.ok === false || nHd === 0)) {
+      key = "itinerary_unchanged";
+    } else if (nHd != null && nHd > 0) {
+      key = "itinerary_updated";
+    } else {
+      key = "answered";
+    }
+  }
+
+  const explicitSummary = typeof trace.client_summary === "string" && trace.client_summary.trim()
+    ? trace.client_summary.trim()
+    : "";
+
+  if (key === "retracted") {
+    const rCode = reasonCode ? String(reasonCode) : "khac";
+    const rText = RETRACTED_REASON_LABELS[rCode] || RETRACTED_REASON_LABELS.khac;
+    return {
+      key,
+      label: "Đã thu hồi",
+      tone: "err",
+      summary: explicitSummary || `Bản nháp đã bị thu hồi trước khi gửi khách (${rText}).`,
+      retractedReason: rCode,
+      retractedLabel: rText,
+    };
+  }
+  if (key === "error") {
+    return {
+      key,
+      label: "Lỗi xử lý",
+      tone: "err",
+      summary: explicitSummary || "Khách gặp thông báo lỗi xử lý ở lượt này.",
+      retractedReason: null,
+    };
+  }
+  if (key === "lap_lich_nhap") {
+    return {
+      key,
+      label: "Thẻ xác nhận lịch",
+      tone: "warn",
+      summary: explicitSummary || "Hiện thẻ xác nhận lập lịch tự do để khách kiểm tra và bấm Xếp lịch.",
+      retractedReason: null,
+    };
+  }
+  if (key === "clarify") {
+    return {
+      key,
+      label: "Hỏi làm rõ / chờ chọn",
+      tone: "warn",
+      summary: explicitSummary || "Hệ thống hỏi làm rõ hoặc chờ khách chọn trước khi thực hiện.",
+      retractedReason: null,
+    };
+  }
+  if (key === "refusal") {
+    return {
+      key,
+      label: rawOutcome === "out_of_scope" || rawOutcome === "ngoai_pham_vi" ? "Ngoài phạm vi" : "Từ chối / thiếu TT",
+      tone: "warn",
+      summary: explicitSummary || "Báo chưa đủ thông tin xác thực để trả lời chắc chắn.",
+      retractedReason: null,
+    };
+  }
+  if (key === "itinerary_unchanged") {
+    return {
+      key,
+      label: "Giữ nguyên lịch",
+      tone: "warn",
+      summary: explicitSummary || "Giữ nguyên lịch hiện tại (không áp dụng thay đổi nào).",
+      retractedReason: null,
+    };
+  }
+  if (key === "itinerary_updated") {
+    const base = phanLoaiKetQuaTrace(trace);
+    return {
+      key,
+      label: "Đã cập nhật lịch",
+      tone: base.key === "error" ? "err" : "ok",
+      summary: explicitSummary || (
+        nAp != null && nHd != null && nHd > nAp
+          ? `Đã cập nhật lịch (${nAp}/${nHd} yêu cầu được áp dụng).`
+          : nAp != null
+            ? `Đã cập nhật lịch (${nAp} thay đổi được áp dụng).`
+            : "Đã áp dụng thay đổi lên lịch trình."
+      ),
+      retractedReason: null,
+    };
+  }
+  if (trace.kind === "anh" && Number(trace.usd || 0) === 0) {
+    return {
+      key: "answered",
+      label: "Đã nhận diện ($0)",
+      tone: "ok",
+      summary: explicitSummary || "Đã xử lý nhận diện ảnh cục bộ ($0).",
+      retractedReason: null,
+    };
+  }
+  if (trace.failover_used) {
+    return {
+      key: "answered",
+      label: "Đã trả lời (dự phòng)",
+      tone: "warn",
+      summary: explicitSummary || "Đã gửi câu trả lời cho khách (dùng mô hình dự phòng).",
+      retractedReason: null,
+    };
+  }
+  return {
+    key: "answered",
+    label: "Đã trả lời",
+    tone: "ok",
+    summary: explicitSummary || "Đã gửi câu trả lời trực tiếp cho khách.",
+    retractedReason: null,
+  };
+}
+
+function ClientOutcomeBody({ trace, info, compact = false }) {
+  const answerText = typeof trace?.assistant_answer === "string" ? trace.assistant_answer.trim() : "";
+
+  if (info.key === "retracted") {
+    return (
+      <div className="db-client-seen">
+        <div className="db-qa-label">Khách đã thấy gì</div>
+        <div className="db-client-banner is-err" role="status">
+          <div className="db-row-badges">
+            <span className="db-tag is-err">Bản nháp bị thu hồi · không gửi khách</span>
+            {info.retractedReason && (
+              <span className="db-mono db-muted">({info.retractedReason})</span>
+            )}
+          </div>
+          <p>{info.summary}</p>
+        </div>
+        {answerText && (
+          <details className="db-draft-collapse">
+            <summary>
+              <span>Xem bản nháp đã bị thu hồi (không phải câu khách thấy)</span>
+              <span className="db-muted">Bấm để mở ▾</span>
+            </summary>
+            <div className="db-draft-body">{answerText}</div>
+          </details>
+        )}
+      </div>
+    );
+  }
+
+  if (info.key === "lap_lich_nhap") {
+    return (
+      <div className="db-client-seen">
+        <div className="db-qa-label">Khách đã thấy gì</div>
+        <div className="db-client-banner is-warn" role="status">
+          <div className="db-row-badges">
+            <span className="db-tag is-warn">Thẻ xác nhận lập lịch</span>
+          </div>
+          <p>{info.summary}</p>
+        </div>
+        {answerText && (
+          <div className={compact ? "db-bubble-ai" : "db-qa-answer"}>{answerText}</div>
+        )}
+      </div>
+    );
+  }
+
+  if (info.key === "itinerary_unchanged") {
+    return (
+      <div className="db-client-seen">
+        <div className="db-qa-label">Khách đã thấy gì</div>
+        <div className="db-client-banner is-warn" role="status">
+          <div className="db-row-badges">
+            <span className="db-tag is-warn">Giữ nguyên lịch</span>
+            {typeof trace?.sua_lich_n_ap === "number" && (
+              <span className="db-muted db-num">
+                Áp dụng {dinhDangSo(trace.sua_lich_n_ap)}/{dinhDangSo(trace.sua_lich_n_hanh_dong ?? 0)} yêu cầu
+              </span>
+            )}
+          </div>
+          <p>{info.summary}</p>
+        </div>
+        {answerText && (
+          <div className={compact ? "db-bubble-ai" : "db-qa-answer"}>{answerText}</div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="db-client-seen">
+      <div className="db-qa-label">
+        {info.key === "answered" ? "Khách đã thấy gì · Trợ lý AI trả lời" : `Khách đã thấy gì · ${info.label}`}
+      </div>
+      {info.key !== "answered" && info.summary && (
+        <div className={`db-client-banner is-${info.tone === "err" ? "err" : info.tone === "warn" ? "warn" : "ok"}`}>
+          <p>{info.summary}</p>
+        </div>
+      )}
+      <div className={compact ? "db-bubble-ai" : "db-qa-answer"}>
+        {answerText || (info.key === "error" ? "(Không gửi được câu trả lời tới khách)" : "(Chưa có nội dung trả lời)")}
+      </div>
+    </div>
+  );
+}
 
 function formatScore(val) {
   if (typeof val !== "number" || !Number.isFinite(val)) return "–";
@@ -216,6 +470,29 @@ function CitedSourcesSection({ trace, embedded = false }) {
     : (typeof checkFromSpan?.checked_by_code === "boolean" ? checkFromSpan.checked_by_code : null);
   const nCited = rawCheck?.n_cited ?? checkFromSpan?.n_cited ?? (hasExplicitField ? explicitSources.length : null);
   const nContext = rawCheck?.n_context ?? checkFromSpan?.n_context ?? trace?.retrieval?.n_docs_out ?? (fallbackSelected.length > 0 ? fallbackSelected.length : null);
+  const nContextInitial = typeof rawCheck?.n_context_initial === "number" ? rawCheck.n_context_initial : null;
+  const maxCitedId = (() => {
+    if (typeof rawCheck?.max_cited_id === "number" && Number.isFinite(rawCheck.max_cited_id)) {
+      return rawCheck.max_cited_id;
+    }
+    const nums = explicitSources
+      .map(s => (typeof s?.id === "number" && Number.isFinite(s.id) ? s.id : null))
+      .filter(v => v !== null);
+    return nums.length > 0 ? Math.max(...nums) : null;
+  })();
+  const nUniqueArticles = (() => {
+    if (typeof rawCheck?.n_unique_articles === "number" && Number.isFinite(rawCheck.n_unique_articles)) {
+      return rawCheck.n_unique_articles;
+    }
+    if (!hasExplicitField || explicitSources.length === 0) return null;
+    const keys = new Set();
+    for (const s of explicitSources) {
+      const k = String(s?.article_id || s?.source || s?.url || s?.title || "").trim();
+      if (k) keys.add(k);
+    }
+    return keys.size;
+  })();
+  const showContextDenominator = nContext != null && (maxCitedId == null || nContext >= maxCitedId);
   const citationMs = rawCheck?.citation_ms ?? checkFromSpan?.citation_ms ?? grSpan?.duration_ms ?? null;
   const hasLoiKiem = rawCheck && Object.prototype.hasOwnProperty.call(rawCheck, "loi_kiem");
   const loiKiemInfo = hasLoiKiem ? describeLoiKiem(rawCheck.loi_kiem) : null;
@@ -254,7 +531,16 @@ function CitedSourcesSection({ trace, embedded = false }) {
             {checkedByCode === true ? "Đã kiểm trích dẫn bằng code" : "Kiểm trích dẫn"}
           </span>
           <span className="db-num">
-            Trích <b>{nCited != null ? dinhDangSo(nCited) : "–"}</b>/<b>{nContext != null ? dinhDangSo(nContext) : "–"}</b> nguồn ngữ cảnh
+            Trích <b>{nCited != null ? dinhDangSo(nCited) : "–"}</b> đoạn
+            {nUniqueArticles != null && nCited > 0 ? (
+              <> (<b>{dinhDangSo(nUniqueArticles)}</b> bài riêng)</>
+            ) : null}
+            {showContextDenominator ? (
+              <> / <b>{dinhDangSo(nContext)}</b> nguồn ngữ cảnh</>
+            ) : null}
+            {showContextDenominator && nContextInitial != null && nContext > nContextInitial ? (
+              <span className="db-muted"> (đầu lượt: {dinhDangSo(nContextInitial)})</span>
+            ) : null}
           </span>
           {citationMs != null && (
             <span className="db-num">
@@ -909,14 +1195,17 @@ export default function TabLiveTrace({
   }, [traces, initialRoute]);
 
   const filteredTraces = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeViSearch(search);
     return traces.filter(t => {
       if (routeFilter !== "all" && t.route !== routeFilter) return false;
-      if (statusFilter === "answered" && (isErrorTrace(t) || isRefusalTrace(t) || isUnchangedItineraryTrace(t))) return false;
-      if (statusFilter === "refusal" && !isRefusalTrace(t)) return false;
-      if (statusFilter === "error_slow" && !isErrorTrace(t) && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
+      const co = getClientOutcomeInfo(t);
+      if (statusFilter === "answered" && (co.key === "error" || co.key === "retracted" || co.key === "refusal" || co.key === "itinerary_unchanged")) return false;
+      if (statusFilter === "refusal" && co.key !== "refusal") return false;
+      if (statusFilter === "error_slow" && co.key !== "error" && co.key !== "retracted" && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
       if (q) {
-        const hay = `${t.user_query || ""} ${t.assistant_answer || ""} ${t.route || ""} ${nhanNhanh(t.route)} ${t.turn_id || ""} ${t.session_id || ""}`.toLowerCase();
+        const hay = normalizeViSearch(
+          `${t.user_query || ""} ${t.assistant_answer || ""} ${t.client_summary || ""} ${t.route || ""} ${nhanNhanh(t.route)} ${t.turn_id || ""} ${t.session_id || ""}`,
+        );
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -962,15 +1251,18 @@ export default function TabLiveTrace({
       entry.traces.push(t);
     }
 
-    const q = search.trim().toLowerCase();
+    const q = normalizeViSearch(search);
     const result = [];
     for (const entry of map.values()) {
-      // Sắp xếp lượt trong cùng 1 phiên theo thứ tự thời gian: Lượt 1 -> Lượt 2 -> ...
-      entry.traces.sort((a, b) => String(a.ts_utc || "").localeCompare(String(b.ts_utc || "")));
+      // Sắp xếp lượt trong cùng 1 phiên theo (seq ASC, ts_utc ASC) để tránh đảo lượt khi đồng hồ lệch.
+      entry.traces.sort(compareTracesChronological);
       if (entry.traces.length > 0) {
         entry.turnsCount = Math.max(entry.turnsCount, entry.traces.length);
-        entry.first_ts_utc = entry.traces[0].ts_utc || entry.first_ts_utc;
-        entry.last_ts_utc = entry.traces[entry.traces.length - 1].ts_utc || entry.last_ts_utc;
+        const tsValues = entry.traces.map(item => String(item.ts_utc || "")).filter(Boolean).sort();
+        if (tsValues.length > 0) {
+          entry.first_ts_utc = tsValues[0];
+          entry.last_ts_utc = tsValues[tsValues.length - 1];
+        }
         const sumUsd = entry.traces.reduce((acc, item) => acc + Number(item.usd || 0), 0);
         if (sumUsd > 0) entry.total_usd = sumUsd;
         const sumTok = entry.traces.reduce(
@@ -984,17 +1276,22 @@ export default function TabLiveTrace({
         entry.routes = [...rSet];
       }
 
-      entry.firstQuery = entry.traces[0]?.user_query || "(Chưa lưu nội dung câu mở đầu)";
-      entry.hasError = entry.traces.some(isErrorTrace);
-      entry.hasRefusal = entry.traces.some(isRefusalTrace);
-      entry.hasUnchanged = entry.traces.some(isUnchangedItineraryTrace);
+      entry.firstQuery = formatUserQueryLabel(entry.traces[0], "(Chưa lưu nội dung câu mở đầu)");
+      const outcomes = entry.traces.map(getClientOutcomeInfo);
+      entry.hasError = outcomes.some(o => o.key === "error");
+      entry.hasRetracted = outcomes.some(o => o.key === "retracted");
+      entry.hasRefusal = outcomes.some(o => o.key === "refusal");
+      entry.hasUnchanged = outcomes.some(o => o.key === "itinerary_unchanged");
+      entry.hasUpdated = outcomes.some(o => o.key === "itinerary_updated");
 
       if (routeFilter !== "all" && !entry.routes.includes(routeFilter)) continue;
-      if (statusFilter === "answered" && (entry.hasError || entry.hasRefusal || entry.hasUnchanged)) continue;
+      if (statusFilter === "answered" && (entry.hasError || entry.hasRetracted || entry.hasRefusal || entry.hasUnchanged)) continue;
       if (statusFilter === "refusal" && !entry.hasRefusal) continue;
-      if (statusFilter === "error_slow" && !entry.hasError && !entry.traces.some(t => Number(t.total_ms || 0) >= SLOW_THRESHOLD_MS)) continue;
+      if (statusFilter === "error_slow" && !entry.hasError && !entry.hasRetracted && !entry.traces.some(t => Number(t.total_ms || 0) >= SLOW_THRESHOLD_MS)) continue;
       if (q) {
-        const hay = `${entry.session_id} ${entry.client_ip} ${entry.traces.map(t => `${t.user_query || ""} ${t.assistant_answer || ""}`).join(" ")}`.toLowerCase();
+        const hay = normalizeViSearch(
+          `${entry.session_id} ${entry.client_ip} ${entry.traces.map(t => `${t.turn_id || ""} ${t.user_query || ""} ${t.assistant_answer || ""} ${t.client_summary || ""}`).join(" ")}`,
+        );
         if (!hay.includes(q)) continue;
       }
       result.push(entry);
@@ -1070,7 +1367,7 @@ export default function TabLiveTrace({
       : Boolean(activeSession && activeSession.traces.length > 0);
   const coLoc = Boolean(search.trim()) || statusFilter !== "all" || routeFilter !== "all";
   const storageLabel = nhanLuuTru(du?.storage || "ram");
-  const activeStatus = activeTrace ? phanLoaiKetQuaTrace(activeTrace) : null;
+  const activeStatus = activeTrace ? getClientOutcomeInfo(activeTrace) : null;
 
   return (
     <div className="db-stack">
@@ -1243,7 +1540,7 @@ export default function TabLiveTrace({
             ) : (
               <div className="db-list-scroll" role="listbox" aria-label="Chọn lượt hỏi">
                 {filteredTraces.map(t => {
-                  const st = phanLoaiKetQuaTrace(t);
+                  const st = getClientOutcomeInfo(t);
                   const active = activeTrace?.turn_id === t.turn_id;
                   return (
                     <button
@@ -1259,7 +1556,7 @@ export default function TabLiveTrace({
                         setSeenTopTurnId(traces[0]?.turn_id || t.turn_id);
                       }}
                     >
-                      <div className="db-row-title">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
+                      <div className="db-row-title">{formatUserQueryLabel(t)}</div>
                       <div className="db-row-meta">
                         <span>{nhanNhanh(t.route)}</span>
                         <span className={tagClass(st.tone)}>{st.label}</span>
@@ -1314,12 +1611,9 @@ export default function TabLiveTrace({
                   <div className="db-qa-body">
                     <div>
                       <div className="db-qa-label">Khách hỏi</div>
-                      <div className="db-qa-question">{activeTrace.user_query || "–"}</div>
+                      <div className="db-qa-question">{formatUserQueryLabel(activeTrace, "–")}</div>
                     </div>
-                    <div>
-                      <div className="db-qa-label">Trợ lý AI trả lời</div>
-                      <div className="db-qa-answer">{activeTrace.assistant_answer || "(Chưa có nội dung trả lời)"}</div>
-                    </div>
+                    <ClientOutcomeBody trace={activeTrace} info={activeStatus} />
                   </div>
 
                   {/* Nguồn tham khảo đã trích + Kiểm trích dẫn bằng code ngay dưới câu trả lời */}
@@ -1403,8 +1697,18 @@ export default function TabLiveTrace({
                         <span>{dinhDangGioPhutVn(s.first_ts_utc)} – {dinhDangGioPhutVn(s.last_ts_utc)}</span>
                         <span className="db-row-badges">
                           {s.hasError && <span className="db-tag is-err">Có lỗi</span>}
-                          {!s.hasError && s.hasRefusal && <span className="db-tag is-warn">Chưa đủ TT</span>}
-                          {!s.hasError && !s.hasRefusal && s.hasUnchanged && <span className="db-tag is-warn">Không đổi lịch</span>}
+                          {!s.hasError && s.hasRetracted && <span className="db-tag is-err">Có thu hồi</span>}
+                          {!s.hasError && !s.hasRetracted && s.hasUnchanged && (
+                            <span className="db-tag is-warn">
+                              {s.hasUpdated ? "Có lượt giữ nguyên" : "Không đổi lịch"}
+                            </span>
+                          )}
+                          {!s.hasError && !s.hasRetracted && !s.hasUnchanged && s.hasRefusal && (
+                            <span className="db-tag is-warn">Chưa đủ TT</span>
+                          )}
+                          {!s.hasError && !s.hasRetracted && !s.hasUnchanged && !s.hasRefusal && s.hasUpdated && (
+                            <span className="db-tag is-ok">Đã đổi lịch</span>
+                          )}
                         </span>
                       </div>
                     </button>
@@ -1447,7 +1751,7 @@ export default function TabLiveTrace({
                 ) : (
                   <div className="db-thread" role="list" aria-label="Mạch hội thoại theo thứ tự thời gian">
                     {activeSession.traces.map((t, idx) => {
-                      const st = phanLoaiKetQuaTrace(t);
+                      const st = getClientOutcomeInfo(t);
                       const isExpanded = expandedTurnId === t.turn_id;
                       return (
                         <article
@@ -1465,8 +1769,8 @@ export default function TabLiveTrace({
                           </div>
 
                           <div className="db-turn-body">
-                            <div className="db-bubble-user">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
-                            <div className="db-bubble-ai">{t.assistant_answer || "(Chưa có nội dung trả lời)"}</div>
+                            <div className="db-bubble-user">{formatUserQueryLabel(t)}</div>
+                            <ClientOutcomeBody trace={t} info={st} compact />
 
                             <div className="db-turn-chips">
                               <div className="db-row-badges db-muted db-num">

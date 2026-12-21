@@ -824,6 +824,58 @@ _LOAI_TRU_HOI_DOAN = re.compile(
 )
 
 
+_HOI_LAI_DA_NHAC = re.compile(
+    r"(?<!\w)(?:(?:ban\s+đầu|lúc\s+đầu|hồi\s+đầu|lúc\s+nãy|hồi\s+nãy|trước\s+đó)\s+)?"
+    r"(?:mình|tôi|em|anh|chị|tớ|bọn\s+mình|nhà\s+mình)\s+"
+    r"(?:(?:đã|vừa|mới|có|từng)\s+){1,2}"
+    r"(?:nói|dặn|nhắc|bảo|nhắn|kể|nêu)(?:\s+(?:đến|tới|về|rằng|là))?"
+    r"(?:\s+[\wÀ-ỹ]+){0,6}\s+"
+    r"(?:gì|điều\s+gì|cái\s+gì|chuyện\s+gì|những\s+gì|ra\s+sao|như\s+thế\s+nào|thế\s+nào|không|ko)"
+    r"(?:\s+(?:nhỉ|vậy|ạ|không|ko|chưa|thế|hả))?\s*[?.!]*\s*$"
+    r"|(?<!\w)(?:ban\s+đầu|lúc\s+đầu|hồi\s+đầu|lúc\s+nãy|hồi\s+nãy|trước\s+đó)\s+"
+    r"(?:mình|tôi|em|anh|chị|tớ|bọn\s+mình|nhà\s+mình)\s+"
+    r"(?:nói|dặn|nhắc|bảo|nhắn|kể|nêu)(?:\s+(?:đến|tới|về|rằng|là))?"
+    r"(?:\s+[\wÀ-ỹ]+){0,6}\s+"
+    r"(?:gì|điều\s+gì|cái\s+gì|chuyện\s+gì|những\s+gì|ra\s+sao|như\s+thế\s+nào|thế\s+nào|không|ko)"
+    r"(?:\s+(?:nhỉ|vậy|ạ|không|ko|chưa|thế|hả))?\s*[?.!]*\s*$",
+    re.I,
+)
+_CHI_DUA_VAO_HOI_THOAI = re.compile(
+    r"(?<!\w)(?:chỉ\s+)?dựa\s+(?:vào|trên)\s+"
+    r"(?:(?:những\s+)?(?:điều|gì|nội\s+dung|thông\s+tin)\s+)?"
+    r"(?:(?:mình|tôi|em|anh|chị|tớ)\s+(?:vừa|đã|mới|có)\s+(?:kể|nói|nhắc|dặn|bảo|nhắn|nêu)"
+    r"|(?:cuộc\s+trò\s+chuyện|hội\s+thoại|những\s+gì\s+đã\s+(?:nói|kể|trao\s+đổi|bàn)))",
+    re.I,
+)
+_CAU_HOI_NHAC_LAI_NGAN = re.compile(
+    r"(?<!\w)(?:mẹ|bố|ba|cha|ông|bà|con|bé|vợ|chồng|bạn|em|anh|chị|mình|tôi|nhóm|đoàn|nhà)\b"
+    r"[^.?!,]{0,40}\b(?:ngại|sợ|không\s+thích|kiêng|dị\s+ứng|thích|muốn|lưu\s+ý|bị|đi\s+cùng|gồm|nhắc|nói|kể|dặn)"
+    r"[^.?!,]{0,25}\b(?:gì|nào|ai|sao|đâu|nhỉ|không|ko)\b",
+    re.I,
+)
+_LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP = re.compile(
+    r"(?<!\w)(?:cách\s+(?:nấu|làm)|nấu|công\s+thức|viết\s+(?:code|bài|email|thư|đoạn)|"
+    r"lập\s+trình|python|javascript|dịch|giải\s+bài|bài\s+tập|chứng\s+khoán|giá\s+vàng|bitcoin|"
+    r"bóng\s+đá|thủ\s+đô|tổng\s+thống|chỉ\s+cách|làm\s+sao\s+để|cách\s+chữa|là\s+ai|khi\s+nào|"
+    r"new\s+york|tokyo|paris|london|bắc\s+kinh|bangkok|singapore|"
+    r"đà\s+nẵng|hà\s+nội|sài\s+gòn|tp\.?\s*hcm)(?!\w)",
+    re.I,
+)
+
+
+def _la_hoi_lai_da_nhac(q: str) -> bool:
+    """True khi khách hỏi nhắc lại điều chính họ vừa nêu trong hội thoại (không kèm yêu cầu kho/ngoài phạm vi)."""
+    if (
+        len(q) > 180
+        or _LOAI_TRU_HOI_DOAN.search(q)
+        or _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP.search(q)
+    ):
+        return False
+    if _HOI_LAI_DA_NHAC.search(q):
+        return True
+    return bool(_CHI_DUA_VAO_HOI_THOAI.search(q) and _CAU_HOI_NHAC_LAI_NGAN.search(q))
+
+
 def _la_cap_nhat_ca_nhan_thuan(q: str) -> bool:
     return len(q) <= 160 and not _LOAI_TRU_CAP_NHAT_CA_NHAN.search(q) and bool(_CAP_NHAT_CA_NHAN.search(q))
 
@@ -847,6 +899,7 @@ def la_cau_tom_tat_hoi_thoai(query: str, history) -> bool:
     return bool(
         (_TOM_TAT_MO_DAU.search(q) and _TOM_TAT_NGU_CANH.search(q))
         or _HOI_LAI_LOI_DAN.search(q)
+        or _la_hoi_lai_da_nhac(q)
         or _la_hoi_thong_tin_doan(q)
         or _la_cap_nhat_ca_nhan_thuan(q)
     )

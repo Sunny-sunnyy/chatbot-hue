@@ -460,9 +460,18 @@ def doi_buoi_mua_khung(bang: lt2.BangV2, khung: dict, ngay: int) -> tuple[dict, 
     if not slots:
         return copy.deepcopy(khung), []
     da_dung = set(lt2.diem_v2(khung))
+    loai_tru_khung = (khung.get("tham_so") or {}).get("loai_tru")
     ung_vien_theo_slot = [
         ps.ds_diem_thay_mua(
-            bang, bang.theo_id[pid], buoi, da_dung, han_che, ngay_thuc, chi_cung_cum=False, uu_tien_gon=gon
+            bang,
+            bang.theo_id[pid],
+            buoi,
+            da_dung,
+            han_che,
+            ngay_thuc,
+            chi_cung_cum=False,
+            uu_tien_gon=gon,
+            extra_loai_tru=loai_tru_khung,
         )
         for (buoi, _, pid), gon in zip(slots, uu_tien_gon)
     ]
