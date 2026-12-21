@@ -221,7 +221,8 @@ def _check_monitoring_auth(request: Request, *, disabled_status: int = 404) -> J
     """Validate `X-Khoa-Theo-Doi` with shared LRU brute-force lockout; allow direct loopback only when opted in."""
     if _is_local_bypass_allowed(request):
         return None
-    valid = is_valid_monitoring_key(request.headers.get(MONITORING_KEY_HEADER))
+    raw_key = request.headers.get(MONITORING_KEY_HEADER)
+    valid = is_valid_monitoring_key(raw_key)
     if valid is None:
         detail = "Not Found" if disabled_status == 404 else "Trang theo dõi chưa cấu hình khoá quản trị."
         return JSONResponse({"detail": detail}, status_code=disabled_status, headers=_NO_STORE_HEADERS)
@@ -238,6 +239,10 @@ def _check_monitoring_auth(request: Request, *, disabled_status: int = 404) -> J
             )
         wrong_count = 0
     if not valid:
+        if not raw_key:
+            # Trình duyệt dò chế độ khi mở/F5 `#/theo-doi` không kèm header khoá;
+            # header rỗng không thể đoán khoá >= 16 ký tự nên không cộng vào sổ khoá IP.
+            return JSONResponse({"detail": "Yêu cầu khoá quản trị."}, status_code=403, headers=_NO_STORE_HEADERS)
         if ip not in _failed_attempts and len(_failed_attempts) >= MAX_TRACKED_FAILED_IPS:
             for expired_ip in [k for k, (_, until) in _failed_attempts.items() if until <= now]:
                 _failed_attempts.pop(expired_ip, None)
