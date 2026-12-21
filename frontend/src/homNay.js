@@ -57,10 +57,10 @@ const BON_MUA = [
     id: "dong",
     nhan: "Mùa đông ở Huế",
     tieu_de: "Chiều se lạnh bên chùa Thiên Mụ",
-    mo_ta: "Chiều se lạnh bên chùa Thiên Mụ, ghé ăn tô bún bò nóng trên đường về.",
+    mo_ta: "Chiều đông nắng dịu trên đồi Hà Khê, nghe tiếng chuông chùa Thiên Mụ vọng bên dòng sông Hương.",
     anh: "lich/chua_thien_mu",
-    linh_vuc: "foods",
-    bai_duoi: "bun bo hue.md",
+    linh_vuc: "heritages",
+    bai_duoi: "Chùa Thiên Mụ.md",
   },
 ];
 
