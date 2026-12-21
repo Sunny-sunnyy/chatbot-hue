@@ -24,13 +24,13 @@ Nguyên tắc thiết kế cốt lõi: **phép tính, ngày tháng, khoảng cá
 
 ### 3. Cổng thông tin Sơn Mài & Bản đồ
 - Giao diện **React 19 + Vite 8** theo phong cách **Sơn Mài Di Sản**, hỗ trợ **Sáng / Tối** và hiển thị responsive (`390px–1536px`).
-- Các trang chính: **Trang chủ** (kèm *Mùa này ở Huế* — 4 mùa), **Khám phá** (đọc đủ 269 bài), **Bản đồ** (Leaflet + nền bản đồ Esri), **Lên kế hoạch**, **Chỗ ở**, **Cẩm nang lưu trú QR**, **Sổ tay**, **Trợ lý AI**, và **Giới thiệu** (6 mốc *Huế qua các thời kỳ* kèm bộ ảnh 2K và 17 cặp video minh họa `720p` `5s`).
+- Các trang chính: **Trang chủ** (kèm *Mùa này ở Huế* — 4 mùa), **Khám phá** (đọc đủ 269 bài), **Bản đồ** (Leaflet + nền bản đồ Esri), **Lên kế hoạch**, **Chỗ ở**, **Cẩm nang lưu trú QR**, **Sổ tay**, **Trợ lý AI**, và **Giới thiệu** (6 mốc *Huế qua các thời kỳ* kèm 6 cặp video minh họa; toàn cổng Sơn Mài dùng bộ ảnh 2K và 17 cặp video `720p` `5s`).
 - *Lưu ý:* tính năng `Hồ sơ theo chủ đề` hiện tắt mặc định trong `backend/config/settings.yaml`.
 
 ### 4. Trang theo dõi X-Ray v2 (`#/theo-doi`) & Vận hành
 - **4 tab phẳng:** **Tổng quan**, **Lịch sử hỏi đáp**, **Góp ý & Kho bài**, **Đối tác QR** — dữ liệu lưu trên **SQLite WAL** (`trace_logs`, `llm_turns`).
 - **Live Trace X-Ray:** xem biểu đồ Waterfall theo từng khâu, nguồn trích dẫn (`cited_sources`), kiểm trích dẫn, công cụ đã dùng kèm tham số & bản tóm tắt kết quả, từng lần gọi LLM, token, prompt cache và chi phí USD.
-- **Bảo vệ khóa quản trị:** bắt buộc header `X-Khoa-Theo-Doi` khớp `HUE_KHOA_THEO_DOI` (`>= 16` ký tự), chống brute-force **5 lần sai / 15 phút** (`429`); chưa cấu hình khóa trả `503` (fail-closed). Lời gọi dò chế độ không kèm header khi mở/F5 trang trả `403` và **không** cộng vào bộ đếm khóa IP. Môi trường local hỗ trợ `HUE_THEO_DOI_KHONG_KHOA_LOCAL=1` (chỉ loopback trực tiếp, chặn header proxy).
+- **Bảo vệ khóa quản trị:** bắt buộc header `X-Khoa-Theo-Doi` khớp `HUE_KHOA_THEO_DOI` (`>= 16` ký tự), chống brute-force **5 lần sai / 15 phút** (`429`); chưa cấu hình khóa thì fail-closed (`GET /api/theo_doi` trả `404`, các route `/api/theo_doi/*` khác trả `503`). Lời gọi dò chế độ không kèm header khi mở/F5 trang trả `403` và **không** cộng vào bộ đếm khóa IP. Môi trường local hỗ trợ `HUE_THEO_DOI_KHONG_KHOA_LOCAL=1` (chỉ loopback trực tiếp, chặn header proxy).
 - **Cập nhật kho & triển khai:** luồng `ops.de_xuat_sua_kho` → `ops.duyet_sua_kho` → `ingestion.cap_nhat_rieng` (chỉ nhúng lại đoạn thay đổi). Hạ tầng đóng gói **Docker không PyTorch** và **Terraform 3 tầng** sẵn sàng tại `deploy/`.
 
 ---
@@ -50,7 +50,8 @@ flowchart TD
     R --> GEN
     GEN --> CIT["Kiểm trích dẫn & con số bằng code"]
     CIT -->|Thiếu bằng chứng kho| WEB["Tra web ngầm (Serper)"]
-    CIT --> OUT["Phản hồi sạch tới khách"]
+    WEB --> OUT["Phản hồi sạch tới khách"]
+    CIT --> OUT
     API -.-> DB["SQLite WAL (X-Ray trace_logs)"]
     GEN -.-> PLAN["OR-Tools CP-SAT + Xuất PPTX / DOCX"]
 ```
@@ -74,7 +75,7 @@ flowchart TD
 
 | Hạng mục đo | Kết quả nổi bật |
 |---|---|
-| **Hybrid Retrieval & Reranker (`R60`)** | `e5-small` `0,7440` → `1-RPC k=61` `0,7628` → `+H3` `0,7703` → **ONNX Reranker INT8 `0,8406`** (`+0,0943` so với mốc `0,7463`) |
+| **Hybrid Retrieval & Reranker (`R60`)** | `dense_bm25_rrf` (`e5-small` + BM25) `0,7440` → `1-RPC k=61` `0,7628` → `+H3` `0,7703` → **ONNX Reranker INT8 `0,8406`** (`+0,0943` so với mốc `0,7463` sau chấm bù 159 cặp) |
 | **Vision OOD ONNX (`clean_1265`)** | `d2_v3` (`DINOv3-B`, `343,8 MB`): `raw = 83,04%`, `FPR95 = 8,11%`, tiết kiệm **`73,36%`** lượt gọi VLM ở độ chính xác `95,95%` |
 | **Tối ưu lịch trình `CP-SAT` (108 cấu hình)** | Giảm quãng đường **`-28,39%`**, giảm số lần qua sông Hương **`-78,98%`**, trung vị **`45,37 ms`** |
 | **Streaming `TTFT-Content` (`gpt-6-luna`)** | Trung vị **`740,7 ms`** (`reasoning: low`) / **`857,0 ms`** (`reasoning: medium`) |
