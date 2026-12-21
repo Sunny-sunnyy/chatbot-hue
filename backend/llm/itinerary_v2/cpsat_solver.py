@@ -1175,7 +1175,7 @@ def _build_khung_from_days(
                     bi_thay[u] = thay
     khung = dong_goi_khung(
         prob.bang, ts_eff, ngay, prob.ngays, gio, used_day, prob.loai_all,
-        uu=prob.uu, hop_so_thich=prob.hop_so_thich, bi_thay=bi_thay,
+        uu=prob.uu, hop_so_thich=prob.hop_so_thich, bi_thay=bi_thay, trong=trong,
     )
     khung["khong_xep"] = _unscheduled_bat_buoc(prob, khung)
     if trong:

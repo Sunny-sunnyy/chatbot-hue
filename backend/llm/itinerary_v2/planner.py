@@ -803,6 +803,7 @@ def dong_goi_khung(
     hop_so_thich: set[str],
     bi_thay: dict[str, str],
     khong_xep: list[dict] | None = None,
+    trong: frozenset[tuple[int, str]] = frozenset(),
 ) -> dict:
     """Đóng gói khung chuẩn `phien_ban=2` (dùng chung cho bộ giải mới để khớp `xep_v2` và `kiem_khung_v2`)."""
     by_id = bang.theo_id
@@ -823,7 +824,13 @@ def dong_goi_khung(
     )
     tam_dung_uu = [j for j in uu if j not in da_xep and any(tam_dung(by_id[j], x) for x in ngays)]
     loai_tru_thieu = (
-        [ng["ngay"] for ng in ngay if not ng["buoi"]["sang"] and not ng["buoi"]["chieu"]]
+        [
+            ng["ngay"]
+            for ng in ngay
+            if not ng["buoi"]["sang"]
+            and not ng["buoi"]["chieu"]
+            and not all((ng["ngay"], b) in trong for b in BUOI_NGAY)
+        ]
         if loai_tru_hop_le
         else []
     )
