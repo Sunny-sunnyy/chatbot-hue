@@ -145,9 +145,12 @@ def _record_search_trace(
     if packed is None:
         ket_qua_tk = "lỗi"
     elif packed.sources:
+        n_sources = len(packed.sources)
+        hien = min(n_sources, 8)
+        nhan_hien = f" (hiện {hien}/{n_sources})" if n_sources > hien else ""
         ket_qua_tk = (
-            f"{len(packed.sources)} đoạn mới: "
-            + " | ".join(f"[{s.id}] {s.title}" for s in packed.sources[:8])
+            f"{n_sources} đoạn mới{nhan_hien}: "
+            + " | ".join(f"[{s.id}] {s.title}" for s in packed.sources[:hien])
         )
     else:
         ket_qua_tk = "0 đoạn mới"

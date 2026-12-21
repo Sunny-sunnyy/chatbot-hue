@@ -11,7 +11,8 @@ const TabPartnerStudio = lazy(() => import("./components/studio/TabPartnerStudio
 
 // Trang theo dõi hệ thống (`#/theo-doi`):
 // - PA1 Local: thử gọi `/api/theo_doi/runtime` không kèm khoá. Nếu HTTP 200 ⇒ mở thẳng ("Mở trực tiếp (Local)").
-// - Khi máy chủ bật khoá (403/404/503) ⇒ hiện form nhập khoá, chỉ giữ trong RAM của phiên React (không lưu xuống bộ nhớ trình duyệt).
+// - HTTP 403/429 ⇒ hiện form nhập khoá, chỉ giữ trong RAM của phiên React (không lưu xuống bộ nhớ trình duyệt).
+// - HTTP 503/404 hoặc lỗi kết nối ⇒ báo chưa thể mở trang theo dõi và cho phép thử lại (không hỏi khoá).
 const TABS = [
   { id: "llm", nhan: "Tổng quan" },
   { id: "traces", nhan: "Lịch sử hỏi đáp" },
@@ -22,6 +23,7 @@ const TABS = [
 export default function TheoDoi() {
   const [dangDoLocal, setDangDoLocal] = useState(true);
   const [cheDoKhongKhoa, setCheDoKhongKhoa] = useState(false);
+  const [trangThaiMo, setTrangThaiMo] = useState("can_khoa");
   const [khoaNhap, setKhoaNhap] = useState("");
   const [khoaDung, setKhoaDung] = useState("");
   const [moKhoaPanel, setMoKhoaPanel] = useState(false);
@@ -163,42 +165,52 @@ export default function TheoDoi() {
     }
   }, []);
 
-  // PA1: Thử gọi `/api/theo_doi/runtime` không cần khoá đúng 1 lần khi mới mở `#/theo-doi`.
-  useEffect(() => {
-    let huy = false;
+  // PA1: Thử gọi `/api/theo_doi/runtime` không cần khoá để phân biệt: 200 (mở thẳng local), 403/429 (cần khoá), 503/404/lỗi (chưa cấu hình).
+  const thuKetNoiBanDau = useCallback(async () => {
     const phien = phienRef.current + 1;
     phienRef.current = phien;
+    setDangDoLocal(true);
+    setBao("");
 
-    async function thuLocalKhongKhoa() {
-      try {
-        const res = await fetch("/api/theo_doi/runtime");
-        if (huy || phienRef.current !== phien) return;
-        if (res.status === 200) {
-          const rtData = await res.json();
-          if (huy || phienRef.current !== phien) return;
-          setCheDoKhongKhoa(true);
-          setKhoaDung("");
-          setBao("");
-          setRuntimeState({ daTai: true, dang: false, du: rtData, loi: "" });
-          setDangDoLocal(false);
-          taiTongQuanLog("", phien);
-          taiLlm("", 14, phien);
-          return;
-        }
-      } catch {
-        // Bỏ qua lỗi mạng khi dò local, rơi về màn nhập khoá chuẩn.
-      }
-      if (!huy && phienRef.current === phien) {
-        setCheDoKhongKhoa(false);
+    try {
+      const res = await fetch("/api/theo_doi/runtime");
+      if (phienRef.current !== phien) return;
+      if (res.status === 200) {
+        const rtData = await res.json();
+        if (phienRef.current !== phien) return;
+        setCheDoKhongKhoa(true);
+        setKhoaDung("");
+        setBao("");
+        setRuntimeState({ daTai: true, dang: false, du: rtData, loi: "" });
         setDangDoLocal(false);
+        taiTongQuanLog("", phien);
+        taiLlm("", 14, phien);
+        return;
       }
+      setCheDoKhongKhoa(false);
+      if (res.status === 403) {
+        setTrangThaiMo("can_khoa");
+      } else if (res.status === 429) {
+        setTrangThaiMo("can_khoa");
+        setBao(thongDiepLoi(429));
+      } else {
+        setTrangThaiMo("chua_cau_hinh");
+      }
+      setDangDoLocal(false);
+    } catch {
+      if (phienRef.current !== phien) return;
+      setCheDoKhongKhoa(false);
+      setTrangThaiMo("chua_cau_hinh");
+      setDangDoLocal(false);
     }
-
-    thuLocalKhongKhoa();
-    return () => {
-      huy = true;
-    };
   }, [taiLlm, taiTongQuanLog]);
+
+  useEffect(() => {
+    thuKetNoiBanDau();
+    return () => {
+      phienRef.current += 1;
+    };
+  }, [thuKetNoiBanDau]);
 
   async function xemBangKhoa(e) {
     e.preventDefault();
@@ -229,6 +241,9 @@ export default function TheoDoi() {
         else if (tab === "traces") taiTraces(khoa, phien, traceLimit);
         else if (tab === "gaps") taiGaps(khoa, phien);
         else if (tab === "partners") taiQr(khoa, qrDays, phien);
+      } else if (r.status === 503 || r.status === 404) {
+        setTrangThaiMo("chua_cau_hinh");
+        setBao("");
       } else {
         setBao(
           r.status === 403
@@ -251,6 +266,7 @@ export default function TheoDoi() {
     setKhoaNhap("");
     setDu(null);
     setMoKhoaPanel(false);
+    setTrangThaiMo("can_khoa");
     setTokenMoi(null);
     setRuntimeState({ daTai: false, dang: false, du: null, loi: "" });
     setLlmState({ daTai: false, dang: false, du: null, loi: "" });
@@ -392,8 +408,20 @@ export default function TheoDoi() {
         <p className="db-muted" role="status">Đang kiểm tra kết nối máy chủ…</p>
       )}
 
-      {/* Form nhập khoá khi máy chủ KHÔNG bật chế độ mở trực tiếp local */}
-      {!dangDoLocal && !daXacThuc && (
+      {/* Phân biệt trạng thái chưa cấu hình máy chủ (503/404) với trạng thái cần nhập khoá (403/429) */}
+      {!dangDoLocal && !daXacThuc && trangThaiMo === "chua_cau_hinh" && (
+        <section className="db-auth-card" aria-label="Trạng thái trang theo dõi">
+          <h2>Chưa thể mở trang theo dõi</h2>
+          <p>Chưa thể mở trang theo dõi. Kiểm tra cấu hình máy chủ hoặc thử lại.</p>
+          <div className="db-auth-form">
+            <button type="button" className="db-btn db-btn-primary" onClick={thuKetNoiBanDau}>
+              Thử lại
+            </button>
+          </div>
+        </section>
+      )}
+
+      {!dangDoLocal && !daXacThuc && trangThaiMo === "can_khoa" && (
         <section className="db-auth-card" aria-label="Xác thực quản trị">
           <h2>Nhập khoá quản trị</h2>
           <p>Máy chủ này yêu cầu khoá để xem số liệu vận hành và lịch sử hỏi đáp.</p>

@@ -343,7 +343,7 @@ function ToolsUsedSection({ trace }) {
       <div className="db-panel-head">
         <div className="db-row-badges">
           <h3 className="db-panel-h">Công cụ đã sử dụng ({dinhDangSo(toolsUsed.length)})</h3>
-          <span className="db-muted">Hiển thị đầy đủ tham số và kết quả trả về</span>
+          <span className="db-muted">Tham số và bản tóm tắt kết quả trả về</span>
         </div>
       </div>
 

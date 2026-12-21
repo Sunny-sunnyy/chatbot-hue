@@ -203,7 +203,7 @@ export function ChoO({ khu }) {
         </p>
       )}
 
-      <p className="co-nguon">Nguồn tham khảo: {du.nguon}.</p>
+      <p className="co-nguon">Dữ liệu lưu trú: {du.nguon}.</p>
 
       <Lightbox
         open={!!zoom}

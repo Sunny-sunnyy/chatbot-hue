@@ -529,3 +529,54 @@ def test_image_trace_entry_enriches_vision_tool_and_llm_call():
     assert "Đại Nội Huế" in vtool["output_preview"]
     assert entry["llm_calls"][0]["provider"] == "openai"
     assert entry["llm_calls"][0]["reasoning_effort"] is None
+
+
+def test_tim_kho_output_preview_shows_shown_ratio_over_8():
+    import time
+
+    from llm.assistant_parts.retrieval_tools import _record_search_trace
+    from retrieval.full_corpus_context import PackedContext, PackedSource
+
+    def _make_packed(n: int) -> PackedContext:
+        sources = tuple(
+            PackedSource(id=i, title=f"Bài {i}", heading_path=(), excerpts=())
+            for i in range(1, n + 1)
+        )
+        return PackedContext(text="ctx", sources=sources, input_tokens=10)
+
+    trace10 = AnswerTrace()
+    _record_search_trace(
+        trace10,
+        ["chùa Thiên Mụ"],
+        "code",
+        True,
+        None,
+        _make_packed(10),
+        (),
+        None,
+        time.perf_counter(),
+        12.0,
+        4.0,
+    )
+    out10 = trace10.vet["tools"][-1]["ket_qua"]
+    assert out10.startswith("10 đoạn mới (hiện 8/10): ")
+    assert "[8] Bài 8" in out10
+    assert "[9]" not in out10
+
+    trace2 = AnswerTrace()
+    _record_search_trace(
+        trace2,
+        ["chùa Thiên Mụ"],
+        "code",
+        True,
+        None,
+        _make_packed(2),
+        (),
+        None,
+        time.perf_counter(),
+        5.0,
+        2.0,
+    )
+    out2 = trace2.vet["tools"][-1]["ket_qua"]
+    assert out2.startswith("2 đoạn mới: ")
+    assert "(hiện " not in out2
