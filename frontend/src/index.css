@@ -192,8 +192,8 @@ html[data-theme="light"] {
 
   --hero-photo-opacity: 1;
   --hero-scrim:
-    linear-gradient(96deg, rgba(250, 248, 244, 0.80) 0%, rgba(250, 248, 244, 0.46) 28%, rgba(250, 248, 244, 0.05) 50%, rgba(250, 248, 244, 0) 70%),
-    linear-gradient(180deg, rgba(250, 248, 244, 0.14) 0%, rgba(250, 248, 244, 0) 18%, rgba(250, 248, 244, 0) 76%, rgba(250, 248, 244, 0.52) 91%, #FAF8F4 100%);
+    linear-gradient(96deg, rgba(250, 248, 244, 0.90) 0%, rgba(250, 248, 244, 0.78) 26%, rgba(250, 248, 244, 0.50) 42%, rgba(250, 248, 244, 0.14) 58%, rgba(250, 248, 244, 0) 74%),
+    linear-gradient(180deg, rgba(250, 248, 244, 0.18) 0%, rgba(250, 248, 244, 0) 18%, rgba(250, 248, 244, 0) 74%, rgba(250, 248, 244, 0.56) 90%, #FAF8F4 100%);
   --hero-h1-color: #1A1714;
   --hero-em-color: #8F5B14;
   --hero-lead-color: #3F3932;

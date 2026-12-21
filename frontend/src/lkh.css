@@ -66,8 +66,10 @@
   font-size: var(--text-nho);
 }
 .lc-dem button {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   border-radius: 50%;
   background: var(--surface-hover);
   color: var(--ink);
