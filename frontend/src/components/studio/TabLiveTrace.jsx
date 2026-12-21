@@ -40,6 +40,12 @@ function normalizeViSearch(text) {
     .trim();
 }
 
+function formatUserQueryLabel(trace, fallback = "(Không có nội dung câu hỏi)") {
+  if (trace?.user_query) return trace.user_query;
+  if (trace?.kind === "anh") return "(Nhận diện ảnh — không có câu hỏi chữ)";
+  return fallback;
+}
+
 function compareTracesChronological(a, b) {
   const aHasSeq = typeof a?.seq === "number" && Number.isFinite(a.seq);
   const bHasSeq = typeof b?.seq === "number" && Number.isFinite(b.seq);
@@ -1270,7 +1276,7 @@ export default function TabLiveTrace({
         entry.routes = [...rSet];
       }
 
-      entry.firstQuery = entry.traces[0]?.user_query || "(Chưa lưu nội dung câu mở đầu)";
+      entry.firstQuery = formatUserQueryLabel(entry.traces[0], "(Chưa lưu nội dung câu mở đầu)");
       const outcomes = entry.traces.map(getClientOutcomeInfo);
       entry.hasError = outcomes.some(o => o.key === "error");
       entry.hasRetracted = outcomes.some(o => o.key === "retracted");
@@ -1550,7 +1556,7 @@ export default function TabLiveTrace({
                         setSeenTopTurnId(traces[0]?.turn_id || t.turn_id);
                       }}
                     >
-                      <div className="db-row-title">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
+                      <div className="db-row-title">{formatUserQueryLabel(t)}</div>
                       <div className="db-row-meta">
                         <span>{nhanNhanh(t.route)}</span>
                         <span className={tagClass(st.tone)}>{st.label}</span>
@@ -1605,7 +1611,7 @@ export default function TabLiveTrace({
                   <div className="db-qa-body">
                     <div>
                       <div className="db-qa-label">Khách hỏi</div>
-                      <div className="db-qa-question">{activeTrace.user_query || "–"}</div>
+                      <div className="db-qa-question">{formatUserQueryLabel(activeTrace, "–")}</div>
                     </div>
                     <ClientOutcomeBody trace={activeTrace} info={activeStatus} />
                   </div>
@@ -1763,7 +1769,7 @@ export default function TabLiveTrace({
                           </div>
 
                           <div className="db-turn-body">
-                            <div className="db-bubble-user">{t.user_query || "(Không có nội dung câu hỏi)"}</div>
+                            <div className="db-bubble-user">{formatUserQueryLabel(t)}</div>
                             <ClientOutcomeBody trace={t} info={st} compact />
 
                             <div className="db-turn-chips">

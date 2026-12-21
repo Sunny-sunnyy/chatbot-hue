@@ -12,9 +12,9 @@
   --db-accent: #9A431C;
   --db-accent-soft: rgba(154, 67, 28, 0.08);
   --db-accent-ink: #FFFFFF;
-  --db-ok: #157A4B;
+  --db-ok: #0F633C;
   --db-ok-bg: rgba(21, 122, 75, 0.09);
-  --db-warn: #A16207;
+  --db-warn: #854D0E;
   --db-warn-bg: rgba(161, 98, 7, 0.10);
   --db-err: #B91C1C;
   --db-err-bg: rgba(185, 28, 28, 0.09);
@@ -1500,6 +1500,18 @@ details.db-disclosure[open] > summary {
 
   .db-title {
     font-size: 18px;
+  }
+
+  .db-tabs {
+    padding-right: 24px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  .db-tab {
+    font-size: 13px;
+    padding: 8px 9px 9px;
+    gap: 5px;
   }
 
   .db-status-detail {
