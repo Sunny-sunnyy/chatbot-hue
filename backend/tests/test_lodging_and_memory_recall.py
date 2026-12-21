@@ -321,8 +321,57 @@ def test_memory_recall_detector_positives_and_strict_negatives():
         "Bố mình thích ăn gì ở Huế?",
         "Giá vé lăng Tự Đức bao nhiêu?",
         "Mình vừa kể thích đi New York, chỉ mình cách nấu phở bò",
+        "Lúc nãy mình có bảo nấu phở thế nào không?",
+        "Hồi nãy tôi có bảo dịch câu này sang tiếng Anh không?",
+        "Mình đã nhắc dịch tiếng Nhật thế nào nhỉ?",
+        "Dựa vào điều mình vừa kể, con mình sợ gì, và chỉ cách chữa đi?",
+        "Dựa vào cuộc trò chuyện này, tôi muốn biết làm sao để ngủ ngon?",
+        "Ban đầu mình có nhắc ông ấy là ai không?",
+        "Lúc đầu mình có nhắc khi nào khởi hành không?",
     ):
         assert la_cau_tom_tat_hoi_thoai(neg, hist) is False, neg
+
+
+def test_loai_tru_ngoai_pham_vi_regex_matches_every_real_phrase():
+    from llm.full_corpus_prompt import _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP
+
+    for sample in (
+        "cách nấu phở",
+        "cách làm bánh",
+        "nấu phở",
+        "công thức mới",
+        "viết code giúp",
+        "lập trình web",
+        "python 3",
+        "javascript cơ bản",
+        "dịch tiếng Anh",
+        "dịch câu này",
+        "giải bài toán",
+        "bài tập hóa",
+        "chứng khoán hôm nay",
+        "giá vàng SJC",
+        "bitcoin tăng",
+        "bóng đá tối nay",
+        "thủ đô Pháp",
+        "tổng thống Mỹ",
+        "chỉ cách làm",
+        "làm sao để ngủ ngon",
+        "cách chữa mất ngủ",
+        "ai đó là ai",
+        "khi nào diễn ra",
+        "đi New York",
+        "du lịch Tokyo",
+        "đến Paris",
+        "ở London",
+        "sang Bắc Kinh",
+        "qua Bangkok",
+        "tới Singapore",
+        "vào Đà Nẵng",
+        "ra Hà Nội",
+        "về Sài Gòn",
+        "ở TP HCM",
+    ):
+        assert _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP.search(sample) is not None, sample
 
 
 def test_memory_recall_stream_skips_search_web_and_preserves_out_of_scope():

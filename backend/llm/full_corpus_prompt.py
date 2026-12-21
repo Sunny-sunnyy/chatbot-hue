@@ -854,9 +854,10 @@ _CAU_HOI_NHAC_LAI_NGAN = re.compile(
     re.I,
 )
 _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP = re.compile(
-    r"(?<!\w)(?:cách\s+(?:nấu|làm)|nấu\s+|công\s+thức|viết\s+(?:code|bài|email|thư|đoạn)|"
-    r"lập\s+trình|python|javascript|dịch\s+|giải\s+bài|bài\s+tập|chứng\s+khoán|giá\s+vàng|bitcoin|"
-    r"bóng\s+đá|thủ\s+đô|tổng\s+thống|new\s+york|tokyo|paris|london|bắc\s+kinh|bangkok|singapore|"
+    r"(?<!\w)(?:cách\s+(?:nấu|làm)|nấu|công\s+thức|viết\s+(?:code|bài|email|thư|đoạn)|"
+    r"lập\s+trình|python|javascript|dịch|giải\s+bài|bài\s+tập|chứng\s+khoán|giá\s+vàng|bitcoin|"
+    r"bóng\s+đá|thủ\s+đô|tổng\s+thống|chỉ\s+cách|làm\s+sao\s+để|cách\s+chữa|là\s+ai|khi\s+nào|"
+    r"new\s+york|tokyo|paris|london|bắc\s+kinh|bangkok|singapore|"
     r"đà\s+nẵng|hà\s+nội|sài\s+gòn|tp\.?\s*hcm)(?!\w)",
     re.I,
 )
