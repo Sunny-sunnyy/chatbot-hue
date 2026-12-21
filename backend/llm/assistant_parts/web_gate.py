@@ -201,9 +201,39 @@ class WebPrefetch:
             await asyncio.gather(*pending, return_exceptions=True)
 
 
+_LICH_CA_NHAN_NGOAI = re.compile(
+    r"(?<!\w)(?:giá\s+vé|giá\s+phòng|giá\s+ăn|chi\s+phí|bao\s+nhiêu\s+tiền|"
+    r"thời\s+tiết|mưa|bão|mở\s+cửa|đóng\s+cửa|giờ\s+mở|"
+    r"khách\s+sạn|homestay|quán\s+ăn|quán\s+cà\s+phê|khai\s+trương|mới\s+mở|"
+    r"đặt\s+vé|số\s+điện\s+thoại|sđt|sân\s+bay|"
+    r"khoảng\s+cách|bao\s+xa|taxi|xe\s+buýt)(?!\w)",
+    re.IGNORECASE,
+)
+_LICH_CA_NHAN_HOI = re.compile(
+    r"(?<!\w)(?:lịch\s+(?:hiện\s+tại|đang\s+có|vừa\s+(?:sửa|đổi)|của\s+(?:tôi|mình|em|anh|chị|nhóm|đoàn))|"
+    r"tóm\s+tắt\s+lịch|"
+    r"ngày\s+(?:thứ\s+)?(?:\d+|một|hai|ba|bốn|năm|sáu|bảy|đầu|cuối)[^?.!]{0,40}"
+    r"(?:vừa\s+(?:sửa|đổi|thay|bỏ|thêm)|(?:đã|bị)\s+(?:được\s+)?(?:thay|sửa|đổi|bỏ|thêm)|đi\s+đâu|đi\s+những\s+đâu)|"
+    r"điểm\s+nào\s+(?:đã\s+)?(?:(?:được|bị)\s+)?(?:thay|sửa|đổi|bỏ|thêm)|"
+    r"vừa\s+(?:thay|sửa|đổi|bỏ|thêm)\s+(?:điểm|gì|lịch)|"
+    r"bị\s+bỏ\s+khỏi\s+lịch)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _la_cau_hoi_lich_ca_nhan(query: str) -> bool:
+    """True khi câu hỏi chỉ hỏi về lịch cá nhân hiện tại / phần vừa sửa (không hỏi dữ kiện bên ngoài)."""
+    q = unicodedata.normalize("NFC", query or "")
+    if not q or _LICH_CA_NHAN_NGOAI.search(q):
+        return False
+    return bool(_LICH_CA_NHAN_HOI.search(q))
+
+
 def web_gate_open(trace: AnswerTrace, flags: AssistantFlags, tim_web, query: str = "") -> bool:
     """Luật mở cổng web dùng chung cho cả non-stream, stream và parallel."""
     if query and tw.la_cau_cam_tra_web(query):
+        return False
+    if trace.lich_luu is not None and query and _la_cau_hoi_lich_ca_nhan(query):
         return False
     ans = (trace.answer or "").strip()
     luu_tru_co_gia = bool(trace.goi_y_luu_tru and query and _co_ngan_sach_luu_tru(query))

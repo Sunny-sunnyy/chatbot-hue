@@ -174,16 +174,27 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
 export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pending, onSubmit, lichTurn, onEditPlan, onAsk = null }) {
   const [chon, setChon] = useState(() => tuTruong(prefill ?? lichTurn?.truong));
   const [moBieuMau, setMoBieuMau] = useState(!lichTurn);
-  const daSuaTayRef = useRef(false);
+  const dirtyFieldsRef = useRef(new Set());
   const lichSyncKey = lichTurn?.phase === "done" && lichTurn?.truong
     ? `${lichTurn.key ?? ""}|${lichTurn.lichV2?.lich_rev ?? ""}`
     : "";
   const prevSyncKeyRef = useRef(lichSyncKey);
 
+  function hopNhatTuLich(old, truongMoi) {
+    const tuLich = tuTruong(truongMoi);
+    const dirty = dirtyFieldsRef.current;
+    if (!dirty.size) return tuLich;
+    const next = { ...old };
+    for (const [k, v] of Object.entries(tuLich)) {
+      if (!dirty.has(k)) next[k] = v;
+    }
+    return next;
+  }
+
   useEffect(() => {
     if (prefill) {
       setChon(tuTruong(prefill));
-      daSuaTayRef.current = false;
+      dirtyFieldsRef.current.clear();
       setMoBieuMau(true);
       onPrefillConsumed?.();
     }
@@ -192,14 +203,12 @@ export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pendi
   useEffect(() => {
     if (!lichSyncKey || lichSyncKey === prevSyncKeyRef.current) return;
     prevSyncKeyRef.current = lichSyncKey;
-    if (!daSuaTayRef.current) {
-      setChon(tuTruong(lichTurn.truong));
-    }
+    setChon(old => hopNhatTuLich(old, lichTurn.truong));
   }, [lichSyncKey, lichTurn]);
 
   const hien = new Set(cauHinh.o_hien);
   const doi = (ten, giaTri) => {
-    daSuaTayRef.current = true;
+    dirtyFieldsRef.current.add(ten);
     setChon(old => ({ ...old, [ten]: giaTri }));
   };
   const homNay = new Date();
@@ -228,7 +237,7 @@ export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pendi
   ].filter(Boolean).join(" · ");
 
   function bamSoThich(v) {
-    daSuaTayRef.current = true;
+    dirtyFieldsRef.current.add("so_thich");
     setChon(old => {
       if (old.so_thich.includes(v)) return { ...old, so_thich: old.so_thich.filter(x => x !== v) };
       const moi = [...old.so_thich, v];
@@ -237,15 +246,15 @@ export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pendi
   }
 
   function handleMoEdit(chonCu, truongCu) {
-    daSuaTayRef.current = false;
+    dirtyFieldsRef.current.clear();
     setMoBieuMau(true);
     onEditPlan?.(chonCu, truongCu);
   }
 
   function toggleBieuMau() {
     const seMo = !moBieuMau;
-    if (seMo && !daSuaTayRef.current && lichTurn?.phase === "done" && lichTurn?.truong) {
-      setChon(tuTruong(lichTurn.truong));
+    if (seMo && lichTurn?.phase === "done" && lichTurn?.truong) {
+      setChon(old => hopNhatTuLich(old, lichTurn.truong));
     }
     setMoBieuMau(seMo);
   }
@@ -283,7 +292,7 @@ export function LenKeHoachV2({ cauHinh, prefill, onPrefillConsumed = null, pendi
           onSubmit={e => {
             e.preventDefault();
             if (!pending) {
-              daSuaTayRef.current = false;
+              dirtyFieldsRef.current.clear();
               setMoBieuMau(false);
               onSubmit(truong, tomTat);
             }

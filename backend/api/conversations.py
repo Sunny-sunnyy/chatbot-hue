@@ -325,6 +325,14 @@ class ConversationStore:
                 return None, None
             return conversation.lich, conversation.lich_rev
 
+    def get_last_edit_lines(self, conversation_id: str | None) -> tuple[str, ...]:
+        """Return last applied schedule edit lines when conversation is active and has itinerary."""
+        with self._state_lock:
+            conversation = self._items.get(conversation_id)
+            if conversation is None or conversation.expires_at <= self._clock() or conversation.lich is None:
+                return ()
+            return tuple(conversation.sua_truoc)
+
     def has_any_slide_cache(self, conversation_id: str | None) -> bool:
         """Return True if an active conversation has at least one cached AI slide deck."""
         with self._state_lock:

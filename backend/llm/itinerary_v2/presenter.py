@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import re
 import unicodedata
+from collections.abc import Sequence
 from urllib.parse import quote
 
 from llm import itinerary_dining as ql
@@ -295,7 +296,7 @@ def dung_lich(
     }
 
 
-def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
+def dong_lich_dang_co(bang: BangV2, luu: dict, sua_gan_nhat: Sequence[str] = ()) -> list[str]:
     """Trạng thái lịch đã lưu ⇒ các dòng của nguồn 'Lịch bạn đang có'."""
     khung = luu["khung"]
     gio_k = khung.get("gio", {})
@@ -364,6 +365,9 @@ def dong_lich_dang_co(bang: BangV2, luu: dict) -> list[str]:
             + f" ({in_thoi_luong(dai)})",
         ]
     dong.append("Cả lịch — số do hệ thống tính: " + "; ".join(ca) + ".")
+    dong_sua = [c for s in sua_gan_nhat[:5] if s and (c := " ".join(s.split()).rstrip("."))]
+    if dong_sua:
+        dong.append("Lần sửa lịch gần nhất đã áp dụng: " + "; ".join(dong_sua) + ".")
     dong.append(DONG_TIEN_VE_CHUA_CO)
     return dong
 

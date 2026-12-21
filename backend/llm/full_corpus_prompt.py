@@ -863,6 +863,15 @@ _LOAI_TRU_NGOAI_PHAM_VI_TRONG_RECAP = re.compile(
 )
 
 
+_CAU_HOI_RANG_BUOC_CA_NHAN_NGAN = re.compile(
+    r"(?<!\w)(?:mẹ|bố|ba|cha|ông|bà|con|bé|vợ|chồng|nhóm|đoàn|nhà|gia\s+đình)"
+    r"\s+(?:mình|tôi|em|anh|chị|tớ|này|ta|ấy)(?!\w)"
+    r"[^.?!,]{0,30}(?<!\w)(?:ngại|sợ|kiêng|dị\s+ứng|không\s+(?:ăn\s+được|leo\s+được|đi\s+được))(?!\w)"
+    r"[^.?!,]{0,20}(?<!\w)(?:gì|nào|sao|nhỉ|không|ko)(?!\w)",
+    re.IGNORECASE,
+)
+
+
 def _la_hoi_lai_da_nhac(q: str) -> bool:
     """True khi khách hỏi nhắc lại điều chính họ vừa nêu trong hội thoại (không kèm yêu cầu kho/ngoài phạm vi)."""
     if (
@@ -872,6 +881,8 @@ def _la_hoi_lai_da_nhac(q: str) -> bool:
     ):
         return False
     if _HOI_LAI_DA_NHAC.search(q):
+        return True
+    if len(q) <= 80 and _CAU_HOI_RANG_BUOC_CA_NHAN_NGAN.search(q):
         return True
     return bool(_CHI_DUA_VAO_HOI_THOAI.search(q) and _CAU_HOI_NHAC_LAI_NGAN.search(q))
 
