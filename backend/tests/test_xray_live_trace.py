@@ -747,3 +747,20 @@ def test_citation_check_uses_full_context_and_counts_unique_articles():
     assert cc["n_context_initial"] == 10
     assert cc["n_context"] >= cc["max_cited_id"] == 35
     assert cc["n_unique_articles"] == 3
+
+    # Bất biến an toàn: không bao giờ tự nâng giả n_context theo max_cited_id ngoài so_nguon.
+    trace_bad = AnswerTrace()
+    trace_bad.packed = PackedContext(text="ctx", sources=initial_sources, input_tokens=100)
+    trace_bad.so_nguon = list(initial_sources)  # chỉ id 1..10
+    trace_bad.cited = (
+        PackedSource(id=35, title="Ngoài ngữ cảnh", heading_path=(), excerpts=(), source="travel/unknown.md"),
+    )
+    m_bad = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace_bad, m_bad)
+    cc_bad = lt.build_chat_trace_entry(
+        m_bad, ring=lt.LiveTraceRingBuffer(), state=_make_state(), trace=trace_bad
+    )["citation_check"]
+    assert cc_bad["n_context"] == 10
+    assert cc_bad["n_context_initial"] == 10
+    assert cc_bad["max_cited_id"] == 35
+    assert cc_bad["n_unique_articles"] == 1

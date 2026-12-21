@@ -938,8 +938,6 @@ def _extract_citation_check(
         context_candidates.append(n_so_nguon)
     if max_so_nguon_id > 0:
         context_candidates.append(max_so_nguon_id)
-    if max_cited_id is not None and so_nguon is not None:
-        context_candidates.append(max_cited_id)
     n_context = max(context_candidates) if context_candidates else None
 
     return {
