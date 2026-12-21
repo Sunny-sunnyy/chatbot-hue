@@ -188,7 +188,7 @@ def goi_y_dat_cho(cau: str, bang_luu_tru: dict | None, bang_v2=None) -> dict | N
         km_val = gylt.km_den(c, cum_ref)
         cum_entry = bang_v2.cum.get(cum_ref) if (bang_v2 is not None and cum_ref) else cum_ref
         ten_cum = cum_entry.get("ten") if isinstance(cum_entry, dict) else (cum_entry or cum_ref)
-        vi_tri = f"cách cụm {ten_cum} khoảng {km_val:.1f} km" if (ten_cum and km_val < 999.0) else ""
+        vi_tri = gylt.dinh_dang_vi_tri(ten_cum, km_val)
         return tao_the_co_so(c, vi_tri=vi_tri)
 
     co_so_cards = [_to_card(c) for c in chon]

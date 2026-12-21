@@ -240,6 +240,10 @@ def _handle_tool_output(st: _StreamState, trace: AnswerTrace) -> list[tuple[str,
         events = [("status", {"stage": "lich_trinh", **buoc}) for buoc in trace.buoc_lich[st.da_phat_buoc:]]
         st.da_phat_buoc = len(trace.buoc_lich)
         return events
+    if st.cong_cu == "goi_y_luu_tru" and trace.goi_y_luu_tru and st.cho_kiem is None:
+        # Giữ chữ tới sau hậu kiểm giá/phòng để tránh phát danh sách tạm rồi thay ngược hạng sao giữa chừng.
+        st.cho_kiem = ""
+        st.sent_buf = None
     if st.cong_cu not in _NON_SEARCH_TOOLS:
         return [("status", {"stage": "searched", "n_sources": len(trace.so_nguon), "bai": bai_da_tim(trace)})]
     return []

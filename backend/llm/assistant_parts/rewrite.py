@@ -46,7 +46,7 @@ from llm.assistant_parts.trace import (
     record_llm_calls,
     set_fixed,
 )
-from llm.assistant_parts.web_gate import cac_ve_tim
+from llm.assistant_parts.web_gate import _NGAN_SACH_LUU_TRU, cac_ve_tim
 from llm.citations import check_sentence_citations, citefix_answer, select_cited_sources
 from llm.delegated_action_guard import nho_lam_thay
 from llm.freeform_planning import so_y, so_y_gpt6
@@ -223,7 +223,14 @@ def _cuu_luu_tru_du_phong(trace: AnswerTrace, query: str = "") -> bool:
     if src is None:
         return False
     sid = src.id
-    lines = [f"Dưới đây là một số gợi ý lưu trú phù hợp [{sid}]:"]
+    if _NGAN_SACH_LUU_TRU.search(query or "") or "giá" in (query or "").casefold():
+        mo_dau = (
+            "Giá phòng theo ngày chưa được xác minh; dưới đây là các gợi ý lưu trú "
+            f"theo vị trí và hạng sao [{sid}]:"
+        )
+    else:
+        mo_dau = f"Dưới đây là một số gợi ý lưu trú phù hợp [{sid}]:"
+    lines = [mo_dau]
     for c in du_lieu["co_so"]:
         ten = (c.get("ten") or "").strip()
         if not ten:
