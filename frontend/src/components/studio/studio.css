@@ -1914,3 +1914,94 @@ details.db-disclosure > summary > .db-muted {
     gap: 1px;
   }
 }
+
+/* === Khối "Khách đã thấy gì" & thu gọn bản nháp bị thu hồi === */
+.db-client-seen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-client-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--db-border);
+  background: var(--db-surface-2);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--db-ink);
+  min-width: 0;
+}
+
+.db-client-banner p {
+  margin: 0;
+  color: var(--db-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.db-client-banner.is-err {
+  background: var(--db-err-bg);
+  border-color: var(--db-err);
+}
+
+.db-client-banner.is-warn {
+  background: var(--db-warn-bg);
+  border-color: var(--db-warn);
+}
+
+.db-client-banner.is-ok {
+  background: var(--db-ok-bg);
+  border-color: var(--db-ok);
+}
+
+details.db-draft-collapse {
+  border: 1px dashed var(--db-border-strong);
+  border-radius: 6px;
+  background: var(--db-bg);
+  min-width: 0;
+}
+
+details.db-draft-collapse > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--db-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  user-select: none;
+}
+
+details.db-draft-collapse > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.db-draft-collapse > summary:hover {
+  background: var(--db-surface-2);
+  border-radius: 6px;
+  color: var(--db-ink-2);
+}
+
+details.db-draft-collapse[open] > summary {
+  border-bottom: 1px dashed var(--db-border-strong);
+  border-radius: 6px 6px 0 0;
+}
+
+.db-draft-body {
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--db-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow-y: auto;
+}

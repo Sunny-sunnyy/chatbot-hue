@@ -397,6 +397,7 @@ class LiveTraceRingBuffer:
         self._boot_salt = boot_salt if boot_salt is not None else os.urandom(32)
         self._clock = clock
         self._lock = threading.Lock()
+        self._seq = 0
         self._items: deque[tuple[float, dict[str, Any]]] = deque(maxlen=self.capacity)
 
     @classmethod
@@ -430,6 +431,8 @@ class LiveTraceRingBuffer:
         stored = copy.deepcopy(dict(entry))
         with self._lock:
             self._prune_locked(now)
+            self._seq += 1
+            stored["seq"] = self._seq
             self._items.append((now, stored))
 
     def list_traces(
@@ -844,6 +847,56 @@ def _extract_cited_sources(state: Any, trace: Any) -> list[dict[str, Any]]:
     return out
 
 
+_RETRACTED_REASON_LABELS: dict[str, str] = {
+    "khong_trich_dan": "Câu trả lời không có trích dẫn nguồn",
+    "tu_choi_kem_trich_dan": "Câu từ chối nhưng lại kèm trích dẫn",
+    "ma_nguon_la": "Chứa mã trích dẫn không tồn tại trong ngữ cảnh",
+    "kiem_lich": "Lịch trình không đạt kiểm tra ràng buộc",
+    "so_thoi_tiet": "Số liệu thời tiết không khớp nguồn",
+    "so_khoang_cach": "Số liệu khoảng cách không khớp nguồn",
+    "gia_phong_luu_tru": "Thông tin giá phòng/lưu trú không khớp nguồn",
+    "khac": "Không đạt kiểm tra trích dẫn hoặc an toàn",
+}
+
+_CLIENT_ERROR_OUTCOMES = frozenset({
+    "error",
+    "failed",
+    "timeout",
+    "generation_failed",
+    "stream_error_after_text",
+    "loi_model",
+    "internal_error",
+    "generator_unavailable",
+    "qua_tai",
+})
+_CLIENT_CLARIFY_OUTCOMES = frozenset({
+    "hoi_lai",
+    "clarify_ambiguous",
+    "clarify",
+    "cho_xac_nhan",
+    "pending_confirm",
+    "needs_confirm",
+    "sua_the",
+    "nhap",
+})
+_CLIENT_REFUSAL_OUTCOMES = frozenset({
+    "refusal",
+    "refusal_no_sources",
+    "max_turns",
+    "out_of_scope",
+    "insufficient",
+    "tu_choi",
+    "ngoai_pham_vi",
+    "khong_nhan_ra",
+    "lam_thay",
+})
+_LAP_LICH_NHAP_LABELS: dict[str, str] = {
+    "san_sang": "sẵn sàng xếp lịch",
+    "can_bo_sung": "cần bổ sung thêm thông tin",
+    "thieu_ngay": "chờ khách chọn số ngày đi",
+}
+
+
 def _extract_citation_check(
     metrics: Mapping[str, Any],
     trace: Any,
@@ -852,17 +905,143 @@ def _extract_citation_check(
     n_cited = metrics.get("n_cited_sources")
     if n_cited is None:
         n_cited = len(cited_sources)
-    n_context = metrics.get("n_context_sources")
-    if n_context is None and trace is not None and getattr(trace, "so_nguon", None) is not None:
-        n_context = len(trace.so_nguon)
+
+    cited_numeric_ids = [
+        src["id"]
+        for src in cited_sources
+        if isinstance(src.get("id"), int) and not isinstance(src.get("id"), bool)
+    ]
+    max_cited_id = max(cited_numeric_ids) if cited_numeric_ids else None
+
+    article_keys: set[str] = set()
+    for src in cited_sources:
+        key = str(src.get("article_id") or src.get("source") or src.get("url") or src.get("title") or "").strip()
+        if key:
+            article_keys.add(key)
+    n_unique_articles = len(article_keys)
+
+    raw_n_context = metrics.get("n_context_sources")
+    n_context_initial = _int_or_zero(raw_n_context) if raw_n_context is not None else None
+    so_nguon = getattr(trace, "so_nguon", None) if trace is not None else None
+    n_so_nguon = len(so_nguon) if so_nguon is not None else 0
+    max_so_nguon_id = 0
+    if so_nguon:
+        for s in so_nguon:
+            sid = getattr(s, "id", None)
+            if isinstance(sid, int) and not isinstance(sid, bool) and sid > max_so_nguon_id:
+                max_so_nguon_id = sid
+
+    context_candidates: list[int] = []
+    if n_context_initial is not None:
+        context_candidates.append(n_context_initial)
+    if so_nguon is not None:
+        context_candidates.append(n_so_nguon)
+    if max_so_nguon_id > 0:
+        context_candidates.append(max_so_nguon_id)
+    if max_cited_id is not None and so_nguon is not None:
+        context_candidates.append(max_cited_id)
+    n_context = max(context_candidates) if context_candidates else None
+
     return {
         "checked_by_code": True,
         "n_cited": _int_or_zero(n_cited),
-        "n_context": _int_or_zero(n_context) if n_context is not None else None,
+        "n_context": n_context,
+        "n_context_initial": n_context_initial,
+        "n_unique_articles": n_unique_articles,
+        "max_cited_id": max_cited_id,
         "citation_ms": _num_or_none(metrics.get("citation_ms")),
         "loi_kiem": metrics.get("loi_kiem"),
         "kiem_so_go": metrics.get("kiem_so_go"),
     }
+
+
+def _classify_client_outcome(
+    *,
+    outcome: str,
+    status_code: int,
+    route: str,
+    refusal: bool,
+    sua_lich_n_hanh_dong: int | None,
+    sua_lich_n_ap: int | None,
+    sua_lich_co_the: bool,
+    planner_ok: bool | None,
+    loi_kiem: object,
+    lap_lich_nhap_trang_thai: str | None,
+    has_lap_lich_nhap: bool,
+) -> tuple[str, str, str | None]:
+    norm_outcome = outcome.strip().lower()
+    norm_route = route.strip().lower()
+
+    if norm_outcome == "retracted":
+        reason_code = str(loi_kiem).strip() if loi_kiem else "khac"
+        reason_label = _RETRACTED_REASON_LABELS.get(reason_code, _RETRACTED_REASON_LABELS["khac"])
+        return (
+            "retracted",
+            f"Bản nháp đã bị thu hồi trước khi gửi khách ({reason_label}).",
+            reason_code,
+        )
+
+    if status_code >= 400 or norm_outcome in _CLIENT_ERROR_OUTCOMES or norm_outcome.startswith("loi_"):
+        return ("error", "Khách gặp thông báo lỗi xử lý ở lượt này.", None)
+
+    if norm_outcome == "lap_lich_nhap" or has_lap_lich_nhap:
+        sub_label = _LAP_LICH_NHAP_LABELS.get(str(lap_lich_nhap_trang_thai or "").strip())
+        if sub_label:
+            return ("lap_lich_nhap", f"Hiện thẻ xác nhận lập lịch tự do ({sub_label}).", None)
+        return ("lap_lich_nhap", "Hiện thẻ xác nhận lập lịch tự do để khách kiểm tra và bấm Xếp lịch.", None)
+
+    if (
+        norm_outcome in _CLIENT_CLARIFY_OUTCOMES
+        or "xac_nhan" in norm_outcome
+        or "confirm" in norm_outcome
+    ):
+        return ("clarify", "Hệ thống hỏi làm rõ hoặc chờ khách chọn trước khi thực hiện.", None)
+
+    if refusal or norm_outcome in _CLIENT_REFUSAL_OUTCOMES or norm_outcome.startswith("tu_choi_"):
+        if norm_outcome == "out_of_scope" or norm_outcome == "ngoai_pham_vi":
+            return ("refusal", "Từ chối vì câu hỏi nằm ngoài phạm vi Huế.", None)
+        if norm_outcome == "lam_thay":
+            return ("refusal", "Từ chối đặt hộ và hướng dẫn khách tự thao tác.", None)
+        return ("refusal", "Báo chưa đủ thông tin xác thực để trả lời chắc chắn.", None)
+
+    if sua_lich_n_ap is not None:
+        if sua_lich_n_ap == 0:
+            if sua_lich_co_the:
+                return (
+                    "itinerary_unchanged",
+                    "Giữ nguyên lịch hiện tại và hiển thị lựa chọn để khách xác nhận.",
+                    None,
+                )
+            return (
+                "itinerary_unchanged",
+                "Giữ nguyên lịch hiện tại (không áp dụng thay đổi nào).",
+                None,
+            )
+        if sua_lich_n_hanh_dong is not None and sua_lich_n_hanh_dong > sua_lich_n_ap:
+            return (
+                "itinerary_updated",
+                f"Đã cập nhật lịch ({sua_lich_n_ap}/{sua_lich_n_hanh_dong} yêu cầu được áp dụng).",
+                None,
+            )
+        return (
+            "itinerary_updated",
+            f"Đã cập nhật lịch ({sua_lich_n_ap} thay đổi được áp dụng).",
+            None,
+        )
+
+    if ("sua_lich" in norm_route and planner_ok is False) or (
+        "sua_lich" in norm_route and sua_lich_n_hanh_dong == 0
+    ):
+        return ("itinerary_unchanged", "Giữ nguyên lịch hiện tại (không áp dụng thay đổi nào).", None)
+
+    if sua_lich_n_hanh_dong is not None and sua_lich_n_hanh_dong > 0 and planner_ok is not False:
+        return (
+            "itinerary_updated",
+            f"Đã cập nhật lịch ({sua_lich_n_hanh_dong} thao tác sửa lịch).",
+            None,
+        )
+
+    return ("answered", "Đã gửi câu trả lời trực tiếp cho khách.", None)
 
 
 def _collect_search_queries(tim_entries: list[Any], trace: Any) -> list[str]:
@@ -1405,10 +1584,40 @@ def build_chat_trace_entry(
     if sua_lich_raw is None and trace is not None:
         sua_lich_raw = getattr(trace, "sua", None)
     sua_lich_n_hanh_dong: int | None = None
+    sua_lich_n_ap: int | None = None
+    sua_lich_co_the = False
     if isinstance(sua_lich_raw, Mapping):
         n_hd = sua_lich_raw.get("n_hanh_dong")
         if isinstance(n_hd, int) and not isinstance(n_hd, bool):
             sua_lich_n_hanh_dong = n_hd
+        n_ap = sua_lich_raw.get("n_ap")
+        if isinstance(n_ap, int) and not isinstance(n_ap, bool):
+            sua_lich_n_ap = n_ap
+        sua_lich_co_the = bool(sua_lich_raw.get("the"))
+
+    raw_lap_lich_nhap = getattr(trace, "lap_lich_nhap", None) if trace is not None else None
+    has_lap_lich_nhap = isinstance(raw_lap_lich_nhap, Mapping)
+    lap_lich_nhap_trang_thai = (
+        str(raw_lap_lich_nhap.get("trang_thai"))
+        if has_lap_lich_nhap and raw_lap_lich_nhap.get("trang_thai")
+        else None
+    )
+    route_str = str(metrics.get("route") or "khong_ro")
+    outcome_str = str(metrics.get("outcome") or "unknown")
+    status_code_int = int(metrics.get("status_code") or 0)
+    client_outcome, client_summary, retracted_reason = _classify_client_outcome(
+        outcome=outcome_str,
+        status_code=status_code_int,
+        route=route_str,
+        refusal=refusal,
+        sua_lich_n_hanh_dong=sua_lich_n_hanh_dong,
+        sua_lich_n_ap=sua_lich_n_ap,
+        sua_lich_co_the=sua_lich_co_the,
+        planner_ok=planner.get("ok") if isinstance(planner, Mapping) else None,
+        loi_kiem=citation_check.get("loi_kiem"),
+        lap_lich_nhap_trang_thai=lap_lich_nhap_trang_thai,
+        has_lap_lich_nhap=has_lap_lich_nhap,
+    )
 
     return {
         "turn_id": turn_id,
@@ -1417,12 +1626,16 @@ def build_chat_trace_entry(
         "ts_utc": str(metrics.get("ts_utc") or _iso_utc_now()),
         "kind": "chat",
         "git_sha": str(metrics.get("git_sha") or "khong_ro"),
-        "route": str(metrics.get("route") or "khong_ro"),
-        "outcome": str(metrics.get("outcome") or "unknown"),
+        "route": route_str,
+        "outcome": outcome_str,
+        "client_outcome": client_outcome,
+        "client_summary": client_summary,
+        "retracted_reason": retracted_reason,
         "refusal": refusal,
         "web_outcome": web_outcome,
         "sua_lich_n_hanh_dong": sua_lich_n_hanh_dong,
-        "status_code": int(metrics.get("status_code") or 0),
+        "sua_lich_n_ap": sua_lich_n_ap,
+        "status_code": status_code_int,
         "provider": final_provider,
         "model": final_model,
         "failover_used": failover_used,
@@ -1551,6 +1764,20 @@ def build_image_trace_entry(
         if isinstance(c, Mapping)
     ]
 
+    img_outcome = str(metrics.get("outcome") or "unknown")
+    img_status = int(metrics.get("status_code") or 0)
+    if img_status >= 400 or img_outcome in _CLIENT_ERROR_OUTCOMES or img_outcome.startswith("loi_"):
+        img_client_outcome = "error"
+        img_client_summary = "Khách gặp lỗi khi nhận diện ảnh."
+    elif img_outcome == "khong_nhan_ra":
+        img_client_outcome = "refusal"
+        img_client_summary = "Không nhận diện được địa danh/món ăn Huế trong ảnh."
+    else:
+        img_client_outcome = "answered"
+        img_client_summary = (
+            f"Nhận diện ảnh xong ({len(cand_names)} ứng viên)." if cand_names else "Đã xử lý nhận diện ảnh."
+        )
+
     return {
         "turn_id": f"img_{secrets.token_urlsafe(9)}",
         "session_id": str(session_id) if session_id else None,
@@ -1559,8 +1786,13 @@ def build_image_trace_entry(
         "kind": "anh",
         "git_sha": str(metrics.get("git_sha") or "khong_ro"),
         "route": "anh",
-        "outcome": str(metrics.get("outcome") or "unknown"),
-        "status_code": int(metrics.get("status_code") or 0),
+        "outcome": img_outcome,
+        "client_outcome": img_client_outcome,
+        "client_summary": img_client_summary,
+        "retracted_reason": None,
+        "sua_lich_n_hanh_dong": None,
+        "sua_lich_n_ap": None,
+        "status_code": img_status,
         "provider": "onnx_local" if is_local else "openai",
         "model": str(model) if model else None,
         "failover_used": False,
