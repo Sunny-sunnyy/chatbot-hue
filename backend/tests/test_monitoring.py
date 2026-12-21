@@ -477,3 +477,29 @@ def test_classify_turn_does_not_mask_refusal_when_sua_lich_zero_actions():
         "refusal": False,
         "sua_lich": {"n_ap": 1},
     }) == "lich"
+
+
+def test_empty_header_probe_does_not_trigger_lockout_but_respects_existing_lock(monkeypatch):
+    """Dò chế độ không header / header rỗng khi F5 `#/theo-doi` trả 403 nhưng không khoá IP; khi IP đã bị khoá vẫn trả 429."""
+    monkeypatch.setattr(td, "_failed_attempts", OrderedDict())
+    monkeypatch.delenv(td.MONITORING_LOCAL_BYPASS_ENV, raising=False)
+    monkeypatch.setenv(td.MONITORING_KEY_ENV, KHOA_GIA)
+    app = FastAPI()
+    app.include_router(td.router)
+    client = TestClient(app)
+
+    for i in range(10):
+        headers = {} if i % 2 == 0 else {td.MONITORING_KEY_HEADER: ""}
+        resp = client.get("/api/theo_doi/runtime", headers=headers)
+        assert resp.status_code == 403
+        assert resp.headers.get("cache-control") == "no-store"
+    assert not td._failed_attempts
+    assert client.get("/api/theo_doi/runtime", headers={td.MONITORING_KEY_HEADER: KHOA_GIA}).status_code == 200
+
+    sai = {td.MONITORING_KEY_HEADER: KHOA_GIA + "x"}
+    for _ in range(td.MAX_WRONG_KEY_ATTEMPTS):
+        assert client.get("/api/theo_doi/runtime", headers=sai).status_code == 403
+    blocked_empty = client.get("/api/theo_doi/runtime")
+    blocked_right = client.get("/api/theo_doi/runtime", headers={td.MONITORING_KEY_HEADER: KHOA_GIA})
+    assert blocked_empty.status_code == 429 and int(blocked_empty.headers["retry-after"]) >= 1
+    assert blocked_right.status_code == 429 and int(blocked_right.headers["retry-after"]) >= 1
