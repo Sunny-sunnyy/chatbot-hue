@@ -6,6 +6,7 @@ import { toaDoHopLe } from "./toaDo.js";
 import { SourceLine } from "./SourceLine.jsx";
 import { baiHref } from "./route.js";
 import { anhCuaBai } from "./anhBai.js";
+import { ganPhienBanMedia } from "./anh.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { MAP_PREFIX, TheKhachSan, linkPhongHopLe } from "./TheKhachSan.jsx";
 
@@ -79,7 +80,7 @@ function SongNgay({ dongRef, khoa }) {
 function AnhLich({ anh, ten, onZoom }) {
   const [loi, setLoi] = useState(false);
   if (loi) return <span className="lkh-khong-anh" aria-hidden="true" />;
-  const src = `${import.meta.env.BASE_URL}${anh.src.slice(1)}`;
+  const src = ganPhienBanMedia(`${import.meta.env.BASE_URL}${anh.src.slice(1)}`);
   const alt = anh.chu_thich ? `${ten} — ${anh.chu_thich}` : ten;
   return (
     <figure className="lich-anh">
@@ -525,7 +526,7 @@ function AnUong({ an }) {
           {a.quan.map(q => (
             <span key={q.ten} className="lkh-an-q">
               {anhQuan(q) && (
-                <img className="lkh-an-anh" src={`${import.meta.env.BASE_URL}anh/${anhQuan(q)}.jpg`} alt="" loading="lazy" decoding="async"
+                <img className="lkh-an-anh" src={ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/${anhQuan(q)}.jpg`)} alt="" loading="lazy" decoding="async"
                      onError={e => { e.currentTarget.style.display = "none"; }} />
               )}
               {typeof q.bai_id === "string" ? <a href={baiHref(q.bai_id)}>{q.ten}</a>

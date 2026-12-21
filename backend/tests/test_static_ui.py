@@ -256,7 +256,7 @@ def test_frontend_ui_batch_fixes():
 
 
 def test_son_mai_media_assets_exist_and_match_manifest():
-    """Mọi media trong `ANH_SON_MAI` (.jpg/.mp4/.webm) phải tồn tại trong `public/anh/son_mai/` (đủ 58 tệp)."""
+    """Mọi media trong `ANH_SON_MAI` (.jpg/.mp4/.webm) phải tồn tại trong `public/anh/son_mai/` (đủ 64 tệp)."""
     anh_js = (REPO_ROOT / "frontend/src/anh.js").read_text(encoding="utf-8")
     block = anh_js[anh_js.index("export const ANH_SON_MAI"):]
     refs = re.findall(r"\$\{SM\}([^\"`]+)", block)
@@ -264,7 +264,7 @@ def test_son_mai_media_assets_exist_and_match_manifest():
     for name in refs:
         assert name.endswith((".jpg", ".mp4", ".webm")), name
     referenced = sorted(set(refs))
-    assert len(referenced) == 58
+    assert len(referenced) == 64
 
     son_mai_dir = REPO_ROOT / "frontend/public/anh/son_mai"
     assert son_mai_dir.is_dir()

@@ -105,6 +105,69 @@ export function renderArticleHtml(markdown) {
   return withSafeLinks(DOMPurify.sanitize(marked.parse(text), SANITIZE_OPTIONS));
 }
 
+const LA_TIEU_DE_HTML = /^H[1-6]$/;
+
+// Tách HTML bài Khám phá đã lọc để chèn ảnh vào giữa thân bài:
+// giữ cả text node có nghĩa, ưu tiên trước H2 trong vùng 25–75% chiều dài,
+// không kẹp ảnh giữa tiêu đề và nội dung ngay sau nó hay sát <hr>.
+export function tachHtmlGiuaBai(html) {
+  if (!html) return { truocHtml: "", sauHtml: "" };
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const nodes = Array.from(tpl.content.childNodes).filter(node => {
+    if (node.nodeType === 1) return true;
+    if (node.nodeType === 3) return Boolean((node.textContent || "").trim());
+    return false;
+  });
+  if (nodes.length <= 1) return { truocHtml: html, sauHtml: "" };
+
+  const laTieuDe = node => node.nodeType === 1 && LA_TIEU_DE_HTML.test(node.tagName);
+  const laHr = node => node.nodeType === 1 && node.tagName === "HR";
+  const weight = node => Math.max(1, (node.textContent || "").trim().length);
+  const weights = nodes.map(weight);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const half = total / 2;
+  const prefix = new Array(nodes.length + 1).fill(0);
+  for (let i = 0; i < nodes.length; i++) prefix[i + 1] = prefix[i] + weights[i];
+
+  const hopLe = i => i >= 1 && i < nodes.length && !laTieuDe(nodes[i - 1]) && !laHr(nodes[i - 1]) && !laHr(nodes[i]);
+  const trongVung = i => prefix[i] >= total * 0.25 && prefix[i] <= total * 0.75;
+  const chonTotNhat = ungVien =>
+    ungVien.reduce((best, i) => (Math.abs(prefix[i] - half) < Math.abs(prefix[best] - half) ? i : best));
+
+  let ungVien = [];
+  for (let i = 1; i < nodes.length; i++) {
+    if (nodes[i].nodeType === 1 && nodes[i].tagName === "H2" && hopLe(i) && trongVung(i)) ungVien.push(i);
+  }
+  if (!ungVien.length) {
+    for (let i = 1; i < nodes.length; i++) {
+      if (nodes[i].nodeType === 1 && nodes[i].tagName === "H3" && hopLe(i) && trongVung(i)) ungVien.push(i);
+    }
+  }
+  if (!ungVien.length) {
+    for (let i = 1; i < nodes.length; i++) {
+      if (hopLe(i) && trongVung(i)) ungVien.push(i);
+    }
+  }
+  if (!ungVien.length) {
+    for (let i = 1; i < nodes.length; i++) {
+      if (hopLe(i)) ungVien.push(i);
+    }
+  }
+  if (!ungVien.length) return { truocHtml: html, sauHtml: "" };
+
+  const splitIdx = chonTotNhat(ungVien);
+  const taoHtml = slice => {
+    const box = document.createElement("div");
+    for (const node of slice) box.appendChild(node.cloneNode(true));
+    return box.innerHTML;
+  };
+  return {
+    truocHtml: taoHtml(nodes.slice(0, splitIdx)),
+    sauHtml: taoHtml(nodes.slice(splitIdx)),
+  };
+}
+
 // Review E13 M-1: chữ model ở khối web KHÔNG được tạo link — bộ lọc riêng bỏ thẻ `a` + thuộc tính `href` (HTML thô `<a href="//…">` qua được bộ lọc
 // chung). Link web chỉ ở danh sách nguồn do code dựng.
 export const WEB_SANITIZE_OPTIONS = {

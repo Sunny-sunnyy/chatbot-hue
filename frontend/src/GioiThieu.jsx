@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarRange, Camera, CloudSun, Globe, MapPin, MessageCircle, Play } from "lucide-react";
+import { BookOpen, CalendarRange, Camera, CloudSun, Globe, MapPin, MessageCircle } from "lucide-react";
 import { ANH_DAU_TRANG, ANH_SON_MAI } from "./anh.js";
-import { HueTrailerModal } from "./components/HueTrailerModal.jsx";
 import { HueQuaCacThoiKy } from "./HueQuaCacThoiKy.jsx";
 import "./gt.css";
 
 export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
   const anh = !!tinhNang?.anh;
   const [bannerFallback, setBannerFallback] = useState(false);
-  const [trailerOpen, setTrailerOpen] = useState(false);
 
   useEffect(() => {
     if (!muc || !daCo) return;
@@ -47,14 +45,6 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
           <p className="gt-dan vao" style={{ "--n": 2 }}>
             Cẩm nang tra cứu văn hoá, ẩm thực và lập lịch trình cho chuyến đi Huế của bạn.
           </p>
-          <div className="gt-actions vao" style={{ "--n": 3 }}>
-            <button type="button" className="btn-glass btn-trailer nhan-nut" onClick={() => setTrailerOpen(true)}>
-              <span className="btn-trailer-ic" aria-hidden="true">
-                <Play size={12} fill="currentColor" />
-              </span>
-              Xem phim ngắn về Huế (20s)
-            </button>
-          </div>
         </div>
       </section>
 
@@ -87,7 +77,6 @@ export function GioiThieu({ tinhNang, daCo, muc, onAskAbout = null }) {
           </section>
         </div>
       )}
-      <HueTrailerModal open={trailerOpen} onClose={() => setTrailerOpen(false)} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, RotateCcw, X } from "lucide-react";
 import { boDau } from "./timBai.js";
+import { ganPhienBanMedia } from "./anh.js";
 
 const KIEU = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -8,9 +9,9 @@ const MAX_QUERY = 500;
 const KHONG_NHAN_RA = "Mình chưa nhận ra ảnh này — bạn gõ tên nơi / món bạn muốn hỏi nhé.";
 
 export const ANH_MAU_HUYEN = [
-  { id: "kinh_thanh", ten: "Ngọ Môn – Kinh thành Huế", src: `${import.meta.env.BASE_URL}anh/dau_trang_ngo_mon_nho.jpg`, hoi: "Đây là đâu và có gì đặc biệt?" },
-  { id: "bun_bo", ten: "Bún bò Huế", src: `${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`, hoi: "Món này là gì và ăn ở đâu ngon?" },
-  { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: `${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`, hoi: "Công trình này có kiến trúc và giá vé thế nào?" },
+  { id: "kinh_thanh", ten: "Ngọ Môn – Kinh thành Huế", src: ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/dau_trang_ngo_mon_nho.jpg`), hoi: "Đây là đâu và có gì đặc biệt?" },
+  { id: "bun_bo", ten: "Bún bò Huế", src: ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/kp/k10y6hqy.jpg`), hoi: "Món này là gì và ăn ở đâu ngon?" },
+  { id: "lang_khai_dinh", ten: "Lăng Khải Định", src: ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/lich/lang_khai_dinh.jpg`), hoi: "Công trình này có kiến trúc và giá vé thế nào?" },
 ];
 
 function laCauNghiVanAnh(chu) {

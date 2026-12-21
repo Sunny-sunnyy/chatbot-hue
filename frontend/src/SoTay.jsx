@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, BookOpen, Bus, ChevronRight, Clock, Download, Eye, MapPin, Moon, RotateCcw, Sun, Sunset, Ticket, Utensils } from "lucide-react";
 import { anhHopLe } from "./LichV2.jsx";
 import { anhCuaBai } from "./anhBai.js";
+import { ganPhienBanMedia } from "./anh.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { SourceLine } from "./SourceLine.jsx";
 import { boMaTrichDan } from "./markdown.js";
@@ -151,10 +152,10 @@ export function KhungXuong() {
 }
 
 function anhMucSoTay(d) {
-  if (anhHopLe(d?.anh)) return `${import.meta.env.BASE_URL}${d.anh.src.slice(1)}`;
+  if (anhHopLe(d?.anh)) return ganPhienBanMedia(`${import.meta.env.BASE_URL}${d.anh.src.slice(1)}`);
   if (typeof d?.bai_id === "string") {
     const a = anhCuaBai(d.bai_id);
-    if (a && !a.kc && typeof a.anh === "string") return `${import.meta.env.BASE_URL}anh/${a.anh}.jpg`;
+    if (a && !a.kc && typeof a.anh === "string") return ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`);
   }
   return null;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Calendar, ChevronDown, ChevronUp, Compass, Users } from "lucide-react";
 import { BIEU_MAU } from "./chung.jsx";
+import { ganPhienBanMedia } from "./anh.js";
 import { LichV2, TinhChinhLich } from "./LichV2.jsx";
 import "./lkh.css";
 
@@ -309,7 +310,7 @@ export function LenKeHoachV2({ cauHinh, prefill, pending, onSubmit, lichTurn, on
               <div className="lc-chip lc-thich-row">
                 {SO_THICH.filter(([v]) => cauHinh.so_thich_hien.includes(v)).map(([v, nhan]) => (
                   <button key={v} type="button" className="interest-chip" aria-pressed={chon.so_thich.includes(v)} onClick={() => bamSoThich(v)}>
-                    {ANH_THICH[v] && <img src={`${ANH_LICH}${ANH_THICH[v]}.jpg`} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = "none"; }} />}
+                    {ANH_THICH[v] && <img src={ganPhienBanMedia(`${ANH_LICH}${ANH_THICH[v]}.jpg`)} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = "none"; }} />}
                     <span>{nhan}</span>
                   </button>
                 ))}

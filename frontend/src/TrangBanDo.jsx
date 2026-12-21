@@ -8,7 +8,7 @@ import { TUY_CHON_BAN_DO } from "./BanDoLich.jsx";
 import { BIEU_MAU } from "./chung.jsx";
 import { boDau } from "./timBai.js";
 import { baiHref, banDoHref } from "./route.js";
-import { ANH_DAI_DIEN_NHOM } from "./anh.js";
+import { ANH_DAI_DIEN_NHOM, ganPhienBanMedia } from "./anh.js";
 import { anhCuaBai } from "./anhBai.js";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { docBanDoCache, layBanDo } from "./duLieuCache.js";
@@ -47,11 +47,11 @@ function phanLoaiGhim(d) {
 
 function anhGhim(d) {
   if (typeof d.anh === "string" && (d.anh.startsWith("/anh/lich/") || d.anh.startsWith("/anh/khach_san/")) && d.anh.endsWith(".jpg") && !d.anh.includes("..")) {
-    return import.meta.env.BASE_URL + d.anh.slice(1);
+    return ganPhienBanMedia(import.meta.env.BASE_URL + d.anh.slice(1));
   }
   if (d.lop === "quan" && typeof d.bai_id === "string") {
     const a = anhCuaBai(d.bai_id);
-    if (a && !a.kc) return `${import.meta.env.BASE_URL}anh/${a.anh}.jpg`;
+    if (a && !a.kc) return ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`);
   }
   return null;
 }

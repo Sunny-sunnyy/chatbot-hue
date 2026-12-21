@@ -18,6 +18,7 @@ import {
   Utensils,
   X,
 } from "lucide-react";
+import { ganPhienBanMedia } from "./anh.js";
 import { ANH_DAI_DIEN_NHOM } from "./anh.js";
 import { MAP_PREFIX, linkPhongHopLe } from "./TheKhachSan.jsx";
 import { baiHref, banDoHref } from "./route.js";
@@ -39,7 +40,7 @@ function anhNoiBo(src) {
   if (typeof src !== "string") return "";
   const s = src.trim();
   if (!s || s.includes("..") || !s.startsWith("/anh/") || !/\.(jpg|jpeg|png|webp|svg)$/i.test(s)) return "";
-  return `${import.meta.env.BASE_URL}${s.slice(1)}`;
+  return ganPhienBanMedia(`${import.meta.env.BASE_URL}${s.slice(1)}`);
 }
 
 function qrUrlHopLe(url, ma) {

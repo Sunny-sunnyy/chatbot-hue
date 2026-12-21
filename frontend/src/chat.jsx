@@ -13,7 +13,7 @@ import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
 import { LichV2, LuuLich, NutDoi, TinhChinhLich, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
-import { ANH_DAI_DIEN_NHOM, ANH_SON_MAI } from "./anh.js";
+import { ANH_DAI_DIEN_NHOM, ANH_SON_MAI, ganPhienBanMedia } from "./anh.js";
 import { AmbientVideo } from "./components/AmbientVideo.jsx";
 import { CAU_TU_CHOI, moDauWeb } from "./moDauWeb.js";
 import "./tl.css";
@@ -409,7 +409,7 @@ export function TrangTroLy({ chat, onEditPlan, tinhNang = {}, hoiAnh = false }) 
           <section className="tl-hop">
             <h2>Trợ lý làm được gì</h2>
             <ul className="tl-lam">
-              <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế kèm nguồn tham khảo.</li>
+              <li>Giải đáp về văn hoá, di tích, ẩm thực, lễ hội và đi lại ở Huế.</li>
               {(tinhNang.lich_trinh_bieu_mau || tinhNang.len_ke_hoach_v2) && <li><a href="#/len-ke-hoach">Xếp lịch</a> theo số ngày và sở thích.</li>}
               <li>Gợi ý khách sạn, homestay theo khu vực và ngân sách.</li>
               {tinhNang.thoi_tiet && <li>Xem dự báo thời tiết Huế 7 ngày tới.</li>}
@@ -541,11 +541,11 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
                 webmSrc={ANH_SON_MAI.emptyStateVideo.webm}
                 mp4Src={ANH_SON_MAI.emptyStateVideo.mp4}
                 poster={ANH_SON_MAI.emptyStateVideo.poster}
-                alt="Minh họa chén trà sứ xanh, hoa sen hồng và nón lá trên khay sơn mài"
+                alt="Bản đồ Huế trên bàn trà bên sông Hương"
                 className="chat-chao-art"
               />
             )}
-            <p>Hỏi về món ăn, di tích, lễ hội, chỗ ở hay lịch trình ở Huế. Mỗi câu trả lời đều kèm nguồn tham khảo.</p>
+            <p>Hỏi về món ăn, di tích, lễ hội, chỗ ở hay lịch trình ở Huế.</p>
             {suggestions.length > 0 && (
               <div className="suggest" aria-label="Câu gợi ý">
                 {suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}
@@ -1178,7 +1178,7 @@ function AnhTraLoi({ turn }) {
     const a = ds[0];
     return (
       <a className="anh-tra-loi" href={baiHref(a.baiId)} aria-label={`Đọc bài “${a.ten}”`}>
-        <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt={a.ten} loading="lazy" decoding="async"
+        <img src={ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`)} alt={a.ten} loading="lazy" decoding="async"
              onError={e => { e.currentTarget.closest(".anh-tra-loi").style.display = "none"; }} />
       </a>
     );
@@ -1188,7 +1188,7 @@ function AnhTraLoi({ turn }) {
       {ds.map(a => (
         <a key={a.baiId} className="anh-tra-loi-o" href={baiHref(a.baiId)} aria-label={`Đọc bài “${a.ten}”`}>
           <span className="anh-tra-loi-khung" aria-hidden="true">
-            <img src={`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`} alt="" loading="lazy" decoding="async"
+            <img src={ganPhienBanMedia(`${import.meta.env.BASE_URL}anh/${a.anh}.jpg`)} alt="" loading="lazy" decoding="async"
                  onError={e => { const tile = e.currentTarget.closest(".anh-tra-loi-o"); if (tile) tile.style.display = "none"; }} />
           </span>
           <span className="anh-tra-loi-ten">{a.ten}</span>

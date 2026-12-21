@@ -1,11 +1,12 @@
 import { ViewTransition, useEffect, useRef, useState } from "react";
 import { ImageOff, X } from "lucide-react";
+import { ganPhienBanMedia } from "./anh.js";
 
 function chuanHoaAnh(src) {
   if (typeof src !== "string") return "";
   const s = src.trim();
   if (!s || /^(javascript|data):/i.test(s)) return "";
-  if (s.startsWith("/anh/")) return `${import.meta.env.BASE_URL}${s.slice(1)}`;
+  if (s.startsWith("/anh/")) return ganPhienBanMedia(`${import.meta.env.BASE_URL}${s.slice(1)}`);
   return s;
 }
 

@@ -84,6 +84,18 @@
   font-weight: 500;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
+.tk-ghi-chu-anh {
+  color: rgba(245, 239, 228, 0.86);
+  font-size: 12px;
+  line-height: 1.35;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+.tk-chu-thich-nho {
+  display: none;
+  margin: -8px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .tk-tien {
   height: 4px;
   margin-top: 14px;
@@ -128,8 +140,8 @@
 .tk-links .chip { text-decoration: none; font-size: var(--text-chu-thich); padding: 5px 12px; min-height: 34px; }
 .tk-anh-nho { display: none; }
 
-.hieu-ung .tk-khung-anh .hv-card.tk-moc-media img { transition: transform 6s ease-out; transform: scale(1.045); }
-.hieu-ung .tk-khung-anh .hv-card.tk-anh-dang img { transform: scale(1); }
+.hieu-ung .tk-khung-anh .hv-card.tk-moc-media { transform: scale(1.045); transition: opacity 720ms var(--ease-mau3), transform 6s ease-out; }
+.hieu-ung .tk-khung-anh .hv-card.tk-anh-dang { transform: scale(1); }
 .hieu-ung .tk-tien i { transition: transform .52s var(--ease-mau3, ease); }
 .hieu-ung .tk-cot .tk-buoc { transition: opacity .42s ease; }
 
@@ -144,5 +156,6 @@
   .tk-buoc { min-height: 0; padding: 0 0 36px 22px; justify-content: flex-start; }
   .tk-nut-cham { top: 6px; }
   .tk-anh-nho { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-m); margin-bottom: 14px; border: 1px solid var(--line); }
+  .tk-chu-thich-nho { display: block; }
   .tk-buoc h3 { font-size: var(--text-tieu-de-nho); }
 }

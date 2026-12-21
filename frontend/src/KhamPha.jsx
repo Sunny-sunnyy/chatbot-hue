@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, Clock, Compass, History, Landmark, MapPin, MessageCircle, Music, Search, Utensils, X, ZoomIn } from "lucide-react";
-import { renderArticleHtml } from "./markdown.js";
+import { renderArticleHtml, tachHtmlGiuaBai } from "./markdown.js";
 import { baiHref, banDoHref } from "./route.js";
-import { ANH_DAU_TRANG, ANH_LINH_VUC, ANH_SON_MAI } from "./anh.js";
+import { ANH_DAU_TRANG, ANH_LINH_VUC, ANH_SON_MAI, ganPhienBanMedia } from "./anh.js";
 import { AmbientVideo } from "./components/AmbientVideo.jsx";
 import { anhCuaBai } from "./anhBai.js";
 import { docBaiCache, layBai } from "./duLieuCache.js";
@@ -132,7 +132,7 @@ function DanhSach({ bai, loi, onTaiLai = null, linhVuc, dai = null }) {
               webmSrc={ANH_SON_MAI.khamPhaVideo.webm}
               mp4Src={ANH_SON_MAI.khamPhaVideo.mp4}
               poster={ANH_SON_MAI.khamPhaVideo.poster}
-              alt="Khám phá Cố đô Huế trong tranh sơn mài"
+              alt=""
               fetchPriority="high"
             />
           ) : lvSonMai ? (
@@ -275,7 +275,7 @@ function TheBai({ b, n }) {
       <div className={`kp2-the-anh lop-mau kp2-o-${b.linh_vuc}`}>
         {a && !anhLoi ? (
           <img
-            src={`${ANH_GOC}${a.anh}.jpg`}
+            src={ganPhienBanMedia(`${ANH_GOC}${a.anh}.jpg`)}
             alt=""
             loading="lazy"
             decoding="async"
@@ -314,11 +314,13 @@ export function Bai({ baiId, bai, onAskAbout }) {
   });
   const [zoom, setZoom] = useState(null);
   const [anhLoi, setAnhLoi] = useState(false);
+  const [anhMeta, setAnhMeta] = useState(null);
   const articleRef = useRef(null);
   const coTrongDs = bai === null ? null : bai.some(b => b.id === baiId);
 
   useEffect(() => {
     setAnhLoi(false);
+    setAnhMeta(null);
     let huy = false;
     const cached = docBaiCache(baiId);
     if (cached) {
@@ -341,6 +343,7 @@ export function Bai({ baiId, bai, onAskAbout }) {
   const loi = trang.id === baiId ? trang.loi : "";
   const tach = useMemo(() => (data ? tachThongTin(data.markdown) : { nhanh: [], md: "" }), [data]);
   const html = useMemo(() => (data ? renderArticleHtml(tach.md) : ""), [data, tach]);
+  const { truocHtml, sauHtml } = useMemo(() => tachHtmlGiuaBai(html), [html]);
   useEffect(() => {
     const root = articleRef.current;
     if (!root) return;
@@ -377,16 +380,14 @@ export function Bai({ baiId, bai, onAskAbout }) {
           <p className="kp2-dia">&nbsp;</p>
         </div></section>
         <div className="khung kp2-mot-cot kp2-bai-noi">
-          {anhCuaBai(baiId) && !anhLoi && (
-            <figure className="kp2-dau-anh"><img src={`${ANH_GOC}${anhCuaBai(baiId).anh}.jpg`} alt="" decoding="async" onError={() => setAnhLoi(true)} /></figure>
-          )}
           <div className="kp2-bai-than kp2-cho-bai" role="status">Đang tải bài…</div>
         </div>
       </div>
     );
   }
 
-  const heroSrc = a ? `${ANH_GOC}${a.anh}.jpg` : null;
+  const heroSrc = a ? ganPhienBanMedia(`${ANH_GOC}${a.anh}.jpg`) : null;
+  const laAnhNho = Boolean(anhMeta && anhMeta.w > 0 && anhMeta.w < 680);
 
   return (
     <div className="reading-paper kp2-bai-trang">
@@ -401,25 +402,6 @@ export function Bai({ baiId, bai, onAskAbout }) {
       </section>
 
       <div className="khung kp2-mot-cot kp2-bai-noi">
-        {heroSrc && !anhLoi && (
-          <figure className="kp2-dau-anh">
-            <button
-              type="button"
-              className="kp2-zoom-btn"
-              onClick={() => setZoom({ src: heroSrc, title: data.tieu_de })}
-              aria-label={`Phóng to ảnh ${data.tieu_de}`}
-            >
-              <img
-                src={heroSrc}
-                alt={data.tieu_de}
-                decoding="async"
-                onError={() => setAnhLoi(true)}
-              />
-              <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>
-            </button>
-          </figure>
-        )}
-
         <div className="kp2-hanh-dong-ngang">
           <button type="button" className="btn-coral ct-hoi" onClick={() => onAskAbout(data.tieu_de)}>
             <MessageCircle size={16} aria-hidden="true" />
@@ -444,14 +426,43 @@ export function Bai({ baiId, bai, onAskAbout }) {
           </div>
         )}
 
-        <article ref={articleRef} className="ct-bai answer kp2-bai-than" dangerouslySetInnerHTML={{ __html: html }} />
+        <article ref={articleRef} className="ct-bai answer kp2-bai-than">
+          {truocHtml && <div className="kp2-bai-nua" dangerouslySetInnerHTML={{ __html: truocHtml }} />}
+          {heroSrc && !anhLoi && (
+            <figure
+              className={`kp2-dau-anh kp2-giua-anh${laAnhNho ? " kp2-anh-nho" : ""}`}
+              style={laAnhNho ? { maxWidth: `${anhMeta.w}px` } : undefined}
+            >
+              <button
+                type="button"
+                className="kp2-zoom-btn"
+                style={laAnhNho ? { aspectRatio: `${anhMeta.w} / ${anhMeta.h}` } : undefined}
+                onClick={() => setZoom({ src: heroSrc, title: data.tieu_de })}
+                aria-label={`Phóng to ảnh ${data.tieu_de}`}
+              >
+                <img
+                  src={heroSrc}
+                  alt={data.tieu_de}
+                  decoding="async"
+                  onLoad={e => {
+                    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                    if (w > 0 && h > 0) setAnhMeta({ w, h });
+                  }}
+                  onError={() => setAnhLoi(true)}
+                />
+                <span className="kp2-zoom-hint" aria-hidden="true"><ZoomIn size={16} /></span>
+              </button>
+            </figure>
+          )}
+          {sauHtml && <div className="kp2-bai-nua" dangerouslySetInnerHTML={{ __html: sauHtml }} />}
+        </article>
 
         {diemGan.length > 0 && (
           <section className="kp2-gan" aria-label="Điểm gần đây">
             <h2 className="kp2-nhanh-h">Gần đây (&lt; 15 phút đi)</h2>
             <ul className="kp2-gan-ds kp2-gan-luoi">
               {diemGan.map(g => {
-                const anhSrc = typeof g.anh === "string" && g.anh.startsWith("/anh/") ? `${import.meta.env.BASE_URL}${g.anh.slice(1)}` : null;
+                const anhSrc = typeof g.anh === "string" && g.anh.startsWith("/anh/") ? ganPhienBanMedia(`${import.meta.env.BASE_URL}${g.anh.slice(1)}`) : null;
                 const href = typeof g.bai_id === "string" && g.bai_id ? baiHref(g.bai_id) : banDoHref(g.id);
                 return (
                   <li key={g.id}>

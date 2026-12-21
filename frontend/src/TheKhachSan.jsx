@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MapPin, QrCode, Search, ZoomIn } from "lucide-react";
+import { ganPhienBanMedia } from "./anh.js";
 
 export const MAP_PREFIX = "https://www.google.com/maps/search/";
 
@@ -48,7 +49,7 @@ function anhKsHopLe(anh) {
   if (typeof anh !== "string") return "";
   const s = anh.trim();
   if (!s || s.includes("..") || !s.startsWith("/anh/") || !/\.(jpg|jpeg|png|webp)$/i.test(s)) return "";
-  return `${import.meta.env.BASE_URL}${s.slice(1)}`;
+  return ganPhienBanMedia(`${import.meta.env.BASE_URL}${s.slice(1)}`);
 }
 
 function buildGoogleSearchUrl(coSo, { ngayNhan, ngayTra, soNguoi } = {}) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, MapPin, MessageCircle } from "lucide-react";
-import { ANH_SON_MAI } from "./anh.js";
+import { ANH_SON_MAI, ganPhienBanMedia } from "./anh.js";
 import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
 import { baiHref, banDoHref } from "./route.js";
 import { giamChuyenDong } from "./hieuUng.js";
@@ -18,7 +18,7 @@ export const MOC = [
     baiId: "travel/places/Phá Tam Giang.md",
     banDoId: "pha_tam_giang",
     tenLink: "Phá Tam Giang",
-    chu: "Vùng đất Huế xưa thuộc châu Ô và châu Lý. Năm 1306, dưới thời vua Trần Anh Tông, hai châu nhập vào Đại Việt và được đổi tên là Thuận Hóa.",
+    chu: "Trong hai năm 1306–1307, hai châu Ô và Lý nhập vào Đại Việt, rồi đổi tên thành châu Thuận và châu Hóa.",
   },
   {
     id: "chua_nguyen",
@@ -36,10 +36,10 @@ export const MOC = [
     nam: "1788",
     ten: "Quang Trung lên ngôi",
     anh: "dan_nam_giao",
-    alt: "Đàn Nam Giao",
-    baiId: "heritages/heritage/Đàn Nam Giao.md",
-    banDoId: "dan_nam_giao",
-    tenLink: "Đàn Nam Giao",
+    alt: "Minh họa đoàn chiến thuyền Tây Sơn năm 1788 tại Huế",
+    baiId: null,
+    banDoId: null,
+    tenLink: "Quang Trung lên ngôi ở núi Bân",
     chu: "Cuối năm 1788, Nguyễn Huệ cho dựng đàn tế trên núi Bân, gần núi Ngự Bình, và lên ngôi hoàng đế, lấy niên hiệu Quang Trung, rồi tiến quân ra Bắc đánh quân Thanh. Phú Xuân trở thành kinh đô của nhà Tây Sơn.",
   },
   {
@@ -58,7 +58,8 @@ export const MOC = [
     nam: "1884 – 1945",
     ten: "Gặp gỡ Đông – Tây",
     anh: "lang_khai_dinh",
-    alt: "Lăng Khải Định",
+    alt: "Minh họa cầu Trường Tiền và áo dài giai đoạn 1937–1945 tại Huế",
+    ghiChuAnh: "Minh họa giai đoạn 1937–1945",
     baiId: "heritages/heritage/Lăng Khải Định.md",
     banDoId: "lang_khai_dinh",
     tenLink: "Lăng Khải Định",
@@ -114,12 +115,13 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
             <div className="tk-khung-anh">
               {MOC.map((m, i) => {
                 const vid = ANH_SON_MAI.thoiKyVideo[m.id];
+                const posterSrc = vid?.poster || ganPhienBanMedia(`${ANH}${m.anh}.jpg`);
                 return (
                   <HoverVideoCard
                     key={m.id}
                     mode="active"
                     active={i === dang}
-                    imgSrc={`${ANH}${m.anh}.jpg`}
+                    imgSrc={posterSrc}
                     alt=""
                     webmSrc={vid?.webm}
                     mp4Src={vid?.mp4}
@@ -131,59 +133,69 @@ export function HueQuaCacThoiKy({ onAskAbout = null }) {
                 <span className="tk-buoc-so">{String(dang + 1).padStart(2, "0")} / {String(MOC.length).padStart(2, "0")}</span>
                 <span className="tk-nam-lon">{MOC[dang].nam}</span>
                 <span className="tk-ten-lon">{MOC[dang].ten}</span>
+                {MOC[dang].ghiChuAnh && <span className="tk-ghi-chu-anh">{MOC[dang].ghiChuAnh}</span>}
               </div>
             </div>
             <div className="tk-tien"><i style={{ transform: `scaleX(${(dang + 1) / MOC.length})` }} /></div>
           </div>
 
           <ol className="tk-moc">
-            {MOC.map((m, i) => (
-              <li
-                key={m.id}
-                ref={el => { buoc.current[i] = el; }}
-                data-i={i}
-                className={`tk-buoc${i === dang ? " tk-dang" : ""}`}
-              >
-                <button
-                  type="button"
-                  className={`tk-nut-cham${i === dang ? " timeline-glow" : ""}`}
-                  aria-label={`Nhảy tới mốc ${m.nam}`}
-                  onClick={() => nhayToi(i)}
-                />
-                <img
-                  className="tk-anh-nho"
-                  src={`${ANH}${m.anh}.jpg`}
-                  alt={m.alt}
-                  loading="lazy"
-                  decoding="async"
-                  onError={e => { e.currentTarget.style.display = "none"; }}
-                />
-                <p className="tk-nam">{m.nam}</p>
-                <h3>{m.ten}</h3>
-                <p className="tk-chu">{m.chu}</p>
-                <div className="tk-links">
-                  <a className="chip chip-sm" href={baiHref(m.baiId)}>
-                    <BookOpen size={14} aria-hidden="true" />
-                    Đọc bài chi tiết
-                  </a>
-                  <a className="chip chip-sm" href={banDoHref(m.banDoId)}>
-                    <MapPin size={14} aria-hidden="true" />
-                    Xem trên Bản đồ
-                  </a>
-                  {onAskAbout ? (
-                    <button type="button" className="chip chip-sm" onClick={() => onAskAbout(m.tenLink)}>
-                      <MessageCircle size={14} aria-hidden="true" />
-                      Hỏi trợ lý
-                    </button>
-                  ) : (
-                    <a className="chip chip-sm" href="#/tro-ly">
-                      <MessageCircle size={14} aria-hidden="true" />
-                      Hỏi trợ lý
-                    </a>
-                  )}
-                </div>
-              </li>
-            ))}
+            {MOC.map((m, i) => {
+              const vid = ANH_SON_MAI.thoiKyVideo[m.id];
+              const posterSrc = vid?.poster || ganPhienBanMedia(`${ANH}${m.anh}.jpg`);
+              return (
+                <li
+                  key={m.id}
+                  ref={el => { buoc.current[i] = el; }}
+                  data-i={i}
+                  className={`tk-buoc${i === dang ? " tk-dang" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className={`tk-nut-cham${i === dang ? " timeline-glow" : ""}`}
+                    aria-label={`Nhảy tới mốc ${m.nam}`}
+                    onClick={() => nhayToi(i)}
+                  />
+                  <img
+                    className="tk-anh-nho"
+                    src={posterSrc}
+                    alt={m.alt}
+                    loading="lazy"
+                    decoding="async"
+                    onError={e => { e.currentTarget.style.display = "none"; }}
+                  />
+                  {m.ghiChuAnh && <p className="tk-chu-thich-nho">{m.ghiChuAnh}</p>}
+                  <p className="tk-nam">{m.nam}</p>
+                  <h3>{m.ten}</h3>
+                  <p className="tk-chu">{m.chu}</p>
+                  <div className="tk-links">
+                    {m.baiId && (
+                      <a className="chip chip-sm" href={baiHref(m.baiId)}>
+                        <BookOpen size={14} aria-hidden="true" />
+                        Đọc bài chi tiết
+                      </a>
+                    )}
+                    {m.banDoId && (
+                      <a className="chip chip-sm" href={banDoHref(m.banDoId)}>
+                        <MapPin size={14} aria-hidden="true" />
+                        Xem trên Bản đồ
+                      </a>
+                    )}
+                    {onAskAbout ? (
+                      <button type="button" className="chip chip-sm" onClick={() => onAskAbout(m.tenLink)}>
+                        <MessageCircle size={14} aria-hidden="true" />
+                        Hỏi trợ lý
+                      </button>
+                    ) : (
+                      <a className="chip chip-sm" href="#/tro-ly">
+                        <MessageCircle size={14} aria-hidden="true" />
+                        Hỏi trợ lý
+                      </a>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </div>

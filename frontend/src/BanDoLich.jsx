@@ -6,6 +6,7 @@ import { toaDoHopLe } from "./toaDo.js";
 import { chonLopTile, nguonBanDo } from "./nguonBanDo.js";
 import { giamChuyenDong, useTheme } from "./hieuUng.js";
 import { baiHref } from "./route.js";
+import { ganPhienBanMedia } from "./anh.js";
 
 // Bản đồ lịch trình: giữ cố định 1 instance L.map, chỉ cập nhật layerGroup khi đổi ngày hoặc theme.
 // Giữ `attributionControl: false` theo quyết định 29/11/2026.
@@ -20,7 +21,7 @@ function oGhim(item) {
   if (typeof item.anh === "string" && (item.anh.startsWith("/anh/lich/") || item.anh.startsWith("/anh/kp/")) && item.anh.endsWith(".jpg") && !item.anh.includes("..")) {
     const img = document.createElement("img");
     img.className = "bd-pop-anh";
-    img.src = import.meta.env.BASE_URL + item.anh.slice(1);
+    img.src = ganPhienBanMedia(import.meta.env.BASE_URL + item.anh.slice(1));
     img.alt = item.ten;
     img.loading = "lazy";
     img.decoding = "async";

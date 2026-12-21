@@ -135,7 +135,13 @@ html[data-theme="light"] .kp2-bai-dau .kp2-bai-h { color: var(--ink); }
 .kp2-bai-than { background: var(--bg-surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: 32px 38px; max-width: none; color: var(--ink); box-shadow: var(--card-shadow); overflow-wrap: break-word; }
 .kp2-bai-than > * { max-width: 100%; }
 .kp2-bai-than h2 { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-tieu-de); line-height: 1.2; margin-top: 1.4em; color: var(--ink); }
-.kp2-bai-than h2:first-child { margin-top: 0; }
+.kp2-bai-than > .kp2-giua-anh { max-width: 680px; margin: 28px auto; }
+.kp2-giua-anh .kp2-zoom-btn { aspect-ratio: 16 / 10; background: var(--photo-bg); }
+.kp2-giua-anh .kp2-zoom-btn img { height: 100%; }
+.kp2-giua-anh.kp2-anh-nho { width: fit-content; max-width: 100%; }
+.kp2-giua-anh.kp2-anh-nho .kp2-zoom-btn { aspect-ratio: auto; }
+.kp2-giua-anh.kp2-anh-nho .kp2-zoom-btn img { width: auto; height: auto; max-width: 100%; max-height: 460px; object-fit: contain; }
+.kp2-bai-than > .kp2-bai-nua:first-child > h2:first-child { margin-top: 0; }
 @media (min-width: 641px) { .kp2-bai-than p, .kp2-bai-than li { text-align: justify; } }
 
 /* Bảng rộng trọn chiều ngang, không bẻ gãy từng ký tự, cuộn ngang dự phòng */
@@ -185,6 +191,8 @@ html[data-theme="light"] .kp2-bai-dau .kp2-bai-h { color: var(--ink); }
 }
 @media (max-width: 640px) {
   .kp2-dau { min-height: 290px; padding: 84px 0 28px; }
+  .kp2-nen img,
+  .kp2-nen video { object-position: 68% center; }
   .kp2-luoi, .kp2-luoi-3 { grid-template-columns: 1fr; }
   .kp2-loc { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
   .kp2-loc .chip { white-space: nowrap; }

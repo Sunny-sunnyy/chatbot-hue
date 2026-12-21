@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Images } from "lucide-react";
+import { ganPhienBanMedia } from "../../anh.js";
 
 function isSafeImageSrc(src) {
   return typeof src === "string" && src.startsWith("/anh/") && src.endsWith(".jpg") && !src.includes("..");
@@ -74,7 +75,7 @@ export function VisualEvidenceTray({ card }) {
               <a key={item._key} className="uic-ev-item" href={item.href} aria-label={`Đọc bài “${item.ten}”`}>
                 <span className="uic-ev-frame" aria-hidden="true">
                   <img
-                    src={`${import.meta.env.BASE_URL}${item.src.slice(1)}`}
+                    src={ganPhienBanMedia(`${import.meta.env.BASE_URL}${item.src.slice(1)}`)}
                     alt=""
                     loading="lazy"
                     decoding="async"

@@ -11,7 +11,7 @@ import {
   Sun,
   ZoomIn,
 } from "lucide-react";
-import { ANH_DAU_TRANG, ANH_SON_MAI, MAN_NHO } from "./anh.js";
+import { ANH_DAU_TRANG, ANH_SON_MAI, MAN_NHO, ganPhienBanMedia } from "./anh.js";
 import { LINH_VUC } from "./chung.jsx";
 import { HoverVideoCard } from "./components/HoverVideoCard.jsx";
 import { TiltCard } from "./components/MotionEffects.jsx";
@@ -247,8 +247,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                   imgSrc={ANH_SON_MAI.mua[muaNay.id]?.src || ANH_SON_MAI.mua.thu.src}
                   fallbackImgSrc={ANH_SON_MAI.mua[muaNay.id]?.fallback || ANH_SON_MAI.mua.thu.src}
                   alt={muaNay.tieu_de}
-                  webmSrc={muaNay.id === "dong" ? undefined : ANH_SON_MAI.mua[muaNay.id]?.webm}
-                  mp4Src={muaNay.id === "dong" ? undefined : ANH_SON_MAI.mua[muaNay.id]?.mp4}
+                  webmSrc={ANH_SON_MAI.mua[muaNay.id]?.webm}
+                  mp4Src={ANH_SON_MAI.mua[muaNay.id]?.mp4}
                   hovered={hnHover}
                 />
               </figure>
@@ -277,7 +277,7 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
           <div className="featured-grid">
             {DIEM.map((d, i) => {
               const baiId = maBai(d.bai);
-              const imgSrc = `${ANH_LICH}${d.anh}.jpg`;
+              const imgSrc = ganPhienBanMedia(`${ANH_LICH}${d.anh}.jpg`);
               return (
                 <article key={d.id} className="spot-card hien" style={{ "--n": i % 3 }}>
                   <SpotImage
@@ -335,8 +335,8 @@ export function TrangChu({ bai, tinhNang, thoiTiet, isLight = false, onAsk, onAs
                       imgSrc={sm.src}
                       fallbackImgSrc={sm.fallback}
                       alt=""
-                      webmSrc={lv.id === "festivals" || lv.id === "performing_arts" ? undefined : sm.webm}
-                      mp4Src={lv.id === "festivals" || lv.id === "performing_arts" ? undefined : sm.mp4}
+                      webmSrc={sm.webm}
+                      mp4Src={sm.mp4}
                       hovered={lvHoverId === lv.id}
                     />
                   )}

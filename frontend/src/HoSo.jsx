@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, RotateCcw } from "lucide-react";
 import { anhCuaBai } from "./anhBai.js";
+import { ganPhienBanMedia } from "./anh.js";
 import { IC, KhungXuong, Net, NoiDungMuc, SongMucLuc, TienDo, useBenDangDoc } from "./SoTay.jsx";
 import { baiHref } from "./route.js";
 import { createSseParser } from "./stream.js";
@@ -82,7 +83,7 @@ export function useHoSo() {
 }
 
 const hrefChuDe = ma => `#/kham-pha/chu-de/${encodeURIComponent(ma)}`;
-const anhCua = baiId => { const a = typeof baiId === "string" ? anhCuaBai(baiId) : null; return a ? `${ANH_GOC}${a.anh}.jpg` : null; };
+const anhCua = baiId => { const a = typeof baiId === "string" ? anhCuaBai(baiId) : null; return a ? ganPhienBanMedia(`${ANH_GOC}${a.anh}.jpg`) : null; };
 const anhChuDe = (c, n) => [...new Set((c.bai || []).map(b => anhCua(b.bai_id)).filter(Boolean))].slice(0, n);
 const lvChuDe = c => linhVuc((c.bai || [])[0]?.bai_id) || "travel";
 

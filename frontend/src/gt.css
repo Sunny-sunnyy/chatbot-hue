@@ -11,10 +11,17 @@
     linear-gradient(104deg, rgba(13, 11, 10, 0.86) 0%, rgba(13, 11, 10, 0.62) 48%, rgba(13, 11, 10, 0.22) 82%, rgba(13, 11, 10, 0.38) 100%),
     linear-gradient(180deg, rgba(13, 11, 10, 0.56) 0%, rgba(13, 11, 10, 0.28) 42%, rgba(13, 11, 10, 0.84) 86%, #0D0B0A 100%);
 }
+html[data-theme="light"] .gt-dau {
+  --hero-h1-color: #FFFFFF;
+  --hero-lead-color: #F5EFE4;
+  --hero-em-color: #FCD385;
+  color: #FAF6EE;
+}
 html[data-theme="light"] .gt-dau::before {
   background:
+    linear-gradient(180deg, transparent 84%, rgba(250, 248, 244, 0.78) 93%, #FAF8F4 100%),
     linear-gradient(104deg, rgba(18, 13, 9, 0.82) 0%, rgba(18, 13, 9, 0.58) 48%, rgba(18, 13, 9, 0.16) 80%, rgba(18, 13, 9, 0.28) 100%),
-    linear-gradient(180deg, rgba(18, 13, 9, 0.44) 0%, rgba(18, 13, 9, 0.30) 45%, rgba(18, 13, 9, 0.78) 84%, rgba(18, 13, 9, 0.72) 91%, #FAF8F4 100%);
+    linear-gradient(180deg, rgba(18, 13, 9, 0.44) 0%, rgba(18, 13, 9, 0.28) 45%, rgba(18, 13, 9, 0.78) 86%, rgba(18, 13, 9, 0.72) 100%);
 }
 .gt-dau-in { width: 100%; padding-top: 86px; padding-bottom: 64px; }
 .gt-dau-in > * { max-width: 580px; }
@@ -22,7 +29,6 @@ html[data-theme="light"] .gt-dau::before {
 .gt-dau .vet a { color: var(--hero-em-color); }
 .gt-h { font-family: var(--font-serif); font-weight: 600; font-size: var(--text-h1); line-height: 1.06; margin-top: 10px; color: var(--hero-h1-color); text-shadow: 0 4px 28px rgba(13, 11, 10, 0.56); }
 .gt-dan { margin-top: 14px; font-size: var(--text-dan); color: var(--hero-lead-color); text-shadow: 0 2px 16px rgba(13, 11, 10, 0.58); }
-.gt-actions { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 .gt-than { padding-bottom: 48px; }
 .gt-cho { min-height: 100vh; }
