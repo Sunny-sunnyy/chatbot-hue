@@ -111,16 +111,19 @@ function CopyBlockButton({ text, label = "Chép" }) {
 }
 
 /* ===== 1. Phân bổ ngữ cảnh (Context Budget) ===== */
-function ContextBudgetSection({ budget }) {
+function ContextBudgetSection({ budget, noLlmCalls = false }) {
   if (!budget || typeof budget !== "object") return null;
   const segments = Array.isArray(budget.segments) ? budget.segments : [];
   const totalIn = typeof budget.total_input_tokens === "number" ? budget.total_input_tokens : 0;
   const cachedTok = typeof budget.cached_tokens === "number" ? budget.cached_tokens : 0;
-  const cacheHitPct = typeof budget.cache_hit_pct === "number"
-    ? budget.cache_hit_pct
-    : (totalIn > 0 ? (cachedTok / totalIn) * 100 : null);
+  const dungLaiDapAn = noLlmCalls || totalIn === 0;
+  const cacheHitPct = dungLaiDapAn
+    ? null
+    : (typeof budget.cache_hit_pct === "number"
+      ? budget.cache_hit_pct
+      : (cachedTok / totalIn) * 100);
 
-  if (segments.length === 0 && totalIn === 0) return null;
+  if (segments.length === 0 && totalIn === 0 && typeof budget.cache_hit_pct !== "number") return null;
 
   const totalPctSum = segments.reduce((acc, s) => acc + Math.max(0, Number(s?.pct || 0)), 0) || 100;
 
@@ -129,7 +132,11 @@ function ContextBudgetSection({ budget }) {
       <div className="db-panel-head">
         <div className="db-row-badges">
           <h3 className="db-panel-h">Phân bổ ngữ cảnh (Context Budget)</h3>
-          {cacheHitPct !== null && (
+          {dungLaiDapAn ? (
+            <span className={tagCls("neutral")}>
+              N/A (Dùng lại đáp án)
+            </span>
+          ) : cacheHitPct !== null && (
             <span className={tagCls(cacheHitPct >= 40 ? "ok" : cacheHitPct > 0 ? "warn" : "neutral")}>
               Cache hit {formatPctVi(cacheHitPct)}
             </span>
@@ -700,9 +707,13 @@ export default function TraceDeepXray({ detailState, onRetry }) {
     );
   }
 
+  const noLlmCalls =
+    (Array.isArray(data.llm_steps) && data.llm_steps.length === 0) ||
+    (Array.isArray(data.llm_calls) && data.llm_calls.length === 0);
+
   return (
     <div className="db-xray-stack">
-      <ContextBudgetSection budget={data.context_budget} />
+      <ContextBudgetSection budget={data.context_budget} noLlmCalls={noLlmCalls} />
       <DecisionAuditSection audit={data.decision_audit} />
       <AgentTimelineSection items={data.agent_timeline} />
       <LlmPromptInspectorSection steps={data.llm_steps} />

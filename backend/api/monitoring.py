@@ -854,6 +854,20 @@ async def get_runtime_health(request: Request):
     return JSONResponse(content=payload, headers=_NO_STORE_HEADERS)
 
 
+def _normalize_client_ip_filter(raw_ip: str | None, ring: object) -> str | None:
+    """Hash raw `client_ip` filters with the active ring's boot salt while keeping `cli_...` hashes intact."""
+    if not raw_ip:
+        return None
+    cleaned = raw_ip.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith("cli_"):
+        return cleaned
+    if isinstance(ring, LiveTraceRingBuffer):
+        return ring.hash_ip(cleaned)
+    return cleaned
+
+
 @router.get("/api/theo_doi/traces")
 async def get_live_traces(request: Request):
     """Return up to 500 recent Langfuse-style Live Trace entries (SQLite WAL primary, RAM fallback)."""
@@ -869,7 +883,7 @@ async def get_live_traces(request: Request):
     route = request.query_params.get("route") or None
     outcome = request.query_params.get("outcome") or None
     session_id = request.query_params.get("session_id") or None
-    client_ip = request.query_params.get("client_ip") or None
+    client_ip = _normalize_client_ip_filter(request.query_params.get("client_ip"), ring)
 
     state_db = getattr(request.app.state, "state_db", None)
     list_db_fn = getattr(state_db, "list_trace_logs", None)
@@ -951,10 +965,10 @@ async def get_live_sessions(request: Request):
     parsed_limit = _parse_limit_param(request, default=50, max_val=200)
     if isinstance(parsed_limit, JSONResponse):
         return parsed_limit
-    client_ip = request.query_params.get("client_ip") or None
+    ring = getattr(request.app.state, "live_traces", None)
+    client_ip = _normalize_client_ip_filter(request.query_params.get("client_ip"), ring)
     state_db = getattr(request.app.state, "state_db", None)
     sessions_db_fn = getattr(state_db, "summarize_sessions", None)
-    ring = getattr(request.app.state, "live_traces", None)
     if state_db is not None and callable(sessions_db_fn):
         storage = "sqlite"
         sessions = await asyncio.to_thread(sessions_db_fn, limit=parsed_limit, client_ip=client_ip)

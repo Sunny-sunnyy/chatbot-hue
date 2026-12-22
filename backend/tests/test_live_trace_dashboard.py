@@ -285,7 +285,8 @@ def test_full_trace_capture_sqlite_pruning_feedback_and_zero_pii_in_llm_turns(fu
         item = body["traces"][0]
         assert item["turn_id"] == turn_id
         assert item["session_id"] == "sess_demo_1"
-        assert item["client_ip"] == "203.0.113.88"
+        assert item["client_ip"] == app.state.live_traces.hash_ip("203.0.113.88")
+        assert item["client_ip"].startswith("cli_") and "203.0.113.88" not in item["client_ip"]
         assert item["user_query"] == "Đại Nội Huế mở cửa mấy giờ?"
         assert item["assistant_answer"] == "Đại Nội Huế mở cửa từ 7h00 đến 17h30."
         assert item["feedback"] == "up"
@@ -457,7 +458,8 @@ def test_vision_cascade_records_vision_ms_stats_and_live_trace(full_flags, monke
     traces = client.get("/api/theo_doi/traces?kind=anh", headers=ADMIN_HEADERS).json()["traces"]
     assert len(traces) == 1
     assert traces[0]["kind"] == "anh"
-    assert traces[0]["client_ip"] == "198.51.100.55"
+    assert traces[0]["client_ip"] == app.state.live_traces.hash_ip("198.51.100.55")
+    assert traces[0]["client_ip"].startswith("cli_") and "198.51.100.55" not in traces[0]["client_ip"]
     assert traces[0]["vision"]["vision_ms"] == 68.4
     assert traces[0]["vision"]["candidates"] == ["Đại Nội Huế"]
     assert traces[0]["usd"] == 0.0
@@ -572,7 +574,8 @@ def test_multi_session_concurrency_isolation_and_sessions_endpoint(full_flags, t
         for sess_idx in range(n_sessions):
             sid = session_ids[sess_idx]
             assert by_sid[sid]["turns"] == turns_per_session
-            assert by_sid[sid]["client_ip"] == f"10.20.0.{sess_idx + 1}"
+            expected_ip = app.state.live_traces.hash_ip(f"10.20.0.{sess_idx + 1}")
+            assert by_sid[sid]["client_ip"] == expected_ip
             assert by_sid[sid]["total_tokens"] == turns_per_session * 600
             assert by_sid[sid]["outcomes"] == {"success": turns_per_session}
 
@@ -633,23 +636,25 @@ def test_review_fixes_ip_session_filter_xff_rightmost_and_prestream_trace(full_f
         budget = db.summarize_error_budget_24h()
         assert budget["error_turns"] >= 1
 
-        # Verify SQLite session -> trace round-trip for synthetic "ip:198.51.100.99"
+        # Verify SQLite session -> trace round-trip for synthetic hashed "ip:<cli_...>"
+        expected_ip = app.state.live_traces.hash_ip("198.51.100.99")
+        ip_sid = f"ip:{expected_ip}"
         sess_list = client.get("/api/theo_doi/sessions", headers=ADMIN_HEADERS).json()["sessions"]
-        ip_sess = next(s for s in sess_list if s["session_id"] == "ip:198.51.100.99")
+        ip_sess = next(s for s in sess_list if s["session_id"] == ip_sid)
         assert ip_sess["turns"] == 1
         sql_traces = client.get(
-            "/api/theo_doi/traces?session_id=ip:198.51.100.99",
+            f"/api/theo_doi/traces?session_id={ip_sid}",
             headers=ADMIN_HEADERS,
         ).json()["traces"]
         assert len(sql_traces) == 1
         assert sql_traces[0]["session_id"] is None
-        assert sql_traces[0]["client_ip"] == "198.51.100.99"
+        assert sql_traces[0]["client_ip"] == expected_ip
         assert sql_traces[0]["status_code"] == 503
 
         # Verify RAM fallback filter behaves identically
-        ram_traces = app.state.live_traces.list_traces(session_id="ip:198.51.100.99")
+        ram_traces = app.state.live_traces.list_traces(session_id=ip_sid)
         assert len(ram_traces) == 1
-        assert ram_traces[0]["session_id"] is None and ram_traces[0]["client_ip"] == "198.51.100.99"
+        assert ram_traces[0]["session_id"] is None and ram_traces[0]["client_ip"] == expected_ip
     finally:
         db.close()
 

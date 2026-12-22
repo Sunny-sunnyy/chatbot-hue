@@ -67,8 +67,8 @@ html[data-theme="dark"] {
   --bg-page: #0D0B0A;
   --bg-surface: #161210;
   --bg-alt: #1F1916;
-  --bg-glass: rgba(22, 18, 16, 0.78);
-  --bg-glass-strong: rgba(13, 11, 10, 0.92);
+  --bg-glass: rgba(18, 15, 13, 0.92);
+  --bg-glass-strong: rgba(13, 11, 10, 0.96);
   --line: rgba(226, 182, 89, 0.20);
   --line-accent: rgba(226, 182, 89, 0.45);
 
@@ -153,8 +153,8 @@ html[data-theme="light"] {
   --bg-page: #FAF8F4;
   --bg-surface: #FFFFFF;
   --bg-alt: #F3EFE6;
-  --bg-glass: rgba(250, 248, 244, 0.86);
-  --bg-glass-strong: rgba(255, 255, 255, 0.94);
+  --bg-glass: rgba(250, 248, 244, 0.94);
+  --bg-glass-strong: rgba(255, 255, 255, 0.97);
   --line: #E4DDD0;
   --line-accent: rgba(143, 91, 20, 0.38);
 

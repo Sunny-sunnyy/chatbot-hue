@@ -14,7 +14,6 @@ _GENERIC_OTHER_EVENING_RE = re.compile(
     r"(?:\s+(?:cà\s+phê|cafe|kafe|coffee|tối|buổi\s+tối))?\s+khác",
     re.I,
 )
-_COFFEE_KW = ("ca phe", "cafe", "kafe", "coffee")
 _VAN_THAY = re.compile(
     r"(?<!\w)(?:vẫn\s+(?:thay|đổi)|cứ\s+(?:thay|đổi)(?:\s+đi)?|(?:thay|đổi)\s+luôn)(?!\w)",
     re.I,
@@ -143,11 +142,11 @@ def _apply_lodging_tier(s: m.EditState, h: m.HanhDong) -> None:
 
 
 def _is_coffee_place(d: dict) -> bool:
-    return bool(d.get("la_quan") or any(kw in p.bo_dau(d["ten"]).casefold() for kw in _COFFEE_KW))
+    return p.la_quan_ca_phe(d)
 
 
 def _wants_coffee(cau: str | None, ten_moi: str | None) -> bool:
-    return any(kw in p.bo_dau(txt).casefold() for txt in (cau or "", ten_moi or "") if txt for kw in _COFFEE_KW)
+    return any(kw in p.bo_dau(txt).casefold() for txt in (cau or "", ten_moi or "") if txt for kw in p.COFFEE_KW)
 
 
 def _is_generic_other_evening(ten_moi: str | None) -> bool:

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BookOpen, Check, CloudRain, Copy, Download, ExternalLink, Link2, MapPin, Moon, Pencil, Sun, Sunset, ZoomIn } from "lucide-react";
 import { nenLinkLich } from "./chiaSeLich.jsx";
 import { boMaTrichDan } from "./markdown.js";
@@ -219,8 +219,35 @@ let DOI_MUA = null;
 export function batDoiMua(goi) { DOI_MUA = typeof goi === "function" ? goi : null; }
 const HOAN_TAC_HOP_LE = h => h && typeof h.nhan === "string" && h.nhan.length > 0 && h.nhan.length <= 60 && typeof h.ma === "string" && /^[0-9a-f]{6,32}$/.test(h.ma);
 
-function NutHoanTac({ hoanTac }) {
+// Đồng bộ mã hoàn tác mới nhất từ useChat và tránh lặp 2 nút giữa CotLich (#/len-ke-hoach) và ngăn chat nổi.
+let MA_HOAN_TAC_HIEN_HANH = undefined;
+let MA_HOAN_TAC_COT_LICH = null;
+const LANG_NGHE_HOAN_TAC = new Set();
+function baoHoanTacDoi() {
+  for (const fn of LANG_NGHE_HOAN_TAC) fn();
+}
+function dangKyLangNgheHoanTac(fn) {
+  LANG_NGHE_HOAN_TAC.add(fn);
+  return () => LANG_NGHE_HOAN_TAC.delete(fn);
+}
+export function datMaHoanTacHienHanh(ma) {
+  const chuan = ma === undefined ? undefined : (typeof ma === "string" && ma ? ma : null);
+  if (MA_HOAN_TAC_HIEN_HANH === chuan) return;
+  MA_HOAN_TAC_HIEN_HANH = chuan;
+  baoHoanTacDoi();
+}
+function datMaHoanTacCotLich(ma) {
+  const chuan = typeof ma === "string" && ma ? ma : null;
+  if (MA_HOAN_TAC_COT_LICH === chuan) return;
+  MA_HOAN_TAC_COT_LICH = chuan;
+  baoHoanTacDoi();
+}
+
+function NutHoanTac({ hoanTac, soThayDoiDuoc = 1 }) {
   const [tt, setTt] = useState({ dang: false, loi: "", hetHieuLuc: false });
+  const ariaLabel = soThayDoiDuoc > 1
+    ? `Hoàn tác cả ${soThayDoiDuoc} thay đổi vừa rồi`
+    : (hoanTac.nhan || "Hoàn tác lần sửa lịch vừa rồi");
   async function bam() {
     setTt({ dang: true, loi: "", hetHieuLuc: false });
     const kq = await HOAN_TAC(hoanTac.ma);
@@ -228,13 +255,23 @@ function NutHoanTac({ hoanTac }) {
   }
   return (
     <p className="lkh-hoan-tac">
-      <button type="button" className="chip chip-sm" disabled={tt.dang || tt.hetHieuLuc} onClick={bam}>{tt.dang ? "Đang hoàn tác…" : hoanTac.nhan}</button>
+      <button
+        type="button"
+        className="chip chip-sm"
+        disabled={tt.dang || tt.hetHieuLuc}
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        onClick={bam}
+      >
+        {tt.dang ? "Đang hoàn tác…" : "Hoàn tác"}
+      </button>
       {tt.loi && <span role="status">{tt.loi}</span>}
     </p>
   );
 }
 
-function ThayDoi({ thayDoi, onAsk, onMo = null, hoanTac = null }) {
+function ThayDoi({ thayDoi, onAsk, onMo = null, hoanTac = null, hienHoanTac = false }) {
+  const soThayDoiDuoc = Array.isArray(thayDoi) ? thayDoi.filter(d => d.duoc).length : 0;
   return (
     <>
       <ul className="lkh-doi" aria-label="Thay đổi của lịch">
@@ -248,7 +285,9 @@ function ThayDoi({ thayDoi, onAsk, onMo = null, hoanTac = null }) {
           );
         })}
       </ul>
-      {onAsk && HOAN_TAC && HOAN_TAC_HOP_LE(hoanTac) && <NutHoanTac key={hoanTac.ma} hoanTac={hoanTac} />}
+      {hienHoanTac && soThayDoiDuoc > 0 && onAsk && HOAN_TAC && HOAN_TAC_HOP_LE(hoanTac) && (
+        <NutHoanTac key={hoanTac.ma} hoanTac={hoanTac} soThayDoiDuoc={soThayDoiDuoc} />
+      )}
     </>
   );
 }
@@ -320,19 +359,34 @@ function NutChepLink({ lich }) {
   );
 }
 
-export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true, sauLichHienHanh = false }) {
+export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = null, laLichHienHanh = true, sauLichHienHanh = false, laCotLich = false }) {
   const [moRong, setMoRong] = useState(false);
   const [activeStopKey, setActiveStopKey] = useState(null);
   const [zoom, setZoom] = useState(null);
   const lichRootRef = useRef(null);
   const lich = turn.lichV2;
+  const maHoanTacHienHanh = useSyncExternalStore(dangKyLangNgheHoanTac, () => MA_HOAN_TAC_HIEN_HANH);
+  const maHoanTacCotLich = useSyncExternalStore(dangKyLangNgheHoanTac, () => MA_HOAN_TAC_COT_LICH);
+  const coDuoc = Array.isArray(lich.thay_doi) && lich.thay_doi.some(d => d.duoc);
+  const coHoanTacHopLe = laLichHienHanh && coDuoc && Boolean(onAsk) && Boolean(HOAN_TAC) && HOAN_TAC_HOP_LE(lich.hoan_tac);
+  const conMoi = maHoanTacHienHanh === undefined || maHoanTacHienHanh === lich.hoan_tac?.ma;
+  const duDieuKienHoanTac = coHoanTacHopLe && conMoi;
+  const hienHoanTac = duDieuKienHoanTac && (laCotLich || maHoanTacCotLich !== lich.hoan_tac?.ma);
+  const maDangKyCotLich = laCotLich && duDieuKienHoanTac ? lich.hoan_tac.ma : null;
+
+  useLayoutEffect(() => {
+    if (!maDangKyCotLich) return undefined;
+    datMaHoanTacCotLich(maDangKyCotLich);
+    return () => {
+      if (MA_HOAN_TAC_COT_LICH === maDangKyCotLich) datMaHoanTacCotLich(null);
+    };
+  }, [maDangKyCotLich]);
 
   if (gon && !moRong && Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0) {
-    const coDuoc = lich.thay_doi.some(d => d.duoc);
     return (
       <div className="bubble lich-v2 lkh-gon">
         {turn.noticeAnToan && <p className="notice notice-an-toan" role="note">{turn.noticeAnToan}</p>}
-        <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} />
+        <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} hienHoanTac={hienHoanTac} />
         <p className="lkh-gon-dan">{coDuoc ? "Lịch đã cập nhật theo các thay đổi trên. " : ""}
           <button type="button" className="lkh-gon-nut" onClick={() => setMoRong(true)}>Xem cả lịch</button></p>
       </div>
@@ -436,7 +490,7 @@ export function LichV2({ turn, onEditPlan, gon = false, onAsk = null, onMo = nul
         </div>
 
         {Array.isArray(lich.thay_doi) && lich.thay_doi.length > 0 && (
-          <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} />
+          <ThayDoi thayDoi={lich.thay_doi} onAsk={onAsk} onMo={onMo} hoanTac={lich.hoan_tac} hienHoanTac={hienHoanTac} />
         )}
 
         <section className="lkh-tong" aria-label="Tổng quan">

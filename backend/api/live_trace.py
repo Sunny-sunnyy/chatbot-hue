@@ -34,7 +34,7 @@ logger = logging.getLogger("api")
 LIVE_TRACE_RING_ENV = "HUE_LIVE_TRACE_RING"
 LIVE_TRACE_SHOW_TEXT_ENV = "HUE_LIVE_TRACE_SHOW_TEXT"
 LIVE_TRACE_CAPACITY = 500
-LIVE_TRACE_DETAIL_CAPACITY = 100
+LIVE_TRACE_DETAIL_CAPACITY = 300
 LIVE_TRACE_TTL_MINUTES = 60
 MAX_PREVIEW_CHARS = 240
 MAX_ANSWER_CHARS = 4000
@@ -1556,6 +1556,36 @@ def _build_chat_spans(
     return spans
 
 
+def _reconcile_tokens(
+    metrics: Mapping[str, Any],
+    llm_calls_norm: list[dict[str, Any]],
+    raw_calls: list[Mapping[str, Any]] = (),
+) -> tuple[int, int, int, int, int]:
+    """Return `(input, cached, cache_write, output, reasoning)` using call sums when larger than top-level metrics."""
+    inp = _int_or_zero(metrics.get("input_tokens"))
+    cached = _int_or_zero(metrics.get("cached_tokens"))
+    cache_write = _int_or_zero(metrics.get("cache_write_tokens"))
+    out = _int_or_zero(metrics.get("output_tokens"))
+    reasoning = _int_or_zero(metrics.get("reasoning_tokens"))
+    if llm_calls_norm:
+        c_inp = sum(_int_or_zero(c.get("input_tokens")) for c in llm_calls_norm)
+        c_cached = sum(_int_or_zero(c.get("cached_tokens")) for c in llm_calls_norm)
+        c_out = sum(_int_or_zero(c.get("output_tokens")) for c in llm_calls_norm)
+        c_reasoning = sum(_int_or_zero(c.get("reasoning_tokens")) for c in llm_calls_norm)
+        c_write = sum(_int_or_zero(c.get("cache_write_tokens")) for c in raw_calls)
+        if c_inp > inp:
+            inp = c_inp
+        if c_cached > cached:
+            cached = c_cached
+        if c_write > cache_write:
+            cache_write = c_write
+        if c_out > out:
+            out = c_out
+        if c_reasoning > reasoning:
+            reasoning = c_reasoning
+    return inp, cached, cache_write, out, reasoning
+
+
 def build_chat_trace_entry(
     metrics: Mapping[str, Any],
     *,
@@ -1581,11 +1611,6 @@ def build_chat_trace_entry(
     elif request_model and resp_model and str(resp_model) != str(request_model):
         failover_used = True
 
-    inp = _int_or_zero(metrics.get("input_tokens"))
-    cached = _int_or_zero(metrics.get("cached_tokens"))
-    cache_write = _int_or_zero(metrics.get("cache_write_tokens"))
-    out = _int_or_zero(metrics.get("output_tokens"))
-    reasoning = _int_or_zero(metrics.get("reasoning_tokens"))
     turn_id = str(metrics.get("turn_id") or f"tr_{secrets.token_urlsafe(9)}")
 
     answer_text = assistant_answer
@@ -1653,10 +1678,22 @@ def build_chat_trace_entry(
         has_lap_lich_nhap=has_lap_lich_nhap,
     )
 
+    llm_calls_norm = _extract_llm_calls(
+        metrics,
+        trace=trace,
+        default_provider=eff_provider,
+        default_model=final_model,
+        default_reasoning_effort=reasoning_effort,
+        request_model=request_model,
+        fallback_model=fallback_model,
+        failover_used=failover_used,
+    )
+    inp, cached, cache_write, out, reasoning = _reconcile_tokens(metrics, llm_calls_norm, llm_calls_raw)
+
     return {
         "turn_id": turn_id,
         "session_id": str(session_id) if session_id else None,
-        "client_ip": (client_ip or "unknown").strip() or "unknown",
+        "client_ip": ring.hash_ip(client_ip),
         "ts_utc": str(metrics.get("ts_utc") or _iso_utc_now()),
         "kind": "chat",
         "git_sha": str(metrics.get("git_sha") or "khong_ro"),
@@ -1687,16 +1724,7 @@ def build_chat_trace_entry(
         "cited_sources": cited_sources,
         "citation_check": citation_check,
         "tools_used": _extract_tools_used(metrics, trace=trace),
-        "llm_calls": _extract_llm_calls(
-            metrics,
-            trace=trace,
-            default_provider=eff_provider,
-            default_model=final_model,
-            default_reasoning_effort=reasoning_effort,
-            request_model=request_model,
-            fallback_model=fallback_model,
-            failover_used=failover_used,
-        ),
+        "llm_calls": llm_calls_norm,
         "tokens": {
             "input": inp,
             "cached": cached,
@@ -1771,16 +1799,13 @@ def build_image_trace_entry(
             },
         )
 
-    inp = _int_or_zero(metrics.get("input_tokens"))
-    cached = _int_or_zero(metrics.get("cached_tokens"))
-    out = _int_or_zero(metrics.get("output_tokens"))
-    reasoning = _int_or_zero(metrics.get("reasoning_tokens"))
     is_local = decision in ("direct_accept", "direct_reject") and n_llm_calls == 0
     cand_names = [
         str(c.get("ten") or c.get("id") or "")
         for c in (candidates or ())
         if isinstance(c, Mapping) and (c.get("ten") or c.get("id"))
     ]
+    raw_img_calls = [c for c in (calls or ()) if isinstance(c, Mapping)]
     llm_calls_norm = [
         {
             "route": "anh",
@@ -1794,9 +1819,9 @@ def build_image_trace_entry(
             "reasoning_tokens": _int_or_zero(c.get("reasoning_tokens")),
             "usd": round(_num_or_none(c.get("usd")) or 0.0, 8),
         }
-        for c in (calls or ())
-        if isinstance(c, Mapping)
+        for c in raw_img_calls
     ]
+    inp, cached, cache_write, out, reasoning = _reconcile_tokens(metrics, llm_calls_norm, raw_img_calls)
 
     img_outcome = str(metrics.get("outcome") or "unknown")
     img_status = int(metrics.get("status_code") or 0)
@@ -1815,7 +1840,7 @@ def build_image_trace_entry(
     return {
         "turn_id": f"img_{secrets.token_urlsafe(9)}",
         "session_id": str(session_id) if session_id else None,
-        "client_ip": (client_ip or "unknown").strip() or "unknown",
+        "client_ip": ring.hash_ip(client_ip),
         "ts_utc": _iso_utc_now(),
         "kind": "anh",
         "git_sha": str(metrics.get("git_sha") or "khong_ro"),
@@ -1872,12 +1897,12 @@ def build_image_trace_entry(
         "tokens": {
             "input": inp,
             "cached": cached,
-            "cache_write": 0,
+            "cache_write": cache_write,
             "output": out,
             "reasoning": reasoning,
         },
         "usd": round(_num_or_none(metrics.get("usd")) or 0.0, 8),
-        "saved_usd": estimate_prompt_cache_saved_usd(cached, 0, provider="openai"),
+        "saved_usd": estimate_prompt_cache_saved_usd(cached, cache_write, provider="openai"),
         "spans": spans,
         "feedback": None,
     }

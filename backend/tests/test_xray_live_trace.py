@@ -1040,8 +1040,8 @@ def test_sqlite_trace_details_zlib_roundtrip_old_db_safe_and_prune_100(tmp_path)
 
     db = StateSQLite(db_path, async_writes=False)
     try:
-        # Insert 105 detail rows; only newest 100 should remain
-        for i in range(105):
+        # Insert 305 detail rows; only newest 300 should remain
+        for i in range(305):
             db.record_trace_detail(
                 f"tr_{i:03d}",
                 {"trace_id": f"tr_{i:03d}", "available": True, "payload": "Huế " * 50},
@@ -1049,16 +1049,16 @@ def test_sqlite_trace_details_zlib_roundtrip_old_db_safe_and_prune_100(tmp_path)
         # Verify zlib compression in DB directly
         raw_blob = db._conn.execute(
             "SELECT detail_gz FROM trace_details WHERE trace_id = ?",
-            ("tr_104",),
+            ("tr_304",),
         ).fetchone()[0]
         decompressed = json.loads(zlib.decompress(bytes(raw_blob)).decode("utf-8"))
-        assert decompressed["trace_id"] == "tr_104"
+        assert decompressed["trace_id"] == "tr_304"
 
         count = db._conn.execute("SELECT COUNT(*) FROM trace_details").fetchone()[0]
-        assert count == 100
+        assert count == 300
         assert db.get_trace_detail("tr_000") is None
         assert db.get_trace_detail("tr_004") is None
-        assert db.get_trace_detail("tr_104")["available"] is True
+        assert db.get_trace_detail("tr_304")["available"] is True
 
         # Verify clear_trace_logs also clears trace_details
         db.clear_trace_logs()
@@ -1066,13 +1066,13 @@ def test_sqlite_trace_details_zlib_roundtrip_old_db_safe_and_prune_100(tmp_path)
     finally:
         db.close()
 
-    # RAM detail ring buffer also caps at 100
+    # RAM detail ring buffer also caps at 300
     ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
-    for i in range(105):
+    for i in range(305):
         ring.record_detail(f"rm_{i:03d}", {"trace_id": f"rm_{i:03d}", "available": True})
     assert ring.get_detail("rm_000") is None
     assert ring.get_detail("rm_004") is None
-    assert ring.get_detail("rm_104") == {"trace_id": "rm_104", "available": True}
+    assert ring.get_detail("rm_304") == {"trace_id": "rm_304", "available": True}
 
 
 def test_detail_endpoint_200_404_403_and_traces_list_lightweight(tmp_path):

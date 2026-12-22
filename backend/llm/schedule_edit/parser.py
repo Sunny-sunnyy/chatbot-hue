@@ -1,13 +1,22 @@
 """Vietnamese text matching, place resolution, and intent guards for schedule editing."""
 
 import collections
+import datetime as dt
 import re
 import unicodedata
 
 from llm import itinerary_v2 as v2
 from llm.freeform_planning import co_dia_danh_ngoai_hue
 from llm.itinerary_v1 import chuan_ten
-from llm.schedule_edit.models import CAU_TU_XEP, THU, HanhDong, ngay_goc_tu_luu, nhan_ngay_day_du, vi_tri
+from llm.schedule_edit.models import (
+    CAU_TU_XEP,
+    THU,
+    HanhDong,
+    HanhDongToiHoiBo,
+    ngay_goc_tu_luu,
+    nhan_ngay_day_du,
+    vi_tri,
+)
 
 _TU_XEP = re.compile(
     r"(?<!\w)(?:(?<!mình )(?<!tôi )(?<!tớ )(?<!em )tự\s+(?:sắp\s+xếp|xếp|chọn|quyết)"
@@ -780,19 +789,170 @@ _THU_RE = re.compile(
 )
 _NGAY_SO_RE = re.compile(
     r"(?<![\w/])(?:ngày|hôm)\s+(?:thứ\s+)?(đầu\s+tiên|đầu|cuối\s+cùng|cuối|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy|\d+)"
-    r"(?!\s*/\s*\d)(?!\s+tháng\b)(?![\w/])",
+    r"(?!\s*/\s*\d)(?!\s*-\s*\d)(?!\s+tháng\b)(?![\w/])",
     re.I,
 )
+_NGAY_DUONG_CHU_RE = re.compile(
+    r"(?<![\w/])(?:ngày|hôm|mùng)\s+(\d{1,2})\s+tháng\s+(\d{1,2})(?:\s+năm\s+(\d{4}))?(?![\w/])",
+    re.I,
+)
+_NGAY_DUONG_FULL_RE = re.compile(
+    r"(?<![\w/:.-])(?:(?:ngày|hôm|mùng)\s+)?(\d{1,2})\s*([/-])\s*(\d{1,2})\s*\2\s*(\d{4})(?![\w/:.-])",
+    re.I,
+)
+_NGAY_DUONG_PREFIX_RE = re.compile(
+    r"(?<![\w/:.-])(?:ngày|hôm|mùng)\s+(\d{1,2})\s*/\s*(\d{1,2})(?!\s*/\s*\d)(?![\w/])",
+    re.I,
+)
+_NGAY_DUONG_BARE_RE = re.compile(
+    r"(?<![\w/:.-])(?<!\d-)(\d{1,2})\s*/\s*(\d{1,2})(?!\s*/\s*\d)(?![\w/:])"
+    r"(?!\s*(?:điểm|lượt|yêu\s+cầu|câu|người|ngày|hôm|buổi|sáng|chiều|tối|đêm|giờ|phút|%|trăm|sao|bài|tầng|lần)\b)",
+    re.I,
+)
+_TRUOC_TY_LE = frozenset({"tỷ", "tỉ", "mức", "bài", "câu", "lượt", "điểm", "bước", "phần", "giờ", "số", "hạng"})
 _TACH_VE_HANH_DONG = re.compile(r"[,;\n]+|(?<!\w)(?:rồi|sau\s+đó|đồng\s+thời|và)(?!\w)", re.I)
 _TU_SANG_RE = re.compile(
     r"(?<!\w)(?:từ\s+)?(.+?)\s+(?:sang|qua|về|đến|tới|lên|xuống)\s+(.+)$",
     re.I,
 )
-_DAU_HIEU_MOC = re.compile(r"(?<!\w)(?:sáng|chiều|tối|ngày|hôm|thứ|chủ\s+nhật|cn|t[2-7])(?!\w)", re.I)
+_DAU_HIEU_MOC = re.compile(
+    r"(?<!\w)(?:sáng|chiều|tối|ngày|hôm|mùng|thứ|chủ\s+nhật|cn|t[2-7]|\d{1,2}[/-]\d{1,2})(?!\w)",
+    re.I,
+)
+
+COFFEE_KW = ("ca phe", "cafe", "kafe", "coffee")
+_THAY_A_BANG_B_RE = re.compile(
+    r"(?<!\w)(?:thay\s+thế|thay\s+đổi|thay|đổi)\s+"
+    r"(.+?)\s+(?:bằng|thành|sang(?:\s+đi)?)\s+"
+    r"(.+?)(?=(?:[,;\n]|(?<!\w)(?:và|rồi|sau\s+đó|đồng\s+thời|vẫn|giữ|không\s+thay|"
+    r"nhé|nha|ạ|giúp|cho\s+(?:mình|tôi|em)|được\s+(?:không|ko))(?:\b|$)|$))",
+    re.I,
+)
+_QUAN_CA_PHE_THU_TU_RE = re.compile(
+    r"(?<!\w)(?P<verb>bỏ|xóa|xoá|thay\s+đổi|thay|đổi)\s+"
+    r"(?:(?:cái|điểm)\s+)?quán\s+(?:cà\s+phê|cafe|kafe|coffee)\s+"
+    r"(?:thứ\s+(?P<num>\d+|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy)|(?P<rel>đầu\s+tiên|đầu|cuối\s+cùng|cuối))"
+    r"(?:\s+(?:trong|của)\s+lịch(?:\s+trình)?)?"
+    r"(?:\s+(?:bằng|thành|sang(?:\s+đi)?)\s+(?P<moi>[^,;\n!?]+?))?"
+    r"(?:\s*(?:[,;.!?\n]|$|\s+(?:và|rồi|để\s+trống|đi(?:\s+nhé|\s+nha|\s+luôn)?|luôn|"
+    r"nhé|nha|ạ|giúp(?:\s+(?:mình|tôi|em))?|cho\s+(?:mình|tôi|em))))",
+    re.I,
+)
+_QUAN_CA_PHE_TEN_RE = re.compile(
+    r"quán\s+(?:cà\s+phê|cafe|kafe|coffee)\s+"
+    r"(?:thứ\s+(?:\d+|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy)|đầu\s+tiên|đầu|cuối\s+cùng|cuối)",
+    re.I,
+)
+_DUOI_DIEM_RE = re.compile(
+    r"(?:\s+(?:nhé|nha|ạ|đi|luôn|giúp(?:\s+(?:mình|tôi|em))?|cho\s+(?:mình|tôi|em)))+[\s.!]*$",
+    re.I,
+)
+_DE_TRONG_RE = re.compile(r"(?<!\w)để\s+trống(?!\w)", re.I)
+_QUAN_KHAC_RE = re.compile(
+    r"^(?:(?:đi|một)\s+)?(?:quán(?:\s+(?:cà\s+phê|cafe|kafe|coffee))?|chỗ|điểm|nơi)\s+khác$",
+    re.I,
+)
 
 
-def _trich_thu_va_ngay_so(doan: str, so_ngay: int) -> tuple[list[tuple[int, str]], list[int]]:
-    """Trích các cặp `(weekday 0..6, chữ gốc)` và danh sách ngày số `1..so_ngay` từ một mệnh đề."""
+def la_quan_ca_phe(d: dict) -> bool:
+    """Return True if a place entry is a coffee/drink venue (shared with apply.py)."""
+    return bool(d.get("la_quan") or any(kw in bo_dau(d["ten"]).casefold() for kw in COFFEE_KW))
+
+
+def ds_quan_ca_phe_trong_lich(bang: v2.BangV2, khung: dict) -> list[tuple[int, str, str]]:
+    """List `(ngay, buoi, place_id)` for coffee venues in `khung` in chronological order."""
+    out: list[tuple[int, str, str]] = []
+    for ng in khung["ngay"]:
+        for b in v2.BUOI:
+            for j in ng["buoi"][b]:
+                d = bang.theo_id.get(j)
+                if d is not None and la_quan_ca_phe(d):
+                    out.append((ng["ngay"], b, j))
+    return out
+
+
+def _giai_ngay_duong_date(dd: int, mm: int, yyyy: int | None, goc: dt.date | None) -> dt.date | None:
+    if not (1 <= mm <= 12 and 1 <= dd <= 31):
+        return None
+    if yyyy is not None:
+        try:
+            return dt.date(yyyy, mm, dd)
+        except ValueError:
+            return None
+    if goc is None:
+        # Không có ngày khởi hành: vẫn xác thực dd/mm hợp lệ (dùng năm nhuận mẫu để cho phép 29/02).
+        try:
+            return dt.date(2028, mm, dd)
+        except ValueError:
+            return None
+    best: dt.date | None = None
+    best_dist: int | None = None
+    for y in (goc.year - 1, goc.year, goc.year + 1):
+        try:
+            cand = dt.date(y, mm, dd)
+        except ValueError:
+            continue
+        dist = abs((cand - goc).days)
+        if best_dist is None or dist < best_dist:
+            best = cand
+            best_dist = dist
+    return best
+
+
+def _trich_ngay_duong(
+    doan: str, ngay_di: str | None
+) -> tuple[list[tuple[dt.date, str]], list[tuple[int, int]]]:
+    """Trích các ngày dương lịch hợp lệ `(date, raw_text)` và span đã khớp để loại khỏi `_NGAY_SO_RE`."""
+    t = unicodedata.normalize("NFC", doan).casefold()
+    goc = ngay_goc_tu_luu(ngay_di)
+    out: list[tuple[dt.date, str]] = []
+    spans: list[tuple[int, int]] = []
+
+    def _overlaps(a: int, b: int) -> bool:
+        return any(not (b <= s or a >= e) for s, e in spans)
+
+    for mo in _NGAY_DUONG_FULL_RE.finditer(t):
+        dd, mm, yyyy = int(mo.group(1)), int(mo.group(3)), int(mo.group(4))
+        d_val = _giai_ngay_duong_date(dd, mm, yyyy, goc)
+        if d_val is not None:
+            spans.append((mo.start(), mo.end()))
+            out.append((d_val, f"{dd:02d}/{mm:02d}/{yyyy}"))
+    for mo in _NGAY_DUONG_CHU_RE.finditer(t):
+        if _overlaps(mo.start(), mo.end()):
+            continue
+        dd, mm = int(mo.group(1)), int(mo.group(2))
+        yyyy = int(mo.group(3)) if mo.group(3) else None
+        d_val = _giai_ngay_duong_date(dd, mm, yyyy, goc)
+        if d_val is not None:
+            spans.append((mo.start(), mo.end()))
+            raw = f"{dd:02d}/{mm:02d}/{yyyy}" if yyyy is not None else f"{dd:02d}/{mm:02d}"
+            out.append((d_val, raw))
+    for mo in _NGAY_DUONG_PREFIX_RE.finditer(t):
+        if _overlaps(mo.start(), mo.end()):
+            continue
+        dd, mm = int(mo.group(1)), int(mo.group(2))
+        d_val = _giai_ngay_duong_date(dd, mm, None, goc)
+        if d_val is not None:
+            spans.append((mo.start(), mo.end()))
+            out.append((d_val, f"{dd:02d}/{mm:02d}"))
+    for mo in _NGAY_DUONG_BARE_RE.finditer(t):
+        if _overlaps(mo.start(), mo.end()):
+            continue
+        prev_words = re.findall(r"\w+", t[: mo.start()])
+        if prev_words and prev_words[-1] in _TRUOC_TY_LE:
+            continue
+        dd, mm = int(mo.group(1)), int(mo.group(2))
+        d_val = _giai_ngay_duong_date(dd, mm, None, goc)
+        if d_val is not None:
+            spans.append((mo.start(), mo.end()))
+            out.append((d_val, f"{dd:02d}/{mm:02d}"))
+    return out, spans
+
+
+def _trich_thu_va_ngay_so(
+    doan: str, so_ngay: int, ngay_di: str | None = None
+) -> tuple[list[tuple[int, str]], list[int], list[tuple[dt.date, str]]]:
+    """Trích `(weekday 0..6, nhãn)`, danh sách ngày số `1..so_ngay`, và danh sách ngày dương lịch."""
     t = unicodedata.normalize("NFC", doan).casefold()
     thu_ds: list[tuple[int, str]] = []
     for mo in _THU_RE.finditer(t):
@@ -816,82 +976,139 @@ def _trich_thu_va_ngay_so(doan: str, so_ngay: int) -> tuple[list[tuple[int, str]
             wd = _THU_MAP[mo.group("tma")]
             label = THU[wd]
         thu_ds.append((wd, label))
+    ngay_duong_ds, cal_spans = _trich_ngay_duong(doan, ngay_di)
     ngay_ds: list[int] = []
     for mo in _NGAY_SO_RE.finditer(t):
+        if any(not (mo.end() <= s or mo.start() >= e) for s, e in cal_spans):
+            continue
         val = _giai_moc_ngay(" ".join(mo.group(1).casefold().split()), so_ngay)
         if val is not None:
             ngay_ds.append(val)
-    return thu_ds, ngay_ds
+    return thu_ds, ngay_ds, ngay_duong_ds
 
 
 def _ds_ngay_chuyen(ngay_di: str | None, so_ngay: int) -> str:
     return ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in range(1, so_ngay + 1))
 
 
+def _format_cal_date(d: dt.date, goc: dt.date | None) -> str:
+    thu_raw = THU[d.weekday()]
+    thu = thu_raw[0].upper() + thu_raw[1:]
+    yr = f"/{d.year}" if (goc is None or d.year != goc.year) else ""
+    return f"{thu} {d.day:02d}/{d.month:02d}{yr}"
+
+
 def _kiem_doan_thu(
     doan: str, ngay_di: str | None, so_ngay: int
 ) -> tuple[int | None, dict | None]:
-    """Đối chiếu thứ trong tuần vs ngày số trong `doan`; trả `(ngay_chuan | None, loi | None)`."""
-    import datetime as dt
-
-    thu_ds, ngay_ds = _trich_thu_va_ngay_so(doan, so_ngay)
-    if not thu_ds:
+    """Đối chiếu thứ trong tuần, ngày dương lịch và ngày số trong `doan`; trả `(ngay_chuan | None, loi | None)`."""
+    thu_ds, ngay_ds, ngay_duong_ds = _trich_thu_va_ngay_so(doan, so_ngay, ngay_di)
+    if not thu_ds and not ngay_duong_ds:
         return None, None
     goc = ngay_goc_tu_luu(ngay_di)
     ten_thu = ", ".join(dict.fromkeys(label for _, label in thu_ds))
+    ten_cal = ", ".join(dict.fromkeys(raw for _, raw in ngay_duong_ds))
     if goc is None:
+        moc_txt = ten_cal or ten_thu
         return None, {
-            "diem": ten_thu,
+            "diem": moc_txt,
             "ma_luat": "thu_chua_co_ngay_di",
             "cau": (
-                f"Lịch này chưa có ngày khởi hành nên mình chưa xác định được {ten_thu} là ngày thứ mấy "
+                f"Lịch này chưa có ngày khởi hành nên mình chưa xác định được {moc_txt} là ngày thứ mấy "
                 f"của chuyến (chuyến có {so_ngay} ngày). Bạn muốn nói ngày nào từ ngày 1 đến ngày {so_ngay}?"
             ),
         }
-    wd_map = {(goc + dt.timedelta(days=d - 1)).weekday(): d for d in range(1, so_ngay + 1)}
+    end_date = goc + dt.timedelta(days=so_ngay - 1)
     ds_chuyen = _ds_ngay_chuyen(ngay_di, so_ngay)
-    ngoai = [label for wd, label in thu_ds if wd not in wd_map]
-    if ngoai:
-        ten_ngoai = ", ".join(dict.fromkeys(ngoai))
+
+    # 1) Kiểm ngày dương lịch ngoài khoảng chuyến trước.
+    cal_ngoai = [(d_val, raw) for d_val, raw in ngay_duong_ds if not (goc <= d_val <= end_date)]
+    if cal_ngoai:
+        ten_ngoai = ", ".join(dict.fromkeys(f"{_format_cal_date(d_val, goc)}" for d_val, _ in cal_ngoai))
         return None, {
             "diem": ten_ngoai,
-            "ma_luat": "thu_ngoai_chuyen",
+            "ma_luat": "ngay_ngoai_chuyen",
             "cau": (
-                f"{ten_ngoai} nằm ngoài khoảng ngày của chuyến hiện tại ({ds_chuyen}). "
+                f"Ngày {ten_ngoai} nằm ngoài khoảng ngày của chuyến hiện tại ({ds_chuyen}). "
                 "Bạn muốn chọn ngày nào trong chuyến?"
             ),
         }
-    cac_ngay_thu = list(dict.fromkeys(wd_map[wd] for wd, _ in thu_ds))
-    if len(cac_ngay_thu) > 1:
-        mo_ta = ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in cac_ngay_thu)
-        return None, {
-            "diem": ten_thu,
-            "ma_luat": "thu_mau_thuan",
-            "cau": (
-                f"Câu bạn có nhắc nhiều ngày khác nhau ({mo_ta}) nên mình chưa rõ bạn chọn ngày nào. "
-                "Bạn xác nhận giúp mình một ngày cụ thể nhé?"
-            ),
-        }
-    d_thu = cac_ngay_thu[0]
-    khoa_ngay = ngay_giu_nguyen(doan, so_ngay)
-    cac_ngay_so = [d for d in dict.fromkeys(ngay_ds) if d not in khoa_ngay]
-    if any(d_so != d_thu for d_so in cac_ngay_so):
-        d_so = next(x for x in cac_ngay_so if x != d_thu)
-        so_txt = nhan_ngay_day_du(ngay_di, d_so, hoa=True) if 1 <= d_so <= so_ngay else f"Ngày {d_so}"
+    d_cal: int | None = None
+    if ngay_duong_ds:
+        cac_ngay_cal = list(dict.fromkeys((d_val - goc).days + 1 for d_val, _ in ngay_duong_ds))
+        if len(cac_ngay_cal) > 1:
+            mo_ta = ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in cac_ngay_cal)
+            return None, {
+                "diem": ten_cal,
+                "ma_luat": "thu_mau_thuan",
+                "cau": (
+                    f"Câu bạn có nhắc nhiều ngày khác nhau ({mo_ta}) nên mình chưa rõ bạn chọn ngày nào. "
+                    "Bạn xác nhận giúp mình một ngày cụ thể nhé?"
+                ),
+            }
+        d_cal = cac_ngay_cal[0]
+
+    # 2) Kiểm thứ trong tuần (nếu có).
+    d_thu: int | None = None
+    if thu_ds:
+        wd_map = {(goc + dt.timedelta(days=d - 1)).weekday(): d for d in range(1, so_ngay + 1)}
+        ngoai = [label for wd, label in thu_ds if wd not in wd_map]
+        if ngoai:
+            ten_ngoai = ", ".join(dict.fromkeys(ngoai))
+            return None, {
+                "diem": ten_ngoai,
+                "ma_luat": "thu_ngoai_chuyen",
+                "cau": (
+                    f"{ten_ngoai} nằm ngoài khoảng ngày của chuyến hiện tại ({ds_chuyen}). "
+                    "Bạn muốn chọn ngày nào trong chuyến?"
+                ),
+            }
+        cac_ngay_thu = list(dict.fromkeys(wd_map[wd] for wd, _ in thu_ds))
+        if len(cac_ngay_thu) > 1:
+            mo_ta = ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in cac_ngay_thu)
+            return None, {
+                "diem": ten_thu,
+                "ma_luat": "thu_mau_thuan",
+                "cau": (
+                    f"Câu bạn có nhắc nhiều ngày khác nhau ({mo_ta}) nên mình chưa rõ bạn chọn ngày nào. "
+                    "Bạn xác nhận giúp mình một ngày cụ thể nhé?"
+                ),
+            }
+        d_thu = cac_ngay_thu[0]
+
+    # 3) Mâu thuẫn ngày dương lịch vs thứ trong tuần.
+    if d_cal is not None and d_thu is not None and d_cal != d_thu:
+        cal_txt = nhan_ngay_day_du(ngay_di, d_cal, hoa=True)
         thu_txt = nhan_ngay_day_du(ngay_di, d_thu, hoa=True)
         return None, {
-            "diem": ten_thu,
+            "diem": f"{ten_cal} / {ten_thu}",
             "ma_luat": "thu_mau_thuan",
             "cau": (
-                f"Trong câu có sự chưa khớp giữa {so_txt} và {ten_thu} ({thu_txt}). "
-                f"Bạn muốn áp dụng cho {so_txt} hay {thu_txt}?"
+                f"Trong câu có sự chưa khớp giữa {cal_txt} và {thu_txt}. "
+                f"Bạn muốn áp dụng cho {cal_txt} hay {thu_txt}?"
             ),
         }
-    return d_thu, None
+
+    d_target = d_cal if d_cal is not None else d_thu
+    khoa_ngay = ngay_giu_nguyen(doan, so_ngay)
+    cac_ngay_so = [d for d in dict.fromkeys(ngay_ds) if d not in khoa_ngay]
+    if d_target is not None and any(d_so != d_target for d_so in cac_ngay_so):
+        d_so = next(x for x in cac_ngay_so if x != d_target)
+        so_txt = nhan_ngay_day_du(ngay_di, d_so, hoa=True) if 1 <= d_so <= so_ngay else f"Ngày {d_so}"
+        target_txt = nhan_ngay_day_du(ngay_di, d_target, hoa=True)
+        return None, {
+            "diem": ten_thu or ten_cal,
+            "ma_luat": "thu_mau_thuan",
+            "cau": (
+                f"Trong câu có sự chưa khớp giữa {so_txt} và {target_txt}. "
+                f"Bạn muốn áp dụng cho {so_txt} hay {target_txt}?"
+            ),
+        }
+    return d_target, None
 
 
 def doi_chieu_thu_trong_cau(hanh_dong: list, cau: str, luu: dict) -> tuple[list, list[dict]]:
-    """Hậu kiểm tất định đối chiếu thứ trong tuần vs ngày số theo `luu['ngay_di']`."""
+    """Hậu kiểm tất định đối chiếu thứ trong tuần, ngày dương lịch và ngày số theo `luu['ngay_di']`."""
     if not cau or not hanh_dong:
         return list(hanh_dong), []
     so_ngay = luu["khung"]["tham_so"]["so_ngay"]
@@ -902,7 +1119,12 @@ def doi_chieu_thu_trong_cau(hanh_dong: list, cau: str, luu: dict) -> tuple[list,
     if not cac_hd_lich:
         return list(hanh_dong), []
     raw_ve = [v.strip() for v in _TACH_VE_HANH_DONG.split(unicodedata.normalize("NFC", cau)) if v.strip()]
-    ve_co_moc = [v for v in raw_ve if _trich_thu_va_ngay_so(v, so_ngay)[0]]
+
+    def _co_moc(v: str) -> bool:
+        t_ds, _, c_ds = _trich_thu_va_ngay_so(v, so_ngay, ngay_di)
+        return bool(t_ds or c_ds)
+
+    ve_co_moc = [v for v in raw_ve if _co_moc(v)]
     giu: list = []
     loi_ds: list[dict] = []
     da_bao: set[tuple[str, str]] = set()
@@ -948,3 +1170,158 @@ def doi_chieu_thu_trong_cau(hanh_dong: list, cau: str, luu: dict) -> tuple[list,
             h = h.model_copy(update={"ngay": d_thu})
         giu.append(h)
     return giu, loi_ds
+
+
+_CUM_LOAI_CHUNG = frozenset({
+    "quán cà phê", "quán cafe", "quán kafe", "quán coffee",
+    "quan ca phe", "quan cafe", "quan kafe", "quan coffee",
+    "cà phê", "cafe", "kafe", "coffee", "ca phe",
+    "quán ăn", "quan an", "nhà hàng", "nha hang",
+    "địa điểm", "dia diem", "điểm tham quan", "diem tham quan",
+    "điểm dừng", "diem dung", "chỗ ở", "cho o", "khách sạn", "khach san",
+})
+
+
+def _tim_ten_trong_cum(bang: v2.BangV2, cum: str, trong=None) -> list[str]:
+    """Quét dài nhất tìm các ID địa điểm rõ tên trong cụm chữ tiếng Việt."""
+    tu_cau = tu_trong_cau(chuan_ten(cum or ""))
+    if not tu_cau:
+        return []
+    cau_kd = all(w == bo_dau(w) for w in tu_cau)
+    found: list[str] = []
+    p = 0
+    while p < len(tu_cau):
+        matched = False
+        for n in range(min(len(tu_cau) - p, 12), 0, -1):
+            khuc = " ".join(tu_cau[p : p + n])
+            if khuc.casefold() in _CUM_LOAI_CHUNG:
+                p += n
+                matched = True
+                break
+            uv, chi_loai = ung_vien(bang, khuc, trong=trong, khong_dau=cau_kd)
+            if not uv and not cau_kd and n >= 2:
+                uv, chi_loai = ung_vien(bang, khuc, trong=trong, khong_dau=True)
+            if len(uv) == 1 and not chi_loai:
+                if uv[0] not in found:
+                    found.append(uv[0])
+                p += n
+                matched = True
+                break
+        if not matched:
+            p += 1
+    return found
+
+
+def kiem_chieu_thay_diem(bang: v2.BangV2, hanh_dong: list, cau: str, luu: dict) -> tuple[list, bool]:
+    """Hậu kiểm tất định chặn LLM đảo chiều 'thay A bằng B' thành 'thay B bằng A'."""
+    if not cau or not hanh_dong:
+        return list(hanh_dong), False
+    norm = unicodedata.normalize("NFC", cau)
+    pairs: set[tuple[str, str]] = set()
+    for mo in _THAY_A_BANG_B_RE.finditer(norm):
+        ids_a = _tim_ten_trong_cum(bang, mo.group(1))
+        ids_b = _tim_ten_trong_cum(bang, mo.group(2))
+        if len(ids_a) == 1 and len(ids_b) == 1 and ids_a[0] != ids_b[0]:
+            pairs.add((ids_a[0], ids_b[0]))
+    if not pairs:
+        return list(hanh_dong), False
+    trong = {*vi_tri(luu["khung"]), *({j for ng in luu["khung"]["ngay"] for j in ng["buoi"]["toi"]})}
+    out: list = []
+    swapped = False
+    for h in hanh_dong:
+        if h.loai != "thay_diem" or not h.ten or not h.ten_moi:
+            out.append(h)
+            continue
+        id_ten = tim_diem(bang, "thay_diem", h.ten, trong)[0] or khop_ten(bang, h.ten)
+        id_moi = khop_ten(bang, h.ten_moi) or tim_diem(bang, "them_diem", h.ten_moi, trong)[0]
+        if id_ten and id_moi and (id_moi, id_ten) in pairs and (id_ten, id_moi) not in pairs:
+            h = h.model_copy(
+                update={
+                    "ten": bang.theo_id[id_moi]["ten"],
+                    "ten_moi": bang.theo_id[id_ten]["ten"],
+                }
+            )
+            swapped = True
+        out.append(h)
+    return out, swapped
+
+
+def la_cau_quan_ca_phe_thu_tu(cau: str | None) -> bool:
+    """True nếu `cau` nhắc đích danh kiểu 'quán cà phê thứ 2' / 'quán cafe đầu tiên'."""
+    if not cau:
+        return False
+    return bool(_QUAN_CA_PHE_TEN_RE.search(unicodedata.normalize("NFC", cau)))
+
+
+def giai_quan_ca_phe_thu_tu(bang: v2.BangV2, luu: dict, cau: str) -> tuple[list[HanhDong], dict | None]:
+    """Bộ giải tất định cho lệnh 'bỏ/đổi/thay quán cà phê thứ N / đầu tiên / cuối cùng'."""
+    if not cau:
+        return [], None
+    norm = unicodedata.normalize("NFC", cau).strip()
+    mo = _QUAN_CA_PHE_THU_TU_RE.search(norm)
+    if mo is None:
+        return [], None
+    verb = " ".join(mo.group("verb").casefold().split())
+    num_tok = (mo.group("num") or "").casefold()
+    rel_tok = " ".join((mo.group("rel") or "").casefold().split())
+    raw_moi = (mo.group("moi") or "").strip()
+    if raw_moi:
+        raw_moi = _DUOI_DIEM_RE.sub("", raw_moi).strip(" .!?")
+    cafes = ds_quan_ca_phe_trong_lich(bang, luu["khung"])
+    is_drop = verb in ("bỏ", "xóa", "xoá")
+    nhan_v = "bỏ" if is_drop else "đổi"
+
+    if not cafes:
+        return [], {
+            "diem": "quán cà phê",
+            "ma_luat": "khong_du_quan_ca_phe",
+            "cau": f"Lịch hiện tại chưa có quán cà phê nào để {nhan_v}.",
+        }
+
+    ordinal: int | None = None
+    if rel_tok:
+        idx = 0 if rel_tok.startswith("đầu") else len(cafes) - 1
+    else:
+        ordinal = _giai_moc_ngay(num_tok, 99)
+        if ordinal is None or ordinal < 1:
+            return [], None
+        if ordinal > len(cafes):
+            ngay_di = luu.get("ngay_di")
+            ds_ten = ", ".join(
+                f"{bang.theo_id[j]['ten']} ({nhan_ngay_day_du(ngay_di, n)})" for n, _, j in cafes
+            )
+            goi_y_thu = ""
+            goc = ngay_goc_tu_luu(ngay_di)
+            if goc is not None and num_tok in _THU_MAP:
+                wd = _THU_MAP[num_tok]
+                trung = [
+                    (n, j) for n, _, j in cafes
+                    if (goc + dt.timedelta(days=n - 1)).weekday() == wd
+                ]
+                if trung:
+                    n_tr, j_tr = trung[0]
+                    goi_y_thu = (
+                        f" Nếu bạn muốn nói quán ở {nhan_ngay_day_du(ngay_di, n_tr)}, "
+                        f"hãy nhắn rõ tên {bang.theo_id[j_tr]['ten']} nhé."
+                    )
+            return [], {
+                "diem": f"quán cà phê thứ {ordinal}",
+                "ma_luat": "khong_du_quan_ca_phe",
+                "cau": (
+                    f"Lịch hiện tại chỉ có {len(cafes)} quán cà phê ({ds_ten}), "
+                    f"chưa có quán cà phê thứ {ordinal}.{goi_y_thu}"
+                ),
+            }
+        idx = ordinal - 1
+
+    ngay, buoi, place_id = cafes[idx]
+    ten_cu = bang.theo_id[place_id]["ten"]
+    if is_drop:
+        cach_toi = "de_trong" if _DE_TRONG_RE.search(norm) else None
+        return [HanhDongToiHoiBo(loai="bo_diem", ten=ten_cu, ngay=ngay, buoi=buoi, cach_toi=cach_toi)], None
+    if not raw_moi or _QUAN_KHAC_RE.fullmatch(raw_moi):
+        ten_moi = "quán cà phê khác" if (buoi == "toi" and raw_moi) else None
+    else:
+        ids_moi = _tim_ten_trong_cum(bang, raw_moi)
+        ten_moi = bang.theo_id[ids_moi[0]]["ten"] if len(ids_moi) == 1 else raw_moi
+    return [HanhDongToiHoiBo(loai="thay_diem", ten=ten_cu, ten_moi=ten_moi, ngay=ngay, buoi=buoi)], None

@@ -11,7 +11,7 @@ import { layChoO } from "./duLieuCache.js";
 import { baiHref } from "./route.js";
 import { Lightbox } from "./Lightbox.jsx";
 import { TheKhachSan, MAP_PREFIX } from "./TheKhachSan.jsx";
-import { LichV2, LuuLich, NutDoi, TinhChinhLich, vanBanLich } from "./LichV2.jsx";
+import { LichV2, LuuLich, NutDoi, TinhChinhLich, datMaHoanTacHienHanh, vanBanLich } from "./LichV2.jsx";
 import { GOI_Y } from "./chung.jsx";
 import { ANH_DAI_DIEN_NHOM, ANH_SON_MAI, ganPhienBanMedia } from "./anh.js";
 import { AmbientVideo } from "./components/AmbientVideo.jsx";
@@ -386,6 +386,18 @@ export function useChat({ onNew, giuPhienBanDau = false } = {}) {
     });
   }
 
+  useEffect(() => {
+    const cuoi = turns[turns.length - 1];
+    const coDuocCuoi = cuoi?.phase === "done"
+      && Boolean(cuoi.lichV2)
+      && Array.isArray(cuoi.lichV2.thay_doi)
+      && cuoi.lichV2.thay_doi.some(d => d.duoc);
+    const ma = coDuocCuoi && typeof cuoi.lichV2.hoan_tac?.ma === "string" ? cuoi.lichV2.hoan_tac.ma : null;
+    datMaHoanTacHienHanh(ma);
+  }, [turns]);
+
+  useEffect(() => () => { datMaHoanTacHienHanh(undefined); }, []);
+
   return { turns, draft, setDraft, pending, resetting, resetError, ask, stop, startNewConversation, hoanTac, doiMua, chonNgayNhap, giuPhien };
 }
 
@@ -609,7 +621,12 @@ export function ChatView({ chat, idPrefix, suggestions = [], onEditPlan, anh = f
               Dừng
             </button>
           ) : (
-            <button type="submit" disabled={resetting} className="send">
+            <button
+              type="submit"
+              disabled={resetting || hoiAnh.chanGui}
+              title={hoiAnh.chanGui ? "Đóng thẻ ảnh hoặc gõ câu hỏi bằng chữ để gửi" : undefined}
+              className="send"
+            >
               <Send size={14} aria-hidden="true" />
               Hỏi
             </button>
@@ -1137,6 +1154,9 @@ function ChatKhachSan({ turn, onZoom }) {
 
   const ghiChuNoiHang = tuDuLieu && turn.luuTru?.da_noi_hang ? turn.luuTru.ghi_chu_noi_hang : null;
   const nhanCu = (tuDuLieu && turn.luuTru?.nhan) || "Theo danh mục lưu trú Huế. Bấm Tìm giá để kiểm tra giá phòng thực tế.";
+  const vanBanTurn = String(turn.text || "");
+  const nhanDaCoTrongChu = vanBanTurn.includes("Gợi ý theo vị trí và hạng sao")
+    || (Boolean(nhanCu) && vanBanTurn.includes(nhanCu));
 
   return (
     <div className="the-ks-wrap">
@@ -1167,7 +1187,7 @@ function ChatKhachSan({ turn, onZoom }) {
       )}
 
       {ghiChuNoiHang && <p className="the-ks-nhan">{ghiChuNoiHang}</p>}
-      <p className="the-ks-nhan">{nhanCu}</p>
+      {!nhanDaCoTrongChu && <p className="the-ks-nhan">{nhanCu}</p>}
     </div>
   );
 }

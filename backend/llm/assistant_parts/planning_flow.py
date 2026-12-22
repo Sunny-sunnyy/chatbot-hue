@@ -240,9 +240,136 @@ _SUA_NHAP_CHUA_XEP = re.compile(
     re.I,
 )
 _CAU_HOI_THONG_TIN_NGOAI_SUA = re.compile(
-    r"(?<!\w)(?:có\s+(?:tiện|nên|ổn|xa|lâu|mở)\s+không|mất\s+bao\s+lâu|giá\s+bao\s+nhiêu|ở\s+đâu)(?!\w)",
+    r"(?<!\w)(?:có\s+(?:tiện|nên|ổn|xa|lâu|mở)\s+không|mất\s+bao\s+lâu|giá\s+bao\s+nhiêu|ở\s+đâu|"
+    r"có\s+gì(?:\s+(?:chơi|ăn|vui|không))?|mở\s+cửa\s+(?:mấy\s+giờ|khi\s+nào)|"
+    r"thông\s+tin\s+về|chỗ\s+nào|lễ\s+hội\s+gì|nên\s+(?:đi|mặc|ăn)\s+gì)(?!\w)",
     re.I,
 )
+_LENH_HOAN_TAC_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"hoàn\s+tác(?:\s+(?:lần\s+sửa|thay\s+đổi|lịch))?"
+    r"|undo"
+    r"|h[uủỷy]{1,2}\s+(?:thay\s+đổi|lần\s+sửa)(?:\s+(?:vừa\s+rồi|mới\s+rồi|này|cuối|gần\s+nhất))?"
+    r"|quay\s+lại\s+lịch(?:\s+trình)?\s+(?:cũ|trước|ban\s+đầu|trước\s+đó|lúc\s+nãy)"
+    r"|khôi\s+phục\s+lịch(?:\s+trình)?\s+(?:cũ|trước|ban\s+đầu)"
+    r")(?!\w)",
+    re.I,
+)
+_LENH_DOI_MUA_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:đổi|chuyển)\s+(?:buổi|lịch)\s+mưa(?:\s+ngày\s+[1-7])?"
+    r"|(?:đổi|chuyển)(?:\s+lịch|\s+ngày\s+[1-7])?\s+sang\s+(?:phương\s+án|lịch)\s+mưa"
+    r"|(?:bật|dùng|áp\s+dụng)\s+phương\s+án\s+mưa(?:\s+(?:cho\s+)?ngày\s+[1-7])?"
+    r")(?!\w)",
+    re.I,
+)
+_LENH_GHEP_SUA_DIEM_RE = re.compile(
+    r"(?<!\w)(?:và|rồi|sau\s+đó)\s+(?:bỏ|xóa|xoá|thêm|thay|dời|đổi)\s+(?!buổi\s+mưa|phương\s+án\s+mưa)",
+    re.I,
+)
+_DONG_TU_SUA_LICH_RE = re.compile(
+    r"(?<!\w)(?:bỏ|xóa|xoá|thêm|thay(?:\s+đổi)?|dời|đổi|chuyển|rút\s+xuống|giảm\s+xuống|tăng\s+lên)(?!\w)",
+    re.I,
+)
+_MOC_SUA_LICH_RO_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:ngày|hôm)\s+(?:thứ\s+)?(?:[1-7]|đầu\s+tiên|đầu|cuối\s+cùng|cuối)(?!\s*/\s*\d)(?!\s+tháng\b)"
+    r"|(?:buổi\s+)?(?:sáng|chiều|tối)\s+(?:ngày\s+(?:[1-7]|\d{1,2}[/-]\d{1,2})|"
+    r"thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ\s+nhật|cn|t[2-7])"
+    r"|(?:vào|sang|qua|khỏi)\s+(?:buổi\s+)?(?:sáng|chiều|tối|lịch(?:\s+trình)?)"
+    r"|quán\s+(?:cà\s+phê|cafe|kafe|coffee)\s+(?:thứ\s+\d+|đầu\s+tiên|cuối\s+cùng)"
+    r"|(?:bỏ|xóa|xoá|thêm|thay|dời)\s+[^?]{1,50}\s+(?:thứ\s+(?:hai|ba|tư|năm|sáu|bảy|[2-7])|chủ\s+nhật|cn)"
+    r")(?!\w)",
+    re.I,
+)
+_SUA_LICH_KHONG_DAU_RE = re.compile(
+    r"(?<!\w)(?:them|bo|xoa|thay|doi|chuyen)\b.{1,60}\b"
+    r"(?:sang|chieu|toi|buoi\s+sang|buoi\s+chieu|buoi\s+toi)\s+"
+    r"(?:ngay\s+[1-7]|thu\s+(?:hai|ba|tu|nam|sau|bay|[2-7])|chu\s+nhat|cn)(?!\w)",
+    re.I,
+)
+_LOAI_TRU_CAU_HOI_LICH_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"đổi\s+tiền|chuyển\s+tiền|gửi\s+tiền|rút\s+tiền"
+    r"|đổi\s+[^,.?]{0,25}?(?:usd|vnd|eur|jpy|krw|ngoại\s+tệ|tiền\s+tệ|tiền\s+lẻ)"
+    r"|bỏ\s+túi|thêm\s+thông\s+tin|hủy\s+(?:vé|tour|phòng)|huỷ\s+(?:vé|tour|phòng)"
+    r")(?!\w)",
+    re.I,
+)
+_HOI_GIAI_NGHIA_NUT_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"là\s+gì|dùng\s+(?:để\s+)?làm\s+gì|để\s+làm\s+gì|(?:có\s+)?tác\s+dụng\s+gì|"
+    r"hoạt\s+động\s+(?:thế|như)\s+nào|cách\s+dùng|ở\s+đâu|ý\s+nghĩa"
+    r")(?!\w)",
+    re.I,
+)
+_CA_NHAP_HOI_CUOI_RE = re.compile(r"(?<!\w)(?:không|ko|chưa)\s*\?*\s*$", re.I)
+
+CAU_HUONG_DAN_HOAN_TAC = (
+    "Mình chưa tự hoàn tác qua tin nhắn được. Bạn bấm nút **Hoàn tác** ngay cạnh khung lịch "
+    "(hoặc dưới bản tóm tắt lần sửa gần nhất) để quay lại lịch trước nhé."
+)
+CAU_HUONG_DAN_DOI_MUA = (
+    "Mình chưa tự đổi phương án mưa qua tin nhắn được. Bạn bấm nút **Đổi buổi mưa** ngay trên khung lịch "
+    "của ngày có dự báo mưa để chuyển sang điểm có mái che nhé."
+)
+CAU_CHUA_CO_LICH_SUA = (
+    "Hiện chưa có lịch trình chính thức nào được lưu trong phiên này nên mình chưa chỉnh sửa, "
+    "hoàn tác hay đổi buổi mưa trực tiếp được. Bạn hãy tạo lịch chính thức trước "
+    '(nhắn "Lập lịch đi Huế ..." hoặc mở mục Lên kế hoạch), rồi chỉnh từng điểm nhé.'
+)
+
+
+def loai_thao_tac_nut_lich(query: str) -> str | None:
+    """Trả `'hoan_tac' | 'doi_mua' | None` nếu câu là yêu cầu điều khiển nút trên khung lịch."""
+    q_norm = unicodedata.normalize("NFC", query or "").strip()
+    if not q_norm or _LENH_GHEP_SUA_DIEM_RE.search(q_norm) or _HOI_GIAI_NGHIA_NUT_RE.search(q_norm):
+        return None
+    if re.search(r"(?<!\w)nút\s+", q_norm, re.I) and ("?" in q_norm or "？" in q_norm):
+        return None
+    if _LENH_HOAN_TAC_RE.search(q_norm):
+        return "hoan_tac"
+    if _LENH_DOI_MUA_RE.search(q_norm):
+        return "doi_mua"
+    return None
+
+
+def _la_cau_sua_lich_ro_khong_lich(q_norm: str) -> bool:
+    if not q_norm or _LOAI_TRU_CAU_HOI_LICH_RE.search(q_norm):
+        return False
+    if _CAU_HOI_THONG_TIN_NGOAI_SUA.search(q_norm) or _CA_NHAP_HOI_CUOI_RE.search(q_norm):
+        return False
+    if "?" in q_norm or "？" in q_norm:
+        return False
+    if _DONG_TU_SUA_LICH_RE.search(q_norm) and _MOC_SUA_LICH_RO_RE.search(q_norm):
+        return True
+    ascii_norm = unicodedata.normalize("NFD", q_norm.replace("đ", "d").replace("Đ", "D"))
+    ascii_only = "".join(c for c in ascii_norm if unicodedata.category(c) != "Mn")
+    return q_norm == ascii_only and bool(_SUA_LICH_KHONG_DAU_RE.search(q_norm))
+
+
+def thu_thoat_som_thao_tac_lich(query: str, trace: AnswerTrace) -> bool:
+    """Thoát sớm 0 USD khi đã có lịch lưu và khách nhắn lệnh Hoàn tác / Đổi buổi mưa thuần."""
+    q_norm = unicodedata.normalize("NFC", query or "").strip()
+    if (
+        trace.bieu_mau
+        or trace.truong is not None
+        or trace.sua_chon is not None
+        or trace.emergency_by is not None
+        or trace.lich_luu is None
+        or luot_bao_lu(q_norm, trace.history)
+        or KHAN_CAP_TU_DO.search(q_norm)
+    ):
+        return False
+    loai = loai_thao_tac_nut_lich(q_norm)
+    if loai is None:
+        return False
+    set_fixed(
+        trace,
+        CAU_HUONG_DAN_HOAN_TAC if loai == "hoan_tac" else CAU_HUONG_DAN_DOI_MUA,
+        "clarify_ambiguous",
+    )
+    return True
 
 
 def _co_goi_y_lich_chu(history) -> bool:
@@ -295,21 +422,31 @@ def thu_thoat_som_dat_cho(query: str, trace: AnswerTrace, flags: AssistantFlags)
         and not luot_bao_lu(q_norm, trace.history)
         and not KHAN_CAP_TU_DO.search(q_norm)
     ):
-        if (
-            trace.nhap_lap_lich_truoc is None
-            and _co_goi_y_lich_chu(trace.history)
-            and _SUA_NHAP_CHUA_XEP.search(q_norm)
-            and not _CAU_HOI_THONG_TIN_NGOAI_SUA.search(q_norm)
-            and not co_the_lap_lich(q_norm, co_lich_cu=False)
-        ):
-            set_fixed(
-                trace,
-                "Nội dung trên mới chỉ là gợi ý bằng chữ, chưa có lịch trình chính thức được lưu trong hệ thống "
-                "nên mình chưa chỉnh từng điểm hay hoàn tác trực tiếp được. Bạn hãy tạo lịch chính thức trước "
-                '(nhắn "Lập lịch đi Huế ..." hoặc mở mục Lên kế hoạch), sau đó bạn có thể bỏ/đổi điểm trực tiếp nhé.',
-                "clarify_ambiguous",
-            )
-            return True
+        if trace.nhap_lap_lich_truoc is None:
+            if (
+                _co_goi_y_lich_chu(trace.history)
+                and _SUA_NHAP_CHUA_XEP.search(q_norm)
+                and not _CAU_HOI_THONG_TIN_NGOAI_SUA.search(q_norm)
+                and not co_the_lap_lich(q_norm, co_lich_cu=False)
+            ):
+                set_fixed(
+                    trace,
+                    "Nội dung trên mới chỉ là gợi ý bằng chữ, chưa có lịch trình chính thức được lưu trong hệ thống "
+                    "nên mình chưa chỉnh từng điểm hay hoàn tác trực tiếp được. Bạn hãy tạo lịch chính thức trước "
+                    '(nhắn "Lập lịch đi Huế ..." hoặc mở mục Lên kế hoạch), '
+                    "sau đó bạn có thể bỏ/đổi điểm trực tiếp nhé.",
+                    "clarify_ambiguous",
+                )
+                return True
+            if (
+                loai_thao_tac_nut_lich(q_norm) is not None
+                or (
+                    _la_cau_sua_lich_ro_khong_lich(q_norm)
+                    and not co_the_lap_lich(q_norm, co_lich_cu=False)
+                )
+            ):
+                set_fixed(trace, CAU_CHUA_CO_LICH_SUA, "clarify_ambiguous")
+                return True
     if (
         not trace.history
         and not trace.bieu_mau

@@ -72,6 +72,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
       onDrop: undefined,
       guiAnhMau: () => {},
       gui: () => false,
+      chanGui: false,
       xoa: () => {},
     };
   }
@@ -144,6 +145,8 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     setState({ phase: "kem", file, preview: URL.createObjectURL(file) });
   }
 
+  const chanGui = state?.phase === "dang" || (state?.phase === "loi" && !String(draft || "").trim());
+
   function gui() {
     if (state?.phase === "kem") {
       nhanAnh(state.file, state.preview);
@@ -151,6 +154,10 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     }
     if (state?.phase === "dang") return true;
     if (state?.phase === "loi") {
+      if (String(moi.current.draft || "").trim()) {
+        setState(null);
+        return false;
+      }
       setState(s => (s?.phase === "loi" ? { ...s, nhacDong: true } : s));
       return true;
     }
@@ -309,6 +316,7 @@ export function useHoiBangAnh({ bat, draft, disabled, onAsk, onGoTen, nhacChonAn
     onDrop,
     guiAnhMau,
     gui,
+    chanGui,
     xoa: () => {
       luot.current += 1;
       abortRef.current?.abort();

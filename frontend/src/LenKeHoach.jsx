@@ -160,6 +160,7 @@ function CotLich({ lichTurn, onEditPlan, onXep, pending, onAsk }) {
             onEditPlan={onEditPlan}
             onAsk={t.phase === "done" ? onAsk : null}
             onMo={t.phase === "done" && onEditPlan ? () => onEditPlan(null, t.truong) : null}
+            laCotLich
           />
           <TinhChinhLich turn={t} onAsk={onAsk} disabled={pending} />
         </>

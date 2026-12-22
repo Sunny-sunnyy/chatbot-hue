@@ -51,7 +51,7 @@ _OP_ATTACH_TRACE_FEEDBACK = "attach_trace_feedback"
 _OP_FLUSH = "flush"
 _OP_STOP = "stop"
 TRACE_LOGS_MAX_ROWS = 500
-TRACE_DETAILS_MAX_ROWS = 100
+TRACE_DETAILS_MAX_ROWS = 300
 
 LLM_TURN_COLUMNS = (
     "turn_id",
@@ -1391,7 +1391,7 @@ class StateSQLite:
                 return 0
 
     def record_trace_detail(self, trace_id: str, detail: Mapping[str, object]) -> None:
-        """Persist zlib-compressed deep X-Ray detail into `trace_details` (pruned to 100 newest rows, fail-open)."""
+        """Persist zlib-compressed deep X-Ray detail into `trace_details` (pruned to 300 newest rows, fail-open)."""
         tid = _opt_str(trace_id)
         if tid is None or not isinstance(detail, Mapping):
             return

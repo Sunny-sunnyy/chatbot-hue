@@ -145,6 +145,48 @@ def weather_metrics_payload(trace: AnswerTrace) -> dict | None:
     }
 
 
+def _fill_token_metrics_from_llm_calls(trace: AnswerTrace, metrics: dict) -> None:
+    """Fill missing or under-counted token/model metrics from completed `trace.llm_calls`."""
+    if not trace.llm_calls:
+        return
+    tok_fields = (
+        "input_tokens",
+        "output_tokens",
+        "reasoning_tokens",
+        "cache_write_tokens",
+        "cached_tokens",
+    )
+    for field in tok_fields:
+        present = [
+            call[field]
+            for call in trace.llm_calls
+            if isinstance(call, Mapping)
+            and not isinstance(call.get(field), bool)
+            and isinstance(call.get(field), (int, float))
+        ]
+        if not present:
+            continue
+        call_sum = int(sum(present))
+        cur = metrics.get(field)
+        cur_int = 0 if isinstance(cur, bool) or not isinstance(cur, (int, float)) else int(cur)
+        if cur is None or call_sum > cur_int:
+            metrics[field] = call_sum
+    if not metrics.get("model"):
+        vet_calls = trace.vet.get("llm_calls") if isinstance(trace.vet, Mapping) else None
+        for src in (trace.llm_calls, vet_calls or ()):
+            found = next(
+                (
+                    str(c["model"]).strip()
+                    for c in src
+                    if isinstance(c, Mapping) and isinstance(c.get("model"), str) and c["model"].strip()
+                ),
+                None,
+            )
+            if found:
+                metrics["model"] = found
+                break
+
+
 def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
     """Copy completed-stage telemetry from `AnswerTrace` into `metrics`."""
     if trace.sua is not None:
@@ -237,6 +279,7 @@ def copy_trace_metrics(trace: AnswerTrace, metrics: dict) -> None:
             "cached_tokens",
         )
         metrics.update({field: getattr(trace.generated, field, None) for field in usage_fields})
+    _fill_token_metrics_from_llm_calls(trace, metrics)
 
 
 def set_outcome_metrics(response, metrics: dict) -> None:

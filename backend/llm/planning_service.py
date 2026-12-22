@@ -23,6 +23,11 @@ from llm import itinerary_v2 as lt2
 from llm import schedule_edit as sl
 from llm import weather_forecast as tt
 from llm.assistant_parts.flags import AssistantFlags
+from llm.assistant_parts.planning_flow import (
+    CAU_HUONG_DAN_DOI_MUA,
+    CAU_HUONG_DAN_HOAN_TAC,
+    loai_thao_tac_nut_lich,
+)
 from llm.assistant_parts.retrieval_tools import lay_nguon_lich
 from llm.assistant_parts.trace import (
     ROUTE_TRO_LY_HUE,
@@ -39,7 +44,12 @@ from llm.delegated_action_guard import nho_lam_thay
 from llm.freeform_planning import co_dau_hieu_chan_tu_do, co_dia_danh_ngoai_hue, goi_y_tinh_chinh
 from llm.generator_openai_full_corpus import CallLog
 from llm.schedule_edit.models import ngay_toi, vi_tri
-from llm.schedule_edit.parser import chon_goi_y_them
+from llm.schedule_edit.parser import (
+    chon_goi_y_them,
+    giai_quan_ca_phe_thu_tu,
+    kiem_chieu_thay_diem,
+    la_cau_quan_ca_phe_thu_tu,
+)
 
 # Một đoạn nguồn mỗi điểm: trần phủ lịch dày nhất (3 điểm × 2 buổi + 1 tối) × 5 ngày = 35.
 MAX_DOAN = (lt2.TOI_DA_BUOI + 1) * 2 * lt2.SO_NGAY_TOI_DA + lt2.SO_NGAY_TOI_DA
@@ -677,6 +687,73 @@ def _empty_khong_doi_kq(luu: dict, khong_doi: list[dict], *, hoi_them: bool = Fa
     return kq
 
 
+def _resolve_deterministic_fallbacks(
+    bang,
+    luu: dict,
+    query: str,
+    hanh_dong: list,
+    doc_cau: list,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    *,
+    bi_chan: int,
+    hoi_them: bool,
+) -> tuple[list, list, dict | None]:
+    """Xử lý tất định quán cà phê theo thứ tự, buổi nghỉ, và chỉ dẫn nút Hoàn tác/Đổi buổi mưa."""
+    if not hanh_dong and not bi_chan and not doc_cau:
+        cf_hd, cf_loi = giai_quan_ca_phe_thu_tu(bang, luu, query)
+        if cf_loi is not None:
+            kq = _empty_khong_doi_kq(luu, [cf_loi], hoi_them=hoi_them)
+            _finalize_edit_trace(bang, trace, flags, kq, quan_ca_phe_loi=True)
+            return hanh_dong, doc_cau, kq
+        if cf_hd:
+            trace.vet["sua"]["doc_cau"] = True
+            trace.vet["sua"]["quan_ca_phe_thu_tu"] = True
+            return cf_hd, cf_hd, None
+    elif len(hanh_dong) == 1 and hanh_dong[0].loai in ("bo_diem", "thay_diem") and la_cau_quan_ca_phe_thu_tu(
+        hanh_dong[0].ten
+    ):
+        cf_hd, cf_loi = giai_quan_ca_phe_thu_tu(bang, luu, query)
+        if cf_loi is not None:
+            kq = _empty_khong_doi_kq(luu, [cf_loi], hoi_them=hoi_them)
+            _finalize_edit_trace(bang, trace, flags, kq, quan_ca_phe_loi=True)
+            return hanh_dong, doc_cau, kq
+        if cf_hd:
+            trace.vet["sua"]["quan_ca_phe_thu_tu"] = True
+            return cf_hd, doc_cau, None
+    if not hanh_dong and not bi_chan and not doc_cau:
+        nghi_slot = sl.nghi_buoi_tu_cau(luu, query)
+        if nghi_slot is not None:
+            kq = sl.bo_buoi_nghi(bang, luu, *nghi_slot)
+            if hoi_them:
+                kq["hoi_them"] = True
+            _finalize_edit_trace(bang, trace, flags, kq, nghi_buoi=list(nghi_slot))
+            return hanh_dong, doc_cau, kq
+        thao_tac = loai_thao_tac_nut_lich(query)
+        if thao_tac is not None:
+            cau_hd = CAU_HUONG_DAN_HOAN_TAC if thao_tac == "hoan_tac" else CAU_HUONG_DAN_DOI_MUA
+            diem_hd = "hoàn tác" if thao_tac == "hoan_tac" else "đổi buổi mưa"
+            kq = _empty_khong_doi_kq(
+                luu, [{"diem": diem_hd, "ma_luat": "huong_dan_nut", "cau": cau_hd}], hoi_them=hoi_them
+            )
+            _finalize_edit_trace(bang, trace, flags, kq, huong_dan_nut=thao_tac)
+            return hanh_dong, doc_cau, kq
+    return hanh_dong, doc_cau, None
+
+
+def _empty_outside_hue_kq(bang, luu: dict, trace: AnswerTrace) -> dict:
+    kq = {
+        "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
+        "the": None, "ngay_di": None, "xep_lai": None,
+        "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
+    }
+    thay_doi = sl.thay_doi(bang, kq)
+    trace.sua_dong = tuple(d["cau"] for d in thay_doi)
+    trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
+    trace.sua = {"n_hanh_dong": 1, "n_ap": 0, "n_khong": 0, "the": False}
+    return kq
+
+
 async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> dict | None:
     """Câu người dùng ⇒ hiểu ý ⇒ áp trên lịch đã lưu; trả None khi không phải lệnh sửa."""
     bang, luu = flags.bang_lich_v2, trace.lich_luu
@@ -721,35 +798,27 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         **({"hoi_them": True} if hoi_them else {}),
         **({"khong_neo": len(khong_neo)} if khong_neo else {}),
     }
-    if not hanh_dong and not bi_chan and not doc_cau:
-        nghi_slot = sl.nghi_buoi_tu_cau(luu, query)
-        if nghi_slot is not None:
-            kq = sl.bo_buoi_nghi(bang, luu, *nghi_slot)
-            if hoi_them:
-                kq["hoi_them"] = True
-            _finalize_edit_trace(bang, trace, flags, kq, nghi_buoi=list(nghi_slot))
-            return kq
+    hanh_dong, doc_cau, early_kq = _resolve_deterministic_fallbacks(
+        bang, luu, query, hanh_dong, doc_cau, trace, flags, bi_chan=bi_chan, hoi_them=hoi_them
+    )
+    if early_kq is not None:
+        return early_kq
     hanh_dong, thu_loi = (
         sl.doi_chieu_thu_trong_cau(hanh_dong, query, luu)
         if hanh_dong and goi_y_them is None
         else (hanh_dong, [])
     )
+    if hanh_dong and goi_y_them is None:
+        hanh_dong, da_dao = kiem_chieu_thay_diem(bang, hanh_dong, query, luu)
+        if da_dao:
+            trace.vet["sua"]["sua_dao_chieu_thay"] = True
     if thu_loi and not hanh_dong and not bi_chan and not cht:
         kq = _empty_khong_doi_kq(luu, thu_loi, hoi_them=hoi_them)
         _finalize_edit_trace(bang, trace, flags, kq, thu_loi=len(thu_loi))
         return kq
     if not hanh_dong and not bi_chan and not cht:
         if co_dia_danh_ngoai_hue(query):
-            kq = {
-                "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
-                "the": None, "ngay_di": None, "xep_lai": None,
-                "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
-            }
-            thay_doi = sl.thay_doi(bang, kq)
-            trace.sua_dong = tuple(d["cau"] for d in thay_doi)
-            trace.vet.setdefault("sua", {}).update(chon_the=trace.sua_chon, thay_doi=thay_doi)
-            trace.sua = {"n_hanh_dong": 1, "n_ap": 0, "n_khong": 0, "the": False}
-            return kq
+            return _empty_outside_hue_kq(bang, luu, trace)
         trace.sua = {"n_hanh_dong": 0}
         return None
     ngay_moi = None

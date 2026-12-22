@@ -193,7 +193,15 @@ def cau_khong_doi(bang: v2.BangV2, k: dict) -> str:
         return f"Chưa đổi chỗ {k['diem']} được {vi} — lịch giữ nguyên."
     if k.get("hoi_truoc"):
         return cau_them_hoi(bang, k)
-    if k["ma_luat"] in ("thu_chua_co_ngay_di", "thu_ngoai_chuyen", "thu_mau_thuan", "sai_vi_tri_diem"):
+    if k["ma_luat"] in (
+        "thu_chua_co_ngay_di",
+        "thu_ngoai_chuyen",
+        "ngay_ngoai_chuyen",
+        "thu_mau_thuan",
+        "sai_vi_tri_diem",
+        "khong_du_quan_ca_phe",
+        "huong_dan_nut",
+    ):
         return k["cau"]
     if k["ma_luat"] == "da_co_trong_lich" and k.get("cho_cu"):
         n_cu, b_cu = k["cho_cu"]
@@ -393,7 +401,8 @@ def thay_doi(bang: v2.BangV2, kq: dict) -> list[dict]:
         is_hoi = (
             k["ma_luat"] in (
                 "bo_toi_hoi", "toi_doi_cho_hoi", "toi_ten_thieu_ngay", "thay_bi_chan",
-                "sai_vi_tri_diem", "thu_chua_co_ngay_di", "thu_ngoai_chuyen", "thu_mau_thuan",
+                "sai_vi_tri_diem", "thu_chua_co_ngay_di", "thu_ngoai_chuyen", "ngay_ngoai_chuyen",
+                "thu_mau_thuan", "khong_du_quan_ca_phe",
             )
             or (k["ma_luat"] == "da_co_trong_lich" and bool(k.get("cho_cu") and k.get("co_the_doi")))
             or k.get("hoi_truoc")

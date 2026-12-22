@@ -14,6 +14,7 @@ from llm.assistant_parts.planning_flow import (
     merge_spec,
     thu_lap_lich_tu_do,
     thu_thoat_som_dat_cho,
+    thu_thoat_som_thao_tac_lich,
     thu_thoat_som_xuat_lich,
 )
 from llm.assistant_parts.postprocess import giu_dau_bao_lu, set_notice
@@ -180,7 +181,7 @@ async def luot_stream(
             yield "status", {"stage": "routing"}
         if await thu_lap_lich_tu_do(query, generator, trace, flags):
             return
-    if thu_thoat_som_xuat_lich(query, trace):
+    if thu_thoat_som_xuat_lich(query, trace) or thu_thoat_som_thao_tac_lich(query, trace):
         yield "delta", trace.answer
         return
     if flags.sua_lich_v2 and trace.lich_luu is not None and not trace.bieu_mau and generator is not None:

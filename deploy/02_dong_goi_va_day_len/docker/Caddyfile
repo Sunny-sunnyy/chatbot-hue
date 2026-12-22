@@ -1,4 +1,10 @@
-# HUE_SITE = tên miền thật hoặc <IP>.sslip.io (Caddy tự xin chứng chỉ Let's Encrypt và bật HTTP/3 UDP 443); ":80" = http để thử ở máy (không TLS).
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+# HUE_SITE = tên miền thật hoặc <IP>.sslip.io (Caddy tự xin chứng chỉ Let's Encrypt, chạy HTTP/1.1 + HTTP/2 — tắt HTTP/3 để tránh 425 Too Early và burst 503 qua QUIC); ":80" = http để thử ở máy (không TLS).
 {$HUE_SITE}
 
 # Trần cỡ yêu cầu ở cửa vào: 12 MB riêng cho route tải ảnh (tối đa 10 MB + phần bọc), 64 KB cho các route JSON/khác để chống DoS RAM.
@@ -11,15 +17,20 @@ request_body @khac {
 	max_size 64KB
 }
 
-# Security headers ở cửa vào: KHÔNG đặt Content-Security-Policy ở đây vì FastAPI tự gắn `FRONTEND_CSP` / `FRONTEND_CSP_BAN_DO`.
+# Security headers ở cửa vào: dùng `defer` để ghi đè thay vì nối trùng header do FastAPI gắn;
+# KHÔNG đặt Content-Security-Policy ở đây vì FastAPI tự gắn `FRONTEND_CSP` / `FRONTEND_CSP_BAN_DO`.
 header {
+	defer
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "strict-origin-when-cross-origin"
 	X-Frame-Options "DENY"
 	Permissions-Policy "camera=(), microphone=(), geolocation=()"
 }
 @https protocol https
-header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+header @https {
+	defer
+	Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}
 
 @static_assets path /static/assets/*
 @static_media path /static/anh/* /static/hoa_tiet/* /static/favicon.svg
@@ -50,8 +61,14 @@ handle @health {
 handle {
 	route {
 		import /etc/caddy/auth.caddy
-		header @static_assets Cache-Control "private, max-age=31536000, immutable"
-		header @static_media Cache-Control "private, max-age=86400"
+		header @static_assets {
+			defer
+			Cache-Control "private, max-age=31536000, immutable"
+		}
+		header @static_media {
+			defer
+			Cache-Control "private, max-age=86400"
+		}
 		encode @nen zstd gzip
 		reverse_proxy app:8000 {
 			flush_interval -1
