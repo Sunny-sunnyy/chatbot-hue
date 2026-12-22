@@ -224,6 +224,61 @@ def test_p1_calendar_date_ignores_invalid_dates_ratios_times_and_keeps_doi_ngay_
     assert loi_mv == [] and ra_mv[0].ngay == 2
 
 
+def test_p1_c3_empty_hieu_sua_still_catches_weekday_date_conflict():
+    k, luu = _lich_co_ngay(n=3, ngay_di="2026-12-28")
+    cau = "bỏ điểm đầu sáng thứ ba ngày 28/12/2026"
+    kq, trace = _run_hieu(cau, luu, [])
+    assert kq is not None
+    assert kq["da_ap"] == [] and kq["khung"] == k
+    kd = kq["khong_doi"][0]
+    assert kd["ma_luat"] == "thu_mau_thuan"
+    assert "Ngày 1 (Thứ Hai 28/12)" in kd["cau"]
+    assert "Ngày 2 (Thứ Ba 29/12)" in kd["cau"]
+    assert trace.vet["sua"]["thu_loi"] == 1
+    dong = s.thay_doi(B, kq)[0]
+    assert dong["duoc"] is False and dong["hoi"] is True
+
+    # Chặn trước khi rơi xuống chua_ho_tro nếu hieu_sua trả chua_ho_tro kèm hanh_dong=[]
+    kq_cht, _ = _run_hieu(cau, luu, [s.HanhDongToiHoiBo(loai="chua_ho_tro")])
+    assert kq_cht is not None
+    assert kq_cht["da_ap"] == [] and kq_cht["chua_lam"] == []
+    assert kq_cht["khong_doi"][0]["ma_luat"] == "thu_mau_thuan"
+
+    # Kiểm nhánh tách "từ ... sang ...", ngoài chuyến, chưa có ngày đi
+    loi_ts = se_parser.kiem_mau_thuan_ngay_trong_cau_sua(
+        "dời Đại Nội từ sáng thứ ba ngày 28/12/2026 sang chiều thứ tư ngày 30/12/2026",
+        luu,
+    )
+    assert len(loi_ts) == 1 and loi_ts[0]["ma_luat"] == "thu_mau_thuan"
+    assert se_parser.kiem_mau_thuan_ngay_trong_cau_sua(
+        "dời Chùa Thiên Mụ từ 28/12 sang 29/12",
+        luu,
+    ) == []
+    loi_ngoai = se_parser.kiem_mau_thuan_ngay_trong_cau_sua("bỏ điểm đầu ngày 05/01/2027", luu)
+    assert loi_ngoai and loi_ngoai[0]["ma_luat"] == "ngay_ngoai_chuyen"
+    _, luu_ko_ngay = _lich_co_ngay(n=3, ngay_di=None)
+    loi_ko_ngay = se_parser.kiem_mau_thuan_ngay_trong_cau_sua(cau, luu_ko_ngay)
+    assert loi_ko_ngay and loi_ko_ngay[0]["ma_luat"] == "thu_chua_co_ngay_di"
+
+
+@pytest.mark.parametrize(
+    "cau",
+    [
+        "Thứ ba ngày 28/12/2026 Huế có mưa không?",
+        "đổi ngày khởi hành sang thứ ba 29/12/2026",
+        "sáng thứ ba ngày 28/12/2026 Đại Nội mở cửa mấy giờ?",
+        "đổi tiền ở Huế sáng thứ ba ngày 28/12/2026",
+        "dời chuyến sang thứ ba ngày 28/12/2026",
+        "khởi hành ngày thứ ba 28/12/2026",
+    ],
+)
+def test_p1_c3_empty_hieu_sua_negative_controls_return_none(cau):
+    _, luu = _lich_co_ngay(n=3, ngay_di="2026-12-28")
+    kq, trace = _run_hieu(cau, luu, [])
+    assert kq is None, (cau, kq)
+    assert trace.sua == {"n_hanh_dong": 0}
+
+
 # ---------- 2. [P1] Chặn đảo chiều "thay A bằng B" (T5) ----------
 
 

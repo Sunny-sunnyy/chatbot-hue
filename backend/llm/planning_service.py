@@ -48,6 +48,7 @@ from llm.schedule_edit.parser import (
     chon_goi_y_them,
     giai_quan_ca_phe_thu_tu,
     kiem_chieu_thay_diem,
+    kiem_mau_thuan_ngay_trong_cau_sua,
     la_cau_quan_ca_phe_thu_tu,
 )
 
@@ -741,6 +742,35 @@ def _resolve_deterministic_fallbacks(
     return hanh_dong, doc_cau, None
 
 
+def _kiem_thu_va_chieu_thay(
+    bang,
+    luu: dict,
+    query: str,
+    hanh_dong: list,
+    trace: AnswerTrace,
+    flags: AssistantFlags,
+    *,
+    goi_y_them,
+    bi_chan: int,
+    hoi_them: bool,
+) -> tuple[list, list[dict], dict | None]:
+    """Đối chiếu thứ/ngày dương lịch (kể cả khi `hieu_sua` trả rỗng) và chặn đảo chiều thay điểm."""
+    if hanh_dong and goi_y_them is None:
+        hanh_dong, thu_loi = sl.doi_chieu_thu_trong_cau(hanh_dong, query, luu)
+        if hanh_dong:
+            hanh_dong, da_dao = kiem_chieu_thay_diem(bang, hanh_dong, query, luu)
+            if da_dao:
+                trace.vet["sua"]["sua_dao_chieu_thay"] = True
+        return hanh_dong, thu_loi, None
+    if goi_y_them is None and not hanh_dong and not bi_chan:
+        thu_loi = kiem_mau_thuan_ngay_trong_cau_sua(query, luu)
+        if thu_loi:
+            kq = _empty_khong_doi_kq(luu, thu_loi, hoi_them=hoi_them)
+            _finalize_edit_trace(bang, trace, flags, kq, thu_loi=len(thu_loi))
+            return hanh_dong, thu_loi, kq
+    return hanh_dong, [], None
+
+
 def _empty_outside_hue_kq(bang, luu: dict, trace: AnswerTrace) -> dict:
     kq = {
         "da_ap": [], "khong_doi": [], "chua_lam": [sl.NGOAI_HUE], "doi_truong": [],
@@ -803,15 +833,12 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
     )
     if early_kq is not None:
         return early_kq
-    hanh_dong, thu_loi = (
-        sl.doi_chieu_thu_trong_cau(hanh_dong, query, luu)
-        if hanh_dong and goi_y_them is None
-        else (hanh_dong, [])
+    hanh_dong, thu_loi, early_kq = _kiem_thu_va_chieu_thay(
+        bang, luu, query, hanh_dong, trace, flags,
+        goi_y_them=goi_y_them, bi_chan=bi_chan, hoi_them=hoi_them,
     )
-    if hanh_dong and goi_y_them is None:
-        hanh_dong, da_dao = kiem_chieu_thay_diem(bang, hanh_dong, query, luu)
-        if da_dao:
-            trace.vet["sua"]["sua_dao_chieu_thay"] = True
+    if early_kq is not None:
+        return early_kq
     if thu_loi and not hanh_dong and not bi_chan and not cht:
         kq = _empty_khong_doi_kq(luu, thu_loi, hoi_them=hoi_them)
         _finalize_edit_trace(bang, trace, flags, kq, thu_loi=len(thu_loi))

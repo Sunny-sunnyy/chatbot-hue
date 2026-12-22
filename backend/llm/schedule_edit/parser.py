@@ -1172,6 +1172,76 @@ def doi_chieu_thu_trong_cau(hanh_dong: list, cau: str, luu: dict) -> tuple[list,
     return giu, loi_ds
 
 
+_DONG_TU_SUA_NGAY_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"bỏ(?!\s+túi\b)|xóa|xoá|thêm|đổi|dời|thay|chuyển"
+    r"|(?<!nhà )(?<!chỗ )(?<!khu )nghỉ(?!\s+dưỡng\b)"
+    r"|để\s+trống"
+    r")(?!\w)",
+    re.I,
+)
+_DOI_NGAY_DI_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"đổi\s+(?:lại\s+)?ngày\s+(?:đi|khởi\s+hành|xuất\s+phát|bắt\s+đầu|về)"
+    r"|dời\s+(?:lại\s+)?(?:ngày\s+(?:đi|khởi\s+hành|xuất\s+phát)|chuyến(?:\s+đi)?)\s+sang"
+    r"|khởi\s+hành\s+(?:vào\s+)?(?:ngày|hôm|thứ|chủ\s+nhật|cn|t[2-7]|\d)"
+    r"|chuyển\s+(?:lại\s+)?(?:ngày\s+(?:đi|khởi\s+hành|xuất\s+phát)|chuyến(?:\s+đi)?)\s+sang"
+    r"|thay\s+(?:đổi\s+)?ngày\s+(?:đi|khởi\s+hành|xuất\s+phát)"
+    r")(?!\w)",
+    re.I,
+)
+_CAU_HOI_THONG_TIN_THUAN_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"mở\s+cửa\s+(?:mấy\s+giờ|lúc\s+nào|khi\s+nào|không|ko)"
+    r"|đóng\s+cửa\s+(?:mấy\s+giờ|lúc\s+nào|khi\s+nào)"
+    r"|thời\s+tiết|giá\s+vé|bao\s+nhiêu\s+tiền|mấy\s+giờ"
+    r"|có\s+mưa\s+(?:không|ko)|mưa\s+(?:không|ko)"
+    r"|đổi\s+tiền|chuyển\s+tiền|gửi\s+tiền|rút\s+tiền"
+    r"|đổi\s+[^,.?]{0,25}?(?:usd|vnd|eur|jpy|krw|ngoại\s+tệ|tiền\s+tệ|tiền\s+lẻ)"
+    r")(?!\w)",
+    re.I,
+)
+
+
+def kiem_mau_thuan_ngay_trong_cau_sua(cau: str, luu: dict) -> list[dict]:
+    """Bắt mâu thuẫn thứ ↔ ngày dương lịch / ngoài chuyến trong câu sửa khi `hieu_sua` trả rỗng."""
+    if not cau or not luu:
+        return []
+    norm = unicodedata.normalize("NFC", cau).strip()
+    if not norm or not _DONG_TU_SUA_NGAY_RE.search(norm):
+        return []
+    if _DOI_NGAY_DI_RE.search(norm) or _CAU_HOI_THONG_TIN_THUAN_RE.search(norm):
+        return []
+    so_ngay = luu["khung"]["tham_so"]["so_ngay"]
+    ngay_di = luu.get("ngay_di")
+    cac_ve = [v.strip() for v in _TACH_VE_HANH_DONG.split(norm) if v.strip()] or [norm]
+    loi_ds: list[dict] = []
+    da_bao: set[tuple[str, str]] = set()
+
+    def _them_loi(loi: dict | None) -> None:
+        if loi is None:
+            return
+        key = (loi["ma_luat"], loi["cau"])
+        if key not in da_bao:
+            da_bao.add(key)
+            loi_ds.append(loi)
+
+    for doan in cac_ve:
+        if (
+            (m_ts := _TU_SANG_RE.search(doan))
+            and _DAU_HIEU_MOC.search(m_ts.group(1))
+            and _DAU_HIEU_MOC.search(m_ts.group(2))
+        ):
+            _, loi_nguon = _kiem_doan_thu(m_ts.group(1), ngay_di, so_ngay)
+            _, loi_dich = _kiem_doan_thu(m_ts.group(2), ngay_di, so_ngay)
+            _them_loi(loi_nguon)
+            _them_loi(loi_dich)
+        else:
+            _, loi = _kiem_doan_thu(doan, ngay_di, so_ngay)
+            _them_loi(loi)
+    return loi_ds
+
+
 _CUM_LOAI_CHUNG = frozenset({
     "quán cà phê", "quán cafe", "quán kafe", "quán coffee",
     "quan ca phe", "quan cafe", "quan kafe", "quan coffee",
