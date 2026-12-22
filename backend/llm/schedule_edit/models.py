@@ -73,6 +73,10 @@ CAU_KHONG_DOI = {
     "ngoai_bang": "“{diem}” chưa có trong danh sách điểm của lịch.",
     "khong_co_trong_lich": "{diem} không có trong lịch hiện tại.",
     "da_co_trong_lich": "{diem} đã có trong lịch.",
+    "thu_chua_co_ngay_di": "{cau}",
+    "thu_ngoai_chuyen": "{cau}",
+    "thu_mau_thuan": "{cau}",
+    "sai_vi_tri_diem": "{cau}",
     "khong_buoi_hop_le": "{diem} không đi được vào buổi đó.",
     "khong_hop_luat": (
         "{diem} đặt ở chỗ đó sẽ làm lịch phạm luật xếp (giờ mở cửa / cụm xa / quá dày) nên mình chưa đổi."
@@ -317,6 +321,34 @@ def gia_tri(f: str, v) -> str:
 def dd_mm(ngay: dt.date, hom_nay: dt.date | None = None) -> str:
     """Format date as d/m (or d/m/YYYY when year differs from `hom_nay`)."""
     return f"{ngay.day}/{ngay.month}" + (f"/{ngay.year}" if hom_nay is not None and ngay.year != hom_nay.year else "")
+
+
+def ngay_goc_tu_luu(ngay_di: str | None) -> dt.date | None:
+    """Parse ISO departure date from saved state, returning None if missing or malformed."""
+    if not ngay_di:
+        return None
+    try:
+        return dt.date.fromisoformat(str(ngay_di))
+    except ValueError:
+        return None
+
+
+def nhan_thu_ngay(ngay_di: str | None, ngay_so: int) -> str | None:
+    """Format calendar weekday + dd/mm for itinerary day `ngay_so` (e.g. 'Thứ Hai 28/12')."""
+    goc = ngay_goc_tu_luu(ngay_di)
+    if goc is None:
+        return None
+    d = goc + dt.timedelta(days=ngay_so - 1)
+    thu_raw = THU[d.weekday()]
+    thu = thu_raw[0].upper() + thu_raw[1:]
+    return f"{thu} {d.day:02d}/{d.month:02d}"
+
+
+def nhan_ngay_day_du(ngay_di: str | None, ngay_so: int, *, hoa: bool = False) -> str:
+    """Format itinerary day number with optional weekday/date suffix."""
+    goc_txt = ("Ngày " if hoa else "ngày ") + str(ngay_so)
+    suffix = nhan_thu_ngay(ngay_di, ngay_so)
+    return f"{goc_txt} ({suffix})" if suffix else goc_txt
 
 
 def ts_from_dict(tham_so: dict) -> v2.ThamSoV2:

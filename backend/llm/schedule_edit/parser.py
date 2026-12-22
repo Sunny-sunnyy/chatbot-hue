@@ -7,7 +7,7 @@ import unicodedata
 from llm import itinerary_v2 as v2
 from llm.freeform_planning import co_dia_danh_ngoai_hue
 from llm.itinerary_v1 import chuan_ten
-from llm.schedule_edit.models import CAU_TU_XEP, HanhDong, vi_tri
+from llm.schedule_edit.models import CAU_TU_XEP, THU, HanhDong, ngay_goc_tu_luu, nhan_ngay_day_du, vi_tri
 
 _TU_XEP = re.compile(
     r"(?<!\w)(?:(?<!mình )(?<!tôi )(?<!tớ )(?<!em )tự\s+(?:sắp\s+xếp|xếp|chọn|quyết)"
@@ -755,3 +755,196 @@ def ngay_giu_nguyen(cau: str | None, so_ngay: int) -> frozenset[int]:
                 blocked_spans.append((st, mo.end()))
                 break
     return frozenset(ra)
+
+
+_THU_MAP = {"hai": 0, "ba": 1, "tư": 2, "năm": 3, "sáu": 4, "bảy": 5, "2": 0, "3": 1, "4": 2, "5": 3, "6": 4, "7": 5}
+_TRUOC_THU_TU_SUA = frozenset({
+    "ngày", "hôm", "tuần", "tháng", "điểm", "nơi", "chỗ", "lần", "mục", "người", "cái",
+    "món", "quán", "bước", "ý", "phần", "chặng", "hạng", "câu", "lượt", "bữa", "buổi",
+})
+_CUM_TRUOC_THU_TU_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"quán\s+(?:cà\s+phê|cafe|kafe|coffee|ăn|nước|uống|trà|chè|cơm|phở|bún)"
+    r"|nhà\s+hàng|cửa\s+hàng|khách\s+sạn"
+    r"|điểm\s+(?:dừng|tham\s+quan|đến|ăn|check[\s-]?in|du\s+lịch)"
+    r"|địa\s+điểm|hoạt\s+động|chỗ\s+(?:ở|ăn|chơi|ngủ|nghỉ)|nơi\s+(?:ở|ăn|chơi|tham\s+quan)"
+    r"|bữa\s+(?:ăn|sáng|trưa|chiều|tối)|lượt\s+(?:ghé|đi|tham\s+quan)|buổi\s+(?:đi|tham\s+quan)"
+    r"|lần\s+(?:đi|ghé|quay\s+lại|thăm)"
+    r")\s+$",
+    re.I,
+)
+_TRUOC_T_MA = frozenset({"tầng", "phòng", "quận", "số", "khu", "tháng", "ngày", "nhà"})
+_THU_RE = re.compile(
+    r"(?<![\w/])(?:(?P<truoc>\w+)\s+)?(?P<thu>thứ\s+(?P<tso>hai|ba|tư|năm|sáu|bảy|[2-7])|(?P<cn>chủ\s+nhật|cn)|t(?P<tma>[2-7]))(?![\w/])",
+    re.I,
+)
+_NGAY_SO_RE = re.compile(
+    r"(?<![\w/])(?:ngày|hôm)\s+(?:thứ\s+)?(đầu\s+tiên|đầu|cuối\s+cùng|cuối|một|nhất|hai|ba|bốn|tư|năm|sáu|bảy|\d+)"
+    r"(?!\s*/\s*\d)(?!\s+tháng\b)(?![\w/])",
+    re.I,
+)
+_TACH_VE_HANH_DONG = re.compile(r"[,;\n]+|(?<!\w)(?:rồi|sau\s+đó|đồng\s+thời|và)(?!\w)", re.I)
+_TU_SANG_RE = re.compile(
+    r"(?<!\w)(?:từ\s+)?(.+?)\s+(?:sang|qua|về|đến|tới|lên|xuống)\s+(.+)$",
+    re.I,
+)
+_DAU_HIEU_MOC = re.compile(r"(?<!\w)(?:sáng|chiều|tối|ngày|hôm|thứ|chủ\s+nhật|cn|t[2-7])(?!\w)", re.I)
+
+
+def _trich_thu_va_ngay_so(doan: str, so_ngay: int) -> tuple[list[tuple[int, str]], list[int]]:
+    """Trích các cặp `(weekday 0..6, chữ gốc)` và danh sách ngày số `1..so_ngay` từ một mệnh đề."""
+    t = unicodedata.normalize("NFC", doan).casefold()
+    thu_ds: list[tuple[int, str]] = []
+    for mo in _THU_RE.finditer(t):
+        truoc = (mo.group("truoc") or "").casefold()
+        tso = mo.group("tso")
+        cn = mo.group("cn")
+        if tso is not None:
+            if truoc in _TRUOC_THU_TU_SUA or _CUM_TRUOC_THU_TU_RE.search(t[: mo.start("thu")]):
+                continue
+            wd = _THU_MAP[tso.casefold()]
+            label = THU[wd]
+        elif cn is not None:
+            tok = " ".join(cn.casefold().split())
+            if tok == "cn" and truoc in {"khu", "số", "ngành", "mã"}:
+                continue
+            wd = 6
+            label = "Chủ nhật"
+        else:
+            if truoc in _TRUOC_T_MA:
+                continue
+            wd = _THU_MAP[mo.group("tma")]
+            label = THU[wd]
+        thu_ds.append((wd, label))
+    ngay_ds: list[int] = []
+    for mo in _NGAY_SO_RE.finditer(t):
+        val = _giai_moc_ngay(" ".join(mo.group(1).casefold().split()), so_ngay)
+        if val is not None:
+            ngay_ds.append(val)
+    return thu_ds, ngay_ds
+
+
+def _ds_ngay_chuyen(ngay_di: str | None, so_ngay: int) -> str:
+    return ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in range(1, so_ngay + 1))
+
+
+def _kiem_doan_thu(
+    doan: str, ngay_di: str | None, so_ngay: int
+) -> tuple[int | None, dict | None]:
+    """Đối chiếu thứ trong tuần vs ngày số trong `doan`; trả `(ngay_chuan | None, loi | None)`."""
+    import datetime as dt
+
+    thu_ds, ngay_ds = _trich_thu_va_ngay_so(doan, so_ngay)
+    if not thu_ds:
+        return None, None
+    goc = ngay_goc_tu_luu(ngay_di)
+    ten_thu = ", ".join(dict.fromkeys(label for _, label in thu_ds))
+    if goc is None:
+        return None, {
+            "diem": ten_thu,
+            "ma_luat": "thu_chua_co_ngay_di",
+            "cau": (
+                f"Lịch này chưa có ngày khởi hành nên mình chưa xác định được {ten_thu} là ngày thứ mấy "
+                f"của chuyến (chuyến có {so_ngay} ngày). Bạn muốn nói ngày nào từ ngày 1 đến ngày {so_ngay}?"
+            ),
+        }
+    wd_map = {(goc + dt.timedelta(days=d - 1)).weekday(): d for d in range(1, so_ngay + 1)}
+    ds_chuyen = _ds_ngay_chuyen(ngay_di, so_ngay)
+    ngoai = [label for wd, label in thu_ds if wd not in wd_map]
+    if ngoai:
+        ten_ngoai = ", ".join(dict.fromkeys(ngoai))
+        return None, {
+            "diem": ten_ngoai,
+            "ma_luat": "thu_ngoai_chuyen",
+            "cau": (
+                f"{ten_ngoai} nằm ngoài khoảng ngày của chuyến hiện tại ({ds_chuyen}). "
+                "Bạn muốn chọn ngày nào trong chuyến?"
+            ),
+        }
+    cac_ngay_thu = list(dict.fromkeys(wd_map[wd] for wd, _ in thu_ds))
+    if len(cac_ngay_thu) > 1:
+        mo_ta = ", ".join(nhan_ngay_day_du(ngay_di, d, hoa=True) for d in cac_ngay_thu)
+        return None, {
+            "diem": ten_thu,
+            "ma_luat": "thu_mau_thuan",
+            "cau": (
+                f"Câu bạn có nhắc nhiều ngày khác nhau ({mo_ta}) nên mình chưa rõ bạn chọn ngày nào. "
+                "Bạn xác nhận giúp mình một ngày cụ thể nhé?"
+            ),
+        }
+    d_thu = cac_ngay_thu[0]
+    khoa_ngay = ngay_giu_nguyen(doan, so_ngay)
+    cac_ngay_so = [d for d in dict.fromkeys(ngay_ds) if d not in khoa_ngay]
+    if any(d_so != d_thu for d_so in cac_ngay_so):
+        d_so = next(x for x in cac_ngay_so if x != d_thu)
+        so_txt = nhan_ngay_day_du(ngay_di, d_so, hoa=True) if 1 <= d_so <= so_ngay else f"Ngày {d_so}"
+        thu_txt = nhan_ngay_day_du(ngay_di, d_thu, hoa=True)
+        return None, {
+            "diem": ten_thu,
+            "ma_luat": "thu_mau_thuan",
+            "cau": (
+                f"Trong câu có sự chưa khớp giữa {so_txt} và {ten_thu} ({thu_txt}). "
+                f"Bạn muốn áp dụng cho {so_txt} hay {thu_txt}?"
+            ),
+        }
+    return d_thu, None
+
+
+def doi_chieu_thu_trong_cau(hanh_dong: list, cau: str, luu: dict) -> tuple[list, list[dict]]:
+    """Hậu kiểm tất định đối chiếu thứ trong tuần vs ngày số theo `luu['ngay_di']`."""
+    if not cau or not hanh_dong:
+        return list(hanh_dong), []
+    so_ngay = luu["khung"]["tham_so"]["so_ngay"]
+    ngay_di = luu.get("ngay_di")
+    cac_hd_lich = [idx for idx, h in enumerate(hanh_dong) if h.loai not in (
+        "doi_ngay_di", "doi_so_ngay", "doi_tham_so", "doi_hang_o",
+    )]
+    if not cac_hd_lich:
+        return list(hanh_dong), []
+    raw_ve = [v.strip() for v in _TACH_VE_HANH_DONG.split(unicodedata.normalize("NFC", cau)) if v.strip()]
+    ve_co_moc = [v for v in raw_ve if _trich_thu_va_ngay_so(v, so_ngay)[0]]
+    giu: list = []
+    loi_ds: list[dict] = []
+    da_bao: set[tuple[str, str]] = set()
+    gan_theo_ve = len(cac_hd_lich) > 1 and len(raw_ve) == len(hanh_dong)
+    dung_ve_chung = len(cac_hd_lich) == 1
+
+    for idx, h in enumerate(hanh_dong):
+        if idx not in cac_hd_lich:
+            giu.append(h)
+            continue
+        if gan_theo_ve:
+            doan = raw_ve[idx]
+        elif dung_ve_chung:
+            doan = cau
+        elif len(ve_co_moc) == 1 and len(cac_hd_lich) > 1:
+            doan = ve_co_moc[0]
+        else:
+            doan = cau
+        if (
+            h.loai == "doi_buoi"
+            and (m_ts := _TU_SANG_RE.search(doan))
+            and _DAU_HIEU_MOC.search(m_ts.group(1))
+            and _DAU_HIEU_MOC.search(m_ts.group(2))
+        ):
+            nguon_doan, dich_doan = m_ts.group(1), m_ts.group(2)
+            _, loi_nguon = _kiem_doan_thu(nguon_doan, ngay_di, so_ngay)
+            if loi_nguon is not None:
+                key = (loi_nguon["ma_luat"], loi_nguon["cau"])
+                if key not in da_bao:
+                    da_bao.add(key)
+                    loi_ds.append(loi_nguon)
+                continue
+            d_thu, loi = _kiem_doan_thu(dich_doan, ngay_di, so_ngay)
+        else:
+            d_thu, loi = _kiem_doan_thu(doan, ngay_di, so_ngay)
+        if loi is not None:
+            key = (loi["ma_luat"], loi["cau"])
+            if key not in da_bao:
+                da_bao.add(key)
+                loi_ds.append(loi)
+            continue
+        if d_thu is not None and h.ngay != d_thu:
+            h = h.model_copy(update={"ngay": d_thu})
+        giu.append(h)
+    return giu, loi_ds

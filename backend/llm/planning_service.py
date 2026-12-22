@@ -666,6 +666,17 @@ def _finalize_edit_trace(bang, trace: AnswerTrace, flags: AssistantFlags, kq: di
     }
 
 
+def _empty_khong_doi_kq(luu: dict, khong_doi: list[dict], *, hoi_them: bool = False) -> dict:
+    kq = {
+        "da_ap": [], "khong_doi": list(khong_doi), "chua_lam": [], "doi_truong": [],
+        "the": None, "ngay_di": None, "xep_lai": None,
+        "khung": copy.deepcopy(luu["khung"]), "luu": copy.deepcopy(luu),
+    }
+    if hoi_them:
+        kq["hoi_them"] = True
+    return kq
+
+
 async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: AssistantFlags) -> dict | None:
     """Câu người dùng ⇒ hiểu ý ⇒ áp trên lịch đã lưu; trả None khi không phải lệnh sửa."""
     bang, luu = flags.bang_lich_v2, trace.lich_luu
@@ -718,6 +729,15 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
                 kq["hoi_them"] = True
             _finalize_edit_trace(bang, trace, flags, kq, nghi_buoi=list(nghi_slot))
             return kq
+    hanh_dong, thu_loi = (
+        sl.doi_chieu_thu_trong_cau(hanh_dong, query, luu)
+        if hanh_dong and goi_y_them is None
+        else (hanh_dong, [])
+    )
+    if thu_loi and not hanh_dong and not bi_chan and not cht:
+        kq = _empty_khong_doi_kq(luu, thu_loi, hoi_them=hoi_them)
+        _finalize_edit_trace(bang, trace, flags, kq, thu_loi=len(thu_loi))
+        return kq
     if not hanh_dong and not bi_chan and not cht:
         if co_dia_danh_ngoai_hue(query):
             kq = {
@@ -770,6 +790,8 @@ async def hieu_va_ap(query: str, generator, trace: AnswerTrace, flags: Assistant
         **({"toi_goi_ten": True} if flags.toi_goi_ten else {}),
     )
     kq["chua_lam"] += [h.loai for h in khong_neo]
+    if thu_loi:
+        kq["khong_doi"] = list(thu_loi) + kq["khong_doi"]
     kq = _apply_edit_fallback_outcomes(
         kq, bang, luu, query, flags, bi_chan=bi_chan, cht=cht, doc_cau=doc_cau, hoi_them=hoi_them
     )

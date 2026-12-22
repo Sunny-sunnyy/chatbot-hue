@@ -35,6 +35,19 @@ def _sync_day_marks(luu: dict, khung: dict, *, keep_empty: bool = False) -> None
             luu.pop(key, None)
 
 
+def _try_gentle_replace(s: m.EditState, giu_thay: dict, loai_thay: list[str], j: str, day_no: int) -> dict | None:
+    """Hướng C: đoàn thường chỉ vượt nhẹ nhịp gợi ý (không khu xa, không mất điểm, không đổi tối)."""
+    if not (s.noi_nhip() and not s.ts.han_che and day_no):
+        return None
+    k_day = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j, day_moi=day_no)
+    if k_day is None:
+        return None
+    no_new_khu = day_no not in (k_day.get("khu_them") or ()) or day_no in _active_marks(s.luu, "khu_them")
+    if no_new_khu and m.vi_tri(k_day) == giu_thay and m.ngay_toi(k_day) == m.ngay_toi(s.khung):
+        return k_day
+    return None
+
+
 def _try_force_replace(s: m.EditState, giu_thay: dict, loai_thay: list[str], j: str, day_no: int) -> dict | None:
     for d_m, k_m in ((day_no, None), (day_no, day_no), (None, day_no)):
         if (k := pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j, day_moi=d_m, khu_moi=k_m)) is not None:
@@ -160,10 +173,95 @@ def _pick_coffee_evening(
     return None
 
 
+def _format_cho_nguoi(ngay_di: str | None, ngay: int, buoi: str) -> str:
+    return f"buổi {m.NHAN_BUOI[buoi]} {m.nhan_ngay_day_du(ngay_di, ngay)}"
+
+
+def _reject_slot_mismatch(
+    s: m.EditState,
+    h: m.HanhDong,
+    vt: dict,
+    i: str,
+    real_slots: list[tuple[int, str]],
+    *,
+    loai_lenh: str,
+) -> None:
+    """Giữ nguyên lịch khi khách nêu ngày/buổi khác vị trí thực (hoặc điểm ở nhiều ngày mà thiếu ngày)."""
+    ngay_di = s.luu.get("ngay_di")
+    ten_i = s.name(i)
+    so_ngay = len(s.khung["ngay"])
+    real_txt = ", ".join(_format_cho_nguoi(ngay_di, n, b) for n, b in real_slots)
+    j_m = (
+        p.tim_diem(s.bang, "them_diem", h.ten_moi, {*vt, *m.ngay_toi(s.khung)})[0]
+        if loai_lenh == "thay_diem" and h.ten_moi
+        else None
+    )
+    ten_moi_hien = s.name(j_m) if j_m else (h.ten_moi if loai_lenh == "thay_diem" else None)
+    if h.ngay is None and len(real_slots) > 1:
+        cau = (
+            f"{ten_i} đang có ở {real_txt}. "
+            f"Bạn muốn {'bỏ' if loai_lenh == 'bo_diem' else 'thay'} {ten_i} ở buổi nào? Lịch chưa đổi gì."
+        )
+    else:
+        if h.ngay is not None and h.buoi is not None:
+            neu_txt = _format_cho_nguoi(ngay_di, h.ngay, h.buoi)
+        elif h.ngay is not None:
+            neu_txt = m.nhan_ngay_day_du(ngay_di, h.ngay)
+        else:
+            neu_txt = f"buổi {m.NHAN_BUOI[h.buoi]}"
+        cau = (
+            f"{ten_i} không ở {neu_txt} — thực tế {ten_i} đang ở {real_txt}. "
+            "Mình chưa sửa để tránh nhầm buổi; bạn xác nhận muốn sửa ở đâu nhé."
+        )
+    nut: list[dict] = []
+    for n_r, b_r in real_slots[: m.MAX_CHO_HOI]:
+        nhan_r = _format_cho_nguoi(ngay_di, n_r, b_r)
+        if loai_lenh == "bo_diem":
+            nut.append({
+                "nhan": f"Bỏ {ten_i} ({nhan_r})",
+                "gui": f"bỏ {ten_i} ở buổi {m.NHAN_BUOI[b_r]} ngày {n_r}",
+            })
+        elif ten_moi_hien:
+            nut.append({
+                "nhan": f"Thay {ten_i} ({nhan_r}) bằng {ten_moi_hien}",
+                "gui": f"thay {ten_i} ở buổi {m.NHAN_BUOI[b_r]} ngày {n_r} bằng {ten_moi_hien}",
+            })
+        else:
+            nut.append({
+                "nhan": f"Thay {ten_i} ({nhan_r})",
+                "gui": f"thay {ten_i} ở buổi {m.NHAN_BUOI[b_r]} ngày {n_r}",
+            })
+    if loai_lenh == "thay_diem" and h.ngay is not None and 1 <= h.ngay <= so_ngay and ten_moi_hien:
+        b_dich = h.buoi or real_slots[0][1]
+        ng_dich = next(ng for ng in s.khung["ngay"] if ng["ngay"] == h.ngay)
+        o_dich = [z for z in ng_dich["buoi"][b_dich] if z != i and z != j_m]
+        if o_dich:
+            z = o_dich[0]
+            ten_z = s.name(z)
+            nhan_d = _format_cho_nguoi(ngay_di, h.ngay, b_dich)
+            nut.append({
+                "nhan": f"Thay {ten_z} ({nhan_d}) bằng {ten_moi_hien}",
+                "gui": f"thay {ten_z} ở buổi {m.NHAN_BUOI[b_dich]} ngày {h.ngay} bằng {ten_moi_hien}",
+            })
+    s.reject(
+        ten_i,
+        "sai_vi_tri_diem",
+        cau=cau,
+        cho_cu=[list(x) for x in real_slots],
+        dich=[h.ngay, h.buoi],
+        nut_goi_y=nut,
+    )
+
+
 def _drop_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> bool:
     cach = getattr(h, "cach_toi", None) if s.opts.bo_toi_hoi_lai else None
     o_ngay = m.ngay_toi(s.khung)[i]
-    bo_ngay = [n for n in o_ngay if n == h.ngay] or o_ngay
+    if h.buoi in ("sang", "chieu") or (h.ngay is not None and h.ngay not in o_ngay) or (
+        h.ngay is None and len(o_ngay) > 1
+    ):
+        _reject_slot_mismatch(s, h, vt, i, [(n, "toi") for n in o_ngay], loai_lenh="bo_diem")
+        return True
+    bo_ngay = [h.ngay] if h.ngay is not None else [o_ngay[0]]
     if s.opts.bo_toi_hoi_lai and cach is None:
         s.reject(s.name(i), "bo_toi_hoi", ngay=bo_ngay)
         return True
@@ -211,6 +309,9 @@ def _apply_drop_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None) ->
         s.reject(s.name(i), "khong_co_trong_lich")
         return
     if i in toi and i not in vt and _drop_evening_place(s, h, vt, i):
+        return
+    if i in vt and ((h.ngay is not None and h.ngay != vt[i][0]) or (h.buoi is not None and h.buoi != vt[i][1])):
+        _reject_slot_mismatch(s, h, vt, i, [vt[i]], loai_lenh="bo_diem")
         return
     k = pl.thu_giu(s.bang, s.luu, s.ts, {j: v for j, v in vt.items() if j != i}, s.loai + [i])
     duy_nhat = s.opts.them_hoi_truoc and i in vt and not any(v == vt[i] for j, v in vt.items() if j != i)
@@ -261,6 +362,24 @@ def _apply_evening_request(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay
     if i in toi and (h.ngay is None or h.ngay in toi[i]):
         s.reject(ten_i, "toi_dang_o", ngay=h.ngay if h.ngay is not None else toi[i][0])
         return
+    if h.loai == "them_diem" and i in toi and h.ngay is not None and h.ngay not in toi[i]:
+        so_ngay = len(s.khung["ngay"])
+        can_move = (
+            s.opts.toi_goi_ten
+            and 1 <= h.ngay <= so_ngay
+            and pl.dat_toi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, h.ngay)[0] is not None
+        )
+        s.reject(
+            ten_i,
+            "da_co_trong_lich",
+            cho_cu=[toi[i][0], "toi"],
+            dich=[h.ngay, "toi"],
+            id=i,
+            ngay_di=s.luu.get("ngay_di"),
+            co_the_doi=can_move,
+            **({"gui_doi": f"dời {ten_i} sang buổi tối ngày {h.ngay}"} if can_move else {}),
+        )
+        return
     if s.opts.toi_goi_ten and "toi" in s.bang.theo_id[i]["buoi"]:
         so_ngay = len(s.khung["ngay"])
         duoc = ([d for d in range(1, so_ngay + 1) if d != h.ngay
@@ -293,7 +412,8 @@ def _commit_place_change(
     s.khung, s.loai = k, [x for x in s.loai if x != i]
     vt_k = m.vi_tri(k)
     ng_i, bu_i = vt_k[i]
-    bao = h.loai == "them_diem" or vt.get(i, (ng_i,))[0] != ng_i
+    moi_day = ng_i in (k.get("day_them") or ()) and ng_i not in _active_marks(s.luu, "day_them")
+    bao = h.loai == "them_diem" or vt.get(i, (ng_i,))[0] != ng_i or (h.loai == "doi_buoi" and moi_day)
     da_khu = h.loai != "them_diem" and ng_i in _active_marks(s.luu, "khu_them")
     khu_marks = k.get("khu_them") or ()
     khu = ng_i if bao and not da_khu and ng_i in khu_marks else None
@@ -392,8 +512,9 @@ def _apply_add_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int 
 
 def _apply_move_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int | None) -> None:
     doi_cho, k, loi, kia_doi, cho_doi = i in vt, None, [], None, None
+    noi_nhip_doi = s.noi_nhip() and not s.ts.han_che
     for cho in pl.cho_thu(s.bang, s.khung, i, ngay, h.buoi):
-        k, loi, kia = pl.thu_cho(s.bang, s.luu, s.ts, vt, s.loai, i, cho, doi_cho)
+        k, loi, kia = pl.thu_cho(s.bang, s.luu, s.ts, vt, s.loai, i, cho, doi_cho, noi_nhip=noi_nhip_doi)
         if k is not None:
             kia_doi, cho_doi = kia, cho
             break
@@ -405,7 +526,7 @@ def _apply_move_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str, ngay: int
         return
     if k is None and doi_cho:
         s.reject(s.name(i), "khong_hop_luat", dich=[ngay, h.buoi],
-                 goi_y=pl.goi_y_doi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i),
+                 goi_y=pl.goi_y_doi(s.bang, s.luu, s.ts, s.khung, vt, s.loai, i, noi_nhip=noi_nhip_doi),
                  ly_do=m.loai_ly_do(loi), **({"nut_doi": True} if s.opts.them_hoi_truoc else {}))
         return
     if k is None:
@@ -441,7 +562,12 @@ def _replace_evening_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str) -> N
         s.reject(s.name(i), toi_ma)
         return
     o_ngay = m.ngay_toi(s.khung)[i]
-    n = h.ngay if h.ngay in o_ngay else o_ngay[0]
+    if h.buoi in ("sang", "chieu") or (h.ngay is not None and h.ngay not in o_ngay) or (
+        h.ngay is None and len(o_ngay) > 1
+    ):
+        _reject_slot_mismatch(s, h, vt, i, [(n, "toi") for n in o_ngay], loai_lenh="thay_diem")
+        return
+    n = h.ngay if h.ngay is not None else o_ngay[0]
     if not _is_generic_other_evening(h.ten_moi):
         j_toi, mo_ho_moi = p.tim_diem(s.bang, "them_diem", h.ten_moi, {*vt, *m.ngay_toi(s.khung)})
         if mo_ho_moi and s.opts.them_hoi_truoc:
@@ -520,6 +646,9 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
     if i not in vt:
         s.reject(s.name(i), "khong_co_trong_lich")
         return None
+    if (h.ngay is not None and h.ngay != vt[i][0]) or (h.buoi is not None and h.buoi != vt[i][1]):
+        _reject_slot_mismatch(s, h, vt, i, [vt[i]], loai_lenh="thay_diem")
+        return None
     if h.ten_moi is None:
         if s.kq["da_ap"]:
             luu_hien = {
@@ -544,6 +673,8 @@ def _apply_replace_place(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None)
         return None
     giu_thay, loai_thay = {**{x: v for x, v in vt.items() if x != i}, j: vt[i]}, [x for x in s.loai if x != j] + [i]
     k = pl.thu_giu(s.bang, s.luu, s.ts, giu_thay, loai_thay, can=j)
+    if k is None and vt[i][1] in s.bang.theo_id[j]["buoi"]:
+        k = _try_gentle_replace(s, giu_thay, loai_thay, j, vt[i][0])
     if k is None and s.opts.cau and _VAN_THAY.search(s.opts.cau) and vt[i][1] in s.bang.theo_id[j]["buoi"]:
         k = _try_force_replace(s, giu_thay, loai_thay, j, vt[i][0])
     if k is None and s.opts.them_khong_the and vt[i][1] in s.bang.theo_id[j]["buoi"]:
@@ -581,11 +712,32 @@ def _dispatch_add_or_move(s: m.EditState, h: m.HanhDong, vt: dict, i: str | None
         _reject_missing(s, h.ten)
         return
     if h.loai == "them_diem" and i in vt and h.buoi != "toi":
-        if h.ngay is not None and h.buoi is not None and vt[i] != (h.ngay, h.buoi):
-            h = h.model_copy(update={"loai": "doi_buoi"})
-        else:
-            s.reject(s.name(i), "da_co_trong_lich")
+        if h.buoi is not None and h.buoi not in s.bang.theo_id[i]["buoi"]:
+            s.reject(s.name(i), "khong_buoi_hop_le")
             return
+        if h.ngay is not None and h.buoi is not None and vt[i] != (h.ngay, h.buoi):
+            so_ngay = len(s.khung["ngay"])
+            can_move = (
+                1 <= h.ngay <= so_ngay
+                and pl.thu_cho(
+                    s.bang, s.luu, s.ts, vt, s.loai, i, (h.ngay, h.buoi), True,
+                    noi_nhip=s.noi_nhip() and not s.ts.han_che,
+                )[0] is not None
+            )
+            ten_i = s.name(i)
+            s.reject(
+                ten_i,
+                "da_co_trong_lich",
+                cho_cu=list(vt[i]),
+                dich=[h.ngay, h.buoi],
+                id=i,
+                ngay_di=s.luu.get("ngay_di"),
+                co_the_doi=can_move,
+                **({"gui_doi": f"dời {ten_i} sang buổi {m.NHAN_BUOI[h.buoi]} ngày {h.ngay}"} if can_move else {}),
+            )
+            return
+        s.reject(s.name(i), "da_co_trong_lich", cho_cu=list(vt[i]), id=i, ngay_di=s.luu.get("ngay_di"))
+        return
     if h.loai == "doi_buoi" and h.buoi is None:
         s.reject(s.name(i), "thieu_cho")
         return

@@ -127,6 +127,11 @@ def nut_khong_doi(bang: v2.BangV2, kq: dict, k: dict) -> list[dict]:
             {"nhan": f"Tối ngày {ng['ngay']}", "gui": f"tối ngày {ng['ngay']} đi {k['diem']}"}
             for ng in kq["khung"]["ngay"]
         ]
+    if ma == "sai_vi_tri_diem":
+        return list(k.get("nut_goi_y") or ())
+    if ma == "da_co_trong_lich" and k.get("co_the_doi") and k.get("dich") and k.get("gui_doi"):
+        n_d, b_d = k["dich"]
+        return [{"nhan": f"Dời sang buổi {NHAN_BUOI[b_d]} ngày {n_d}", "gui": k["gui_doi"]}]
     return []
 
 

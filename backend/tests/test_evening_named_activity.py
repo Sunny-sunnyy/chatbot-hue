@@ -138,7 +138,12 @@ def test_groups_with_children_or_elderly_only_get_light_activities_by_name_and_f
 def test_naming_an_activity_that_sits_on_another_evening_says_moved_not_added():
     k = v2.xep_v2(B, v2.ThamSoV2(3, kieu_di="can_bang"))
     luu, toi = s.luu_tu_lich(k, None, None), _toi(k)
-    kq = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="them_diem", ten=_ten(toi[2]), ngay=1, buoi="toi")], **BAT)
+    # Hướng C: `them_diem` vào tối khác không tự biến thành dời
+    kq_add = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="them_diem", ten=_ten(toi[2]), ngay=1, buoi="toi")], **BAT)
+    assert kq_add["da_ap"] == [] and kq_add["khung"] == k and kq_add["khong_doi"][0]["ma_luat"] == "da_co_trong_lich"
+    assert kq_add["khong_doi"][0]["co_the_doi"] is True
+    # `doi_buoi` tường minh vẫn chuyển/đổi chỗ và báo rõ
+    kq = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="doi_buoi", ten=_ten(toi[2]), ngay=1, buoi="toi")], **BAT)
     assert _toi(kq["khung"]) == {**toi, 1: toi[2], 2: toi[1]}
     assert s.thay_doi(B, kq)[0]["cau"] == f"Đã chuyển {_ten(toi[2])} sang buổi tối ngày 1. {_ten(toi[1])} chuyển sang buổi tối ngày 2."
 
@@ -170,7 +175,7 @@ def test_ask_first_switch_asks_before_two_evenings_swap_and_only_offers_evenings
     k = v2.xep_v2(B, v2.ThamSoV2(2, kieu_di="can_bang"))
     luu, toi = s.luu_tu_lich(k, None, None), _toi(k)
     x, y = toi[1], toi[2]
-    for lenh in ([s.HanhDongToiHoiBo(loai="them_diem", ten=_ten(y), ngay=1, buoi="toi")], [s.HanhDongToiHoiBo(loai="thay_diem", ten=_ten(x), ten_moi=_ten(y))]):
+    for lenh in ([s.HanhDongToiHoiBo(loai="doi_buoi", ten=_ten(y), ngay=1, buoi="toi")], [s.HanhDongToiHoiBo(loai="thay_diem", ten=_ten(x), ten_moi=_ten(y))]):
         cu = s.ap(B, luu, lenh, **BAT)  # công tắc tắt: hai tối đổi chỗ ngay như trước
         assert _toi(cu["khung"]) == {1: y, 2: x}
         hoi = s.ap(B, luu, lenh, **HOI)
@@ -201,7 +206,7 @@ def test_a_typed_yes_right_after_the_swap_question_acts_like_the_button_and_an_e
     câu, chỉ ở lượt ngay sau câu hỏi — nhờ câu của nút nằm trong `cau_goi_y`) và trả đúng lựa chọn của nút. Buổi ban ngày để trống ⇒ một ghi chú theo ngày."""
     k = v2.xep_v2(B, v2.ThamSoV2(2, kieu_di="can_bang"))
     luu, toi = s.luu_tu_lich(k, None, None), _toi(k)
-    hoi = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="them_diem", ten=_ten(toi[2]), ngay=1, buoi="toi")], **BAT, them_hoi_truoc=True)
+    hoi = s.ap(B, luu, [s.HanhDongToiHoiBo(loai="doi_buoi", ten=_ten(toi[2]), ngay=1, buoi="toi")], **BAT, them_hoi_truoc=True)
     nut, goi_y = s.thay_doi(B, hoi)[0]["nut"][0], s.cau_goi_y(B, hoi)
     assert nut["gui"] in goi_y
     for cau in ("ừ đổi chỗ đi", "Ok", "đổi chỗ hai tối nhé", "Đồng ý.", "được, đổi đi", "có"):

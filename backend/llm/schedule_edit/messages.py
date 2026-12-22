@@ -193,6 +193,24 @@ def cau_khong_doi(bang: v2.BangV2, k: dict) -> str:
         return f"Chưa đổi chỗ {k['diem']} được {vi} — lịch giữ nguyên."
     if k.get("hoi_truoc"):
         return cau_them_hoi(bang, k)
+    if k["ma_luat"] in ("thu_chua_co_ngay_di", "thu_ngoai_chuyen", "thu_mau_thuan", "sai_vi_tri_diem"):
+        return k["cau"]
+    if k["ma_luat"] == "da_co_trong_lich" and k.get("cho_cu"):
+        n_cu, b_cu = k["cho_cu"]
+        ngay_di = k.get("ngay_di")
+        cu_txt = f"buổi {m.NHAN_BUOI[b_cu]} {m.nhan_ngay_day_du(ngay_di, n_cu)}"
+        base = (
+            f"{k['diem']} đã có ở {cu_txt}. "
+            "Hiện mỗi địa điểm chỉ xếp 1 lần trong lịch nên mình chưa thêm lần thứ 2 được (lần cũ vẫn giữ nguyên)."
+        )
+        dich = k.get("dich")
+        if dich and dich[0] is not None and dich[1] is not None:
+            n_d, b_d = dich
+            dich_txt = f"buổi {m.NHAN_BUOI[b_d]} {m.nhan_ngay_day_du(ngay_di, n_d)}"
+            if k.get("co_the_doi"):
+                return f"{base} Nếu bạn muốn dời {k['diem']} sang {dich_txt} thì bấm nút dưới đây hoặc nhắn xác nhận."
+            return f"{base} Nếu bạn muốn dời {k['diem']} sang {dich_txt} thì hiện chưa dời trực tiếp được."
+        return base
     if k["ma_luat"] in ("them_can_thay", "them_bi_chan", "thay_bi_chan"):
         return cau_them(bang, k)
     if k["ma_luat"] == "toi_ten_theo_thu":
@@ -241,7 +259,9 @@ def cau_goi_y(bang: v2.BangV2, kq: dict) -> tuple[str, ...]:
         + tuple(btn.cau_cach(bang, k["diem"], g, False) for k in kq["khong_doi"] for g in k.get("cach") or ())
         + tuple(c for k in kq["khong_doi"] if k["ma_luat"] == "bo_toi_hoi" for c in btn.cau_bo_toi(k))
         + tuple(
-            n["gui"] for k in kq["khong_doi"] if k["ma_luat"] in ("toi_doi_cho_hoi", "thay_bi_chan")
+            n["gui"] for k in kq["khong_doi"]
+            if k["ma_luat"] in ("toi_doi_cho_hoi", "thay_bi_chan", "sai_vi_tri_diem")
+            or (k["ma_luat"] == "da_co_trong_lich" and k.get("co_the_doi"))
             for n in btn.nut_khong_doi(bang, kq, k)
         )
     )
@@ -371,7 +391,11 @@ def thay_doi(bang: v2.BangV2, kq: dict) -> list[dict]:
     for k in kq["khong_doi"]:
         nut = btn.nut_them(bang, k) if k.get("hoi_truoc") else btn.nut_khong_doi(bang, kq, k)
         is_hoi = (
-            k["ma_luat"] in ("bo_toi_hoi", "toi_doi_cho_hoi", "toi_ten_thieu_ngay", "thay_bi_chan")
+            k["ma_luat"] in (
+                "bo_toi_hoi", "toi_doi_cho_hoi", "toi_ten_thieu_ngay", "thay_bi_chan",
+                "sai_vi_tri_diem", "thu_chua_co_ngay_di", "thu_ngoai_chuyen", "thu_mau_thuan",
+            )
+            or (k["ma_luat"] == "da_co_trong_lich" and bool(k.get("cho_cu") and k.get("co_the_doi")))
             or k.get("hoi_truoc")
         )
         item = {"cau": cau_kd(k), "duoc": False, **({"hoi": True} if is_hoi else {})}
@@ -404,14 +428,28 @@ def tin_nhan_hieu(
     if ts.get("lon_tuoi"):
         han_che_parts.append("có người lớn tuổi")
     han_che_txt = f" · {' · '.join(han_che_parts)}" if han_che_parts else ""
+    ngay_di = luu.get("ngay_di")
+    ngay_goc = m.ngay_goc_tu_luu(ngay_di)
+    if ngay_goc is not None:
+        thu_goc = m.THU[ngay_goc.weekday()]
+        thu_goc = thu_goc[0].upper() + thu_goc[1:]
+        khoi_hanh = f" · khởi hành {thu_goc} {ngay_goc.day:02d}/{ngay_goc.month:02d}/{ngay_goc.year}"
+        bang_ngay = ", ".join(
+            f"Ngày {ng['ngay']} = {m.nhan_thu_ngay(ngay_di, ng['ngay'])}" for ng in k["ngay"]
+        )
+        tieu_de_lich = f"Lịch hiện tại ({bang_ngay}):"
+    else:
+        khoi_hanh = ""
+        tieu_de_lich = "Lịch hiện tại:"
     dong = [
-        f"Tham số: {ts['so_ngay']} ngày · kiểu đi {ts['kieu_di']} · sở thích {st_str}{han_che_txt}",
-        "Lịch hiện tại:",
+        f"Tham số: {ts['so_ngay']} ngày · kiểu đi {ts['kieu_di']} · sở thích {st_str}{han_che_txt}{khoi_hanh}",
+        tieu_de_lich,
     ]
     for ng in k["ngay"]:
+        nhan_ng = m.nhan_ngay_day_du(ngay_di, ng["ngay"], hoa=True)
         for b in v2.BUOI:
             if ten := [m.ten_cua_diem(bang, j) for j in ng["buoi"][b]]:
-                dong.append(f"- Ngày {ng['ngay']} · {m.NHAN_BUOI[b]}: {'; '.join(ten)}")
+                dong.append(f"- {nhan_ng} · {m.NHAN_BUOI[b]}: {'; '.join(ten)}")
     trong = {j for ng in k["ngay"] for b in v2.BUOI for j in ng["buoi"][b]}
     con_lai = "; ".join(d["ten"] for d in bang.diem if d["id"] not in trong)
     dong += ["", f"Điểm khác có thể thêm / thay vào (chép đúng tên khi điền ten / ten_moi): {con_lai}"]

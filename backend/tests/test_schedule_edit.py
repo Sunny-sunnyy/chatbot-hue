@@ -700,7 +700,7 @@ def test_b02c_replace_and_add_with_in_schedule_place():
     assert kq_thay["da_ap"] and se_models.vi_tri(kq_thay["khung"])["cho_ben_ngu"] == vt7[khac_slot_id]
     assert khac_slot_id not in se_models.vi_tri(kq_thay["khung"])
 
-    # 2. B02(c) `them_diem` có `(ngay, buoi)` đích khác chỗ hiện tại của điểm ⇒ dời/hoán vị thay vì `da_co_trong_lich`
+    # 2. Hướng C: `them_diem` có `(ngay, buoi)` đích khác chỗ hiện tại ⇒ giữ lịch cũ, báo `da_co_trong_lich` + nút dời (không tự biến thành `doi_buoi`)
     k3, luu3 = _lich(n=3)
     vt3 = se_models.vi_tri(k3)
     a, b = next(
@@ -709,7 +709,12 @@ def test_b02c_replace_and_add_with_in_schedule_place():
         and s.ap(B, luu3, [s.HanhDong(loai="doi_buoi", ten=x, ngay=vt3[y][0], buoi=vt3[y][1])])["da_ap"]
     )
     kq_them_doi = s.ap(B, luu3, [s.HanhDong(loai="them_diem", ten=a, ngay=vt3[b][0], buoi=vt3[b][1])])
-    assert kq_them_doi["da_ap"] and se_models.vi_tri(kq_them_doi["khung"])[a] == vt3[b]
+    assert kq_them_doi["da_ap"] == [] and kq_them_doi["khung"] == k3
+    kd_dup = kq_them_doi["khong_doi"][0]
+    assert kd_dup["ma_luat"] == "da_co_trong_lich" and kd_dup["cho_cu"] == list(vt3[a]) and kd_dup["dich"] == list(vt3[b])
+    assert kd_dup["co_the_doi"] is True
+    td_dup = s.thay_doi(B, kq_them_doi)[0]
+    assert "mỗi địa điểm chỉ xếp 1 lần" in td_dup["cau"] and td_dup["nut"][0]["gui"].startswith("dời ")
     # Ràng buộc buổi không hợp lệ vẫn bị từ chối `khong_buoi_hop_le`
     chi_sang = next((j for j in vt3 if B.theo_id[j]["buoi"] == ["sang"]), None)
     if chi_sang:

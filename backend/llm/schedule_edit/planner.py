@@ -127,13 +127,13 @@ def cho_thu(bang, khung: dict, id_: str, ngay: int | None, buoi: str | None) -> 
     return sorted(cho, key=lambda c: bool(next(ng for ng in khung["ngay"] if ng["ngay"] == c[0])["buoi"][c[1]]))
 
 
-def goi_y_doi(bang, luu: dict, ts, khung: dict, vt: dict, loai, i: str) -> list[dict]:
+def goi_y_doi(bang, luu: dict, ts, khung: dict, vt: dict, loai, i: str, *, noi_nhip: bool = False) -> list[dict]:
     """Find valid alternative slots that place `i` can move to."""
     goi_y = []
     for cho in sorted(cho_thu(bang, khung, i, None, None), key=lambda c: (c[0], v2.BUOI_NGAY.index(c[1]))):
         if cho == vt[i]:
             continue
-        res = thu_cho(bang, luu, ts, vt, loai, i, cho, True)
+        res = thu_cho(bang, luu, ts, vt, loai, i, cho, True, noi_nhip=noi_nhip)
         if res[0] is not None:
             goi_y.append({"ngay": cho[0], "buoi": cho[1], "doi_voi": res[2]})
     return goi_y
@@ -259,6 +259,7 @@ def dat_toi(
 def thu_cho(
     bang, luu: dict, ts, vt: dict, loai, i: str, cho: tuple[int, str], doi_cho: bool,
     day_moi: int | None = None, khu_moi: int | None = None, chen: bool = False,
+    *, noi_nhip: bool = False,
 ) -> tuple[dict | None, list[str], str | None]:
     """Try placing `i` at `cho`, optionally swapping with a single occupant or inserting before existing items."""
     if (
@@ -289,6 +290,25 @@ def thu_cho(
             if not v2.kiem_khung_v2(bang, k2) and i in m.vi_tri(k2):
                 return k2, [], None
         return None, [], None
+    if doi_cho and len(o_kia) == 1 and i in vt:
+        # Hướng C: thử xếp chung không hoán đổi trước (thường, rồi nới nhịp nhẹ nếu được phép)
+        # để không làm xáo trộn điểm khác khi vẫn còn chỗ hợp lệ.
+        vt_khac = {j: v for j, v in vt.items() if j != i}
+        extra_ns = {vt[i]} if (vt[i] != cho and vt[i] not in giu.values()) else None
+        khu_cu = _collect_day_marks(luu, ts.so_ngay, "khu_them", None)
+        bac_day = (day_moi,) + ((cho[0],) if noi_nhip and not ts.han_che and day_moi is None else ())
+        for dm in bac_day:
+            k_ns = xep(bang, luu, ts, giu, [x for x in loai if x != i], dm, khu_moi, extra_trong=extra_ns)
+            if v2.kiem_khung_v2(bang, k_ns):
+                continue
+            vt_ns = m.vi_tri(k_ns)
+            no_new_khu = (
+                dm == day_moi
+                or cho[0] in khu_cu
+                or cho[0] not in (k_ns.get("khu_them") or ())
+            )
+            if i in vt_ns and {j: v for j, v in vt_ns.items() if j != i} == vt_khac and no_new_khu:
+                return k_ns, [], None
     kia = o_kia[0] if doi_cho and len(o_kia) == 1 else None
     if kia is not None:
         giu[kia] = vt[i]
