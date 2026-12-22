@@ -21,6 +21,12 @@
   --db-bar-1: #C2BAB0;
   --db-bar-2: #8E857A;
   --db-grid: #ECE7DE;
+  --db-seg-0: #9A431C;
+  --db-seg-1: #2F6F5E;
+  --db-seg-2: #B07D2B;
+  --db-seg-3: #5C6B8A;
+  --db-seg-4: #7A5C61;
+  --db-seg-5: #8E857A;
 
   max-width: 1240px;
   padding-top: 20px;
@@ -54,6 +60,12 @@ html[data-theme="dark"] .td-trang {
   --db-bar-1: #5A544C;
   --db-bar-2: #8A8176;
   --db-grid: #24211D;
+  --db-seg-0: #D6A85C;
+  --db-seg-1: #52A88B;
+  --db-seg-2: #C9825B;
+  --db-seg-3: #7A93C2;
+  --db-seg-4: #B88698;
+  --db-seg-5: #8A8176;
 }
 
 .db-num {
@@ -2016,4 +2028,433 @@ details.db-draft-collapse[open] > summary {
   overflow-wrap: anywhere;
   max-height: 260px;
   overflow-y: auto;
+}
+
+/* === Bộ lọc nhanh & thanh tổng token trên header trace === */
+.db-quick-filters {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.db-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--db-border);
+  background: var(--db-surface);
+  color: var(--db-ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.db-chip-btn:hover {
+  background: var(--db-surface-2);
+  border-color: var(--db-border-strong);
+}
+
+.db-chip-btn.is-active {
+  background: var(--db-accent-soft);
+  border-color: var(--db-accent);
+  color: var(--db-accent);
+  font-weight: 600;
+}
+
+.db-chip-btn.is-active.is-err {
+  background: var(--db-err-bg);
+  border-color: var(--db-err);
+  color: var(--db-err);
+}
+
+.db-token-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--db-border);
+  background: var(--db-bg);
+  font-size: 12px;
+  color: var(--db-muted);
+}
+
+.db-token-strip-lbl {
+  font-weight: 600;
+  color: var(--db-ink-2);
+}
+
+.db-token-strip b {
+  color: var(--db-ink);
+}
+
+/* === X-Ray sâu (lazy-load) === */
+.db-xray-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Context Budget */
+.db-cb-bar {
+  display: flex;
+  height: 12px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+  background: var(--db-surface-2);
+}
+
+.db-cb-seg {
+  height: 100%;
+  min-width: 3px;
+}
+
+.db-cb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--db-muted);
+}
+
+.db-cb-cell-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Decision Audit */
+.db-audit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.db-audit-card {
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.db-audit-k {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--db-muted);
+}
+
+.db-audit-v {
+  font-size: 13px;
+  color: var(--db-ink);
+  overflow-wrap: anywhere;
+}
+
+.db-audit-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--db-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.db-audit-guards {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--db-border);
+}
+
+.db-guard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.db-guard-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  font-size: 12.5px;
+}
+
+/* Agent Loop Timeline */
+.db-tl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.db-tl-item {
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.db-tl-item.is-llm {
+  border-left: 3px solid var(--db-accent);
+}
+
+.db-tl-item.is-tool {
+  border-left: 3px solid var(--db-bar-2);
+}
+
+.db-tl-head {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 9px 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+
+.db-tl-head:hover {
+  background: var(--db-surface-2);
+}
+
+.db-tl-head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.db-tl-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--db-surface-2);
+  border: 1px solid var(--db-border);
+  color: var(--db-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.db-tl-idx.is-llm {
+  background: var(--db-accent-soft);
+  border-color: var(--db-accent);
+  color: var(--db-accent);
+}
+
+.db-tl-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.db-tl-title {
+  color: var(--db-ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.db-tl-summary {
+  font-size: 12px;
+  color: var(--db-muted);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.db-tl-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--db-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.db-tl-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--db-border);
+  background: var(--db-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.db-tl-kv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Prompt & Messages gửi LLM */
+.db-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--db-border);
+  margin-bottom: 10px;
+}
+
+.db-subtab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--db-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 7px 10px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.db-subtab:hover {
+  color: var(--db-ink);
+}
+
+.db-subtab.is-active {
+  color: var(--db-ink);
+  font-weight: 600;
+}
+
+.db-subtab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--db-accent);
+  border-radius: 2px 2px 0 0;
+}
+
+.db-prompt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-prompt-box {
+  border: 1px solid var(--db-border);
+  border-radius: 6px;
+  background: var(--db-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.db-prompt-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  background: var(--db-surface-2);
+  border-bottom: 1px solid var(--db-border);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--db-ink-2);
+}
+
+.db-prompt-pre {
+  margin: 0;
+  padding: 9px 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--db-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.db-prompt-pre.is-tall {
+  max-height: 460px;
+}
+
+.db-tool-schema-item > summary.db-schema-summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 0;
+}
+
+.db-tool-schema-item > summary.db-schema-summary::-webkit-details-marker {
+  display: none;
+}
+
+.db-tool-schema-item[open] > summary.db-schema-summary {
+  border-bottom: 1px solid var(--db-border);
+}
+
+.db-schema-body {
+  padding: 8px 10px;
+  background: var(--db-bg);
+}
+
+@media (max-width: 960px) {
+  .db-audit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .db-token-strip {
+    padding: 8px 13px;
+    gap: 4px 10px;
+  }
+
+  .db-tl-head {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .db-tl-meta {
+    align-self: flex-end;
+  }
+
+  .db-subtabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
 }

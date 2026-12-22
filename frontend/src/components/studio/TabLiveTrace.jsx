@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Download, ExternalLink, Filter, List, RotateCcw, Trash2, X } from "lucide-react";
 import {
   dinhDangGioPhutVn,
@@ -17,6 +17,7 @@ import {
   shortId,
   taiJsonTep,
 } from "./studioApi.js";
+import TraceDeepXray from "./TraceDeepXray.jsx";
 
 const SLOW_THRESHOLD_MS = 8000;
 
@@ -999,7 +1000,68 @@ function RetrievalSection({ trace }) {
   );
 }
 
-function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false }) {
+function getTraceId(trace) {
+  return String(trace?.turn_id || trace?.id || "");
+}
+
+function getTraceToolNames(trace) {
+  const arr = Array.isArray(trace?.tools_used) ? trace.tools_used : [];
+  const names = [];
+  for (const item of arr) {
+    const n = typeof item === "string" ? item : item?.name;
+    if (n) names.push(String(n));
+  }
+  return names;
+}
+
+function getTraceTokenTotals(trace, detailData) {
+  if (Array.isArray(detailData?.llm_steps) && detailData.llm_steps.length > 0) {
+    return detailData.llm_steps.reduce(
+      (acc, s) => ({
+        input: acc.input + Number(s.input_tokens || 0),
+        cached: acc.cached + Number(s.cached_tokens || 0),
+        reasoning: acc.reasoning + Number(s.reasoning_tokens || 0),
+        output: acc.output + Number(s.output_tokens || 0),
+      }),
+      { input: 0, cached: 0, reasoning: 0, output: 0 },
+    );
+  }
+  if (trace?.tokens && typeof trace.tokens === "object") {
+    return {
+      input: Number(trace.tokens.input || 0),
+      cached: Number(trace.tokens.cached || 0),
+      reasoning: Number(trace.tokens.reasoning || 0),
+      output: Number(trace.tokens.output || 0),
+    };
+  }
+  const llmCalls = Array.isArray(trace?.llm_calls) ? trace.llm_calls : [];
+  return llmCalls.reduce(
+    (acc, c) => ({
+      input: acc.input + Number(c.input_tokens || 0),
+      cached: acc.cached + Number(c.cached_tokens || 0),
+      reasoning: acc.reasoning + Number(c.reasoning_tokens || 0),
+      output: acc.output + Number(c.output_tokens || 0),
+    }),
+    { input: 0, cached: 0, reasoning: 0, output: 0 },
+  );
+}
+
+function buildTraceExportPayload(trace, detailState) {
+  const base = { ...trace };
+  if (detailState?.data && detailState.data.available !== false) {
+    base.detail = detailState.data;
+  }
+  return base;
+}
+
+function TraceTechDetails({
+  trace,
+  selectedSpanId,
+  onSelectSpan,
+  detailState,
+  onRetryDetail,
+  compact = false,
+}) {
   const spans = Array.isArray(trace?.spans) ? trace.spans : [];
   const activeSpan = spans.find(s => s.id === selectedSpanId) || null;
   const maxSpanEnd = Math.max(
@@ -1035,11 +1097,14 @@ function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false
               type="button"
               className="db-btn db-btn-xs"
               onClick={() =>
-                taiJsonTep(`trace_${trace.turn_id}_${trace.git_sha || "local"}.json`, trace)
+                taiJsonTep(
+                  `trace_${getTraceId(trace)}_${trace.git_sha || "local"}.json`,
+                  buildTraceExportPayload(trace, detailState),
+                )
               }
             >
               <Download size={12} aria-hidden="true" />
-              Xuất JSON
+              Tải JSON trace
             </button>
           )}
         </div>
@@ -1070,6 +1135,9 @@ function TraceTechDetails({ trace, selectedSpanId, onSelectSpan, compact = false
           </div>
         )}
       </div>
+
+      {/* X-Ray sâu (lazy-load từ /api/theo_doi/traces/:id/detail) */}
+      <TraceDeepXray detailState={detailState} onRetry={onRetryDetail} />
 
       {/* Tài liệu truy xuất từ kho (phân biệt rõ 3 số & xử lý 1-RPC) */}
       <RetrievalSection key={trace.turn_id} trace={trace} />
@@ -1151,6 +1219,8 @@ export default function TabLiveTrace({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [routeFilter, setRouteFilter] = useState(initialRoute || "all");
+  const [quickFilter, setQuickFilter] = useState("all"); // "all" | "error" | "has_tool"
+  const [toolFilter, setToolFilter] = useState("all");
   const [selectedTurnId, setSelectedTurnId] = useState(null);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [expandedTurnId, setExpandedTurnId] = useState(null);
@@ -1160,6 +1230,9 @@ export default function TabLiveTrace({
   const [clearing, setClearing] = useState(false);
   const [notice, setNotice] = useState("");
   const [seenTopTurnId, setSeenTopTurnId] = useState(null);
+  const [detailMap, setDetailMap] = useState({});
+  const detailCacheRef = useRef(new Map());
+  const detailInFlightRef = useRef(new Set());
 
   useEffect(() => {
     if (initialRoute) {
@@ -1167,6 +1240,43 @@ export default function TabLiveTrace({
       setViewMode("traces");
     }
   }, [initialRoute]);
+
+  const loadTraceDetail = useCallback(async (traceId, { force = false } = {}) => {
+    if (!traceId || !coQuyen) return;
+    if (!force && detailCacheRef.current.has(traceId)) {
+      const cached = detailCacheRef.current.get(traceId);
+      setDetailMap(prev => (prev[traceId] === cached ? prev : { ...prev, [traceId]: cached }));
+      return;
+    }
+    if (detailInFlightRef.current.has(traceId)) return;
+    detailInFlightRef.current.add(traceId);
+    const loadingEntry = { loading: true, unavailable: false, data: null, error: "" };
+    setDetailMap(prev => ({ ...prev, [traceId]: loadingEntry }));
+    try {
+      const data = await goiStudioJson(`/api/theo_doi/traces/${encodeURIComponent(traceId)}/detail`, khoa);
+      const entry = !data || data.available === false
+        ? { loading: false, unavailable: true, data: data || null, error: "" }
+        : { loading: false, unavailable: false, data, error: "" };
+      detailCacheRef.current.set(traceId, entry);
+      setDetailMap(prev => ({ ...prev, [traceId]: entry }));
+    } catch (err) {
+      if (err?.status === 404) {
+        const entry = { loading: false, unavailable: true, data: null, error: "" };
+        detailCacheRef.current.set(traceId, entry);
+        setDetailMap(prev => ({ ...prev, [traceId]: entry }));
+      } else {
+        const entry = {
+          loading: false,
+          unavailable: false,
+          data: null,
+          error: err?.message || "Không tải được dữ liệu chi tiết.",
+        };
+        setDetailMap(prev => ({ ...prev, [traceId]: entry }));
+      }
+    } finally {
+      detailInFlightRef.current.delete(traceId);
+    }
+  }, [khoa, coQuyen]);
 
   const traces = useMemo(() => (Array.isArray(du?.traces) ? du.traces : []), [du]);
   const apiSessions = useMemo(() => (Array.isArray(duSessions?.sessions) ? duSessions.sessions : []), [duSessions]);
@@ -1194,23 +1304,35 @@ export default function TabLiveTrace({
     return [...set].sort();
   }, [traces, initialRoute]);
 
+  const toolOptions = useMemo(() => {
+    const set = new Set();
+    for (const t of traces) {
+      for (const name of getTraceToolNames(t)) set.add(name);
+    }
+    return [...set].sort();
+  }, [traces]);
+
   const filteredTraces = useMemo(() => {
     const q = normalizeViSearch(search);
     return traces.filter(t => {
       if (routeFilter !== "all" && t.route !== routeFilter) return false;
       const co = getClientOutcomeInfo(t);
+      if (quickFilter === "error" && co.key !== "error" && co.key !== "retracted") return false;
+      const tTools = getTraceToolNames(t);
+      if (quickFilter === "has_tool" && tTools.length === 0) return false;
+      if (toolFilter !== "all" && !tTools.includes(toolFilter)) return false;
       if (statusFilter === "answered" && (co.key === "error" || co.key === "retracted" || co.key === "refusal" || co.key === "itinerary_unchanged")) return false;
       if (statusFilter === "refusal" && co.key !== "refusal") return false;
       if (statusFilter === "error_slow" && co.key !== "error" && co.key !== "retracted" && Number(t.total_ms || 0) < SLOW_THRESHOLD_MS) return false;
       if (q) {
         const hay = normalizeViSearch(
-          `${t.user_query || ""} ${t.assistant_answer || ""} ${t.client_summary || ""} ${t.route || ""} ${nhanNhanh(t.route)} ${t.turn_id || ""} ${t.session_id || ""}`,
+          `${t.user_query || ""} ${t.assistant_answer || ""} ${t.client_summary || ""} ${t.route || ""} ${nhanNhanh(t.route)} ${t.turn_id || ""} ${t.session_id || ""} ${tTools.join(" ")}`,
         );
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [traces, routeFilter, statusFilter, search]);
+  }, [traces, routeFilter, statusFilter, quickFilter, toolFilter, search]);
 
   // Xây dựng danh sách cuộc trò chuyện (sessions) nhóm theo `session_id` + bổ sung từ `/api/theo_doi/sessions`.
   const sessionList = useMemo(() => {
@@ -1285,6 +1407,13 @@ export default function TabLiveTrace({
       entry.hasUpdated = outcomes.some(o => o.key === "itinerary_updated");
 
       if (routeFilter !== "all" && !entry.routes.includes(routeFilter)) continue;
+      if (quickFilter === "error" && !entry.hasError && !entry.hasRetracted) continue;
+      const sessionTools = new Set();
+      for (const t of entry.traces) {
+        for (const name of getTraceToolNames(t)) sessionTools.add(name);
+      }
+      if (quickFilter === "has_tool" && sessionTools.size === 0) continue;
+      if (toolFilter !== "all" && !sessionTools.has(toolFilter)) continue;
       if (statusFilter === "answered" && (entry.hasError || entry.hasRetracted || entry.hasRefusal || entry.hasUnchanged)) continue;
       if (statusFilter === "refusal" && !entry.hasRefusal) continue;
       if (statusFilter === "error_slow" && !entry.hasError && !entry.hasRetracted && !entry.traces.some(t => Number(t.total_ms || 0) >= SLOW_THRESHOLD_MS)) continue;
@@ -1299,12 +1428,27 @@ export default function TabLiveTrace({
 
     result.sort((a, b) => String(b.last_ts_utc || "").localeCompare(String(a.last_ts_utc || "")));
     return result;
-  }, [apiSessions, traces, search, routeFilter, statusFilter]);
+  }, [apiSessions, traces, search, routeFilter, statusFilter, quickFilter, toolFilter]);
 
   const activeTrace = useMemo(() => {
     if (filteredTraces.length === 0) return null;
     return filteredTraces.find(t => t.turn_id === selectedTurnId) || filteredTraces[0];
   }, [filteredTraces, selectedTurnId]);
+
+  const activeTraceId = activeTrace ? getTraceId(activeTrace) : "";
+  const activeDetailState = activeTraceId ? (detailMap[activeTraceId] || null) : null;
+
+  useEffect(() => {
+    if (viewMode === "traces" && activeTraceId) {
+      loadTraceDetail(activeTraceId);
+    }
+  }, [viewMode, activeTraceId, loadTraceDetail]);
+
+  useEffect(() => {
+    if (viewMode === "sessions" && expandedTurnId) {
+      loadTraceDetail(expandedTurnId);
+    }
+  }, [viewMode, expandedTurnId, loadTraceDetail]);
 
   const activeTraceIndex = activeTrace ? filteredTraces.findIndex(t => t.turn_id === activeTrace.turn_id) : -1;
 
@@ -1322,6 +1466,9 @@ export default function TabLiveTrace({
     try {
       const res = await goiStudioJson("/api/theo_doi/traces", khoa, { method: "DELETE" });
       setNotice(`Đã xóa sạch ${dinhDangSo(res?.cleared ?? 0)} lượt hỏi đáp.`);
+      detailCacheRef.current.clear();
+      detailInFlightRef.current.clear();
+      setDetailMap({});
       setSelectedTurnId(null);
       setSelectedSessionId(null);
       setExpandedTurnId(null);
@@ -1347,7 +1494,9 @@ export default function TabLiveTrace({
   function xuatJson() {
     if (viewMode === "traces") {
       if (!activeTrace || filteredTraces.length === 0) return;
-      taiJsonTep(`trace_${activeTrace.turn_id}_${activeTrace.git_sha || "local"}.json`, activeTrace);
+      const tid = getTraceId(activeTrace);
+      const payload = buildTraceExportPayload(activeTrace, detailMap[tid] || detailCacheRef.current.get(tid));
+      taiJsonTep(`trace_${tid}_${activeTrace.git_sha || "local"}.json`, payload);
       return;
     }
     if (!activeSession || activeSession.traces.length === 0) return;
@@ -1358,6 +1507,8 @@ export default function TabLiveTrace({
     setSearch("");
     setStatusFilter("all");
     setRouteFilter("all");
+    setQuickFilter("all");
+    setToolFilter("all");
     onClearInitialRoute?.();
   }
 
@@ -1365,9 +1516,15 @@ export default function TabLiveTrace({
     viewMode === "traces"
       ? Boolean(activeTrace && filteredTraces.length > 0)
       : Boolean(activeSession && activeSession.traces.length > 0);
-  const coLoc = Boolean(search.trim()) || statusFilter !== "all" || routeFilter !== "all";
+  const coLoc =
+    Boolean(search.trim()) ||
+    statusFilter !== "all" ||
+    routeFilter !== "all" ||
+    quickFilter !== "all" ||
+    toolFilter !== "all";
   const storageLabel = nhanLuuTru(du?.storage || "ram");
   const activeStatus = activeTrace ? getClientOutcomeInfo(activeTrace) : null;
+  const activeTokens = activeTrace ? getTraceTokenTotals(activeTrace, activeDetailState?.data) : null;
 
   return (
     <div className="db-stack">
@@ -1510,6 +1667,45 @@ export default function TabLiveTrace({
             <option key={r} value={r}>{nhanNhanh(r)}</option>
           ))}
         </select>
+        {toolOptions.length > 0 && (
+          <select
+            className="db-select"
+            aria-label="Lọc theo công cụ"
+            value={toolFilter}
+            onChange={e => setToolFilter(e.target.value)}
+          >
+            <option value="all">Công cụ: Tất cả</option>
+            {toolOptions.map(toolName => (
+              <option key={toolName} value={toolName}>{toolName}</option>
+            ))}
+          </select>
+        )}
+        <div className="db-quick-filters" role="group" aria-label="Bộ lọc nhanh">
+          <button
+            type="button"
+            className={`db-chip-btn${quickFilter === "all" ? " is-active" : ""}`}
+            aria-pressed={quickFilter === "all"}
+            onClick={() => setQuickFilter("all")}
+          >
+            Tất cả
+          </button>
+          <button
+            type="button"
+            className={`db-chip-btn${quickFilter === "error" ? " is-active is-err" : ""}`}
+            aria-pressed={quickFilter === "error"}
+            onClick={() => setQuickFilter(prev => (prev === "error" ? "all" : "error"))}
+          >
+            Chỉ xem lỗi
+          </button>
+          <button
+            type="button"
+            className={`db-chip-btn${quickFilter === "has_tool" ? " is-active" : ""}`}
+            aria-pressed={quickFilter === "has_tool"}
+            onClick={() => setQuickFilter(prev => (prev === "has_tool" ? "all" : "has_tool"))}
+          >
+            Có công cụ
+          </button>
+        </div>
         {coLoc && (
           <button type="button" className="db-btn db-btn-ghost db-btn-xs" onClick={boLoc}>
             <X size={13} aria-hidden="true" />
@@ -1592,20 +1788,31 @@ export default function TabLiveTrace({
                       <span className={tagClass(activeStatus?.tone)}>{activeStatus?.label}</span>
                       <span className="db-muted db-num">· {dinhDangGioVn(activeTrace.ts_utc)}</span>
                     </div>
-                    {effectiveSessionId(activeTrace) && (
+                    <div className="db-row-badges">
                       <button
                         type="button"
-                        className="db-inline-btn"
-                        style={{ fontSize: 12 }}
-                        onClick={() => {
-                          setSelectedSessionId(effectiveSessionId(activeTrace));
-                          setViewMode("sessions");
-                          setExpandedTurnId(activeTrace.turn_id);
-                        }}
+                        className="db-btn db-btn-xs"
+                        onClick={xuatJson}
+                        title="Tải JSON gộp cả tóm tắt trace và X-Ray chi tiết"
                       >
-                        Xem cả cuộc trò chuyện →
+                        <Download size={12} aria-hidden="true" />
+                        Tải JSON trace
                       </button>
-                    )}
+                      {effectiveSessionId(activeTrace) && (
+                        <button
+                          type="button"
+                          className="db-inline-btn"
+                          style={{ fontSize: 12 }}
+                          onClick={() => {
+                            setSelectedSessionId(effectiveSessionId(activeTrace));
+                            setViewMode("sessions");
+                            setExpandedTurnId(activeTrace.turn_id);
+                          }}
+                        >
+                          Xem cả cuộc trò chuyện →
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="db-qa-body">
@@ -1643,12 +1850,25 @@ export default function TabLiveTrace({
                       </div>
                     </div>
                   </div>
+                  {activeTokens && (activeTokens.input > 0 || activeTokens.output > 0 || activeTokens.cached > 0 || activeTokens.reasoning > 0) && (
+                    <div className="db-token-strip db-num" aria-label="Tổng token lượt này">
+                      <span className="db-token-strip-lbl">Token lượt này:</span>
+                      <span>Vào <b>{dinhDangSo(activeTokens.input)}</b></span>
+                      <span>Cache <b>{dinhDangSo(activeTokens.cached)}</b>
+                        {activeTokens.input > 0 ? ` (${dinhDangPhanTram(activeTokens.cached, activeTokens.input)})` : ""}
+                      </span>
+                      <span>Suy luận <b>{dinhDangSo(activeTokens.reasoning)}</b></span>
+                      <span>Ra <b>{dinhDangSo(activeTokens.output)}</b></span>
+                    </div>
+                  )}
                 </article>
 
                 <TraceTechDetails
                   trace={activeTrace}
                   selectedSpanId={selectedSpanId}
                   onSelectSpan={setSelectedSpanId}
+                  detailState={activeDetailState}
+                  onRetryDetail={() => loadTraceDetail(activeTraceId, { force: true })}
                 />
               </>
             )}
@@ -1805,6 +2025,8 @@ export default function TabLiveTrace({
                                 trace={t}
                                 selectedSpanId={selectedSpanId}
                                 onSelectSpan={setSelectedSpanId}
+                                detailState={detailMap[getTraceId(t)] || null}
+                                onRetryDetail={() => loadTraceDetail(getTraceId(t), { force: true })}
                                 compact
                               />
                             </div>

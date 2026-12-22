@@ -189,8 +189,15 @@ def _trace(text_cited="", tool_khoi=None, **ctx):
 def test_model_numbers_must_come_from_code_or_cited_kho():
     khoi = tt.khoi_du_bao(du_bao_ok(), 1, 1)
     ok = _trace(tool_khoi=khoi)
-    _thoi_tiet_cuoi(ok, "Mai Huế 23–27 °C, khả năng mưa 80 % — mang ô nhé.")
-    assert ok.citation_error is None and ok.answer.endswith(khoi)
+    ok_text = "Mai Huế 23–27 °C, khả năng mưa 80 % — mang ô nhé."
+    ok.answer = ok_text
+    _thoi_tiet_cuoi(ok, ok_text)
+    assert ok.citation_error is None and ok.thoi_tiet_noi is None and ok.answer == ok_text
+    assert tt.GHI_CONG not in ok.answer
+    no_num = _trace(tool_khoi=khoi)
+    no_num.answer = "Mai có thể mưa, bạn nhớ mang ô nhé."
+    _thoi_tiet_cuoi(no_num, no_num.answer)
+    assert no_num.citation_error is None and no_num.answer.endswith(khoi)
     bia = _trace(tool_khoi=khoi)
     _thoi_tiet_cuoi(bia, "Mai Huế khoảng 35 độ.")  # cố tình: số model tự thêm
     # 21/11/2026: không rút cả lượt nữa — câu có số lạ bị gỡ; không còn gì ⇒ câu dẫn cố định + khối số liệu của hệ thống. Lần trượt vẫn được ghi.
@@ -309,7 +316,8 @@ def test_forecast_turn_cites_forecast_source_and_catches_invented_number(deps):
     flags = dataclasses.replace(WEATHER, du_bao=nguon())
     ok, _ = run(deps, "Mai Huế có mưa không?", generator(sau_cong_cu(lambda k: f"Mai Huế 23–27 °C, khả năng mưa 80 % [{k}], nên mang ô.")), flags)
     k = ok.thoi_tiet["nguon_id"]
-    assert ok.citation_error is None and ok.answer.endswith(ok.thoi_tiet["khoi"]) and ok.thoi_tiet["n_ngay"] == 1
+    assert ok.citation_error is None and ok.thoi_tiet_noi is None and ok.thoi_tiet["n_ngay"] == 1
+    assert tt.GHI_CONG not in ok.answer and ok.answer.count("23–27") == 1
     assert [s.id for s in ok.cited] == [k] and ok.so_nguon[k - 1].title == tt.TIEU_DE_NGUON and ok.so_nguon[k - 1].source == tt.NGUON_SOURCE
     bia, _ = run(deps, "Mai Huế có mưa không?", generator(sau_cong_cu(lambda k: f"Mai Huế khoảng 33 độ [{k}].")), flags)
     assert bia.thoi_tiet_kiem == ["33"] and bia.citation_error is None and bia.kiem_so_go["nac"] == 2  # số lạ: gỡ câu ⇒ không còn gì ⇒ câu dẫn + khối hệ thống

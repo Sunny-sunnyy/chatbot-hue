@@ -764,3 +764,370 @@ def test_citation_check_uses_full_context_and_counts_unique_articles():
     assert cc_bad["n_context_initial"] == 10
     assert cc_bad["max_cited_id"] == 35
     assert cc_bad["n_unique_articles"] == 1
+
+
+def test_call_log_captures_deep_fields_redacts_secrets_and_pii_and_caps_lengths():
+    log = CallLog()
+    fake_tool = SimpleNamespace(
+        name="tim_kho",
+        description="Tìm trong kho du lịch Huế " + ("d" * 400),
+        params_json_schema={
+            "type": "object",
+            "properties": {
+                "cau": {"type": "string"},
+                "api_key": {"type": "string", "default": "super-secret-schema-key"},
+            },
+        },
+    )
+    fake_agent = SimpleNamespace(
+        name="tro_ly_hue",
+        model=SimpleNamespace(provider="openai", model="gpt-6-luna"),
+        model_settings=SimpleNamespace(reasoning=SimpleNamespace(effort="medium")),
+        tools=[fake_tool],
+    )
+    fake_sk = "sk-" + "test1234567890abcdef"
+    secret_sys = (
+        f"Bạn là trợ lý Huế.\n"
+        f"Key {fake_sk} Bearer tok_secret_xyz "
+        "email user@example.com sdt 0912345678 cccd 046099123456 card 4111-1111-1111-1111\n"
+        + ("A" * 20_000)
+    )
+    input_items = [
+        {"role": "user", "content": "Hỏi trước email a@b.co sdt 0905123456"},
+        {"role": "assistant", "content": "Đáp trước"},
+        {"type": "function_call_output", "call_id": "call_1", "name": "tim_kho", "output": "B" * 30_000},
+        {"role": "user", "content": "C" * 30_000},
+    ]
+    fake_response = SimpleNamespace(
+        choices=[SimpleNamespace(finish_reason="tool_calls")],
+        output=[
+            SimpleNamespace(type="reasoning", summary=[SimpleNamespace(text="Suy luận email test@hue.vn")]),
+            SimpleNamespace(
+                type="function_call",
+                call_id="call_2",
+                name="tim_kho",
+                arguments='{"cau": "Đại Nội sk-live999999999"}',
+            ),
+            SimpleNamespace(
+                type="message",
+                content=[SimpleNamespace(text="Trả lời Bearer abc_token_999 0987654321")],
+            ),
+        ],
+        usage=SimpleNamespace(
+            input_tokens=500,
+            output_tokens=100,
+            input_tokens_details=SimpleNamespace(cached_tokens=200),
+            output_tokens_details=SimpleNamespace(reasoning_tokens=30),
+        ),
+    )
+
+    async def _run():
+        await log.on_llm_start(None, fake_agent, secret_sys, input_items)
+        await log.on_llm_end(None, fake_agent, fake_response)
+
+    asyncio.run(_run())
+    d = log.chi_tiet[0]
+    assert d["finish_reason"] == "tool_calls"
+    # System prompt capped at 16,000 and redacted
+    assert len(d["system_prompt"]) == 16_000
+    assert fake_sk not in d["system_prompt"]
+    assert "tok_secret_xyz" not in d["system_prompt"]
+    assert "user@example.com" not in d["system_prompt"]
+    assert "0912345678" not in d["system_prompt"]
+    assert "046099123456" not in d["system_prompt"]
+    assert "4111-1111-1111-1111" not in d["system_prompt"]
+    assert "[REDACTED]" in d["system_prompt"]
+    assert "[EMAIL]" in d["system_prompt"]
+    assert "[SDT]" in d["system_prompt"]
+    assert "[ID]" in d["system_prompt"]
+    assert "[THE]" in d["system_prompt"]
+
+    # Tools schema captured, description truncated <= 300, secret key scrubbed
+    ts = d["tools_schema"]
+    assert len(ts) == 1 and ts[0]["name"] == "tim_kho"
+    assert len(ts[0]["description"]) <= 300
+    assert ts[0]["parameters"]["properties"]["api_key"] == "[REDACTED]"
+
+    # Input items total capped at 48,000 and redacted
+    total_input_chars = sum(len(it["content"]) for it in d["input_items"])
+    assert total_input_chars <= 48_000
+    assert "a@b.co" not in d["input_items"][0]["content"]
+    assert "0905123456" not in d["input_items"][0]["content"]
+
+    # Output items capture reasoning, function_call, message and redact secrets/PII
+    outs = {it["type"]: it for it in d["output_items"]}
+    assert "test@hue.vn" not in outs["reasoning"]["content"]
+    assert outs["function_call"]["call_id"] == "call_2"
+    assert "sk-live999999999" not in outs["function_call"]["arguments"]
+    assert "abc_token_999" not in outs["message"]["content"]
+    assert "0987654321" not in outs["message"]["content"]
+
+    # CallLog.calls remains lightweight
+    assert "system_prompt" not in log.calls[0]
+    assert "input_items" not in log.calls[0]
+
+
+def test_build_chat_trace_detail_contract_and_lightweight_summary():
+    long_tool_out = "Kết quả Đại Nội Huế. " * 60  # > 1200 chars (> 600 preview cap)
+    trace = AnswerTrace()
+    src = _sample_packed().sources[0]
+    trace.packed = _sample_packed()
+    trace.so_nguon = [src]
+    trace.cited = (src,)
+    trace.citation_ms = 1.5
+    trace.thoi_tiet = {"trang_thai": "ok"}
+    trace.thoi_tiet_noi = None
+    trace.thoi_tiet_kiem = []
+    trace.tools.append({"name": "lich_san", "ms": 0.5, "by": "code"})
+    vet_tool(trace, "lich_san", by="code", tham_so={"cau_hoi": "hôm nay"}, ket_qua="22/12/2026")
+    trace.tools.append({"name": "tim_kho", "ms": 25.0, "by": "model", "n_new": 3})
+    vet_tool(trace, "tim_kho", by="model", tham_so={"queries": ["Đại Nội"]}, ket_qua=long_tool_out[:600])
+    trace.llm_calls = [
+        {
+            "route": "tro_ly_hue",
+            "model": "gpt-6-luna",
+            "ms": 150.0,
+            "input_tokens": 1000,
+            "cached_tokens": 400,
+            "output_tokens": 30,
+            "reasoning_tokens": 5,
+            "usd": 0.0002,
+        },
+        {
+            "route": "tro_ly_hue",
+            "model": "gpt-6-luna",
+            "ms": 250.0,
+            "input_tokens": 1500,
+            "cached_tokens": 1000,
+            "output_tokens": 80,
+            "reasoning_tokens": 10,
+            "usd": 0.0003,
+        },
+    ]
+    trace.vet["llm_calls"] = [
+        {
+            "route": "tro_ly_hue",
+            "agent": "tro_ly_hue",
+            "model": "gpt-6-luna",
+            "provider": "openai",
+            "reasoning_effort": "medium",
+            "finish_reason": "tool_calls",
+            "system_prompt": "SYS PROMPT SECRET",
+            "tools_schema": [{"name": "tim_kho", "description": "Tìm kho", "parameters": {"type": "object"}}],
+            "input_items": [
+                {"role": "user", "type": None, "name": None, "call_id": None, "content": "Hỏi giờ Đại Nội?"}
+            ],
+            "output_items": [
+                {
+                    "type": "function_call",
+                    "call_id": "fc_1",
+                    "name": "tim_kho",
+                    "arguments": '{"queries":["Đại Nội"]}',
+                    "content": None,
+                }
+            ],
+        },
+        {
+            "route": "tro_ly_hue",
+            "agent": "tro_ly_hue",
+            "model": "gpt-6-luna",
+            "provider": "openai",
+            "reasoning_effort": "medium",
+            "finish_reason": "stop",
+            "system_prompt": "SYS PROMPT SECRET",
+            "tools_schema": [{"name": "tim_kho", "description": "Tìm kho", "parameters": {"type": "object"}}],
+            "input_items": [
+                {"role": "user", "type": None, "name": None, "call_id": None, "content": "Câu trước"},
+                {"role": "assistant", "type": None, "name": None, "call_id": None, "content": "Đáp trước"},
+                {
+                    "role": None,
+                    "type": "function_call_output",
+                    "name": "tim_kho",
+                    "call_id": "fc_1",
+                    "content": long_tool_out,
+                },
+                {"role": "user", "type": None, "name": None, "call_id": None, "content": "Hỏi giờ Đại Nội?"},
+            ],
+            "output_items": [
+                {
+                    "type": "message",
+                    "call_id": None,
+                    "name": None,
+                    "arguments": None,
+                    "content": "Đại Nội mở cửa từ 7h00.",
+                }
+            ],
+        },
+    ]
+
+    metrics = new_metrics_dict(METRIC_FIELDS)
+    copy_trace_metrics(trace, metrics)
+    metrics.update(turn_id="deep_1", outcome="success", status_code=200, total_ms=450.0, model="gpt-6-luna")
+
+    entry = lt.build_chat_trace_entry(
+        metrics,
+        ring=lt.LiveTraceRingBuffer(),
+        state=_make_state(),
+        trace=trace,
+        raw_query="Hỏi giờ Đại Nội?",
+    )
+    # Lightweight summary MUST NOT contain heavy detail
+    assert "system_prompt" not in json.dumps(entry)
+    assert "input_items" not in entry
+    assert "tools_schema" not in entry
+
+    detail = lt.build_chat_trace_detail(entry, metrics, trace=trace)
+    assert detail["trace_id"] == "deep_1"
+    assert detail["available"] is True
+    assert detail["summary_totals"]["input_tokens"] == 2500
+    assert detail["summary_totals"]["cached_tokens"] == 1400
+    assert len(detail["llm_steps"]) == 2
+    assert detail["llm_steps"][0]["step"] == 1
+    assert detail["llm_steps"][0]["system_prompt"] == "SYS PROMPT SECRET"
+    assert detail["llm_steps"][1]["finish_reason"] == "stop"
+
+    # Timeline merges pre-tool -> llm_call 1 -> tool_call (with full >600 chars output) -> llm_call 2
+    kinds = [(it["kind"], it["name"]) for it in detail["agent_timeline"]]
+    assert kinds == [
+        ("tool_call", "lich_san"),
+        ("llm_call", "tro_ly_hue"),
+        ("tool_call", "tim_kho"),
+        ("llm_call", "tro_ly_hue"),
+    ]
+    tk_item = detail["agent_timeline"][2]
+    assert tk_item["call_id"] == "fc_1"
+    assert len(tk_item["output_full"]) > 600
+
+    # Context budget has 5 segments and cache hit pct
+    cb = detail["context_budget"]
+    assert cb["total_input_tokens"] == 2500
+    assert cb["cached_tokens"] == 1400
+    assert cb["cache_hit_pct"] == 56.0
+    assert [s["key"] for s in cb["segments"]] == [
+        "system_prompt",
+        "tools_schema",
+        "history",
+        "tool_results",
+        "user_query",
+    ]
+    assert cb["segments"][3]["chars"] == len(long_tool_out)
+
+    # Decision audit has route, web_gate, guardrails (3 required), retrieval
+    da = detail["decision_audit"]
+    assert da["route"] == "tro_ly_hue"
+    assert da["web_gate"]["triggered"] is False
+    assert {g["name"] for g in da["guardrails"]} == {"citation_check", "so_thoi_tiet", "thoi_tiet_noi"}
+    assert da["retrieval"]["mode"] == "native_hybrid_rrf"
+    assert "rerank_applied" in da["retrieval"] and "n_docs" in da["retrieval"]
+
+
+def test_sqlite_trace_details_zlib_roundtrip_old_db_safe_and_prune_100(tmp_path):
+    import sqlite3
+    import zlib
+
+    db_path = tmp_path / "old_schema.sqlite3"
+    # Simulate an old database with existing trace_logs schema but without trace_details table
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "CREATE TABLE trace_logs ("
+        "turn_id TEXT PRIMARY KEY, session_id TEXT, client_ip TEXT, ts_utc TEXT NOT NULL, "
+        "kind TEXT NOT NULL, route TEXT, outcome TEXT, status_code INTEGER, git_sha TEXT, "
+        "total_ms REAL, usd REAL, input_tokens INTEGER, output_tokens INTEGER, feedback TEXT, "
+        "payload_json TEXT NOT NULL)"
+    )
+    conn.commit()
+    conn.close()
+
+    db = StateSQLite(db_path, async_writes=False)
+    try:
+        # Insert 105 detail rows; only newest 100 should remain
+        for i in range(105):
+            db.record_trace_detail(
+                f"tr_{i:03d}",
+                {"trace_id": f"tr_{i:03d}", "available": True, "payload": "Huế " * 50},
+            )
+        # Verify zlib compression in DB directly
+        raw_blob = db._conn.execute(
+            "SELECT detail_gz FROM trace_details WHERE trace_id = ?",
+            ("tr_104",),
+        ).fetchone()[0]
+        decompressed = json.loads(zlib.decompress(bytes(raw_blob)).decode("utf-8"))
+        assert decompressed["trace_id"] == "tr_104"
+
+        count = db._conn.execute("SELECT COUNT(*) FROM trace_details").fetchone()[0]
+        assert count == 100
+        assert db.get_trace_detail("tr_000") is None
+        assert db.get_trace_detail("tr_004") is None
+        assert db.get_trace_detail("tr_104")["available"] is True
+
+        # Verify clear_trace_logs also clears trace_details
+        db.clear_trace_logs()
+        assert db._conn.execute("SELECT COUNT(*) FROM trace_details").fetchone()[0] == 0
+    finally:
+        db.close()
+
+    # RAM detail ring buffer also caps at 100
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
+    for i in range(105):
+        ring.record_detail(f"rm_{i:03d}", {"trace_id": f"rm_{i:03d}", "available": True})
+    assert ring.get_detail("rm_000") is None
+    assert ring.get_detail("rm_004") is None
+    assert ring.get_detail("rm_104") == {"trace_id": "rm_104", "available": True}
+
+
+def test_detail_endpoint_200_404_403_and_traces_list_lightweight(tmp_path):
+    db = StateSQLite(tmp_path / "detail_api.sqlite3", async_writes=False)
+    ring = lt.LiveTraceRingBuffer(enabled=True, show_text=True)
+    try:
+        app = create_app()
+        app.state.assistant_flags = AssistantFlags()
+        app.state.state_db = db
+        app.state.live_traces = ring
+
+        trace = AnswerTrace()
+        trace.vet["llm_calls"] = [
+            {
+                "route": "tro_ly_hue",
+                "agent": "tro_ly_hue",
+                "model": "gpt-6-luna",
+                "provider": "openai",
+                "system_prompt": "BÍ MẬT SYSTEM PROMPT",
+                "tools_schema": [],
+                "input_items": [{"role": "user", "type": None, "name": None, "call_id": None, "content": "hi"}],
+                "output_items": [
+                    {"type": "message", "call_id": None, "name": None, "arguments": None, "content": "chào"}
+                ],
+            }
+        ]
+        metrics = new_metrics_dict(METRIC_FIELDS)
+        metrics.update(turn_id="ep_1", outcome="success", status_code=200, total_ms=100.0, model="gpt-6-luna")
+        lt.record_chat_live_trace(app.state, metrics, trace=trace, raw_query="hi", assistant_answer="chào")
+
+        client = TestClient(app)
+        # /traces list must be lightweight (no system_prompt)
+        list_resp = client.get("/api/theo_doi/traces", headers=ADMIN_HEADERS)
+        assert list_resp.status_code == 200
+        assert "system_prompt" not in list_resp.text
+        assert "BÍ MẬT SYSTEM PROMPT" not in list_resp.text
+
+        # /detail 200
+        det_resp = client.get("/api/theo_doi/traces/ep_1/detail", headers=ADMIN_HEADERS)
+        assert det_resp.status_code == 200
+        det = det_resp.json()
+        assert det["trace_id"] == "ep_1"
+        assert det["available"] is True
+        assert det["llm_steps"][0]["system_prompt"] == "BÍ MẬT SYSTEM PROMPT"
+
+        # /detail 404
+        miss_resp = client.get("/api/theo_doi/traces/khong_ton_tai/detail", headers=ADMIN_HEADERS)
+        assert miss_resp.status_code == 404
+        assert miss_resp.json()["available"] is False
+
+        # /detail 403
+        bad_resp = client.get(
+            "/api/theo_doi/traces/ep_1/detail",
+            headers={td.MONITORING_KEY_HEADER: "sai-khoa-hoan-toan"},
+        )
+        assert bad_resp.status_code == 403
+    finally:
+        db.close()

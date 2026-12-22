@@ -125,7 +125,14 @@ def thoi_tiet_cuoi(trace: AnswerTrace) -> None:
         trace.answer = f"{tt.CAU_DAU_BAO_LU}\n\n{trace.answer}"
     noi = []
     if tool is not None:
-        noi.append(tool["khoi"] or tt.CAU_LOI)
+        if not tool["khoi"]:
+            noi.append(tt.CAU_LOI)
+        elif (
+            tool.get("bao_lu")
+            or tool.get("thay_tu_choi")
+            or not tt.so_thoi_tiet(trace.answer or "")
+        ):
+            noi.append(tool["khoi"])
     if ctx.get("bao_lu") or ctx.get("bao_lu_model") or trace.bao_lu_lan_dau:
         noi.append(tt.CAU_BAO_LU)
     if ctx.get("ngoai_7") and ctx.get("tu_khoa"):

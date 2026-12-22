@@ -20,7 +20,7 @@ import secrets
 import threading
 import time
 import unicodedata
-from collections import Counter, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from typing import Any
@@ -34,6 +34,7 @@ logger = logging.getLogger("api")
 LIVE_TRACE_RING_ENV = "HUE_LIVE_TRACE_RING"
 LIVE_TRACE_SHOW_TEXT_ENV = "HUE_LIVE_TRACE_SHOW_TEXT"
 LIVE_TRACE_CAPACITY = 500
+LIVE_TRACE_DETAIL_CAPACITY = 100
 LIVE_TRACE_TTL_MINUTES = 60
 MAX_PREVIEW_CHARS = 240
 MAX_ANSWER_CHARS = 4000
@@ -41,6 +42,7 @@ MAX_SNIPPET_CHARS = 280
 MAX_CITED_SNIPPET_CHARS = 320
 MAX_TOOL_ARGS_CHARS = 400
 MAX_TOOL_OUTPUT_CHARS = 600
+MAX_TOOL_OUTPUT_FULL_CHARS = 6000
 MAX_RETRIEVAL_DOCS = 20
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
@@ -399,6 +401,7 @@ class LiveTraceRingBuffer:
         self._lock = threading.Lock()
         self._seq = 0
         self._items: deque[tuple[float, dict[str, Any]]] = deque(maxlen=self.capacity)
+        self._details: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
     @classmethod
     def from_env(cls) -> "LiveTraceRingBuffer":
@@ -423,6 +426,38 @@ class LiveTraceRingBuffer:
         cutoff = now - self._ttl_seconds
         while self._items and self._items[0][0] < cutoff:
             self._items.popleft()
+        stale_details = [tid for tid, (ts, _) in self._details.items() if ts < cutoff]
+        for tid in stale_details:
+            self._details.pop(tid, None)
+
+    def record_detail(self, trace_id: str | None, detail: Mapping[str, Any]) -> None:
+        if not self.enabled or not trace_id:
+            return
+        tid = str(trace_id).strip()
+        if not tid:
+            return
+        now = self._clock()
+        stored = copy.deepcopy(dict(detail))
+        with self._lock:
+            self._prune_locked(now)
+            self._details.pop(tid, None)
+            self._details[tid] = (now, stored)
+            while len(self._details) > LIVE_TRACE_DETAIL_CAPACITY:
+                self._details.popitem(last=False)
+
+    def get_detail(self, trace_id: str | None) -> dict[str, Any] | None:
+        if not trace_id:
+            return None
+        tid = str(trace_id).strip()
+        if not tid:
+            return None
+        now = self._clock()
+        with self._lock:
+            self._prune_locked(now)
+            item = self._details.get(tid)
+            if item is None:
+                return None
+            return copy.deepcopy(item[1])
 
     def record(self, entry: Mapping[str, Any]) -> None:
         if not self.enabled:
@@ -485,6 +520,7 @@ class LiveTraceRingBuffer:
         with self._lock:
             count = len(self._items)
             self._items.clear()
+            self._details.clear()
             return count
 
     def attach_feedback(self, turn_id: str | None, rating: str) -> bool:
@@ -1857,6 +1893,492 @@ def _persist_trace_to_sqlite(state: Any, entry: Mapping[str, Any]) -> None:
             logger.warning("Failed to persist trace_log row to SQLite")
 
 
+def _persist_trace_detail_to_sqlite(state: Any, trace_id: str, detail: Mapping[str, Any]) -> None:
+    state_db = getattr(state, "state_db", None)
+    record_fn = getattr(state_db, "record_trace_detail", None)
+    if callable(record_fn):
+        try:
+            record_fn(trace_id, detail)
+        except Exception:
+            logger.warning("Failed to persist trace_detail row to SQLite")
+
+
+def _redact_detail_text(value: Any, max_len: int | None = None) -> str:
+    if value is None:
+        return ""
+    text = str(value)
+    if not text:
+        return ""
+    text = _SECRET_VALUE_RE.sub("[REDACTED]", text)
+    text = _EMAIL_RE.sub("[EMAIL]", text)
+    text = _CARD_RE.sub("[THE]", text)
+    text = _CCCD_12_RE.sub("[ID]", text)
+    text = _VN_PHONE_RE.sub("[SDT]", text)
+    text = _CMND_9_RE.sub("[ID]", text)
+    if max_len is not None and len(text) > max_len:
+        return text[: max_len - 1].rstrip() + "…"
+    return text
+
+
+def _scrub_detail_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {
+            str(k): ("[REDACTED]" if str(k).strip().lower() in _SECRET_ARG_KEYS else _scrub_detail_value(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_scrub_detail_value(item) for item in value]
+    if isinstance(value, str):
+        return _redact_detail_text(value)
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return _redact_detail_text(value)
+
+
+def _normalize_detail_input_items(raw_items: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for item in raw_items or ():
+        if not isinstance(item, Mapping):
+            continue
+        out.append({
+            "role": str(item["role"]) if item.get("role") is not None else None,
+            "type": str(item["type"]) if item.get("type") is not None else None,
+            "name": str(item["name"]) if item.get("name") is not None else None,
+            "call_id": str(item["call_id"]) if item.get("call_id") is not None else None,
+            "content": _redact_detail_text(item.get("content")),
+        })
+    return out
+
+
+def _normalize_detail_tools_schema(raw_schema: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for tool in raw_schema or ():
+        if not isinstance(tool, Mapping):
+            continue
+        name = tool.get("name")
+        if not name:
+            continue
+        params = tool.get("parameters")
+        out.append({
+            "name": str(name),
+            "description": _redact_detail_text(tool.get("description"), 300),
+            "parameters": _scrub_detail_value(params) if params is not None else None,
+        })
+    return out
+
+
+def _normalize_detail_output_items(raw_items: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for item in raw_items or ():
+        if not isinstance(item, Mapping):
+            continue
+        out.append({
+            "type": str(item["type"]) if item.get("type") is not None else None,
+            "call_id": str(item["call_id"]) if item.get("call_id") is not None else None,
+            "name": str(item["name"]) if item.get("name") is not None else None,
+            "arguments": (
+                _redact_detail_text(item.get("arguments"), MAX_TOOL_OUTPUT_FULL_CHARS)
+                if item.get("arguments") is not None
+                else None
+            ),
+            "content": (
+                _redact_detail_text(item.get("content"), MAX_TOOL_OUTPUT_FULL_CHARS)
+                if item.get("content") is not None
+                else None
+            ),
+        })
+    return out
+
+
+def _build_detail_llm_steps(
+    entry: Mapping[str, Any],
+    metrics: Mapping[str, Any],
+    trace: Any,
+) -> list[dict[str, Any]]:
+    vet = getattr(trace, "vet", None) if trace is not None else None
+    vet_calls = [c for c in (vet.get("llm_calls") or ()) if isinstance(c, Mapping)] if isinstance(vet, Mapping) else []
+    summary_calls = list(entry.get("llm_calls") or ())
+    raw_calls = [c for c in (metrics.get("llm_calls") or ()) if isinstance(c, Mapping)]
+    paired = _pair_llm_call_details(raw_calls, trace) if raw_calls else vet_calls
+
+    steps: list[dict[str, Any]] = []
+    total_len = max(len(summary_calls), len(paired))
+    for idx in range(total_len):
+        sc = summary_calls[idx] if idx < len(summary_calls) else {}
+        dc = paired[idx] if idx < len(paired) else {}
+        sys_prompt = dc.get("system_prompt")
+        steps.append({
+            "step": idx + 1,
+            "route": sc.get("route") or dc.get("route") or entry.get("route"),
+            "agent": dc.get("agent"),
+            "model": sc.get("model") or dc.get("model") or entry.get("model"),
+            "provider": sc.get("provider") or dc.get("provider") or entry.get("provider"),
+            "reasoning_effort": sc.get("reasoning_effort") or dc.get("reasoning_effort"),
+            "finish_reason": dc.get("finish_reason"),
+            "ms": _num_or_none(sc.get("ms") if sc.get("ms") is not None else dc.get("ms")),
+            "usd": round(_num_or_none(sc.get("usd") if sc.get("usd") is not None else dc.get("usd")) or 0.0, 8),
+            "input_tokens": _int_or_zero(
+                sc.get("input_tokens") if sc.get("input_tokens") is not None else dc.get("input_tokens")
+            ),
+            "cached_tokens": _int_or_zero(
+                sc.get("cached_tokens") if sc.get("cached_tokens") is not None else dc.get("cached_tokens")
+            ),
+            "reasoning_tokens": _int_or_zero(
+                sc.get("reasoning_tokens") if sc.get("reasoning_tokens") is not None else dc.get("reasoning_tokens")
+            ),
+            "output_tokens": _int_or_zero(
+                sc.get("output_tokens") if sc.get("output_tokens") is not None else dc.get("output_tokens")
+            ),
+            "system_prompt": _redact_detail_text(sys_prompt, 16_000) if sys_prompt else None,
+            "tools_schema": _normalize_detail_tools_schema(dc.get("tools_schema")),
+            "input_items": _normalize_detail_input_items(dc.get("input_items")),
+            "output_items": _normalize_detail_output_items(dc.get("output_items")),
+        })
+    return steps
+
+
+def _collect_tool_outputs_by_call_id(llm_steps: list[dict[str, Any]]) -> dict[str, str]:
+    outputs: dict[str, str] = {}
+    for step in llm_steps:
+        for item in step.get("input_items") or ():
+            if item.get("type") == "function_call_output" and item.get("call_id"):
+                cid = str(item["call_id"])
+                if cid not in outputs and item.get("content") is not None:
+                    outputs[cid] = _redact_detail_text(item["content"], MAX_TOOL_OUTPUT_FULL_CHARS)
+    return outputs
+
+
+def _tool_timeline_item(
+    idx: int,
+    tool: Mapping[str, Any],
+    *,
+    call_id: str | None = None,
+    raw_args: Any = None,
+    full_output: str | None = None,
+) -> dict[str, Any]:
+    name = str(tool.get("name") or "tool")
+    args_val = _scrub_detail_value(raw_args) if raw_args is not None else tool.get("args")
+    out_text = full_output if full_output is not None else tool.get("output_preview")
+    out_full = _redact_detail_text(out_text, MAX_TOOL_OUTPUT_FULL_CHARS) if out_text else None
+    summary = _compact_snippet(out_full, 200) if out_full else (tool.get("mo_ta") or name)
+    status_raw = str(tool.get("trang_thai") or "ok")
+    return {
+        "idx": idx,
+        "kind": "tool_call",
+        "title": name,
+        "by": "code" if tool.get("by") == "code" else "model",
+        "ms": _num_or_none(tool.get("ms")),
+        "status": "error" if status_raw == "loi" else status_raw,
+        "call_id": call_id,
+        "name": name,
+        "args": args_val,
+        "output_full": out_full,
+        "summary": summary,
+    }
+
+
+def _is_pre_tool(tool: Mapping[str, Any]) -> bool:
+    tname = str(tool.get("name") or "")
+    return tname.endswith("_san") or tname in ("lich_san", "su_kien_san", "khoang_cach_san")
+
+
+def _llm_timeline_item(
+    idx: int,
+    step: Mapping[str, Any],
+    fn_calls: list[dict[str, Any]],
+) -> dict[str, Any]:
+    out_items = step.get("output_items") or []
+    msg_parts = [
+        str(oi.get("content") or "")
+        for oi in out_items
+        if oi.get("type") == "message" and oi.get("content")
+    ]
+    out_full_parts: list[str] = []
+    if msg_parts:
+        out_full_parts.append("\n".join(msg_parts))
+    for fc in fn_calls:
+        out_full_parts.append(f"call {fc.get('name')}({fc.get('arguments') or ''})")
+    out_full = (
+        _redact_detail_text("\n".join(out_full_parts), MAX_TOOL_OUTPUT_FULL_CHARS)
+        if out_full_parts
+        else None
+    )
+    if fn_calls:
+        summary = "Gọi công cụ: " + ", ".join(str(fc.get("name") or "?") for fc in fn_calls)
+    elif msg_parts:
+        summary = _compact_snippet(msg_parts[0], 200)
+    else:
+        summary = f"{step.get('input_tokens', 0)} in / {step.get('output_tokens', 0)} out tokens"
+    return {
+        "idx": idx,
+        "kind": "llm_call",
+        "title": f"{step.get('agent') or step.get('route') or 'llm'} ({step.get('model') or '?'})",
+        "by": "model",
+        "ms": step.get("ms"),
+        "status": "ok",
+        "call_id": fn_calls[0].get("call_id") if fn_calls else None,
+        "name": step.get("agent") or step.get("route"),
+        "args": [fc.get("name") for fc in fn_calls] if fn_calls else None,
+        "output_full": out_full,
+        "summary": summary,
+    }
+
+
+def _parse_fn_args(raw_args: Any) -> Any:
+    if isinstance(raw_args, str):
+        try:
+            return json.loads(raw_args)
+        except ValueError:
+            return raw_args
+    return raw_args
+
+
+def _build_agent_timeline(
+    llm_steps: list[dict[str, Any]],
+    tools_used: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    outputs_by_call_id = _collect_tool_outputs_by_call_id(llm_steps)
+    tools_by_name: dict[str, deque[tuple[int, dict[str, Any]]]] = defaultdict(deque)
+    used_indices: set[int] = set()
+    for pos, tool in enumerate(tools_used):
+        tools_by_name[str(tool.get("name") or "")].append((pos, tool))
+
+    def _pop_tool(name: str) -> dict[str, Any] | None:
+        bucket = tools_by_name.get(name)
+        while bucket:
+            pos, tool = bucket.popleft()
+            if pos not in used_indices:
+                used_indices.add(pos)
+                return tool
+        return None
+
+    timeline: list[dict[str, Any]] = []
+    for pos, tool in enumerate(tools_used):
+        if _is_pre_tool(tool) and pos not in used_indices:
+            used_indices.add(pos)
+            timeline.append(_tool_timeline_item(len(timeline) + 1, tool))
+
+    for step in llm_steps:
+        fn_calls = [oi for oi in (step.get("output_items") or []) if oi.get("type") == "function_call"]
+        timeline.append(_llm_timeline_item(len(timeline) + 1, step, fn_calls))
+        for fc in fn_calls:
+            fname = str(fc.get("name") or "")
+            cid = fc.get("call_id")
+            matched_tool = _pop_tool(fname) or {"name": fname, "by": "model", "trang_thai": "ok"}
+            full_out = outputs_by_call_id.get(str(cid)) if cid else None
+            timeline.append(
+                _tool_timeline_item(
+                    len(timeline) + 1,
+                    matched_tool,
+                    call_id=str(cid) if cid else None,
+                    raw_args=_parse_fn_args(fc.get("arguments")),
+                    full_output=full_out,
+                )
+            )
+
+    for pos, tool in enumerate(tools_used):
+        if pos not in used_indices:
+            used_indices.add(pos)
+            timeline.append(_tool_timeline_item(len(timeline) + 1, tool))
+
+    return timeline
+
+
+def _build_context_budget(
+    entry: Mapping[str, Any],
+    llm_steps: list[dict[str, Any]],
+) -> dict[str, Any]:
+    tokens = entry.get("tokens") if isinstance(entry.get("tokens"), Mapping) else {}
+    total_input_tokens = (
+        sum(_int_or_zero(s.get("input_tokens")) for s in llm_steps) or _int_or_zero(tokens.get("input"))
+    )
+    cached_tokens = (
+        sum(_int_or_zero(s.get("cached_tokens")) for s in llm_steps) or _int_or_zero(tokens.get("cached"))
+    )
+    cache_hit_pct = round((cached_tokens / total_input_tokens) * 100.0, 1) if total_input_tokens > 0 else 0.0
+
+    main_step: dict[str, Any] = {}
+    if llm_steps:
+        main_step = max(
+            llm_steps,
+            key=lambda s: (_int_or_zero(s.get("input_tokens")), 1 if s.get("route") == "tro_ly_hue" else 0),
+        )
+
+    sys_chars = len(str(main_step.get("system_prompt") or ""))
+    tools_chars = (
+        len(json.dumps(main_step.get("tools_schema") or [], ensure_ascii=False))
+        if main_step.get("tools_schema")
+        else 0
+    )
+    history_chars = 0
+    tool_results_chars = 0
+    user_query_chars = 0
+
+    input_items = list(main_step.get("input_items") or ())
+    if input_items:
+        last_user_idx = -1
+        for i, item in enumerate(input_items):
+            if item.get("role") == "user":
+                last_user_idx = i
+        for i, item in enumerate(input_items):
+            content_len = len(str(item.get("content") or ""))
+            if item.get("type") == "function_call_output":
+                tool_results_chars += content_len
+            elif i == last_user_idx:
+                user_query_chars += content_len
+            elif item.get("role") in ("user", "assistant"):
+                history_chars += content_len
+    else:
+        user_query_chars = len(str(entry.get("user_query") or ""))
+
+    raw_segments = [
+        ("system_prompt", "System Prompt", sys_chars),
+        ("tools_schema", "Tools Schema", tools_chars),
+        ("history", "Lịch sử hội thoại", history_chars),
+        ("tool_results", "Kết quả công cụ", tool_results_chars),
+        ("user_query", "Câu hỏi người dùng", user_query_chars),
+    ]
+    est_list = [max(0, round(chars / 4)) for _, _, chars in raw_segments]
+    est_total = sum(est_list)
+    segments = [
+        {
+            "key": key,
+            "label": label,
+            "chars": chars,
+            "est_tokens": est,
+            "pct": round((est / est_total) * 100.0, 1) if est_total > 0 else 0.0,
+        }
+        for (key, label, chars), est in zip(raw_segments, est_list)
+    ]
+    return {
+        "total_input_tokens": total_input_tokens,
+        "cached_tokens": cached_tokens,
+        "cache_hit_pct": cache_hit_pct,
+        "segments": segments,
+    }
+
+
+def _build_decision_audit(
+    entry: Mapping[str, Any],
+    metrics: Mapping[str, Any],
+    trace: Any,
+) -> dict[str, Any]:
+    route = str(entry.get("route") or "khong_ro")
+    if metrics.get("emergency_by"):
+        route_reason = f"emergency_by:{metrics.get('emergency_by')}"
+    elif metrics.get("route_error"):
+        route_reason = f"route_error:{metrics.get('route_error')}"
+    elif trace is not None and getattr(trace, "fixed_outcome", None):
+        route_reason = f"fixed_outcome:{getattr(trace, 'fixed_outcome')}"
+    else:
+        route_reason = f"router:{route}"
+
+    web_info = entry.get("web") if isinstance(entry.get("web"), Mapping) else None
+    web_tools = [t for t in (entry.get("tools_used") or ()) if isinstance(t, Mapping) and t.get("name") == "tra_web"]
+    web_triggered = bool(web_info is not None or entry.get("web_outcome") is not None or web_tools)
+    if web_triggered:
+        web_reason = str(entry.get("web_outcome") or (web_info or {}).get("outcome") or "triggered")
+    else:
+        web_reason = "not_triggered"
+
+    cc = entry.get("citation_check") if isinstance(entry.get("citation_check"), Mapping) else {}
+    cc_err = cc.get("loi_kiem")
+    cc_status = "error" if cc_err else "ok"
+    cc_detail = (
+        f"n_cited={cc.get('n_cited', 0)}, n_context={cc.get('n_context')}, loi={cc_err}"
+        if cc
+        else "Chưa có dữ liệu kiểm trích dẫn."
+    )
+
+    tt_kiem = getattr(trace, "thoi_tiet_kiem", None) if trace is not None else None
+    ksg = cc.get("kiem_so_go") if isinstance(cc.get("kiem_so_go"), Mapping) else None
+    if tt_kiem:
+        tt_status = "warn"
+        tt_detail = f"Phát hiện {len(tt_kiem)} số thời tiết cần kiểm: " + "; ".join(str(x) for x in tt_kiem[:3])
+    elif ksg and ksg.get("n_thoi_tiet"):
+        tt_status = "warn"
+        tt_detail = f"Đã gỡ/kiểm {ksg.get('n_thoi_tiet')} mục số thời tiết."
+    elif trace is not None and getattr(trace, "thoi_tiet", None) is not None:
+        tt_status = "ok"
+        tt_detail = "Số thời tiết khớp dữ liệu Open-Meteo."
+    else:
+        tt_status = "skipped"
+        tt_detail = "Không áp dụng kiểm số thời tiết ở lượt này."
+
+    tt_noi = getattr(trace, "thoi_tiet_noi", None) if trace is not None else None
+    if tt_noi:
+        tt_noi_status = "applied"
+        tt_noi_detail = _compact_snippet(str(tt_noi), 180)
+    else:
+        tt_noi_status = "skipped"
+        tt_noi_detail = "Không nối khối thời tiết cố định."
+
+    retrieval = entry.get("retrieval") if isinstance(entry.get("retrieval"), Mapping) else {}
+    reranker = entry.get("reranker") if isinstance(entry.get("reranker"), Mapping) else {}
+    model_cfg = entry.get("model_config") if isinstance(entry.get("model_config"), Mapping) else {}
+    n_docs = retrieval.get("n_docs_out")
+    if n_docs is None:
+        n_docs = len(retrieval.get("docs") or ())
+
+    return {
+        "route": route,
+        "route_reason": route_reason,
+        "web_gate": {"triggered": web_triggered, "reason": web_reason},
+        "guardrails": [
+            {"name": "citation_check", "status": cc_status, "detail": cc_detail},
+            {"name": "so_thoi_tiet", "status": tt_status, "detail": tt_detail},
+            {"name": "thoi_tiet_noi", "status": tt_noi_status, "detail": tt_noi_detail},
+        ],
+        "retrieval": {
+            "mode": retrieval.get("treatment") or model_cfg.get("retrieval_treatment"),
+            "rerank_applied": bool(reranker.get("applied", False)),
+            "n_docs": _int_or_zero(n_docs),
+        },
+    }
+
+
+def build_chat_trace_detail(
+    entry: Mapping[str, Any],
+    metrics: Mapping[str, Any],
+    *,
+    trace: Any = None,
+) -> dict[str, Any]:
+    """Build the lazy-loaded deep X-Ray detail payload separate from the lightweight trace list summary."""
+    trace_id = str(entry.get("turn_id") or "")
+    llm_steps = _build_detail_llm_steps(entry, metrics, trace)
+    tools_used = [t for t in (entry.get("tools_used") or ()) if isinstance(t, Mapping)]
+    agent_timeline = _build_agent_timeline(llm_steps, tools_used)
+    context_budget = _build_context_budget(entry, llm_steps)
+    decision_audit = _build_decision_audit(entry, metrics, trace)
+    tokens = entry.get("tokens") if isinstance(entry.get("tokens"), Mapping) else {}
+    sum_in = sum(_int_or_zero(s.get("input_tokens")) for s in llm_steps) or _int_or_zero(tokens.get("input"))
+    sum_cached = sum(_int_or_zero(s.get("cached_tokens")) for s in llm_steps) or _int_or_zero(tokens.get("cached"))
+    sum_reasoning = (
+        sum(_int_or_zero(s.get("reasoning_tokens")) for s in llm_steps)
+        or _int_or_zero(tokens.get("reasoning"))
+    )
+    sum_out = sum(_int_or_zero(s.get("output_tokens")) for s in llm_steps) or _int_or_zero(tokens.get("output"))
+    sum_usd = _num_or_none(entry.get("usd"))
+    if not sum_usd and llm_steps:
+        sum_usd = sum(_num_or_none(s.get("usd")) or 0.0 for s in llm_steps)
+    return {
+        "trace_id": trace_id,
+        "available": True,
+        "summary_totals": {
+            "input_tokens": sum_in,
+            "cached_tokens": sum_cached,
+            "reasoning_tokens": sum_reasoning,
+            "output_tokens": sum_out,
+            "usd": round(sum_usd or 0.0, 8),
+            "total_ms": _num_or_none(entry.get("total_ms")),
+        },
+        "llm_steps": llm_steps,
+        "agent_timeline": agent_timeline,
+        "context_budget": context_budget,
+        "decision_audit": decision_audit,
+    }
+
+
 def record_chat_live_trace(
     state: Any,
     metrics: Mapping[str, Any],
@@ -1870,7 +2392,7 @@ def record_chat_live_trace(
     request_model: str | None = None,
     fallback_model: str | None = None,
 ) -> None:
-    """Fail-open helper to push a completed chat turn into RAM ring-buffer & SQLite `trace_logs`."""
+    """Fail-open helper to push a completed chat turn into RAM ring-buffer & SQLite `trace_logs` + `trace_details`."""
     ring = getattr(state, "live_traces", None)
     if not isinstance(ring, LiveTraceRingBuffer) or not ring.enabled:
         return
@@ -1890,6 +2412,9 @@ def record_chat_live_trace(
         )
         ring.record(entry)
         _persist_trace_to_sqlite(state, entry)
+        detail = build_chat_trace_detail(entry, metrics, trace=trace)
+        ring.record_detail(entry["turn_id"], detail)
+        _persist_trace_detail_to_sqlite(state, entry["turn_id"], detail)
     except Exception:
         logger.warning("Failed to record chat live trace")
 

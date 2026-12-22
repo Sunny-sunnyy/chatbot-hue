@@ -915,6 +915,33 @@ async def get_live_traces(request: Request):
     )
 
 
+@router.get("/api/theo_doi/traces/{trace_id}/detail")
+async def get_live_trace_detail(request: Request, trace_id: str):
+    """Return lazy-loaded deep X-Ray detail for a single `trace_id` (SQLite WAL primary, RAM fallback)."""
+    denied = _check_monitoring_auth(request, disabled_status=503)
+    if denied is not None:
+        return denied
+    tid = trace_id.strip()
+    if not tid or len(tid) > 128:
+        return JSONResponse({"detail": "Mã trace không hợp lệ."}, status_code=400, headers=_NO_STORE_HEADERS)
+    detail = None
+    state_db = getattr(request.app.state, "state_db", None)
+    get_db_fn = getattr(state_db, "get_trace_detail", None)
+    if state_db is not None and callable(get_db_fn):
+        detail = await asyncio.to_thread(get_db_fn, tid)
+    if detail is None:
+        ring = getattr(request.app.state, "live_traces", None)
+        if isinstance(ring, LiveTraceRingBuffer):
+            detail = ring.get_detail(tid)
+    if detail is None:
+        return JSONResponse(
+            {"trace_id": tid, "available": False, "detail": "Không tìm thấy chi tiết cho trace này."},
+            status_code=404,
+            headers=_NO_STORE_HEADERS,
+        )
+    return JSONResponse(content=detail, headers=_NO_STORE_HEADERS)
+
+
 @router.get("/api/theo_doi/sessions")
 async def get_live_sessions(request: Request):
     """Return session summaries grouped by `session_id` (SQLite WAL primary, RAM fallback)."""

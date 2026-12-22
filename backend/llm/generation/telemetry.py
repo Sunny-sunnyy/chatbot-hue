@@ -1,6 +1,8 @@
 """Telemetry hooks, token/cache aggregation, history formatting, and RunConfig."""
 
 import dataclasses
+import json
+import re
 import time
 from typing import Any
 
@@ -9,6 +11,71 @@ from agents import RunConfig, RunHooks
 from llm.full_corpus_prompt import INSUFFICIENT_ANSWER
 from llm.generation.schemas import AnswerOutput, GeneratedText, parse_structured_output
 from llm.pricing import cost_usd
+
+MAX_SYSTEM_PROMPT_CHARS = 16_000
+MAX_INPUT_ITEMS_TOTAL_CHARS = 48_000
+MAX_TOOL_DESC_CHARS = 300
+MAX_OUTPUT_ITEM_CHARS = 12_000
+
+_SECRET_VALUE_RE = re.compile(r"(?i)(?:bearer\s+[A-Za-z0-9._\-+/=]+|sk-[A-Za-z0-9_\-]{8,})")
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_CARD_RE = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
+_CCCD_12_RE = re.compile(r"(?<!\d)\d{12}(?!\d)")
+_VN_PHONE_RE = re.compile(r"(?<!\d)(?:\+?84[.\-\s]?|0)(?:\d[.\-\s]?){8,9}\d(?!\d)")
+_CMND_9_RE = re.compile(r"(?<!\d)\d{9}(?!\d)")
+_SECRET_KEYS = frozenset({
+    "api_key",
+    "apikey",
+    "token",
+    "access_token",
+    "refresh_token",
+    "secret",
+    "password",
+    "authorization",
+    "auth",
+    "cookie",
+    "key",
+    "khoa",
+})
+
+
+def redact_sensitive_text(text: Any) -> str:
+    """Redact API keys, Bearer tokens, emails, cards, CCCD/CMND, and VN phone numbers while preserving newlines."""
+    if text is None:
+        return ""
+    s = str(text)
+    if not s:
+        return ""
+    s = _SECRET_VALUE_RE.sub("[REDACTED]", s)
+    s = _EMAIL_RE.sub("[EMAIL]", s)
+    s = _CARD_RE.sub("[THE]", s)
+    s = _CCCD_12_RE.sub("[ID]", s)
+    s = _VN_PHONE_RE.sub("[SDT]", s)
+    s = _CMND_9_RE.sub("[ID]", s)
+    return s
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            str(k): ("[REDACTED]" if str(k).strip().lower() in _SECRET_KEYS else _redact_value(v))
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, str):
+        return redact_sensitive_text(value)
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return redact_sensitive_text(value)
+
+
+def _truncate_text(text: str, max_len: int) -> str:
+    if max_len <= 0:
+        return ""
+    return text if len(text) <= max_len else text[: max_len - 1] + "…"
 
 
 def input_cache_tokens(usage: Any) -> tuple[int | None, int | None]:
@@ -106,6 +173,143 @@ def _agent_reasoning_effort(agent: Any) -> str | None:
     return str(effort) if effort else None
 
 
+def _extract_finish_reason(response: Any) -> str | None:
+    choices = getattr(response, "choices", None)
+    if choices and len(choices) > 0:
+        reason = getattr(choices[0], "finish_reason", None)
+        if reason:
+            return str(reason)
+    status = getattr(response, "status", None)
+    return str(status) if status else None
+
+
+def _capture_system_prompt(system_prompt: Any) -> str | None:
+    if system_prompt is None:
+        return None
+    text = str(system_prompt)
+    if not text:
+        return None
+    return _truncate_text(redact_sensitive_text(text), MAX_SYSTEM_PROMPT_CHARS)
+
+
+def _capture_input_items(input_items: Any) -> list[dict]:
+    items_out: list[dict] = []
+    remaining = MAX_INPUT_ITEMS_TOTAL_CHARS
+    for raw in input_items or ():
+        if remaining <= 0:
+            break
+        d = _item_to_dict(raw)
+        item_type = _field(d, "type")
+        role = _field(d, "role")
+        name = _field(d, "name")
+        call_id = _field(d, "call_id")
+        if item_type == "function_call_output":
+            raw_content = _field(d, "output")
+        elif item_type == "function_call":
+            raw_content = _field(d, "arguments")
+        else:
+            raw_content = _extract_content_text(_field(d, "content"))
+            if raw_content is None:
+                raw_content = _field(d, "text")
+        if isinstance(raw_content, (dict, list)):
+            try:
+                content_str = json.dumps(_redact_value(raw_content), ensure_ascii=False)
+            except (TypeError, ValueError):
+                content_str = redact_sensitive_text(raw_content)
+        else:
+            content_str = redact_sensitive_text(raw_content)
+        if len(content_str) > remaining:
+            content_str = _truncate_text(content_str, remaining)
+        remaining = max(0, remaining - len(content_str))
+        items_out.append({
+            "role": str(role) if role is not None else None,
+            "type": str(item_type) if item_type is not None else None,
+            "name": str(name) if name is not None else None,
+            "call_id": str(call_id) if call_id is not None else None,
+            "content": content_str,
+        })
+    return items_out
+
+
+def _capture_tools_schema(agent: Any) -> list[dict]:
+    out: list[dict] = []
+    for tool in getattr(agent, "tools", None) or ():
+        name = _field(tool, "name")
+        if not name:
+            continue
+        desc = _field(tool, "description")
+        desc_clean = _truncate_text(redact_sensitive_text(desc), MAX_TOOL_DESC_CHARS) if desc else ""
+        params = _field(tool, "params_json_schema")
+        if params is None:
+            params = _field(tool, "parameters")
+        if isinstance(params, (dict, list)):
+            params_clean = _redact_value(params)
+        elif params is not None:
+            params_clean = redact_sensitive_text(params)
+        else:
+            params_clean = None
+        out.append({
+            "name": str(name),
+            "description": desc_clean,
+            "parameters": params_clean,
+        })
+    return out
+
+
+def _capture_output_items(response: Any) -> list[dict]:
+    out: list[dict] = []
+    for item in getattr(response, "output", None) or ():
+        loai = _field(item, "type")
+        if loai == "function_call":
+            raw_args = _field(item, "arguments")
+            if isinstance(raw_args, (dict, list)):
+                try:
+                    args_str = json.dumps(_redact_value(raw_args), ensure_ascii=False)
+                except (TypeError, ValueError):
+                    args_str = redact_sensitive_text(raw_args)
+            else:
+                args_str = redact_sensitive_text(raw_args)
+            out.append({
+                "type": "function_call",
+                "call_id": str(_field(item, "call_id")) if _field(item, "call_id") is not None else None,
+                "name": str(_field(item, "name")) if _field(item, "name") is not None else None,
+                "arguments": _truncate_text(args_str, MAX_OUTPUT_ITEM_CHARS),
+                "content": None,
+            })
+        elif loai == "message":
+            parts = [str(txt) for p in (_field(item, "content") or ()) if (txt := _field(p, "text"))]
+            content_clean = _truncate_text(redact_sensitive_text("\n".join(parts)), MAX_OUTPUT_ITEM_CHARS)
+            out.append({
+                "type": "message",
+                "call_id": None,
+                "name": None,
+                "arguments": None,
+                "content": content_clean,
+            })
+        elif loai == "reasoning":
+            parts = [str(txt) for s in (_field(item, "summary") or ()) if (txt := _field(s, "text"))]
+            if not parts:
+                parts = [str(txt) for p in (_field(item, "content") or ()) if (txt := _field(p, "text"))]
+            content_clean = _truncate_text(redact_sensitive_text("\n".join(parts)), MAX_OUTPUT_ITEM_CHARS)
+            out.append({
+                "type": "reasoning",
+                "call_id": None,
+                "name": None,
+                "arguments": None,
+                "content": content_clean,
+            })
+        elif loai:
+            raw_text = _field(item, "text") or _extract_content_text(_field(item, "content"))
+            out.append({
+                "type": str(loai),
+                "call_id": str(_field(item, "call_id")) if _field(item, "call_id") is not None else None,
+                "name": str(_field(item, "name")) if _field(item, "name") is not None else None,
+                "arguments": None,
+                "content": _truncate_text(redact_sensitive_text(raw_text), MAX_OUTPUT_ITEM_CHARS) if raw_text else None,
+            })
+    return out
+
+
 class CallLog(RunHooks):
     """Ghi một mục cho mỗi lần gọi model của một lượt `Runner.run` / `Runner.run_streamed`."""
 
@@ -115,10 +319,21 @@ class CallLog(RunHooks):
         self.turn_agent: Any = None
         self._started: float | None = None
         self._last_input: dict | None = None
+        self._last_system_prompt: str | None = None
+        self._last_input_items: list[dict] = []
+        self._last_tools_schema: list[dict] = []
 
     async def on_llm_start(self, context, agent, system_prompt, input_items) -> None:
         self._started = time.monotonic()
         self._last_input = tom_tat_dau_vao(system_prompt, input_items)
+        try:
+            self._last_system_prompt = _capture_system_prompt(system_prompt)
+            self._last_input_items = _capture_input_items(input_items)
+            self._last_tools_schema = _capture_tools_schema(agent)
+        except Exception:
+            self._last_system_prompt = None
+            self._last_input_items = []
+            self._last_tools_schema = []
 
     async def on_llm_end(self, context, agent, response) -> None:
         ms = None if self._started is None else round((time.monotonic() - self._started) * 1000, 1)
@@ -134,8 +349,13 @@ class CallLog(RunHooks):
                 "reasoning_effort": _agent_reasoning_effort(agent),
                 "agent": getattr(agent, "name", None),
                 "model": getattr(model_obj, "model", None),
+                "finish_reason": _extract_finish_reason(response),
                 "dau_vao": self._last_input,
                 "dau_ra": tom_tat_dau_ra(response),
+                "system_prompt": self._last_system_prompt,
+                "tools_schema": self._last_tools_schema,
+                "input_items": self._last_input_items,
+                "output_items": _capture_output_items(response),
             })
         except Exception:
             pass

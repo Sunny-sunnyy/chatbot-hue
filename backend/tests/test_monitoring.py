@@ -371,6 +371,7 @@ def test_studio_routes_share_monitoring_lockout_and_fail_closed_503(monkeypatch)
     assert client.get("/api/theo_doi", headers={td.MONITORING_KEY_HEADER: KHOA_GIA}).status_code == 404
     for method, path in (
         ("GET", "/api/theo_doi/llm_turns"),
+        ("GET", "/api/theo_doi/traces/tr_abc/detail"),
         ("GET", "/api/theo_doi/knowledge_gaps"),
         ("GET", "/api/theo_doi/knowledge_gaps/de_xuat.md"),
         ("GET", "/api/theo_doi/qr_scans"),

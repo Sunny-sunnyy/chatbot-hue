@@ -17,6 +17,7 @@ import queue
 import sqlite3
 import threading
 import time
+import zlib
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -45,10 +46,12 @@ _OP_SAVE_TOPIC = "save_topic"
 _OP_INC_QR = "inc_qr"
 _OP_RECORD_LLM_TURN = "record_llm_turn"
 _OP_RECORD_TRACE_LOG = "record_trace_log"
+_OP_RECORD_TRACE_DETAIL = "record_trace_detail"
 _OP_ATTACH_TRACE_FEEDBACK = "attach_trace_feedback"
 _OP_FLUSH = "flush"
 _OP_STOP = "stop"
 TRACE_LOGS_MAX_ROWS = 500
+TRACE_DETAILS_MAX_ROWS = 100
 
 LLM_TURN_COLUMNS = (
     "turn_id",
@@ -122,6 +125,14 @@ _PRUNE_TRACE_LOGS_SQL = (
     "SELECT turn_id FROM trace_logs ORDER BY ts_utc DESC, rowid DESC LIMIT ?"
     ")"
 )
+_UPSERT_TRACE_DETAIL_SQL = (
+    "INSERT OR REPLACE INTO trace_details (trace_id, created_at, detail_gz) VALUES (?, ?, ?)"
+)
+_PRUNE_TRACE_DETAILS_SQL = (
+    "DELETE FROM trace_details WHERE trace_id NOT IN ("
+    "SELECT trace_id FROM trace_details ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    ")"
+)
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -192,6 +203,13 @@ CREATE INDEX IF NOT EXISTS idx_trace_logs_session
     ON trace_logs (session_id);
 CREATE INDEX IF NOT EXISTS idx_trace_logs_client_ip
     ON trace_logs (client_ip);
+CREATE TABLE IF NOT EXISTS trace_details (
+    trace_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    detail_gz BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trace_details_created_at
+    ON trace_details (created_at DESC);
 """
 
 
@@ -312,6 +330,7 @@ def _coalesce_batch(
     list[tuple],
     list[tuple],
     list[tuple[str, str]],
+    list[tuple[str, str, bytes]],
 ]:
     """Coalesce queued batch ops: latest state per `conversation_id`, summed `(ma, ngay)` QR counts."""
     conv_ops: dict[str, tuple[float, float, str] | None] = {}
@@ -320,6 +339,7 @@ def _coalesce_batch(
     llm_turns: list[tuple] = []
     trace_logs: list[tuple] = []
     trace_feedbacks: list[tuple[str, str]] = []
+    trace_details: list[tuple[str, str, bytes]] = []
     for item in batch:
         op, data = item[0], item[1]
         if op == _OP_UPSERT_CONV:
@@ -336,9 +356,11 @@ def _coalesce_batch(
             llm_turns.append(data)
         elif op == _OP_RECORD_TRACE_LOG:
             trace_logs.append(data)
+        elif op == _OP_RECORD_TRACE_DETAIL:
+            trace_details.append(data)
         elif op == _OP_ATTACH_TRACE_FEEDBACK:
             trace_feedbacks.append(data)
-    return conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks
+    return conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks, trace_details
 
 
 def _percentile(values: list[float], quantile: float) -> float | None:
@@ -724,17 +746,21 @@ class StateSQLite:
         self,
         trace_logs: list[tuple],
         trace_feedbacks: list[tuple[str, str]],
+        trace_details: list[tuple[str, str, bytes]] | None = None,
     ) -> None:
         if trace_logs:
             self._conn.executemany(_INSERT_TRACE_LOG_SQL, trace_logs)
             self._conn.execute(_PRUNE_TRACE_LOGS_SQL, (TRACE_LOGS_MAX_ROWS,))
+        if trace_details:
+            self._conn.executemany(_UPSERT_TRACE_DETAIL_SQL, trace_details)
+            self._conn.execute(_PRUNE_TRACE_DETAILS_SQL, (TRACE_DETAILS_MAX_ROWS,))
         for turn_id, rating in trace_feedbacks:
             self._apply_trace_feedback_locked(turn_id, rating)
 
     def _flush_batch(self, batch: list[tuple]) -> None:
         if not batch:
             return
-        conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks = _coalesce_batch(batch)
+        conv_ops, topic_ops, qr_deltas, llm_turns, trace_logs, trace_feedbacks, trace_details = _coalesce_batch(batch)
         with self._lock:
             if self._closed:
                 with self._lifecycle_lock:
@@ -742,7 +768,7 @@ class StateSQLite:
                 return
             try:
                 self._apply_batch_locked(conv_ops, topic_ops, qr_deltas, llm_turns)
-                self._apply_trace_batch_locked(trace_logs, trace_feedbacks)
+                self._apply_trace_batch_locked(trace_logs, trace_feedbacks, trace_details)
                 self._commit_locked()
             except Exception as exc:
                 try:
@@ -1364,8 +1390,63 @@ class StateSQLite:
             except Exception:
                 return 0
 
+    def record_trace_detail(self, trace_id: str, detail: Mapping[str, object]) -> None:
+        """Persist zlib-compressed deep X-Ray detail into `trace_details` (pruned to 100 newest rows, fail-open)."""
+        tid = _opt_str(trace_id)
+        if tid is None or not isinstance(detail, Mapping):
+            return
+        try:
+            raw_bytes = json.dumps(dict(detail), ensure_ascii=False).encode("utf-8")
+            detail_gz = zlib.compress(raw_bytes, level=6)
+        except Exception:
+            logger.warning("Failed to compress trace_details entry")
+            return
+        row = (tid, _utc_now_iso(), detail_gz)
+        if self._async_writes:
+            self._enqueue((_OP_RECORD_TRACE_DETAIL, row))
+            return
+        with self._lock:
+            if self._closed:
+                return
+            try:
+                self._conn.execute(_UPSERT_TRACE_DETAIL_SQL, row)
+                self._conn.execute(_PRUNE_TRACE_DETAILS_SQL, (TRACE_DETAILS_MAX_ROWS,))
+                self._commit_locked()
+            except Exception as exc:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    pass
+                logger.warning("Failed to record trace_details row: %s", type(exc).__name__)
+
+    def get_trace_detail(self, trace_id: str) -> dict | None:
+        """Load and decompress deep X-Ray detail for `trace_id`, or None if missing/corrupt."""
+        tid = _opt_str(trace_id)
+        if tid is None:
+            return None
+        self.flush(timeout=1.0)
+        with self._lock:
+            if self._closed:
+                return None
+            try:
+                row = self._conn.execute(
+                    "SELECT detail_gz FROM trace_details WHERE trace_id = ?",
+                    (tid,),
+                ).fetchone()
+            except Exception:
+                logger.warning("Failed to read trace_details from SQLite state")
+                return None
+        if row is None or row[0] is None:
+            return None
+        try:
+            obj = json.loads(zlib.decompress(bytes(row[0])).decode("utf-8"))
+            return obj if isinstance(obj, dict) else None
+        except Exception:
+            logger.warning("Failed to decompress trace_details row for %s", tid)
+            return None
+
     def clear_trace_logs(self) -> int:
-        """Delete all rows in `trace_logs` and return the count cleared."""
+        """Delete all rows in `trace_logs` and `trace_details`, returning the cleared trace count."""
         self.flush(timeout=1.0)
         with self._lock:
             if self._closed:
@@ -1374,6 +1455,7 @@ class StateSQLite:
                 row = self._conn.execute("SELECT COUNT(*) FROM trace_logs").fetchone()
                 count = int(row[0]) if row else 0
                 self._conn.execute("DELETE FROM trace_logs")
+                self._conn.execute("DELETE FROM trace_details")
                 self._commit_locked()
                 return count
             except Exception as exc:

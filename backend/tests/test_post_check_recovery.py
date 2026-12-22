@@ -74,7 +74,11 @@ def test_invented_weather_number_is_removed_not_retracted(text, so_la, nac, con_
     trace = luot(text, "Mai Huế thời tiết thế nào?", thoi_tiet=True)
     assert trace.thoi_tiet_kiem == so_la and trace.citation_error is None  # lần trượt vẫn được ghi; lượt không còn báo lỗi
     assert trace.kiem_so_go["nac"] == nac and trace.kiem_so_go["thoi_tiet"] == so_la and trace.kiem_so_go["so_ky_tu_go"] > 0
-    assert trace.answer == f"{con_lai}\n\n{KHOI}"  # khối dự báo vẫn nối
+    if nac == 2:
+        assert trace.answer == f"{con_lai}\n\n{KHOI}"  # không còn số hợp lệ ⇒ khối dự báo vẫn nối
+    else:
+        assert trace.answer == con_lai and trace.thoi_tiet_noi is None  # còn số thời tiết hợp lệ ⇒ không nối lặp khối
+        assert tt.GHI_CONG not in trace.answer
     assert so_la[0] not in at.chu_cua_model(trace) and trace.vet["kiem_so_go"]["chu_model"] == text
 
 
