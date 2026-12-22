@@ -39,7 +39,6 @@ const STATUS_TEXT = {
   liet_ke_bai: "Đang xem danh sách bài viết…",
   sua_lich: "Đang hiểu yêu cầu sửa lịch…",
 };
-const WEB_LINK = /^https?:\/\//;
 const LICH_BUOC = {
   xep_xong: d => `Đã xếp lịch (${d.n_diem} điểm)`,
   kiem_luat_ok: () => "Đã kiểm luật xếp ✓",
@@ -756,7 +755,7 @@ function Turn({
           )}
 
           {turn.web && turn.phase !== "error" && ["co_muc", "thien_tai"].includes(turn.web.outcome) && (
-            <WebSection web={turn.web} turnKey={turn.key} />
+            <WebSection web={turn.web} />
           )}
           {HIEN_BUOC_LUC_CHO && pending && turn.progress.length > 0 && (
             <p className="progress" role="status">{turn.progress[turn.progress.length - 1]}</p>
@@ -802,22 +801,11 @@ function Turn({
   );
 }
 
-function WebSection({ web, turnKey }) {
-  const sources = web.sources.filter(source => WEB_LINK.test(source.link));
+function WebSection({ web }) {
   const html = useMemo(() => renderWebHtml(web.text), [web.text]);
   return (
     <section className="bubble web" aria-label="Thông tin bổ sung">
       <div className="answer" dangerouslySetInnerHTML={{ __html: html }} />
-      {sources.length > 0 && (
-        <ul className="web-src">
-          {sources.map(source => (
-            <li key={source.id} id={`web-${turnKey}-${source.id}`}>
-              <a href={source.link} target="_blank" rel="noopener noreferrer nofollow">{source.title}</a>{" "}
-              <span className="web-domain">({source.domain})</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }
