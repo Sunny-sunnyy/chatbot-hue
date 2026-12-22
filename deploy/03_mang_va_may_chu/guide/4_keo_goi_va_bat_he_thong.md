@@ -177,6 +177,11 @@ HUE_SITE=${HUE_SITE_IN}
 HUE_GIT_SHA=${SHA}
 HUE_LUOT_MOI_NGAY=200
 HUE_LUOT_TONG_MOI_NGAY=1000
+HUE_LUOT_MOI_PHUT=15
+# Live Trace X-Ray (#/theo-doi): lưu vào SQLite WAL /app/state/hue_state.sqlite3. Đặt SHOW_TEXT=0 nếu muốn ẩn chữ câu hỏi/đáp.
+HUE_LIVE_TRACE_RING=1
+HUE_LIVE_TRACE_SHOW_TEXT=1
+# TUYỆT ĐỐI KHÔNG đặt HUE_THEO_DOI_KHONG_KHOA_LOCAL trên AWS (chỉ dùng local). Bảo vệ #/theo-doi bằng HUE_KHOA_THEO_DOI trong SSM.
 # Doi HUE_TRA_WEB=true neu da nap SERPER_API_KEY vao SSM o Guide 1 va muon bat muc Tham khao them tu web.
 HUE_TRA_WEB=false
 HUE_OMP_THREADS=2
@@ -209,7 +214,7 @@ cat /srv/hue/hue.env
 *Lưu ý:*
 - *Tên miền: sinh viên/công dân Việt Nam 18–23 tuổi có thể đăng ký miễn phí 2 năm tên miền `.id.vn` của VNNIC rồi trỏ bản ghi `A` về Elastic IP của máy chủ để tránh tường lửa mạng trường học chặn `.sslip.io`. Nếu đã nạp `SERPER_API_KEY` vào SSM và muốn bật mục "Tham khảo thêm từ web", đổi `HUE_TRA_WEB=true`.*
 - *Điều kiện ONNX: trước khi bật `HUE_RERANK_ENABLED=true` và `HUE_VISION_CASCADE_ENABLED=true`, `/srv/hue/models/{e5-small,reranker,vision-ood}/` phải có đủ `7` tệp từ Bước 2 (hoặc đồng bộ riêng). Thiếu `reranker/` làm `/health` trả `503` fail-closed; thiếu `vision-ood/` tắt route ảnh (`/api/tinh_nang` trả `"anh": false`) trong khi `/health` vẫn `200`.*
-- *Reranker PA1, tầng ảnh & A5 / A2a: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Bộ failover **A5** (`OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL=qwen/qwen4-35b-a3b`, `HUE_CB_ENABLED=true`) đã duyệt bật từ Pha 1 và đi qua `/srv/hue/hue.khoa.env` từ Bước 3 (không ghi vào `hue.env`, không nằm trong `compose.yml` `environment:` để tránh ghi đè; chỉ bật `HUE_CB_ENABLED=true` sau 1 lượt smoke OpenRouter thật). `4` biến **A2a** an toàn (`HUE_WEB_HTTP_POOL`, `HUE_SERPER_CACHE`, `HUE_WEB_SPOTLIGHTING`, `HUE_WEB_SPECULATIVE`) đã duyệt bật (`09:04 18/12`, nới `p95_web` `8,5 → 11,5s`) trong mẫu `hue.env` trên (mặc định `compose.yml` vẫn giữ `0`); `HUE_WEB_EARLY_EXIT_LUU_TRU` và `HUE_RETRIEVAL_BATCH_EMBED` giữ tắt/ngoài `compose.yml`.*
+- *Reranker PA1, tầng ảnh & A5 / A2a: Pha 1 `2 vCPU` dùng `HUE_RERANK_POOL=12` (nới ngưỡng `p95` từ `260 → ~400 ms`); khi nâng Pha 2 `m7i-flex.xlarge` (`4 vCPU`) tăng `HUE_RERANK_POOL=20` theo Guide 6 §3.2. Tầng ảnh dự phòng trong `settings.yaml` đã bật `anh.che_do_tu_choi: tu_do_truoc` và `anh.timeout: 30` (chỉ chạy ở nhánh `escalate_vlm` / fail-open khi bật `VisionCascade`; không đặt `conformal_cascade` vì `_che_do_vlm` ép về `mac_dinh`). Bộ failover **A5** (`OPENROUTER_API_KEY`, `HUE_FALLBACK_MODEL=qwen/qwen4-35b-a3b`, `HUE_CB_ENABLED`) là **tuỳ chọn, mặc định giữ `HUE_CB_ENABLED` tắt** cho tới khi chốt smoke OpenRouter (đi qua `/srv/hue/hue.khoa.env` từ Bước 3, không ghi vào `hue.env`, không nằm trong `compose.yml` `environment:` để tránh ghi đè). `4` biến **A2a** an toàn (`HUE_WEB_HTTP_POOL`, `HUE_SERPER_CACHE`, `HUE_WEB_SPOTLIGHTING`, `HUE_WEB_SPECULATIVE`) đã duyệt bật (`09:04 18/12`, nới `p95_web` `8,5 → 11,5s`) trong mẫu `hue.env` trên (mặc định `compose.yml` vẫn giữ `0`); `HUE_WEB_EARLY_EXIT_LUU_TRU` và `HUE_RETRIEVAL_BATCH_EMBED` giữ tắt/ngoài `compose.yml`.*
 
 ### Bước 7 — Kiểm tra bảng kê, `provider: openai` & đủ `11` file dữ liệu riêng tư trong ảnh
 
@@ -258,6 +263,8 @@ bash /srv/hue/nap_chi_muc.sh
 ```bash
 cd /srv/hue
 install -d -m 755 -o 10001 -g 10001 /srv/hue/logs
+install -d -m 700 -o 10001 -g 10001 /srv/hue/state
+ls -ld /srv/hue/logs /srv/hue/state
 docker compose --env-file hue.env -f compose.yml up -d --wait
 docker compose --env-file hue.env -f compose.yml ps
 ```
@@ -309,7 +316,13 @@ curl -s -N -u "$AUTH_USER" -X POST "https://$SITE/api/chat/stream" -H 'Content-T
 echo
 ```
 
-*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `$AUTH_USER` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.pptx` và Sổ tay / Hồ sơ `.docx`.)*
+*(Giải thích về HTTP/3 & SSE: header `alt-svc` chỉ báo trình duyệt có thể nâng lên HTTP/3 qua UDP `443` ở lượt sau; để xác minh HTTP/3 hoạt động thật, mở DevTools trình duyệt → thẻ **Network** → bật cột **Protocol** xem giá trị `h3` — nếu mạng chặn UDP, hệ thống tự lùi về HTTP/2 `h2` — hoặc thử `curl --http3-only` nếu phiên bản curl máy bạn hỗ trợ. Mở trình duyệt vào `https://<sslip_domain>`, đăng nhập bằng `$AUTH_USER` + mật khẩu vừa tạo, kiểm tra biểu tượng ổ khoá HTTPS hợp lệ, tải trang/CSS/JS, hỏi thử 1 câu thấy chữ chảy từng nhịp và kết thúc bằng sự kiện `done`, và bấm xếp thử 1 lịch trình 2 ngày cùng xuất `.pptx` và Sổ tay `.docx`.)*
+
+**4. Kiểm nhanh dashboard `#/theo-doi` (khi đã đặt `HUE_KHOA_THEO_DOI` trong SSM):**
+- Mở `https://$SITE/#/theo-doi` trên trình duyệt (qua Basic Auth cửa vào).
+- Khi chưa nhập khoá quản trị: API dò trả `403` (F5 nhiều lần **không** tự khoá IP).
+- Nhập đúng `HUE_KHOA_THEO_DOI`: xem tab **Live Trace X-Ray** cho câu hỏi vừa chạy.
+- *(Nếu chưa đặt khoá quản trị trong SSM, API trả `503` báo chưa cấu hình; **TUYỆT ĐỐI** không bật `HUE_THEO_DOI_KHONG_KHOA_LOCAL` trên AWS.)*
 
 ---
 

@@ -12,7 +12,7 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 1. Tài khoản gốc (*Root user*) được bảo vệ bằng **MFA** (*Multi-Factor Authentication* — xác thực 2 lớp).
 2. Một người dùng IAM (*Identity and Access Management*) riêng tên **`hue-rag-deploy`** chỉ dùng từ dòng lệnh (CLI) với **2 tờ quyền tách biệt**:
    - Quyền vận hành thường xuyên hẹp [`hue-rag-deploy-policy.json`](../iam/hue-rag-deploy-policy.json) (`HueRagDeployAccess`),
-   - Quyền bootstrap IAM dùng tạm lúc tạo/huỷ vai trò EC2 & Scheduler [`hue-rag-bootstrap-policy.json`](../iam/hue-rag-bootstrap-policy.json) (`HueRagBootstrapIAMAccess` — gắn tạm khi chạy tầng `01`, bật lịch dừng `03`, hoặc phá sạch `05`, rồi gỡ ra ngay).
+   - Quyền bootstrap IAM dùng tạm lúc tạo/huỷ vai trò EC2 & Scheduler [`hue-rag-bootstrap-policy.json`](../iam/hue-rag-bootstrap-policy.json) (`HueRagBootstrapIAMAccess` — chỉ gắn tạm khi tạo/huỷ tầng `01`, rồi gỡ ra ngay).
 3. Đủ 4 công cụ trên máy WSL (`terraform`, `aws`, `docker`, `session-manager-plugin`).
 4. Một **khoá OpenAI riêng** trong project `hue-rag-deploy` đã bật **trần chi tiêu cứng (`Enforce a hard limit`)** và **tắt tự nạp tiền (`Use auto-reload`)**.
 
@@ -23,8 +23,8 @@ Chuẩn bị đủ 4 nền tảng bắt buộc trước khi chạy Terraform:
 ### Điều kiện vào
 - Tài khoản AWS mới có sẵn gói **`$100 USD` tín dụng** và **dành riêng cho đồ án `hue_rag`** (không chứa máy chủ hay dữ liệu của dự án khác):
   - **Khuyến nghị giữ `Free plan` (cầu chì không bao giờ trừ thẻ ngân hàng khi hết credit):** dùng dòng máy x86_64 thế hệ mới được AWS mở sẵn trên Free Plan là **`c7i-flex.large` (`4 GiB RAM`)** hoặc **`m7i-flex.large` (`8 GiB RAM`)**; đồng thời có thể làm 5 nhiệm vụ trải nghiệm trên AWS Console để nhận thêm tới **`+100 USD` tín dụng miễn phí**.
-  - **Nếu tài khoản đang ở `Paid plan`:** dùng **`t3a.medium` (`4 GiB RAM`)** / **`t3a.large` (`8 GiB RAM`)** như mặc định.
-  - **Cách kiểm tra trước khi làm (trên AWS Console bằng Root user):** mở **Billing and Cost Management → Credits** để xem số dư `$100` và **ngày hết hạn tín dụng** (đảm bảo phủ qua ngày bảo vệ `12/01/2027`), xem tài khoản đang ở `Free plan` hay `Paid plan`, và vào **EC2 (`ap-southeast-1` — Singapore) → Limits / Service Quotas** xác nhận hạn mức *Running On-Demand Standard instances* đủ chạy `2–4 vCPU`.
+  - **Nếu tài khoản đang ở `Paid plan`:** mặc định dùng **`m7i-flex.large` (`8 GiB RAM`, Pha 1)** / **`m7i-flex.xlarge` (`16 GiB RAM`, Pha 2)** (hỗ trợ `AVX-512 VNNI` cho ONNX; vẫn có thể đổi sang `t3a.medium` / `t3a.large` nếu muốn).
+  - **Cách kiểm tra trước khi làm (trên AWS Console bằng Root user):** mở **Billing and Cost Management → Credits** để xem số dư `$100` và **ngày hết hạn tín dụng** (đảm bảo phủ qua ngày bảo vệ `09/01/2027`), xem tài khoản đang ở `Free plan` hay `Paid plan`, và vào **EC2 (`ap-southeast-1` — Singapore) → Limits / Service Quotas** xác nhận hạn mức *Running On-Demand Standard instances* đủ chạy `2–4 vCPU`.
 - Tài khoản OpenAI có sẵn số dư trả trước cho `gpt-6-luna`.
 - Máy WSL Ubuntu tại `/home/minhhieu/hue_rag`.
 

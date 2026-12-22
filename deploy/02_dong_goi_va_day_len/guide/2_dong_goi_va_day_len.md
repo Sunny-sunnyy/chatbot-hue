@@ -14,7 +14,7 @@
 4. Đóng gói bộ vật tư sạch (`qdrant.snapshot`, `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml`, tuỳ chọn `models/` khi đặt `HUE_MODELS_SRC`, và `SHA256SUMS`) vào thư mục rỗng bằng `dong_goi.sh` (chế độ `--mode ecr`), rồi đẩy ảnh lên **Amazon ECR Private** và tải đúng các file trong bảng kê `SHA256SUMS` lên **Amazon S3** bằng `day_ecr.sh`.
 
 ### Chi phí
-- **AWS:** lưu ảnh trên ECR (`$0,10/GB-tháng`, ảnh ONNX đã tách `torch` và mô hình embedding — mục tiêu `< 1,0 GB` ≈ `~$0,10/tháng`, cần đối chiếu số thật sau khi build) và lưu `qdrant.snapshot` trên S3 (`$0,025/GB-tháng`, `~80 MB` ≈ vài xu/tháng; nếu đóng gói kèm `7` tệp ONNX tối giản `models/` qua `HUE_MODELS_SRC`, thêm `~911 MiB` / `~955 MB` ≈ `~$0,024/tháng` mỗi bản). Đẩy/kéo cùng vùng `ap-southeast-1` không mất phí băng thông vào.
+- **AWS:** lưu ảnh trên ECR (`$0,10/GB-tháng`, ảnh ONNX đã tách `torch` và mô hình embedding — thực đo **`1,11 GB`**, gồm `frontend/dist` `75 MB` ≈ `~$0,11/tháng`) và lưu `qdrant.snapshot` trên S3 (`$0,025/GB-tháng`, `~80 MB` ≈ vài xu/tháng; nếu đóng gói kèm `7` tệp ONNX tối giản `models/` qua `HUE_MODELS_SRC`, thêm `~911 MiB` / `~955 MB` ≈ `~$0,024/tháng` mỗi bản). Đẩy/kéo cùng vùng `ap-southeast-1` không mất phí băng thông vào.
 - **OpenAI:** test thử 2–3 lượt ở Bước 4 tốn vài xu USD.
 
 ### Điều kiện vào
@@ -151,7 +151,7 @@ Lần đẩy đầu (hoặc khi đổi mô hình ONNX), tạo thư mục gom t�
 
 *(Các lần nâng cấp chỉ đổi code khi `/srv/hue/models/` trên EC2 đã khớp, bỏ `HUE_MODELS_SRC=...` để tránh tải lại `~955 MB`: `deploy/02_dong_goi_va_day_len/docker/dong_goi.sh "$SHA" openai --mode ecr`.)*
 
-- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, mặc định `HUE_MO_SO_TAY_HO_SO=1` giữ `assistant.so_tay: true`, `assistant.ho_so_chu_de: true` đã có rate-limit & semaphore xuất `.docx`, vẫn hỗ trợ đặt `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp, và luôn ép `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Nếu đặt thêm `HUE_MODELS_SRC=<thư mục>`, script bắt buộc thư mục tồn tại và có ít nhất 1 tệp (nếu không sẽ dừng mã `1`), giải symlink `-L`, đặt `chmod -R a+rX` vào `models/` và ghi vào `SHA256SUMS`; nếu bỏ trống thì đồng bộ riêng lên `/srv/hue/models/` trên máy đích. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
+- *Vì sao:* script yêu cầu thư mục đích `~/hue_goi_<sha>/` phải trống (tránh trộn file thừa/bản cũ), xuất ra `qdrant.snapshot` (chụp từ Qdrant `6335`), `compose.yml`, `Caddyfile`, `nap_chi_muc.sh`, `keo_bi_mat_ssm.sh`, `cau_hinh/logging.yaml`, `cau_hinh/settings.yaml` (đã ghi sẵn và kiểm bằng `yaml.safe_load` đúng nhánh khoá `full_corpus_generation.provider: openai`, mặc định `HUE_MO_SO_TAY_HO_SO=1` giữ nguyên `settings.yaml`: `assistant.so_tay: true`, **`assistant.ho_so_chu_de: false`** — đã gỡ Hồ sơ chủ đề từ `08/12`; vẫn hỗ trợ đặt `HUE_MO_SO_TAY_HO_SO=0` khi cần tắt khẩn cấp, và luôn ép `slide_designer_cfg.use_llm: false`), và bảng kê kiểm băm `SHA256SUMS`. Nếu đặt thêm `HUE_MODELS_SRC=<thư mục>`, script bắt buộc thư mục tồn tại và có ít nhất 1 tệp (nếu không sẽ dừng mã `1`), giải symlink `-L`, đặt `chmod -R a+rX` vào `models/` và ghi vào `SHA256SUMS`; nếu bỏ trống thì đồng bộ riêng lên `/srv/hue/models/` trên máy đích. Chế độ `--mode ecr` không nén `app_<sha>.tar.gz` vì ảnh sẽ đi trực tiếp qua Amazon ECR Private.
 
 ### Bước 6 — Đẩy ảnh Docker lên ECR Private & đẩy đúng bảng kê lên S3
 
@@ -189,7 +189,7 @@ export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=a
 # 1. Xác nhận mã băm gói ở máy khớp 100% (PASS khi mọi dòng đều OK)
 ( cd "$HOME/hue_goi_$SHA" && sha256sum -c SHA256SUMS )
 
-# 2. Xác nhận cấu hình gói đặt đúng provider: openai, bật so_tay/ho_so_chu_de (đã có rate-limit & semaphore) và tắt slide_use_llm (0 USD)
+# 2. Xác nhận cấu hình gói đặt đúng provider: openai, so_tay: true, ho_so_chu_de: false và tắt slide_use_llm (0 USD)
 uv run --project /home/minhhieu/hue_rag/backend --no-sync python -c '
 import yaml
 d = yaml.safe_load(open("'"$HOME/hue_goi_$SHA/cau_hinh/settings.yaml"'", encoding="utf-8"))
