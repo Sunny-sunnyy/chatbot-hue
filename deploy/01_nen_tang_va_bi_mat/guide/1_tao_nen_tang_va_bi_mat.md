@@ -18,9 +18,9 @@ Dựng bằng Terraform **20 tài nguyên** nền tảng dùng chung lâu dài (
    - `/hue-rag/prod/OPENAI_API_KEY` *(bắt buộc)*
    - `/hue-rag/prod/SERPER_API_KEY` *(tuỳ chọn, chỉ cần nếu bật `HUE_TRA_WEB=true`)*
    - `/hue-rag/prod/HUE_KHOA_THEO_DOI` *(tuỳ chọn, chuỗi ≥ 16 ký tự để mở trang `#/theo-doi`)*
-   - `/hue-rag/prod/OPENROUTER_API_KEY` *(tuỳ chọn A5 — đã duyệt bật từ Pha 1, khoá API OpenRouter dự phòng)*
+   - `/hue-rag/prod/OPENROUTER_API_KEY` *(tuỳ chọn A5 — khoá API OpenRouter dự phòng)*
    - `/hue-rag/prod/HUE_FALLBACK_MODEL` *(tuỳ chọn A5 — đặt đúng **`qwen/qwen4-35b-a3b`**, KHÔNG ghi `qwen/qwen-4-35b-a3b` vì OpenRouter trả `404`)*
-   - `/hue-rag/prod/HUE_CB_ENABLED` *(tuỳ chọn A5 — đặt `true` khi muốn mở Circuit Breaker sau khi chạy smoke thật)*
+   - `/hue-rag/prod/HUE_CB_ENABLED` *(tuỳ chọn A5 — **mặc định giữ tắt** cho tới khi chốt smoke OpenRouter thật)*
 
 ### Chi phí
 - Budgets, SNS topic/email, IAM role/profile, tạo repo ECR & thùng S3 trống, và SSM Parameter Store cấp Standard đều **`$0`**.
@@ -77,6 +77,8 @@ monthly_budget_usd   = 50
 ecr_retain_count     = 3
 ssm_parameter_prefix = "/hue-rag/prod"
 ```
+
+*(Lưu ý cho **`Paid plan`**: AWS Budgets `$50/tháng` chỉ gửi email cảnh báo và **reset về `$0` vào ngày `01/01/2027`**. Đợt chạy T12 + T1 có thể tiêu `~$74–$76` tổng cộng mà không tháng nào nổ cảnh báo `$50`; cân nhắc hạ `monthly_budget_usd` xuống `35` hoặc `40` nếu muốn nhận email sớm hơn.)*
 
 Kiểm tra nhanh không còn chữ mẫu `DIEN-` và file không bị theo dõi bởi git:
 
@@ -218,7 +220,7 @@ cat "$HOME/.hue_rag_01_outputs.env"
 
 - Cuối `terraform apply nen_tang.tfplan`:
   `Apply complete! Resources: 20 added, 0 changed, 0 destroyed.`
-- `terraform output` in ra đủ `9` đầu ra:
+- `terraform output` in ra đủ **`10` đầu ra**:
   - `account_id`: mã 12 số tài khoản AWS
   - `alert_topic_arn`: `arn:aws:sns:ap-southeast-1:<account_id>:hue-rag-alerts`
   - `artifact_bucket_name`: `hue-rag-artifacts-<account_id>`
@@ -227,6 +229,7 @@ cat "$HOME/.hue_rag_01_outputs.env"
   - `ecr_repository_url`: `<account_id>.dkr.ecr.ap-southeast-1.amazonaws.com/hue-rag-app`
   - `instance_profile_name`: `hue-rag-instance-profile`
   - `instance_role_name`: `hue-rag-instance-role`
+  - `scheduler_role_arn`: `arn:aws:iam::<account_id>:role/hue-rag-scheduler-role`
   - `ssm_parameter_prefix`: `/hue-rag/prod`
 - `git status --short .` không in ra dòng nào (chứng tỏ `terraform.tfvars` và `terraform.tfstate` không lọt vào git).
 

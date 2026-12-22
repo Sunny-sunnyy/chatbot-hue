@@ -8,22 +8,24 @@
 ## 1. Mục tiêu, chi phí & điều kiện vào
 
 ### Mục tiêu
-Dựng bằng Terraform **12 tài nguyên** mặc định (hoặc **13–14 tài nguyên** nếu bật lịch `auto_stop_enabled` / `auto_start_enabled`) gồm:
+Dựng bằng Terraform **`14` tài nguyên mặc định** (khi bật cả 2 lịch `auto_stop_enabled = true` và `auto_start_enabled = true`; `13` nếu bật 1 lịch, `12` nếu tắt cả 2 lịch) gồm:
 1. **Mạng VPC riêng (`10.0.0.0/16`):** Public Subnet (`10.0.1.0/24`), Internet Gateway, Route Table và liên kết subnet.
 2. **Security Group (`hue-rag-web`):** chỉ mở cổng vào **`TCP 80`** (HTTP / ACME), **`TCP 443`** (HTTPS), **`UDP 443`** (HTTP/3 QUIC) — **cấm hoàn toàn cổng `22` (SSH)**.
-3. **Máy chủ EC2 Ubuntu 24.04 `amd64` (`t3a.medium` trên Paid Plan hoặc `c7i-flex.large` / `m7i-flex.large` trên AWS Free Plan):**
-   - Ổ đĩa gốc `40 GB` EBS `gp3` bật mã hoá (`encrypted = true`).
+3. **Máy chủ EC2 Ubuntu 24.04 `amd64` (mặc định **`m7i-flex.large`** `2 vCPU, 8 GiB RAM` ở Pha 1; nâng **`m7i-flex.xlarge`** `4 vCPU, 16 GiB RAM` ở Pha 2):**
+   - Ổ đĩa gốc **`50 GB`** EBS `gp3` bật mã hoá (`encrypted = true`).
    - `cpu_credits = "standard"` tự động gắn riêng cho họ `t*` (tránh lỗi trên `c7i-flex`/`m7i-flex`), `IMDSv2` bắt buộc (`http_tokens = "required"`, `hop_limit = 1`).
    - Gắn `instance_profile_name` của Tầng `01` để vào máy qua **SSM Session Manager**.
    - Script `user_data.sh.tftpl` chạy 1 lần lúc khởi tạo: đặt múi giờ `Asia/Ho_Chi_Minh`, tạo **Swap `4 GB`** + `zram-tools`, giới hạn `journald` `200M`, tinh chỉnh kernel `/etc/sysctl.d/99-hue-rag.conf`, cài **Docker CE + Docker Compose**, **AWS CLI v2 (.zip)**, **Amazon CloudWatch Agent**, tạo `/srv/hue`, `/srv/hue/config` (`0750`), `/srv/hue/logs` (`10001:10001`), `/srv/hue/state` (`0700`, `10001:10001` cho SQLite WAL), `/srv/hue/may.env`, cài timer `hue-backup-feedback.timer` (`22:55` sao lưu góp ý 0 PII lên S3), và ghi `/var/log/hue-may-chu-san-sang`.
 4. **Elastic IP (`hue-rag-ip-tinh`):** IPv4 công khai cố định, tự ghép thành tên miền **`<ip-gach-ngang>.sslip.io`** (output `sslip_domain`) hoặc trỏ bản ghi `A` từ tên miền riêng `.id.vn`.
-5. **Tuỳ chọn cặp lịch Tự dừng đêm `23:30` & Tự bật sáng `07:00` (`auto_stop_enabled`, `auto_start_enabled`):** mặc định `false` để chạy 24/7. Khi bật `true`, dùng sẵn vai `hue-rag-scheduler-role` của tầng `01` (không cần gắn lại quyền Root) để tự dừng lúc `23:30` và tự bật lúc `07:00` giờ Việt Nam.
+5. **Cặp lịch Tự dừng đêm `23:30` & Tự bật sáng `07:00` (`auto_stop_enabled`, `auto_start_enabled`):** **mặc định đều `true`** ở Pha 1 (dùng sẵn vai `hue-rag-scheduler-role` của tầng `01`, không cần gắn lại quyền Root). Trên **`Paid plan`**, có thể đặt `auto_start_enabled = false` để tiết kiệm credit (tự bật máy đúng hôm cần test). Sang Pha 2 chạy 24/7 đặt cả hai về `false`.
 
 ### Chi phí (BẮT ĐẦU TÍNH TIỀN từ lệnh `terraform apply`)
-- **Máy bật (`t3a.medium`):** **`$0,0472 / giờ`** (`~$34,46 / tháng` nếu chạy 24/7).
-- **Ổ đĩa `40 GB gp3`:** **`~$3,84 / tháng`** (`~$0,096 / GB-tháng`, sẵn `3.000 IOPS` miễn phí).
+- **Máy bật (`m7i-flex.large`, Pha 1):** **`$0,1197 / giờ`** (Pha 2 `m7i-flex.xlarge`: **`$0,2394 / giờ`**).
+- **Ổ đĩa `50 GB gp3`:** **`~$4,80 / tháng`** (`~$0,096 / GB-tháng`, sẵn `3.000 IOPS` miễn phí).
 - **Elastic IP:** **`$0,005 / giờ`** (`~$3,60 / tháng` — tính cả lúc máy dừng, chỉ hết khi `destroy` tầng `03`).
-- **Tổng chạy 24/7 trong 45 ngày** (cộng thêm chi phí nhỏ của tầng `01`/`04`): **`~$64–68 USD`** trong gói `$100 USD` tín dụng.
+- **Ước tính đợt `18/12/2026 → 10/01/2027` (`24` ngày, `Paid plan`):**
+  - Mặc định (`auto_stop = true`, `auto_start = true`, `16,5 h/ngày` Pha 1 + `5` ngày Pha 2 `xlarge` 24/7): **`~$74–$76 USD`** *(T12 `~$33` + T1 `~$43`, không tháng nào chạm mốc `$50` Budget vì reset `01/01/2027`)*.
+  - Tiết kiệm (đặt **`auto_start_enabled = false`** ở Pha 1, giữ `auto_stop = true` lúc `23:30` chống quên tắt): **`~$43–$45 USD`**.
 
 ### Điều kiện vào
 - Đã hoàn tất **Guide 0, Guide 1** (có tầng `01`) và nên xong **Guide 2** (gói & ảnh đã nằm sẵn trên ECR + S3 để khỏi để máy chạy không tải).
@@ -78,8 +80,10 @@ artifact_bucket_name  = "<artifact_bucket_name từ tầng 01>"
 ecr_repository_url    = "<ecr_repository_url từ tầng 01>"
 
 # Để nguyên mặc định hoặc bỏ dấu # khi cần chỉnh:
-# instance_type     = "t3a.medium"   # đổi sang "t3a.large" khi muốn 8 GB RAM
-# auto_stop_enabled = false          # đặt true (cần gắn tạm HueRagBootstrapIAMAccess) nếu muốn tự dừng lúc 23:30 VN
+# instance_type      = "m7i-flex.large"   # Pha 2 bảo vệ 24/7 đổi sang "m7i-flex.xlarge" (16 GiB RAM)
+# root_volume_gb     = 50
+# auto_stop_enabled  = true               # mặc định true (tự dừng 23:30 VN; vai scheduler đã tạo sẵn ở tầng 01)
+# auto_start_enabled = false              # gợi ý đặt false trên Paid plan để tiết kiệm credit (mặc định true)
 ```
 
 Kiểm tra chắc chắn không còn chữ mẫu `DIEN-`:
@@ -100,7 +104,7 @@ terraform validate
 terraform plan -out=may_chu.tfplan
 ```
 
-- **Đọc kỹ dòng cuối của `plan`:** phải thấy **`Plan: 12 to add, 0 to change, 0 to destroy.`** (hoặc **`15 to add`** nếu bạn bật `auto_stop_enabled = true`). Tuyệt đối không có dòng `destroy` hay `replace`.
+- **Đọc kỹ dòng cuối của `plan`:** phải thấy **`Plan: 14 to add, 0 to change, 0 to destroy.`** (mặc định bật cả 2 lịch; **`13 to add`** nếu bật 1 lịch, **`12 to add`** nếu tắt cả 2 lịch). Tuyệt đối không có dòng `destroy` hay `replace`.
 
 ### Bước 4 — Dựng máy chủ (`terraform apply` — BẮT ĐẦU TÍNH TIỀN)
 
@@ -140,7 +144,7 @@ sudo -i
 cloud-init status --wait
 # 4. Lớp marker hoàn tất bootstrap (bắt buộc tồn tại trước khi sang Guide 4)
 cat /var/log/hue-may-chu-san-sang
-ls -ld /srv/hue /srv/hue/config /srv/hue/logs
+ls -ld /srv/hue /srv/hue/config /srv/hue/logs /srv/hue/state
 docker --version && docker compose version
 swapon --show
 cat /srv/hue/may.env
@@ -154,13 +158,14 @@ exit
 
 ## 4. Đầu ra đúng phải thấy
 
-- `terraform output` của Tầng `03` in đủ `7` giá trị:
+- `terraform output` của Tầng `03` in đủ **`8` giá trị**:
   - `instance_id`: dạng `i-0...`
   - `instance_arn`: `arn:aws:ec2:ap-southeast-1:...`
   - `elastic_ip`: địa chỉ IPv4 công khai tĩnh
   - `sslip_domain`: dạng `<a-b-c-d>.sslip.io` (dùng cho `HUE_SITE` ở Guide 4)
   - `vpc_id`, `security_group_id`
-  - `auto_stop_schedule_name`: rỗng `""` (nếu `auto_stop_enabled = false`) hoặc `hue-rag-tu-dung-dem` (nếu `true`).
+  - `auto_stop_schedule_name`: `hue-rag-tu-dung-dem` (mặc định khi `auto_stop_enabled = true`) hoặc rỗng `""`
+  - `auto_start_schedule_name`: `hue-rag-tu-bat-sang` (mặc định khi `auto_start_enabled = true`) hoặc rỗng `""`
 - Bên trong EC2:
   - `cloud-init status --wait` → `status: done`
   - `cat /var/log/hue-may-chu-san-sang` → `may chu san sang luc ...`
@@ -217,7 +222,7 @@ aws ssm start-session --target "$ID"
 | Máy vừa tạo bị chuyển sang `terminated` | Tài khoản có bật mã hoá EBS mặc định bằng khoá KMS riêng mà user IAM chưa có quyền | Kiểm tra `aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].StateReason'`. |
 
 ### Lệnh huỷ riêng tầng `03` (CHỈ chạy khi Tầng `04` đã huỷ trước, hoặc chưa dựng Tầng `04`)
-*(Cảnh báo: phá tầng `03` sẽ xoá mất ổ đĩa EC2, Elastic IP, `/srv/hue/hue.khoa.env`, `/srv/hue/config/auth.caddy`, chứng chỉ HTTPS trong `caddy_data`, và mọi cuộc trò chuyện đang mở. Tầng `01` vẫn giữ nguyên. Nếu từng bật `auto_stop_enabled = true`, gắn tạm `HueRagBootstrapIAMAccess` trước khi huỷ role scheduler.)*
+*(Cảnh báo: phá tầng `03` sẽ xoá mất ổ đĩa EC2, Elastic IP, `/srv/hue/hue.khoa.env`, `/srv/hue/config/auth.caddy`, `/srv/hue/state`, chứng chỉ HTTPS trong `caddy_data`, và mọi kết nối đang mở. Tầng `01` vẫn giữ nguyên — không cần gắn lại `HueRagBootstrapIAMAccess` vì `hue-rag-scheduler-role` nằm ở tầng `01`.)*
 
 ```bash
 export AWS_PROFILE=hue-rag-deploy AWS_REGION=ap-southeast-1 AWS_DEFAULT_REGION=ap-southeast-1

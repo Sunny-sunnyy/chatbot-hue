@@ -78,20 +78,20 @@ aws ssm start-session --target "$ID"
 
 *(Bắt buộc thấy cả **`inactive`** lẫn **`disabled`** rồi mới thoát phiên về máy WSL.)*
 
-### Bước 1 — Phá Tầng `04` (`04_giam_sat_va_quan_sat` — 14 tài nguyên)
+### Bước 1 — Phá Tầng `04` (`04_giam_sat_va_quan_sat` — `17` tài nguyên)
 ```bash
 terraform -chdir="$GOC/04_giam_sat_va_quan_sat/terraform" plan -destroy
-# ĐỌC: Plan: 0 to add, 0 to change, 14 to destroy.
+# ĐỌC: Plan: 0 to add, 0 to change, 17 to destroy.
 terraform -chdir="$GOC/04_giam_sat_va_quan_sat/terraform" destroy
 ```
 *(Gõ `yes` khi được hỏi xác nhận.)*
 
-### Bước 2 — Phá Tầng `03` (`03_mang_va_may_chu` — 12 hoặc 15 tài nguyên)
+### Bước 2 — Phá Tầng `03` (`03_mang_va_may_chu` — `12–14` tài nguyên)
 *(Lưu ý: vì `hue-rag-scheduler-role` đã dời về tầng `01`, Bước 2 không cần gắn lại `HueRagBootstrapIAMAccess` ngay cả khi bạn bật cặp lịch `auto_stop_enabled` / `auto_start_enabled`.)*
 
 ```bash
 terraform -chdir="$GOC/03_mang_va_may_chu/terraform" plan -destroy
-# ĐỌC: Plan: 0 to add, 0 to change, 12 to destroy. (13–14 nếu bật auto_stop_enabled / auto_start_enabled)
+# ĐỌC: Plan: 0 to add, 0 to change, 14 to destroy. (mặc định bật cả 2 lịch; 13 nếu bật 1 lịch; 12 nếu tắt cả 2 lịch)
 terraform -chdir="$GOC/03_mang_va_may_chu/terraform" destroy
 ```
 
@@ -138,7 +138,7 @@ aws ecr list-images --repository-name hue-rag-app --query 'imageIds[*]' --output
 
 ```bash
 terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" plan -destroy
-# ĐỌC: Plan: 0 to add, 0 to change, 18 to destroy.
+# ĐỌC: Plan: 0 to add, 0 to change, 20 to destroy.
 terraform -chdir="$GOC/01_nen_tang_va_bi_mat/terraform" destroy
 ```
 
@@ -199,9 +199,9 @@ EXPECTED_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" HUE_SSM_PREFIX="$HUE_SSM_PREFIX" \
 
 ## 4. Đầu ra đúng phải thấy
 
-- `04`: `Destroy complete! Resources: 14 destroyed.`
-- `03`: `Destroy complete! Resources: 12 destroyed.` (hoặc `15 destroyed.`)
-- `01`: `Destroy complete! Resources: 18 destroyed.`
+- `04`: `Destroy complete! Resources: 17 destroyed.`
+- `03`: `Destroy complete! Resources: 14 destroyed.` (mặc định; `13 destroyed.` nếu bật 1 lịch, `12 destroyed.` nếu tắt cả 2 lịch)
+- `01`: `Destroy complete! Resources: 20 destroyed.`
 - `kiem_tra_sach_tai_nguyen.sh`: mọi dòng đều hiện **`[OK] ... 0`**, không có `[CON SOT]` hay `[UNKNOWN]`, và kết thúc bằng mã thoát **`0`**:
   `SẠCH 100%: không còn tài nguyên hue-rag nào sót lại ở ap-southeast-1 ...`
 - Nếu thử `curl -m 5 "https://$SITE/health"`, kết nối không còn phản hồi (timeout / `000`).

@@ -8,7 +8,7 @@
 ## 1. Mục tiêu, chi phí & điều kiện vào
 
 ### Mục tiêu
-Làm chủ mọi thao tác vận hành an toàn từ nay đến ngày bảo vệ (`12/01/2027`):
+Làm chủ mọi thao tác vận hành an toàn từ nay đến ngày bảo vệ (`09/01/2027`):
 1. **Dừng tạm & bật lại làm ấm** máy chủ trước giờ bảo vệ.
 2. **Đổi cấu hình máy `m7i-flex.large` (`8 GiB`, Pha 1) ↔ `m7i-flex.xlarge` (`16 GiB`, Pha 2)** trong tuần lễ chấm điểm chỉ bằng 1 dòng `terraform.tfvars`.
 3. **Nâng cấp phiên bản mới qua Amazon ECR Private (stage theo SHA trước khi chuyển, không mất mật khẩu) & lùi bản hỏng.**
@@ -22,7 +22,7 @@ Làm chủ mọi thao tác vận hành an toàn từ nay đến ngày bảo vệ
 
 ### Điều kiện vào
 - Hệ thống đã được dựng và kiểm tra đạt ở **Guide 3, 4, 5**.
-- **Lưu ý quan trọng về kiến trúc RAM:** mọi cuộc trò chuyện, lịch đang chỉnh sửa (`CanonicalItinerary`), `lich_rev` và bộ đếm lượt nằm trong RAM của container `app`. Do đó **KHÔNG nâng cấp, restart container hoặc dừng/bật máy giữa lúc giảng viên đang thử nghiệm trên web**.
+- **Lưu ý quan trọng về trạng thái & SQLite WAL:** khi bật `HUE_STATE_DB_PATH` (`/app/state/hue_state.sqlite3` gắn từ `/srv/hue/state`), lịch sử `trace_logs` và trạng thái bền vững được ghi xuống SQLite WAL. Tuy nhiên kết nối SSE đang chảy và bộ đếm lượt rate-limit vẫn nằm trong RAM của 1 tiến trình `app`. Do đó **KHÔNG nâng cấp, restart container hoặc dừng/bật máy giữa lúc giảng viên đang thử nghiệm trên web**.
 
 ---
 
@@ -337,7 +337,7 @@ AUTH_USER=${AUTH_USER:-demo}
 ### 3.7 Đổi nhanh cấu hình trên máy chủ & Lưu ý khi chấm Bộ B qua web
 - **Đổi `cau_hinh/settings.yaml`** (ví dụ tắt/bật 1 tính năng): sửa file rồi chạy `dc restart app` (~15s). *Lưu ý:* nếu bật lại `so_tay` hoặc `ho_so_chu_de`, kiểm tra lại `Caddyfile` vẫn còn dòng `@nen not path /api/chat/stream /api/so_tay /api/ho_so`.
 - **Đổi biến trong `hue.env` hoặc đổi khoá trong `hue.khoa.env`** (sau khi cập nhật SSM và chạy `bash keo_bi_mat_ssm.sh`): bắt buộc dùng **`dc up -d app`** (hoặc `dc up -d` nếu đổi `HUE_QDRANT_MEM_LIMIT`/`HUE_CADDY_MEM_LIMIT`; lệnh `restart` KHÔNG nạp lại `env_file`). Tắt khẩn cấp từng mục Nhịp 3 (`HUE_RERANK_ENABLED=false`, `HUE_VISION_CASCADE_ENABLED=false`, `HUE_PLANNER_ENGINE=greedy_v2`, `HUE_RETRIEVAL_TREATMENT=dense_bm25_rrf`, `HUE_RETRIEVAL_SERVER_RRF=false`, `HUE_RETRIEVAL_COMPARATIVE_SPLIT=false`, `HUE_SQLITE_ASYNC_WRITES=0`, `HUE_UI_CARDS_ENABLED=false`) ngay trong `hue.env` không cần rebuild; luôn giữ `reranker: none` trong `cau_hinh/settings.yaml`.
-- **Nếu chấm Bộ B (`54` lượt chat / 1 IP) qua web AWS:** mặc định `HUE_LUOT_MOI_NGAY=50` sẽ chặn 4 lượt cuối bằng `429`. Trước khi chạy, nâng **`HUE_LUOT_MOI_NGAY=80`** trong `/srv/hue/hue.env` rồi chạy `dc up -d app` (và nếu runner chấm không có tham số Basic Auth, hãy tạm mở cửa tự do theo mục 3.6A rồi bật khoá lại ở 3.6B sau khi chấm xong).
+- **Chấm Bộ B hoặc kiểm thử dồn từ 1 IP qua web AWS:** mặc định `compose.yml` đặt **`HUE_LUOT_MOI_NGAY=200`** (đủ dư cho `54` lượt Bộ B), **`HUE_LUOT_TONG_MOI_NGAY=1000`**, và **`HUE_LUOT_MOI_PHUT=15`** (cửa sổ trượt 60s). Nếu chạy script dồn liên tục nhiều lượt trong 1 phút từ 1 IP dễ chạm `429`, hãy giãn nhịp hoặc tạm nâng `HUE_LUOT_MOI_PHUT` trong `/srv/hue/hue.env` rồi chạy `dc up -d app` (và nếu runner chấm không có tham số Basic Auth, tạm mở cửa tự do theo mục 3.6A rồi bật khoá lại ở 3.6B sau khi chấm xong).
 
 ---
 
@@ -387,7 +387,7 @@ aws ssm start-session --target "$ID"
 | Câu nào cũng báo `"Hệ thống tra cứu tạm thời không khả dụng."` | `dc ps` và `dc logs --tail 50 app` (có lặp *"chờ Qdrant có collection…"*) | Nếu Qdrant tắt: `dc up -d --wait`; nếu chưa nạp chỉ mục hoặc lệch băm: chạy `bash nap_chi_muc.sh` rồi `dc restart app`. |
 | Lỗi `409` *"Dữ liệu tra cứu cần được lập chỉ mục lại"* | Mã `<sha>` trong `hue.env` có khớp bản `qdrant.snapshot` đã nạp không | Chạy lại `bash nap_chi_muc.sh` bằng đúng gói của `<sha>` đang chạy (hoặc lùi bản theo mục 3.4). |
 | Chữ không chạy dần mà hiện một cục mới ra | `grep -n flush_interval /srv/hue/Caddyfile` và `grep -n '@nen' /srv/hue/Caddyfile` | Khôi phục `Caddyfile` chuẩn từ S3 rồi chạy `dc up -d --force-recreate caddy` (`up -d caddy` đơn thuần không đọc lại file bind đổi inode). |
-| Báo hết lượt `429` *"Bạn đã dùng hết số lượt hỏi hôm nay..."* | `grep HUE_LUOT /srv/hue/hue.env` | Nếu nhiều người dùng chung 1 mạng Wi-Fi hoặc chạy Bộ B (`54` lượt) qua web bị đụng trần `50`: nâng `HUE_LUOT_MOI_NGAY=80` trong `hue.env` rồi chạy `dc up -d app`. |
+| Báo hết lượt `429` *"Bạn đã dùng hết số lượt hỏi hôm nay..."* hoặc gọi quá nhanh | `grep HUE_LUOT /srv/hue/hue.env` | Mặc định `HUE_LUOT_MOI_NGAY=200`, `HUE_LUOT_MOI_PHUT=15`. Nếu nhiều người dùng chung 1 mạng Wi-Fi hoặc chạy test dồn từ 1 IP bị đụng trần: tạm nâng giá trị tương ứng trong `hue.env` rồi chạy `dc up -d app`. |
 | Trang chậm bất thường (`> 20s` cho câu đơn), RAM sát trần | Trên EC2: `docker stats --no-stream` và `free -m`; trên Dashboard `hue-rag-overview`: xem `mem_used_percent`, `swap_used_percent`, và ô `EC2 CPU & RAM Peak (%, 5 phút — m7i-flex)` | Nếu RAM chạm 85%+: chạy `dc restart app` (mất cuộc trò chuyện đang mở) hoặc nâng lên `m7i-flex.xlarge` theo mục 3.2; nếu đỉnh CPU/RAM 5 phút chạm sát trần 85% liên tục do hỏi dồn dập, giảm nhịp hỏi hoặc tạm nâng `m7i-flex.xlarge`. |
 | Sửa `cau_hinh/settings.yaml` làm hộp `app` chết không lên được | `dc logs --tail 50 app` | Phục hồi bản gốc từ ngay trong ảnh Docker: `docker run --rm --entrypoint cat $(grep '^HUE_IMAGE=' hue.env \| cut -d= -f2) /app/backend/config/settings.yaml > cau_hinh/settings.yaml` rồi `dc up -d app`. |
 | Mở tab 2 bị mất lịch tab 1, hoặc F5 mất cuộc trò chuyện | Đối chiếu `guides/RUNBOOK_BAN_GIAO.md` mục 10 | Đây là hành vi thiết kế mặc định (trạng thái lưu trong RAM 1 tiến trình); khi bảo vệ đồ án thao tác trên **1 tab duy nhất** và không reload giữa phiên. |
